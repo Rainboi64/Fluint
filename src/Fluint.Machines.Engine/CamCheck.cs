@@ -44,7 +44,7 @@ internal static class CamCheck
 
             var (own, other) = (cam.Ways[0], cam.Ways.Length > 1 ? cam.Ways[1] : null);
             var (nearest, least, most, reaches) = (double.PositiveInfinity, 0.0, 0.0, false);
-            var value = 0.0;
+            var (value, toward) = (0.0, 0);
             foreach (var at in PlacesOf(cam, other))
             {
                 var on = other == null ? none : MotionOf(other, at);
@@ -57,6 +57,7 @@ internal static class CamCheck
 
                 (least, most) = reaches ? (Math.Min(least, touches), Math.Max(most, touches)) : (touches, touches);
                 (value, reaches) = (touches, true);
+                toward = toward != 0 ? toward : TowardOutline(cam, own, on, touches);
             }
 
             if (!reaches)
@@ -66,7 +67,7 @@ internal static class CamCheck
                 continue;
             }
 
-            if (plan.Weighed.Contains(mechanism) && !Returns(plan, joint, cam, own, least, most))
+            if (plan.Weighed.Contains(mechanism) && !Returns(plan, joint, cam, own, toward > 0 ? least : most, toward))
             {
                 yield return new MachineProblem("cam_returns",
                     $"Nothing brings {joint.PartName} back to the outline of {joint.OnName}: {joint.Name} only pushes, and neither its weight nor a spring presses it there. Give {own.Joint.Name} a spring that pulls towards the outline all the way.", [joint.Id]);
@@ -136,8 +137,15 @@ internal static class CamCheck
         }
     }
 
+    // Whether the part comes nearer to the outline when its number grows. Only where they touch, because from inside the nearest way out may be on the other side.
+    private static int TowardOutline(CamRule cam, Way way, RigidMotion on, double touches)
+    {
+        const double little = 1e-6;
+        return cam.GapAt(MotionOf(way, touches + little), on, RigidMotion.None) < cam.GapAt(MotionOf(way, touches - little), on, RigidMotion.None) ? 1 : -1;
+    }
+
     // Whether the weight and the springs press the part against the outline also where it is farthest away.
-    private static bool Returns(MachinePlan plan, PlannedJoint joint, CamRule cam, Way way, double least, double most)
+    private static bool Returns(MachinePlan plan, PlannedJoint joint, CamRule cam, Way way, double far, int toward)
     {
         var mechanism = joint.Mechanism!;
         var own = plan.Joints.Find(one => one.Used == way.Joint)!;
@@ -146,10 +154,6 @@ internal static class CamCheck
             return true; // Something else works on it too, and only running it can say what that does.
         }
 
-        const double little = 1e-6;
-        var (after, before) = (cam.GapAt(MotionOf(way, most + little), RigidMotion.None, RigidMotion.None), cam.GapAt(MotionOf(way, most - little), RigidMotion.None, RigidMotion.None));
-        var toward = after < before ? 1 : -1;
-        var far = toward > 0 ? least : most;
         var (weight, masses) = (0.0, plan.MassesOf(mechanism));
         foreach (var link in mechanism.Links.Where(link => link.Path.Contains(way)))
         {

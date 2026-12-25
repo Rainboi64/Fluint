@@ -246,6 +246,7 @@ internal sealed class Outline
 
     private static List<OutlinePiece> Smooth(Side[] loop, ref double bulge)
     {
+        loop = WithFineSides(loop);
         var count = loop.Length;
         var pieces = new List<OutlinePiece>();
         // Where something round begins or ends, or a corner is sharp.
@@ -281,6 +282,31 @@ internal sealed class Outline
         }
 
         return Corners(pieces);
+    }
+
+    // Where something round bends from outwards to inwards, or has very many sides, two of them look so nearly into the same direction that the shading takes them for
+    // flat. They are round all the same when they are no longer than what is beside them and go on into it.
+    private static Side[] WithFineSides(Side[] loop)
+    {
+        const double wider = 1.5, straight = 1e-5;
+        var count = loop.Length;
+        var ways = Enumerable.Range(0, count).Select(i => loop[(i + 1) % count].From - loop[i].From).ToArray();
+        // At the beginning of each side.
+        var bends = Enumerable.Range(0, count).Select(i => BendAt(ways[(i + count - 1) % count], ways[i])).ToArray();
+        var finest = Math.Acos(SolidShading.Flattest);
+        var soft = loop.Select((side, i) => side.IsSoft || bends[i] <= finest).ToArray();
+        return [.. loop.Select((side, i) =>
+        {
+            var (before, after) = ((i + count - 1) % count, (i + 1) % count);
+            var isRound = side.IsRound || (soft[i] && soft[after] && Math.Max(bends[i], bends[after]) > straight
+                && ways[i].Length <= wider * Math.Max(ways[before].Length, ways[after].Length));
+            return side with { IsRound = isRound, IsSoft = soft[i] };
+        })];
+
+        static double BendAt(Double2 before, Double2 after)
+        {
+            return Math.Abs(Math.Atan2(Double2.Cross(before, after), Double2.Dot(before, after)));
+        }
     }
 
     // Between two pieces that do not look into the same direction is a corner. What bends inwards there touches nothing.

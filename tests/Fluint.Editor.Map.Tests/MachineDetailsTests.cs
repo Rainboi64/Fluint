@@ -99,6 +99,34 @@ public sealed class MachineDetailsTests : IDisposable
         Assert.False(Document.Registry.Has<JointSpring>(Document.FindByName("shoulder").Single()));
     }
 
+    [Fact]
+    public void ACamSaysWhetherItTouches_AndThatItCannotLiftOffWithoutWeight()
+    {
+        Do(new { op = "create_cylinder", name = "cam", min = new V3(9, -1, 0), max = new V3(11, 1, 1), axis = "z", sides = 64 });
+        Do(new { op = "create_box", name = "plate", min = new V3(9, 1, 0), max = new V3(11, 1.2f, 1) });
+        Do(new { op = "create_joint", kind = "hinge", name = "shaft", part = "cam", at = new V3(9.8f, 0, 0.5f), axis = new V3(0, 0, 1), speed = 100 });
+        Do(new { op = "create_joint", kind = "slider", name = "slide", part = "plate", axis = new V3(0, 1, 0) });
+        Do(new { op = "create_joint", kind = "cam", name = "ride", part = "plate", on = "cam" });
+        _lab.Map.Session.Selection = LevelSelection.Of(Document.IdOf(Document.FindByName("ride").Single()));
+        var runner = _lab.Packet.GetSingleton<ILevelRunner>();
+        runner.RunTo(Document, 0.1);
+        _lab.Layout.Open("machine", "You");
+        _lab.Frame(4);
+        Assert.Contains("cannot lift off, because this machine does not feel its weight", TextOf(Details));
+
+        // On a spring it feels its weight, and at 100 turns a minute that and a weak spring are not enough: 0.2 m beside the middle it takes 67.
+        runner.Stop(Document);
+        Do(new { op = "set_joint", joint = "slide", stiffness = 10 });
+        runner.RunTo(Document, 0.02);
+        _lab.Frame(4);
+        Assert.Matches(@"It touches, and is pushed with [\d.]+ k?N", TextOf(Details));
+        runner.RunTo(Document, 0.4);
+        _lab.Frame(4);
+        Assert.Matches(@"It has lifted off by [\d.]+ m?m", TextOf(Details));
+        Assert.Contains("has lifted off", TextOf("machine"));
+        Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
+    }
+
     private static void Near(double[] expected, string pattern, string text)
     {
         var match = Regex.Match(text, pattern);

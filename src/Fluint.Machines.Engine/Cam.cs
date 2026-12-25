@@ -56,6 +56,9 @@ internal sealed class CamRule : Rule
     /// <summary>The size of the smaller one, in metres.</summary>
     public double Size => Math.Min(_own.Size, _other.Size);
 
+    /// <summary>The size of the larger one, in metres.</summary>
+    public double LargestSize => Math.Max(_own.Size, _other.Size);
+
     // ---------------------------------------------------------------------------------------------------------
     // What Dynamics and Pushes note here when the machine feels its weight
     // ---------------------------------------------------------------------------------------------------------

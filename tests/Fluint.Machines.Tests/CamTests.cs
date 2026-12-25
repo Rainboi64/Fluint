@@ -192,4 +192,31 @@ public class CamTests(ITestOutputHelper output)
         output.WriteLine($"{fastest} turns/min at most, off by {worst} J of {swing} J after a minute");
         Assert.True(worst < swing * 5e-3, $"{worst} of {swing}");
     }
+
+    [Fact]
+    public void InTheSampleOnlyTheOneWithTheWeakSpringLiftsOff_AtItsSpeed()
+    {
+        using var host = new MachineHost();
+        host.Do(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "cam-shaft.json")));
+        Assert.Empty(host.Machines.Inspect(host.Level).Problems.Select(problem => problem.Message));
+        // A plate with its stem, on a spring of 60 N/m that is pulled out by 0.2 m at the top, 0.1 m beside the middle.
+        var mass = (0.48 * 0.05 * 0.24 + 0.1 * 0.8 * 0.1) * Density;
+        var turns = Math.Sqrt((Gravity + 60 * 0.2 / mass) / 0.1) * 60 / Math.Tau;
+        var (lifts, farthest) = (0.0, 0.0);
+        for (var step = 1; step <= 12 * 120; step++)
+        {
+            host.Runner.RunTo(host.Level, step * Step);
+            Assert.Equal(0, Read(host, "ride-one").Gap);
+            Assert.Equal(0, Read(host, "ride-three").Gap);
+            var gap = Read(host, "ride-two").Gap!.Value;
+            lifts = lifts == 0 && gap > 0 ? Read(host, "shaft-turn").Speed!.Value : lifts;
+            farthest = Math.Max(farthest, gap);
+        }
+
+        output.WriteLine($"lifts off at {lifts} turns/min, formula {turns}; then by {farthest} m");
+        // It only comes to the top once in each turn, and the shaft grows faster meanwhile.
+        Assert.InRange(lifts, turns, turns + 10);
+        Assert.InRange(farthest, 0.03, 0.08);
+        Assert.Empty(host.Machines.Overlaps(host.Level));
+    }
 }
