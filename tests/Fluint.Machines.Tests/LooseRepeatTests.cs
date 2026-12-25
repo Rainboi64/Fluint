@@ -51,6 +51,28 @@ public sealed class LooseRepeatTests : IDisposable
     }
 
     [Fact]
+    public void OneOfThemIsHeldAndThrown_AndTheOthersStay()
+    {
+        _host.Do("""{"op": "set_loose", "objects": ["a"]}""");
+        _host.Runner.RunTo(_host.Level, 2);
+        var row = _host.Find("row");
+        var part = _host.Motion.PartOfCopy(row, 1)!; // The third box, which lies at 6 to 7.
+        var others = Parts.Where(one => one != part).Select(one => one.Middle).ToList();
+        var (what, middle) = (LevelMotion.MoverOf(part)!.Value, part.Middle.ToVector3());
+        for (var i = 1; i <= 60; i++)
+        {
+            Assert.True(_host.Hand.Hold(_host.Level, what, middle, middle + new Vector3(0, 2, 0)));
+            _host.Runner.RunTo(_host.Level, 2 + i / 60.0);
+        }
+
+        Assert.Equal(middle.Y + 2, part.Middle.Y, 0.05);
+        _host.Hand.LetGo(_host.Level, new Vector3(0, 1, 6));
+        _host.Runner.RunTo(_host.Level, _host.Motion.Time + LevelMotion.TimeStep);
+        Assert.Equal(6, part.Speed.Z, 0.05);
+        Assert.Equal(others, Parts.Where(one => one != part).Select(one => one.Middle));
+    }
+
+    [Fact]
     public void KeptItIsWhereItLies_AndNoRepeatAnyMore()
     {
         _host.Do("""{"op": "create_box", "name": "table", "min": [5, 0, -1], "max": [8, 1, 2]}""");

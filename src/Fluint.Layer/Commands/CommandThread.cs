@@ -16,7 +16,7 @@ public enum CommandThread
     /// <summary>
     ///     The main thread, between two frames. The default: the command may read and change editor state
     ///     (geometry, windows, UI, OpenGL) without locks, because nothing else touches that state meanwhile.
-    ///     It must return quickly, since the window is frozen until it does.
+    ///     It must return quickly, since the window is frozen until it does. One that takes longer than half a second is named in the log.
     /// </summary>
     Main,
 

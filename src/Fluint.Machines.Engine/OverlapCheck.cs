@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
@@ -16,7 +17,7 @@ namespace Fluint.Machines.Engine;
 /// <summary>Parts that have moved into each other or into something that stands still.</summary>
 internal static class OverlapCheck
 {
-    public static IReadOnlyList<PartOverlap> Look(LevelDocument document, MachinePlan plan, ILevelQueries queries)
+    public static IReadOnlyList<PartOverlap> Look(LevelDocument document, MachinePlan plan, ILevelQueries queries, CancellationToken stop)
     {
         var motion = document.Motion;
         if (motion.State == MotionState.Stopped)
@@ -54,16 +55,18 @@ internal static class OverlapCheck
         }
 
         var found = new PartOverlap?[pairs.Count];
-        Parallel.For(0, pairs.Count, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, index =>
+        // Not all cores, because the window goes on drawing meanwhile.
+        Parallel.For(0, pairs.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = stop }, index =>
         {
             var (a, b) = (pieces[pairs[index].A], pieces[pairs[index].B]);
-            var now = Shared(a.Now, b.Now);
+            var (first, second) = (SurfaceOf(a.Piece), SurfaceOf(b.Piece));
+            var now = queries.SharedVolume(first, a.Now.Pose, second, b.Now.Pose);
             if (now <= 1e-7)
             {
                 return;
             }
 
-            var before = Shared(a.Piece, b.Piece);
+            var before = plan.SharedAtRest.GetOrAdd((first, a.Piece.Pose, second, b.Piece.Pose), static (pair, queries) => queries.SharedVolume(pair.Item1, pair.Item2, pair.Item3, pair.Item4), queries);
             var isJoined = joined.Contains((LinkOf(a.Part)!, LinkOf(b.Part)!));
             if (now > (isJoined ? before * 2 + 1e-5 : before * 1.5 + 1e-7))
             {
@@ -78,9 +81,9 @@ internal static class OverlapCheck
             return part == null ? ground : linkOf.GetValueOrDefault(part.Id);
         }
 
-        double Shared(LevelPiece a, LevelPiece b)
+        SolidSurface SurfaceOf(LevelPiece piece)
         {
-            return queries.SharedVolume(a.Solid!, a.Pose, b.Solid!, b.Pose);
+            return plan.Surfaces.GetOrAdd(piece.Solid!, static (solid, queries) => queries.SurfaceOf(solid), queries);
         }
     }
 }

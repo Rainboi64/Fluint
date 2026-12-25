@@ -89,6 +89,14 @@ view, cursors for example, is in `film.json`, one line per picture:
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --film folder
 ```
 
+How long commands take, and for how long each keeps the main thread at once, so that no picture can be drawn. With an engine of 13 parts and 21 joints
+(`levels/v-engine.json`), or with `--pieces` that many blocks. `--only check` measures only commands with this in their name. With `--draw` the level is drawn all the time meanwhile, and it says how long the pictures take:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --commands
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --commands --pieces 20000
+```
+
 [Machines](../../docs/articles/machines.md) that run: how long the machine takes for a picture, and how long the picture takes.
 
 ```bash

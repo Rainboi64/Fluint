@@ -66,6 +66,25 @@ public class CommandTests
     }
 
     [Fact]
+    public void AnAgentPlaysAndSpinsAWheelWithoutAMotor_ButCannotNameACopy()
+    {
+        using var host = new MachineHost();
+        host.Block("wheel", 0, 0);
+        host.Joint("hinge", "turn", "wheel", null, "\"at\": [0, 0, 0], \"axis\": [0, 0, 1]");
+        Assert.Contains("fit together", Ask(host, "machine-check").Message);
+        Assert.Contains("Playing", Ask(host, "machine-play").Message);
+        Ask(host, "machine-fling", new { @object = "wheel", speed = new[] { 0, 1, 0 }, at = new[] { 0.1, 0, 0 } });
+        Ask(host, "machine-run", new { @for = 0.1 });
+        Assert.True(host.Value("turn") > 40);
+        Ask(host, "machine-stop");
+
+        host.Do("""[{"op": "create_box", "name": "a", "min": [3, 2, 0], "max": [4, 3, 1]}, {"op": "repeat", "objects": ["a"], "count": 3, "step": [3, 0, 0], "name": "row"}, {"op": "set_loose", "objects": ["a"]}]""");
+        Ask(host, "machine-run", new { to = 0 });
+        Assert.Contains("many_parts", Ask(host, "machine-fling", new { @object = "row", speed = new[] { 0, 1, 0 } }, false).Data!.ToString());
+        Ask(host, "machine-fling", new { @object = "a", speed = new[] { 0, 1, 0 } });
+    }
+
+    [Fact]
     public void AMachineIsBuiltRunAndRead()
     {
         using var host = Built();

@@ -84,6 +84,11 @@ public class RecordingLogger : ILogger
         get;
     } = new(0);
 
+    public ConcurrentQueue<string> Warnings
+    {
+        get;
+    } = new();
+
     private void RecordError(string messageTemplate, params object[] values)
     {
         Errors.Enqueue($"{messageTemplate} | {string.Join(", ", values)}");
@@ -114,8 +119,8 @@ public class RecordingLogger : ILogger
     public void Warning(Exception exception, string messageTemplate) { }
     public void Warning(Exception exception, string messageTemplate, params object[] propertyValue) { }
     public void Warning(string messageTemplate, object first) { }
-    public void Warning(string messageTemplate, object first, object second) { }
-    public void Warning(string messageTemplate, object first, object second, object third) { }
+    public void Warning(string messageTemplate, object first, object second) => Warnings.Enqueue($"{messageTemplate} | {first}, {second}");
+    public void Warning(string messageTemplate, object first, object second, object third) => Warnings.Enqueue($"{messageTemplate} | {first}, {second}, {third}");
     public void Verbose(string messageTemplate) { }
     public void Verbose(string messageTemplate, params object[] propertyValue) { }
     public void Verbose(Exception exception, string messageTemplate) { }

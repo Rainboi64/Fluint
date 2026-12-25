@@ -248,6 +248,39 @@ public sealed class HandViewTests : IDisposable
     }
 
     [Fact]
+    public void OneCopyOfARepeatIsThrown()
+    {
+        _map.Do("""[{"op": "repeat", "objects": ["crate"], "count": 3, "step": [0.75, 0, 0], "name": "row"}]""");
+        _map.Session.Selection = LevelSelection.Empty;
+        Run(1);
+        var copy = Motion.PartOfCopy(Level.FindByName("row").Single(), 1)!;
+        Flick(Front, new(3.75f, -2.75f, 1), new Vector3(0, 5, 0));
+        Release();
+        Run(1);
+        Assert.InRange(copy.Speed.Y, 4.2, 5.2);
+        Assert.InRange(Crate.Speed.Length, 0, 0.1);
+    }
+
+    [Fact]
+    public void AWheelWithoutAMotorIsPlayedWithTheButton_AndSpunByHand()
+    {
+        _map.Do("""[{"op": "set_motor", "joint": "turn"}, {"op": "set_loose", "objects": ["crate"], "loose": false}]""");
+        _map.Session.Selection = LevelSelection.Empty;
+        _map.Frame();
+        Assert.NotEmpty(Drawn(Space).Fills);
+        Press(_map.Of(Space), _map.Map.State.Panes[_map.Of(Space)].Position + new Vector2(199, 20));
+        Release();
+        Assert.Equal(MotionState.Playing, Motion.State);
+        Run(10);
+        Assert.Equal(0, Turns);
+        Flick(Front, new(0, 0.7f, 0.5f), new Vector3(-3, 0, 0));
+        Release();
+        Run(1);
+        Assert.InRange(Turns, 25, 50);
+        Assert.Null(Motion.Message);
+    }
+
+    [Fact]
     public void MovingAPartInTheLevelStopsTheRun_AndSaysSo()
     {
         Run(1);

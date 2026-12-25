@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Threading;
 
 namespace Fluint.Layer.Commands;
 
@@ -38,16 +39,20 @@ public interface ICommandGateway : IModule
     /// <summary>
     ///     Runs a command with arguments given as a JSON object (one property per parameter).
     /// </summary>
+    /// <param name="caller">Who asks.</param>
+    /// <param name="name">The command.</param>
+    /// <param name="arguments">Its arguments.</param>
+    /// <param name="cancellation">Cancelled when nobody waits for the answer any more, see <see cref="CommandContext.Cancellation" />.</param>
     /// <returns>
     ///     The command's result. A refusal comes back as a failure, worded the same for a command that does
     ///     not exist and for one the caller may not use, so the answer does not reveal which hidden commands
     ///     exist. This method does not throw.
     /// </returns>
-    CommandResult Invoke(CommandCaller caller, string name, JsonElement arguments);
+    CommandResult Invoke(CommandCaller caller, string name, JsonElement arguments, CancellationToken cancellation = default);
 
     /// <summary>Runs a command with the words a person typed after its name.</summary>
-    /// <inheritdoc cref="Invoke(CommandCaller, string, JsonElement)" path="/returns" />
-    CommandResult Invoke(CommandCaller caller, string name, IReadOnlyList<string> tokens);
+    /// <inheritdoc cref="Invoke(CommandCaller, string, JsonElement, CancellationToken)" path="/returns" />
+    CommandResult Invoke(CommandCaller caller, string name, IReadOnlyList<string> tokens, CancellationToken cancellation = default);
 
     /// <summary>
     ///     Lets somebody stand around every command that <paramref name="caller" /> runs from now on, for example to note what a

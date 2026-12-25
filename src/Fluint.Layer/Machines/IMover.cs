@@ -28,7 +28,7 @@ public interface IMover
     /// <summary>Begins from rest and tells what can move.</summary>
     IReadOnlyList<MovingPart> Begin(LevelDocument document);
 
-    /// <summary>Whether anything would move by itself when time goes on.</summary>
+    /// <summary>Whether anything would move when time goes on: by itself, or when a hand pushes it, see <see cref="ILevelHand" />.</summary>
     /// <exception cref="LevelEditException">It should, but it cannot. The message says why.</exception>
     bool CanMove(LevelDocument document);
 

@@ -12,6 +12,7 @@ using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Scripts;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Machines.Commands;
 
@@ -57,8 +58,13 @@ public sealed class MachineStop(LevelWorkspace? workspace = null, IMachines? mac
 }
 
 [Command("machine-run", "Runs the machines, the loose things and the scripts on objects to an exact time, as fast as the computer can, and pauses there. An earlier time begins from the start. The same time always gives the same result.", Access = CommandAccess.Write)]
-public sealed class MachineRunTo(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<MachineRunTo.Arguments>(workspace, machines, runner, loose)
+[CommandThread(CommandThread.Caller)]
+public sealed class MachineRunTo(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, IMainThreadDispatcher? dispatcher = null)
+    : MachineCommand<MachineRunTo.Arguments>(workspace, machines, runner, loose)
 {
+    // The window draws between two pieces, and the person sees the machine run quickly.
+    private static readonly TimeSpan Piece = TimeSpan.FromMilliseconds(15);
+
     protected override CommandResult Execute(Arguments arguments)
     {
         if (arguments.To == null == (arguments.For == null))
@@ -66,8 +72,32 @@ public sealed class MachineRunTo(LevelWorkspace? workspace = null, IMachines? ma
             throw new LevelEditException("missing_parameter", "Say either --to a time or --for how long.");
         }
 
-        Runner.RunTo(Level, arguments.To ?? Level.Motion.Time + arguments.For!.Value);
-        return Answer();
+        var stop = Context.Cancellation;
+        var (level, target) = OnMain(dispatcher, () => (Level, arguments.To ?? Level.Motion.Time + arguments.For!.Value));
+        (long Step, long Version)? left = null;
+        while (!OnMain(dispatcher, () => GoOn(level, target, ref left)))
+        {
+            stop.ThrowIfCancellationRequested();
+        }
+
+        return OnMain(dispatcher, () => workspace?.Current == level ? Answer() : Answer(new { Time = target }, $"It ran to {target.ToString(CultureInfo.InvariantCulture)} s. Another level is open now."));
+    }
+
+    private bool GoOn(LevelDocument level, double target, ref (long, long)? left)
+    {
+        if (left is { } before)
+        {
+            // An edit can end the run too.
+            Runner.Update(level);
+            if (level.Motion.State != MotionState.Paused || (level.Motion.Step, level.Motion.Version) != before)
+            {
+                throw new LevelEditException("interrupted", string.Create(CultureInfo.InvariantCulture, $"It did not get to {target:0.###} s, because somebody has moved, played or stopped the machines meanwhile. {level.Motion.Message}").TrimEnd(), "Run it again when they are done.");
+            }
+        }
+
+        var isThere = Runner.RunTowards(level, target, Piece);
+        left = (level.Motion.Step, level.Motion.Version);
+        return isThere;
     }
 
     public sealed class Arguments
@@ -204,17 +234,17 @@ public sealed class MachineSpeed(LevelWorkspace? workspace = null, IMachines? ma
     }
 }
 
-[Command("machine-check", "Says what is wrong with the machines, and runs them for a while to find parts that run into each other or get stuck. Everything is put back afterwards.", Access = CommandAccess.Write)]
-public sealed class MachineCheck(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<MachineCheck.Arguments>(workspace, machines, runner, loose)
+[Command("machine-check", "Says what is wrong with the machines, and runs them for a while to find parts that run into each other or get stuck. It does that on a copy: the level stays as it is, and can be changed meanwhile.", Access = CommandAccess.Read)]
+[CommandThread(CommandThread.Caller)]
+public sealed class MachineCheck(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, IMainThreadDispatcher? dispatcher = null)
+    : MachineCommand<MachineCheck.Arguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        var report = Machines.Inspect(Level);
-        if (Level.Motion.State != MotionState.Stopped)
-        {
-            throw new LevelEditException("running", "The machines are running.", "Use machine-stop first.");
-        }
-
+        // This can take long. The window does not wait for it, and what people do with the level meanwhile does not get into it.
+        var stop = Context.Cancellation;
+        var (original, revision, level) = OnMain(dispatcher, () => (Level, Level.ContentRevision, Level.CopyToRead()));
+        var report = Machines.Inspect(level);
         var worst = new Dictionary<(string, string), (PartOverlap Overlap, double Time)>();
         string? stuck = null;
         var looks = arguments.Seconds > 0 ? arguments.Looks : 0;
@@ -224,25 +254,25 @@ public sealed class MachineCheck(LevelWorkspace? workspace = null, IMachines? ma
             {
                 try
                 {
-                    Runner.RunTo(Level, arguments.Seconds * i / looks);
+                    Runner.RunTo(level, arguments.Seconds * i / looks, stop);
                 }
                 catch (LevelEditException exception) when (exception.Code is "stuck" or "locked" or "nothing_moves")
                 {
                     stuck = exception.Message;
                 }
 
-                foreach (var overlap in Machines.Overlaps(Level))
+                foreach (var overlap in Machines.Overlaps(level, stop))
                 {
                     if (!worst.TryGetValue((overlap.First, overlap.Second), out var before) || before.Overlap.Volume < overlap.Volume)
                     {
-                        worst[(overlap.First, overlap.Second)] = (overlap, Level.Motion.Time);
+                        worst[(overlap.First, overlap.Second)] = (overlap, level.Motion.Time);
                     }
                 }
             }
         }
         finally
         {
-            Runner.Stop(Level);
+            Runner.Stop(level);
         }
 
         var overlaps = worst.Values.OrderByDescending(one => one.Overlap.Volume).ToList();
@@ -259,7 +289,13 @@ public sealed class MachineCheck(LevelWorkspace? workspace = null, IMachines? ma
         }
 
         lines.Insert(0, isFine ? string.Create(CultureInfo.InvariantCulture, $"The {report.Joints.Count} joints fit together{(looks > 0 ? $", and in {arguments.Seconds} s nothing ran into anything" : "")}.") : "Something is wrong:");
-        return Answer(new { Fine = isFine, report.Freedom, report.Problems, Stuck = stuck, Overlaps = overlaps.Select(one => new { one.Overlap, one.Time }) }, string.Join('\n', lines));
+        var change = OnMain(dispatcher, () => !workspace!.Documents.Contains(original) ? "The level was closed meanwhile." : original.ContentRevision != revision ? "The level was changed meanwhile. This is about how it was when the check began." : null);
+        if (change != null)
+        {
+            lines.Add(change);
+        }
+
+        return Answer(new { Fine = isFine, Changed = change != null ? true : (bool?)null, report.Freedom, report.Problems, Stuck = stuck, Overlaps = overlaps.Select(one => new { one.Overlap, one.Time }) }, string.Join('\n', lines));
     }
 
     public sealed class Arguments

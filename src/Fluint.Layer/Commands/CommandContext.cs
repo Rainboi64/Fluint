@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Threading;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Layer.Commands;
 
@@ -45,8 +46,9 @@ public sealed class CommandContext
     /// <param name="caller">Who asked for the command.</param>
     /// <param name="runTokens">Runs another command for <paramref name="caller" /> with console words.</param>
     /// <param name="runJson">The same, with a JSON object.</param>
+    /// <param name="cancellation">See <see cref="Cancellation" />.</param>
     public CommandContext(CommandCaller caller, Func<string, IReadOnlyList<string>, CommandResult> runTokens,
-        Func<string, JsonElement, CommandResult> runJson)
+        Func<string, JsonElement, CommandResult> runJson, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(runTokens);
@@ -55,6 +57,7 @@ public sealed class CommandContext
         Caller = caller;
         _runTokens = runTokens;
         _runJson = runJson;
+        Cancellation = cancellation;
     }
 
     /// <summary>
@@ -77,6 +80,46 @@ public sealed class CommandContext
     public CommandCaller Caller
     {
         get;
+    }
+
+    /// <summary>The name of the command that runs, or null when nobody has said it. For messages.</summary>
+    public string Command
+    {
+        get;
+        private init;
+    }
+
+    /// <summary>
+    ///     Cancelled when the caller does not want the answer any more. A command that takes long asks now and then and ends with
+    ///     <see cref="OperationCanceledException" />. One that has not begun by then does not begin.
+    /// </summary>
+    public CancellationToken Cancellation
+    {
+        get;
+    }
+
+    /// <summary>The same call, for this command of it.</summary>
+    public CommandContext For(string command)
+    {
+        return new CommandContext(Caller, _runTokens, _runJson, Cancellation) { Command = command };
+    }
+
+    /// <summary>
+    ///     For a command on the thread of its caller: does the part that needs the main thread there, as this call. Here when there is no
+    ///     such thread, or this is it.
+    /// </summary>
+    /// <param name="dispatcher">Null when no loaded module provides it.</param>
+    /// <param name="function">Has to return quickly: the window stands still until it does.</param>
+    public T OnMain<T>(IMainThreadDispatcher dispatcher, Func<T> function)
+    {
+        ArgumentNullException.ThrowIfNull(function);
+        return dispatcher == null || dispatcher.IsMainThread ? function() : dispatcher.Invoke(() =>
+        {
+            using (Enter(this))
+            {
+                return function();
+            }
+        });
     }
 
     /// <summary>

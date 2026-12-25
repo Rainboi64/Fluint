@@ -78,6 +78,8 @@ While the level plays, you can take everything that moves: a crank, a pendulum, 
 - **Letting go throws it.** The point leaves with the speed that the mouse had in the last 0.07 seconds. A mouse that has rested throws nothing. On joints the point gets what they allow: a wheel spins, a slider slides, and everything that is joined goes along.
 - **Not faster than 25 m/s and ten turns a second**, so that nothing comes through a wall.
 - A click without a drag still selects.
+- A level with nothing but joints can play too, without a motor and without anything loose. Nothing moves until you take it. Only where the joints leave nothing free, Play says so.
+- When the copies of a [repeat](repeat.md) are loose by themselves, the mouse takes each of them. `machine-fling` can only name the block that is repeated.
 
 What happens then depends on the machine:
 
@@ -121,10 +123,10 @@ A hinge without `at` and `axis` goes where both parts have something round on on
 | Command | Access | |
 |---|---|---|
 | `machine-status` | Read | all joints with angle, place, speed, motor and forces, how many things are loose, and what is wrong |
-| `machine-check` | Write | the same, and runs the machine for a while to find parts that run into each other. Puts everything back |
+| `machine-check` | Read | the same, and [runs a copy of the machine](#checking-a-machine) for a while to find parts that run into each other |
 | `machine-axes <object>` | Read | the round edges and holes of an object |
 | `machine-play`, `machine-pause`, `machine-stop` | Write | in time with the clock |
-| `machine-run --to 10` | Write | to an exact time, as fast as the computer can. Or `--for 2.5` from now |
+| `machine-run --to 10` | Write | to an exact time, as fast as the computer can. Or `--for 2.5` from now. The window goes on drawing, so you see it run. Whoever moves, plays or stops the machines meanwhile ends it |
 | `machine-read <joint>` | Read | the exact angle or place, the speed and the forces. With `--object crate` where an object is now |
 | `machine-keep` | Write | writes where the [loose things](loose-things.md) lie, and [what scripts have done](shared-values.md#play-stop-and-keeping-it), into the level |
 | `machine-drive <joint> <value>` | Write | turns the joint to an angle or moves it to a place, and everything else along. Pauses the run |
@@ -132,6 +134,12 @@ A hinge without `at` and `axis` goes where both parts have something round on on
 | `machine-speed <joint> <speed>` | Write | another speed until Stop, without changing the level |
 
 `level-picture` shows the parts where they are now. `level-check` has the problems of joints too: gears that are too far apart for their teeth, joints with a missing part, and joints that hold each other so that nothing can turn, and parts without a weight in a machine that needs it.
+
+### Checking a machine
+
+`machine-check --seconds 4 --looks 48` runs four seconds and looks 48 times for parts that are inside each other. It does that with a copy of the level, beside the window: nothing moves in the views, and you can go on editing and playing. When the level has changed or was closed meanwhile, the answer says so; it is then about how the level was when the check began. An agent that does not want the answer any more can cancel it.
+
+An engine with 13 moving parts and 21 joints takes about a second for this.
 
 `samples/machines/engine.json` is the engine above as operations for `level-edit`, and `samples/machines/two-winches.json` the two winches.
 
@@ -141,6 +149,7 @@ A hinge without `at` and `axis` goes where both parts have something round on on
 
 ```csharp
 runner.RunTo(level, 10);                            // Ten seconds, as fast as the computer can.
+while (!runner.RunTowards(level, 20, atMost)) { }   // The same in pieces, so that a window can draw between them.
 var angle = machines.Read(level, crank).Value;      // In degrees.
 machines.SetSpeed(level, crank, 30);                // Until Stop; the level still says 60.
 machines.Drive(level, crank, 90);                   // To an exact place. Time stands still.
@@ -160,6 +169,8 @@ runner.Stop(level);                                 // Everything is back in its
 
 `LevelMotion` is plain data in `Fluint.Layer`, so a machine goes on when the module that runs it is [replaced](module-hot-swap.md).
 
+A run belongs to the level it is in, and the level to one thread. So something that takes long, such as `IMachines.Overlaps` again and again, takes a `LevelDocument.CopyToRead()` to another thread and lets the copy run there.
+
 The views draw a part that moves like a [copy](drawing.md): its shape goes to the graphics card once, and then only its place.
 
 Two contracts of the map editor are new and not only for machines: `IMapOverlay` shows something in the views whatever tool is active, and `IObjectDetails` adds a section to Details for components of a module.
@@ -171,6 +182,10 @@ Every part hangs on another one by one joint, back to the level. So one number p
 At each step the motors give their numbers from the time that has gone by, not from the step before. The others are solved so that all equations are true. Gears are plain sums and need no solving. Nothing is added up from small movements, so **no error can grow**, however long it runs. All of this is in double precision.
 
 When there are more joints than are needed, such as two rails for one drawer, the superfluous ones are left out as long as they agree. When they do not, the message names them.
+
+### Parts inside each other
+
+Two parts are compared by the exact volume that they share. Seen from above, each triangle of a block stands on a column. The columns under faces that look up count, those under faces that look down count less than nothing, and what is left is the block. Two columns share a piece of the plan and the height above it, which is a short calculation. So round parts with a thousand triangles, one in the other like a piston in its bore, take a few thousandths of a second. A pin is always a little inside of its hole; what two parts share at rest is known and does not count.
 
 ### With weight
 

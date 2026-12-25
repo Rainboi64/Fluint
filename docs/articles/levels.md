@@ -139,6 +139,10 @@ A face stays the one face that was made, whatever its number of corners, also wh
 | `prefab` | copies of [prefabs](prefabs.md) that cannot be shown | none | |
 | `material` | [materials](materials.md) in use whose file is damaged or has a mistake | none | a material without a file, because it needs none |
 
+Checking, describing, drawing and exporting take long in a large level. They look at a copy of it, and the window goes on. Only a picture of a level that runs is drawn from the level itself.
+
+When a command keeps the window from drawing for more than half a second, the log names it: *The window stood still for 730 ms, because the command 'level-save' ran on the main thread.*
+
 The limits are what is comfortable for a person, not a building code. The door and stairs rules recognise shapes, so an unusual one can be missed. "Nothing found" means that these rules found nothing.
 
 ## Colours

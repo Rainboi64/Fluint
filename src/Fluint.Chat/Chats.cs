@@ -316,7 +316,7 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
 
         var descriptor = _gateway.List(answer.Caller).FirstOrDefault(offered => offered.Descriptor.Name == command)?.Descriptor;
         return TextOf(await NoteAsync(answer, answer.Caller, command, input, mistake == null && descriptor != null ? descriptor.Thread : CommandThread.Main,
-            () => mistake != null ? CommandResult.Error(mistake) : _gateway.Invoke(answer.Caller, command, arguments)).ConfigureAwait(false));
+            () => mistake != null ? CommandResult.Error(mistake) : _gateway.Invoke(answer.Caller, command, arguments, answer.Stopping)).ConfigureAwait(false));
     }
 
     /// <summary>Runs a command and notes with the answer that it ran and what it changed.</summary>
