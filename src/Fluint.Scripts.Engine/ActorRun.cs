@@ -32,12 +32,14 @@ internal sealed class ActorRun : IDisposable
     private const int MostRounds = 256;
 
     private readonly List<Actor> _actors = [];
+    private readonly Dictionary<string, CheckedScript> _checked = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Rules> _rules = new(StringComparer.Ordinal);
     private readonly LevelDocument _document;
     private readonly IFlowGridFactory _grids;
     private readonly Dictionary<string, ScriptJoint?> _joints = new(StringComparer.Ordinal);
     private readonly Lock _jointsGate = new();
     private readonly FlowLimits _limits;
+    private readonly SharedHub _shared;
     private readonly IMachines? _machines;
     private readonly List<ScriptSignal> _news = [];
     private readonly IFlowScheduler _scheduler;
@@ -52,6 +54,7 @@ internal sealed class ActorRun : IDisposable
     {
         (_document, _stage, _scripts, _scheduler, _grids, _machines, _files) = (document, stage, scripts, scheduler, grids, machines, files);
         _limits = scripts.LimitsOf(null);
+        _shared = new SharedHub(document, grids, scheduler, _limits, _limits.CoresFor(null));
         _revision = document.ContentRevision;
         AddNew();
     }
@@ -82,6 +85,59 @@ internal sealed class ActorRun : IDisposable
             .. _actors.Select(actor => new ActorStatus(actor.Who?.Owner is { } owner ? _document.IdOf(owner) : StableId.None, actor.Who?.Name ?? "", actor.Path, actor.Settings, actor.Problems,
                 plays && actor.Simulation is { } simulation ? simulation.Variables(true) : []))
         ];
+    }
+
+    public IReadOnlyList<SharedGrid> Grids => _shared.Grids;
+
+    /// <summary>Every value of the level, with everybody who has to do with it.</summary>
+    /// <param name="surfaces">The scripts of materials that surfaces are made of.</param>
+    public IReadOnlyList<SharedValueReport> Values(IEnumerable<(string Path, CheckedScript Script, StableId Object, string Name)> surfaces)
+    {
+        _ = _shared.Grids; // Reads the level when no script has asked yet.
+        var users = new Dictionary<string, List<SharedValueUser>>(StringComparer.Ordinal);
+        foreach (var actor in _actors)
+        {
+            if (_checked.GetValueOrDefault(actor.Path) is { } script)
+            {
+                Add(script, actor.Path, actor.Who?.Owner is { } owner ? _document.IdOf(owner) : StableId.None, actor.Who?.Name ?? "");
+            }
+        }
+
+        foreach (var (path, script, id, name) in surfaces)
+        {
+            Add(script, path, id, name);
+        }
+
+        return
+        [
+            .. _shared.Values.OrderBy(value => value.Name, StringComparer.Ordinal).Select(value => new SharedValueReport(value.Value, value.IsInLevel, value.Field == null ? ScriptTypes.Write(value.Now) : null,
+                CountOf(value), users.GetValueOrDefault(value.Name) ?? [], [.. value.Conflicts.Values]))
+        ];
+
+        void Add(CheckedScript script, string path, StableId id, string name)
+        {
+            var uses = SharedUses.Of(script);
+            for (var i = 0; i < uses.Length; i++)
+            {
+                if (!script.Variables[i].IsShared)
+                {
+                    continue;
+                }
+
+                if (!users.TryGetValue(script.Variables[i].Name, out var list))
+                {
+                    users.Add(script.Variables[i].Name, list = []);
+                }
+
+                list.Add(new SharedValueUser(path, id, name, uses[i].HasFlag(SharedUse.Reads), uses[i].HasFlag(SharedUse.Sets), uses[i].HasFlag(SharedUse.Adds)));
+            }
+        }
+
+        // At rest nothing is made only to be counted.
+        int CountOf(HubValue value)
+        {
+            return value.Field == null ? 0 : (value.Cells ?? _document.Values.AtRest(value.Name))?.Cells is { } cells ? ScriptSimulation.CountOf(cells) : 0;
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -132,11 +188,23 @@ internal sealed class ActorRun : IDisposable
             return actor;
         }
 
-        var hasGrid = program.Script.Grid != null;
-        actor.Simulation = new ScriptSimulation(_stage.From(who?.Copies ?? []), hasGrid ? _grids.Create(program.Script.Grid!) : null, FlowDice.Mix(FlowDice.Mix((ulong)index, path), who?.Name ?? ""), actor.Settings, _limits,
-            _scheduler, hasGrid ? _limits.CoresFor(null) : 1, _cancel.Token) { Home = actor };
+        if (_shared.Bring(program.Script, Title(actor), out var links) is { } conflict)
+        {
+            actor.Fault = conflict;
+            return actor;
+        }
+
+        var grid = links != null ? links.Grid : program.Script.Grid;
+        actor.Simulation = new ScriptSimulation(_stage.From(who?.Copies ?? []), grid == null ? null : _grids.Create(grid), FlowDice.Mix(FlowDice.Mix((ulong)index, path), who?.Name ?? ""), actor.Settings, _limits,
+            _scheduler, HasCells(program) ? _limits.CoresFor(null) : 1, _cancel.Token) { Home = actor, Links = links };
         actor.Simulation.Use(program);
         return actor;
+    }
+
+    // Whether it does something for every cell, so that it is worth to share the work of it alone.
+    private static bool HasCells(ScriptProgram program)
+    {
+        return program.Events.Any(one => one.Event.Each == ScriptEach.Cell);
     }
 
     private Rules RulesOf(string path)
@@ -165,6 +233,11 @@ internal sealed class ActorRun : IDisposable
     {
         var read = new Dictionary<string, ScriptDocument>(StringComparer.Ordinal);
         var program = _scripts.Compile(path, document, _limits, read, out var problems);
+        if (program != null)
+        {
+            _checked[path] = program.Script;
+        }
+
         if (program != null && (program.Events.Count == 0 || program.Events.Any(one => one.Event.Grows.Length > 0)))
         {
             problems =
@@ -226,9 +299,11 @@ internal sealed class ActorRun : IDisposable
 
                 do
                 {
+                    due.ForEach(actor => actor.Simulation!.Links?.Prepare());
                     Calculate(due);
                     if (due.Find(actor => actor.Fault != null) is { } failed)
                     {
+                        _shared.Discard(LinksOf(due));
                         return Say(failed, failed.Fault!);
                     }
 
@@ -237,10 +312,12 @@ internal sealed class ActorRun : IDisposable
                         // One before it may have taken its object away.
                         if (!actor.Try(simulation => simulation.Finish()))
                         {
+                            _shared.Discard(LinksOf(due));
                             return Say(actor, actor.Fault!);
                         }
                     }
 
+                    _shared.Commit(LinksOf(due));
                     due = due.FindAll(actor => actor.Simulation!.HasMore);
                 } while (due.Count > 0);
 
@@ -253,7 +330,7 @@ internal sealed class ActorRun : IDisposable
             }
 
             // Now and not only when somebody looks, because what is loose meets it in this step.
-            _stage.Show();
+            Show();
             return null;
         }
         finally
@@ -262,10 +339,15 @@ internal sealed class ActorRun : IDisposable
         }
     }
 
+    private static List<SharedLinks> LinksOf(List<Actor> actors)
+    {
+        return [.. actors.Select(actor => actor.Simulation!.Links).OfType<SharedLinks>()];
+    }
+
     private void Calculate(List<Actor> due)
     {
-        // One with a grid shares its own work.
-        var small = due.FindAll(actor => actor.Simulation!.Grid == null);
+        // One that does something for every cell shares its own work.
+        var small = due.FindAll(actor => !actor.HasCells);
         var parts = (small.Count + Together - 1) / Together;
         _scheduler.Run(parts, parts < 2 ? 1 : _limits.CoresFor(null), (part, _) =>
         {
@@ -274,7 +356,7 @@ internal sealed class ActorRun : IDisposable
                 small[i].Try(simulation => simulation.Calculate());
             }
         });
-        foreach (var actor in due.Where(actor => actor.Simulation!.Grid != null))
+        foreach (var actor in due.Where(actor => actor.HasCells))
         {
             actor.Try(simulation => simulation.Calculate());
         }
@@ -283,6 +365,7 @@ internal sealed class ActorRun : IDisposable
     public void Show()
     {
         _stage.Show();
+        _shared.Show();
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -447,7 +530,7 @@ internal sealed class ActorRun : IDisposable
         }
 
         _revision = _document.ContentRevision;
-        if (_stage.Update() is { } reason)
+        if ((_stage.Update() ?? _shared.Update()) is { } reason)
         {
             return reason;
         }
@@ -485,8 +568,10 @@ internal sealed class ActorRun : IDisposable
         foreach (var actor in _actors)
         {
             actor.Simulation?.Use(null);
+            actor.Simulation?.Links = null; // It knows the script.
         }
 
+        _checked.Clear();
         foreach (var (path, rules) in _rules.ToList())
         {
             _rules[path] = rules with { Program = null };
@@ -511,7 +596,7 @@ internal sealed class ActorRun : IDisposable
             return;
         }
 
-        if (keepsOld && old.Document is { } before && rules.Document is { } now && before.Grid != now.Grid)
+        if (keepsOld && old.Document is { } before && rules.Document is { } now && (before.Grid, before.GridName) != (now.Grid, now.GridName))
         {
             _rules[path] = old with { Problems = [new FlowProblem("", "The grid cannot change while the level plays.", "Stop the level and play it again.")] };
             return;
@@ -526,8 +611,40 @@ internal sealed class ActorRun : IDisposable
         foreach (var actor in _actors.Where(actor => actor.Path == path))
         {
             actor.Fault = null;
-            actor.Simulation?.Use(rules.Program);
+            if (actor.Simulation is not { } simulation)
+            {
+                continue;
+            }
+
+            if (rules.Program is { } program)
+            {
+                actor.Fault = _shared.Bring(program.Script, Title(actor), out var links);
+                simulation.Links = links;
+                Fit(simulation, links != null ? links.Grid : program.Script.Grid);
+            }
+
+            simulation.Use(actor.Fault == null ? rules.Program : null);
         }
+    }
+
+    /// <summary>Gives a script that has other variables in its cells than before a grid for them. What it knew already stays.</summary>
+    private void Fit(ScriptSimulation simulation, FlowGridInfo? info)
+    {
+        if (info == null || simulation.Grid is not { } old || old.Info.Layers.SequenceEqual(info.Layers))
+        {
+            return;
+        }
+
+        var grid = _grids.Create(info);
+        for (var i = 0; i < info.Layers.Length; i++)
+        {
+            if (old.Info.Layers.IndexOf(info.Layers[i]) is >= 0 and var before)
+            {
+                Array.Copy(old.CellsOf(before), grid.CellsOf(i), (int)info.CellCount);
+            }
+        }
+
+        simulation.Grid = grid;
     }
 
     public void Dispose()
@@ -593,6 +710,9 @@ internal sealed class ActorRun : IDisposable
         {
             return run.RulesOf(path).Program?.Events.Any(one => one.Event.On == signal) == true;
         }
+
+        /// <summary>Whether it does something for every cell.</summary>
+        public bool HasCells => run.RulesOf(path).Program is { } program && ActorRun.HasCells(program);
 
         public long? Next => Simulation?.Next + Born;
 

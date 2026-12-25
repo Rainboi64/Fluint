@@ -34,7 +34,7 @@ internal sealed class FlowGrid : IFlowGridStore
     // Small enough that a core has the piece in its cache.
     private const int Region = 1 << 16;
 
-    private readonly byte[] _claimed;
+    private byte[] _claimed = []; // Only made for who writes this way.
     private readonly ILayer[] _layers;
     private byte _stamp;
 
@@ -42,7 +42,6 @@ internal sealed class FlowGrid : IFlowGridStore
     {
         Info = info;
         var count = checked((int)info.CellCount);
-        _claimed = new byte[count];
         _layers = info.Layers.Select(ILayer (layer) => layer.Type switch
         {
             FlowLayerType.Small => new Layer<byte>(count, value => (byte)Math.Clamp(Rounded(value), 0, 255)),
@@ -103,6 +102,11 @@ internal sealed class FlowGrid : IFlowGridStore
         if (writes.Count == 0)
         {
             return;
+        }
+
+        if (_claimed.Length == 0)
+        {
+            _claimed = new byte[Info.CellCount];
         }
 
         if (++_stamp == 0)

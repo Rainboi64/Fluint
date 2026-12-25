@@ -80,16 +80,17 @@ internal sealed partial class ScriptSimulation
             part.Clear(_slots.Length);
 
             // The only cell that it can write to at once is its own.
-            var before = one.Writes.Select(variable => _nextCells[variable]!.GetValue(index)).ToList();
+            var written = one.Writes.SelectMany(variable => new[] { _nextCells[variable], _marks[variable], _adds[variable] }).OfType<Array>().ToList();
+            var before = written.Select(cells => cells.GetValue(index)).ToList();
             try
             {
-                code.Run(new ScriptFrame(this, _telling, slots, _cells, next) { Seed = SeedOf(one), Ids = ids, News = news, Part = part, Steps = steps }, index, index + 1);
+                code.Run(new ScriptFrame(this, _telling, slots, _cells, next, _marks, _adds) { Seed = SeedOf(one), Ids = ids, News = news, Part = part, Steps = steps }, index, index + 1);
             }
             finally
             {
                 for (var i = 0; i < before.Count; i++)
                 {
-                    _nextCells[one.Writes[i]]!.SetValue(before[i], index);
+                    written[i].SetValue(before[i], index);
                 }
             }
 

@@ -68,6 +68,12 @@ internal sealed class ScriptPart
         get;
     } = [];
 
+    /// <summary>What happens to cells that belong to the level, other than the own one.</summary>
+    public List<SharedWrite> Shared
+    {
+        get;
+    } = [];
+
     /// <param name="variables">How many the script has now.</param>
     public void Clear(int variables)
     {
@@ -87,6 +93,7 @@ internal sealed class ScriptPart
         Signals.Clear();
         Speeds.Clear();
         CellAdds.Clear();
+        Shared.Clear();
         _latest.Clear();
         foreach (var output in Cells.Values)
         {
@@ -113,10 +120,16 @@ internal sealed class ScriptPart
 /// <remarks>The fields are read and written by the code that <see cref="BodyCompiler" /> makes.</remarks>
 internal sealed class ScriptFrame : IScript, IScriptChanges
 {
+    /// <summary>For variables of the level: what is added to the cells, by variable.</summary>
+    public readonly Array?[] Adds;
+
     /// <summary>The cells as they were before this moment, by variable.</summary>
     public readonly Array?[] Cells;
 
     public readonly Delegate[] Functions;
+
+    /// <summary>For variables of the level: 1 for the cells that are set, by variable.</summary>
+    public readonly byte[]?[] Marks;
 
     /// <summary>The cells as they will be, by variable.</summary>
     public readonly Array?[] Next;
@@ -125,7 +138,7 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
     public readonly Slot?[] Slots;
 
     /// <summary>For boxes that look at many cells.</summary>
-    public readonly object[] Views;
+    public readonly object?[] Views;
 
     private readonly ScriptProgram _program;
     private readonly ScriptSimulation _run;
@@ -162,7 +175,7 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
     /// <summary>Where the code that tells what it does writes that down. No other code looks at it.</summary>
     public ScriptTracer.Steps Steps = null!;
 
-    public ScriptFrame(ScriptSimulation run, ScriptProgram program, Slot?[] slots, Array?[] cells, Array?[] next)
+    public ScriptFrame(ScriptSimulation run, ScriptProgram program, Slot?[] slots, Array?[] cells, Array?[] next, byte[]?[]? marks = null, Array?[]? adds = null)
     {
         _run = run;
         _program = program;
@@ -173,8 +186,16 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         Slots = slots;
         Cells = cells;
         Next = next;
-        Views = [.. program.Views.Select(view => Activator.CreateInstance(view.Clr, run.Grid!, program.Script.Variables[view.Variable].Layer)!)];
-        Forgets = [.. Views.Select(view => view.GetType().GetMethod(nameof(ScriptCells<int>.Forget))!.CreateDelegate<Action>(view))];
+        (Marks, Adds) = (marks ?? [], adds ?? []);
+        Views = [.. program.Views.Select(ViewOf)];
+        Forgets = [.. Views.OfType<object>().Select(view => view.GetType().GetMethod(nameof(ScriptCells<int>.Forget))!.CreateDelegate<Action>(view))];
+    }
+
+    private object? ViewOf(CheckedValue.AllCells view)
+    {
+        return view.Variable < 0 ? null // Nobody has said which.
+            : _program.Script.Variables[view.Variable].IsShared ? Activator.CreateInstance(view.Clr, _run.Links!.View(view.Variable), 0)
+            : Activator.CreateInstance(view.Clr, _run.Grid!, _program.Script.Variables[view.Variable].Layer);
     }
 
     /// <summary>Tells the views that cells have changed.</summary>
@@ -182,6 +203,9 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
     {
         get;
     }
+
+    /// <summary>For events that skip empty cells.</summary>
+    public NearCells? Near;
 
     /// <summary>Whether it is in the code of a script right now.</summary>
     public volatile bool IsWorking;
@@ -269,6 +293,34 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
     public ScriptColor ImageAt(string file, Pose on, double width, double height)
     {
         return Images(file) is { } image ? ScriptMath.Image(image, on.Position.X / width, on.Position.Y / height) : new ScriptColor(1, 1, 1);
+    }
+
+    /// <summary>For a surface: what a variable that cells have is at the point that is looked at.</summary>
+    public Func<int, double> AtPoint
+    {
+        get;
+        init;
+    } = _ => 0;
+
+    public ScriptSurfaceCompiler.Point? At
+    {
+        get;
+        init;
+    }
+
+    public double ReadAtPoint(int variable)
+    {
+        return AtPoint(variable);
+    }
+
+    /// <summary>Changes another cell of the level than the own one.</summary>
+    public void Share(int variable, int cell, double value, bool isAdded)
+    {
+        if (cell >= 0)
+        {
+            CheckCount(Part.Shared.Count, _run.Limits.ThingsPerWire);
+            Part.Shared.Add(new SharedWrite(variable, cell, value, isAdded));
+        }
     }
 
     /// <summary>Sets another cell than the own one, when everybody else has run.</summary>

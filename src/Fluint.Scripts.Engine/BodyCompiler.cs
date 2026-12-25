@@ -740,6 +740,12 @@ internal sealed class BodyCompiler
             return Place(box.Variable);
         }
 
+        if (variable.IsShared && _compiler.Script.Surface >= 0)
+        {
+            var there = Call(_frame, nameof(ScriptFrame.ReadAtPoint), Expression.Constant(box.Variable));
+            return variable.Type == ScriptTypes.Truth ? Expression.GreaterThanOrEqual(there, Expression.Constant(0.5)) : variable.Type == ScriptTypes.Whole ? Static(nameof(ScriptMath.ToWhole), there) : there;
+        }
+
         var cells = CellsOf(nameof(ScriptFrame.Cells), box.Variable);
         Expression value = IsOwn(box, 0) ? Expression.ArrayIndex(cells, _own) : Static(nameof(ScriptMath.ReadCell), cells, Expression.Property(inputs[0], nameof(ScriptCell.Number)));
         return variable.Type == ScriptTypes.Truth ? Expression.NotEqual(value, Expression.Constant((byte)0)) : variable.Type == ScriptTypes.Number ? Expression.Convert(value, typeof(double)) : value;
@@ -759,8 +765,21 @@ internal sealed class BodyCompiler
                 return;
             }
 
+            if (variable is { IsShared: true, Per: ScriptPer.Script })
+            {
+                var slot = SlotOf(box.Variable);
+                code.Statements.Add(isIncrease ? Call(slot, nameof(Slot.Raise), Expression.Convert(inputs[0], typeof(double))) : Call(slot, nameof(Slot<int>.Put), inputs[0]));
+                return;
+            }
+
             var place = Place(box.Variable);
             code.Statements.Add(Expression.Assign(place, isIncrease ? Sum(place, inputs[0]) : inputs[0]));
+            return;
+        }
+
+        if (variable.IsShared && _each == ScriptEach.Cell && IsOwn(box, 1))
+        {
+            ShareOwn(box.Variable, inputs[0], isIncrease, code);
             return;
         }
 
@@ -776,7 +795,35 @@ internal sealed class BodyCompiler
 
         code.Statements.Add(NoteBox(box));
         Expression amount = inputs[0].Type == typeof(bool) ? Expression.Condition(inputs[0], Expression.Constant(1.0), Expression.Constant(0.0)) : Expression.Convert(inputs[0], typeof(double));
+        if (variable.IsShared)
+        {
+            code.Statements.Add(Call(_frame, nameof(ScriptFrame.Share), Expression.Constant(box.Variable), Expression.Property(inputs[1], nameof(ScriptCell.Number)), amount, Expression.Constant(isIncrease)));
+            return;
+        }
+
         code.Statements.Add(Call(_frame, isIncrease ? nameof(ScriptFrame.AddTo) : nameof(ScriptFrame.Send), Expression.Constant(box.Variable), Expression.Property(inputs[1], nameof(ScriptCell.Number)), amount));
+    }
+
+    /// <summary>Writes down what should happen to the own cell. It happens when all scripts are done.</summary>
+    private void ShareOwn(int variable, Expression input, bool isIncrease, Code code)
+    {
+        var type = Variables[variable].Type;
+        var adds = type == ScriptTypes.Truth ? null : Expression.ArrayAccess(CellsOf(nameof(ScriptFrame.Adds), variable), _own);
+        if (isIncrease)
+        {
+            var sum = Expression.Add(Expression.Convert(adds!, typeof(double)), Expression.Convert(input, typeof(double)));
+            code.Statements.Add(Expression.Assign(adds!, Static(type == ScriptTypes.Whole ? nameof(ScriptMath.ToWhole) : nameof(ScriptMath.ToCell), sum)));
+            return;
+        }
+
+        var marks = Hold(("marks", variable), Expression.ArrayIndex(Expression.Field(_frame, nameof(ScriptFrame.Marks)), Expression.Constant(variable)));
+        code.Statements.Add(Expression.Assign(Expression.ArrayAccess(marks, _own), Expression.Constant((byte)1)));
+        code.Statements.Add(Expression.Assign(Expression.ArrayAccess(CellsOf(nameof(ScriptFrame.Next), variable), _own),
+            type == ScriptTypes.Truth ? Expression.Condition(input, Expression.Constant((byte)1), Expression.Constant((byte)0)) : type == ScriptTypes.Number ? Static(nameof(ScriptMath.ToCell), input) : input));
+        if (adds != null)
+        {
+            code.Statements.Add(Expression.Assign(adds, Expression.Default(adds.Type))); // What the same run has added before is over.
+        }
     }
 
     private bool IsOwn(CheckedBox box, int input)
@@ -817,8 +864,13 @@ internal sealed class BodyCompiler
 
     private MemberExpression SlotValue(int variable)
     {
+        return Expression.Field(SlotOf(variable), nameof(Slot<int>.Value));
+    }
+
+    private ParameterExpression SlotOf(int variable)
+    {
         var type = typeof(Slot<>).MakeGenericType(Variables[variable].Type.Clr);
-        return Expression.Field(Hold(("slot", variable), Expression.Convert(Expression.ArrayIndex(Expression.Field(_frame, nameof(ScriptFrame.Slots)), Expression.Constant(variable)), type)), nameof(Slot<int>.Value));
+        return Hold(("slot", variable), Expression.Convert(Expression.ArrayIndex(Expression.Field(_frame, nameof(ScriptFrame.Slots)), Expression.Constant(variable)), type));
     }
 
     // ---------------------------------------------------------------------------------------------------------

@@ -56,8 +56,9 @@ public interface IMaterialScripts : IModule
     /// <param name="material">The material.</param>
     /// <param name="points">The points.</param>
     /// <param name="looks">Gets one for each point.</param>
+    /// <param name="valueOf">Says what a value of the level is at a place, as for <see cref="ScriptLooks" />.</param>
     /// <returns>False when the material has no script that works.</returns>
-    bool Calculate(string material, ReadOnlySpan<ScriptPoint> points, Span<ScriptLook> looks);
+    bool Calculate(string material, ReadOnlySpan<ScriptPoint> points, Span<ScriptLook> looks, Func<string, Vector3, double?>? valueOf = null);
 }
 
 /// <summary>What a script makes of a material. Only text and numbers. Two are equal when they look the same.</summary>

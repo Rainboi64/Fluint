@@ -69,16 +69,52 @@ internal abstract class Slot
 
     /// <summary>For a number: adds to it.</summary>
     public abstract void Add(double by);
+
+    // For a value of the level. The script sees what it does itself at once, and the others when the moment is over.
+
+    /// <summary>What was added since it was set last.</summary>
+    public double Added;
+
+    /// <summary>What it was set to, or null.</summary>
+    public abstract object? SetTo
+    {
+        get;
+    }
+
+    public bool WasSet;
+
+    /// <summary>Adds to a value of the level.</summary>
+    public void Raise(double by)
+    {
+        Add(by);
+        Added += by;
+    }
+
+    /// <summary>The next moment begins with nothing that was done.</summary>
+    public void Forget()
+    {
+        (Added, WasSet) = (0, false);
+    }
 }
 
 internal sealed class Slot<T> : Slot
 {
+    private T _setTo = default!;
+
     public T Value = default!;
 
     public override object Boxed
     {
         get => Value!;
         set => Value = (T)value;
+    }
+
+    public override object? SetTo => WasSet ? _setTo : null;
+
+    /// <summary>Sets a value of the level.</summary>
+    public void Put(T value)
+    {
+        (Value, _setTo, WasSet, Added) = (value, value, true, 0);
     }
 
     public override void Add(double by)

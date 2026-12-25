@@ -53,6 +53,8 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
     private Dictionary<string, Kept> _kept = new(StringComparer.Ordinal);
     private long?[] _next = [];
     private Array?[] _nextCells = [];
+    private Array?[] _adds = [];
+    private byte[]?[] _marks = [];
     private long _nowBefore;
     private int _partsUsed;
     private ScriptProgram? _program;
@@ -81,6 +83,13 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
     {
         get;
         init;
+    }
+
+    /// <summary>What it has to do with the values of the level, or null when it has none of them. It is set before the rules.</summary>
+    public SharedLinks? Links
+    {
+        get;
+        set;
     }
 
     /// <summary>What a living thing grows from, or null on a level.</summary>
@@ -187,9 +196,11 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
         }
 
         var variables = next.Script.Variables;
-        _slots = [.. variables.Select(variable => variable.Per == ScriptPer.Script ? Slot.For(variable.Type, FirstValueOf(variable)) : null)];
+        _slots = [.. variables.Select((variable, i) => variable.Per != ScriptPer.Script ? null : variable.IsShared ? Links!.SlotAt(i) : Slot.For(variable.Type, FirstValueOf(variable)))];
         _cells = new Array?[variables.Length];
         _nextCells = new Array?[variables.Length];
+        _marks = new byte[]?[variables.Length];
+        _adds = new Array?[variables.Length];
         _before = [];
         _frames = new ScriptFrame?[cores];
         foreach (var variable in variables.Where(variable => variable.Layer >= 0 && _filled.Add($"{variable.Name} {variable.Type}")))
@@ -219,7 +230,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
             return;
         }
 
-        _kept = program.Script.Variables.Select((variable, i) => (variable, i)).Where(pair => _slots[pair.i] != null)
+        _kept = program.Script.Variables.Select((variable, i) => (variable, i)).Where(pair => _slots[pair.i] != null && !pair.variable.IsShared)
             .ToDictionary(pair => pair.variable.Name, pair => new Kept(pair.variable.Type, _slots[pair.i]!.Boxed, pair.variable.IsSet), StringComparer.Ordinal);
     }
 
@@ -306,7 +317,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
 
         var variables = _program!.Script.Variables;
         Slot?[] slots = [.. _slots.Select((slot, i) => variables[i].Per == ScriptPer.Run ? Slot.For(variables[i].Type, variables[i].Default) : slot)];
-        return _frames[worker] = new ScriptFrame(this, _program, slots, _cells, _nextCells);
+        return _frames[worker] = new ScriptFrame(this, _program, slots, _cells, _nextCells, _marks, _adds);
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -316,6 +327,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
     public void Calculate()
     {
         _nowBefore = Now;
+        Look();
         _before = [.. _slots.Select(slot => slot?.Boxed)];
         try
         {
@@ -332,6 +344,22 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
         {
             GoBack();
             throw;
+        }
+    }
+
+    /// <summary>Sees everything as it is now.</summary>
+    private void Look()
+    {
+        Links?.Look();
+        foreach (var forget in _frames.Where(frame => frame != null).SelectMany(frame => frame!.Forgets))
+        {
+            forget();
+        }
+
+        var variables = _program!.Script.Variables;
+        for (var i = 0; i < _cells.Length; i++)
+        {
+            _cells[i] = variables[i].Layer is >= 0 and var layer ? Grid!.CellsOf(layer) : variables[i] is { IsShared: true, Per: ScriptPer.Cell } ? Links!.View(i)!.Cells : null;
         }
     }
 
@@ -427,16 +455,6 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
     {
         _partsUsed = 0;
         BeginTelling();
-        foreach (var forget in _frames.Where(frame => frame != null).SelectMany(frame => frame!.Forgets))
-        {
-            forget();
-        }
-
-        for (var i = 0; i < _cells.Length; i++)
-        {
-            _cells[i] = program.Script.Variables[i].Layer is >= 0 and var layer ? Grid!.CellsOf(layer) : null;
-        }
-
         var parts = new List<(EventCode Event, int From, int To)>();
         foreach (var (one, news) in due.Where(one => one.Event.Event.Each == ScriptEach.Once))
         {
@@ -448,6 +466,13 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
         var written = due.SelectMany(one => one.Event.Writes).Distinct().Order().ToList();
         foreach (var variable in written)
         {
+            if (program.Script.Variables[variable].IsShared)
+            {
+                var buffer = Links!.BufferOf(variable);
+                (_nextCells[variable], _marks[variable], _adds[variable]) = (buffer.Values, buffer.Marks, buffer.Adds);
+                continue;
+            }
+
             var cells = _cells[variable]!;
             var next = _nextCells[variable] ??= Array.CreateInstance(cells.GetType().GetElementType()!, cells.Length);
             Array.Copy(cells, next, cells.Length);
@@ -533,7 +558,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
             var started = Stopwatch.GetTimestamp();
             Guard(frame, () =>
             {
-                one.Run(frame, part * size, Math.Min(count, (part + 1) * size));
+                Run(one, frame, part * size, Math.Min(count, (part + 1) * size));
                 return 0;
             });
             Interlocked.Add(ref busy, Stopwatch.GetTimestamp() - started);
@@ -542,6 +567,32 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
         lock (_statistics)
         {
             _spent[one.Event.Name] = _spent.GetValueOrDefault(one.Event.Name) + busy;
+        }
+    }
+
+    private void Run(EventCode one, ScriptFrame frame, int from, int to)
+    {
+        if (one.Event is not { Near: >= 0 and var near, Each: ScriptEach.Cell })
+        {
+            RunAll(from, to);
+            return;
+        }
+
+        foreach (var (start, end) in (frame.Near ??= new NearCells()).Among(Grid!.Info, _cells[near]!, from, to))
+        {
+            RunAll(start, end);
+        }
+
+        void RunAll(int start, int end)
+        {
+            one.Run(frame, start, end);
+            foreach (var variable in one.Writes)
+            {
+                if (_marks[variable] != null)
+                {
+                    Links!.BufferOf(variable).Touch(start, end);
+                }
+            }
         }
     }
 
@@ -588,7 +639,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
 
         // Nothing fails from here on.
         var variables = _program!.Script.Variables;
-        foreach (var variable in written)
+        foreach (var variable in written.Where(variable => !variables[variable].IsShared))
         {
             _nextCells[variable] = Grid!.Exchange(variables[variable].Layer, _nextCells[variable]!);
         }
@@ -603,8 +654,20 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
             // In the order of the parts, because sums of numbers depend on it in the last bit.
             foreach (var part in parts.Where(part => part.Adds[i] != 0))
             {
-                _slots[i]!.Add(part.Adds[i]);
+                if (variables[i].IsShared)
+                {
+                    _slots[i]!.Raise(part.Adds[i]);
+                }
+                else
+                {
+                    _slots[i]!.Add(part.Adds[i]);
+                }
             }
+        }
+
+        foreach (var part in parts.Where(part => part.Shared.Count > 0))
+        {
+            Links!.Elsewhere.AddRange(part.Shared);
         }
 
         change();
@@ -862,7 +925,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
         return found;
     }
 
-    private static int CountOf(Array cells)
+    internal static int CountOf(Array cells)
     {
         return cells switch
         {

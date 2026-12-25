@@ -115,11 +115,19 @@ public sealed class ScriptFormat : IScriptFormat
         }
 
         var beat = fields.Number("beat", FlowDocument.DefaultBeat);
+        var grid = fields.Object("grid");
+        var gridName = grid?.Text("name") is { } name ? Named(name, "the grid") : "";
+        var hasSize = gridName.Length == 0 || grid!.Names.Contains("size");
+        if (!hasSize && grid != null)
+        {
+            grid.CheckAllRead(); // Somebody else brings it.
+        }
+
         return new ScriptDocument
         {
             About = fields.Text("about") ?? "",
             Beat = beat is >= 0.000001 and <= 1e6 ? beat : throw new FormatException("\"beat\" is the time between two beats in seconds, more than 0"),
-            Grid = fields.Object("grid") is { } grid ? LineFormat.ReadGrid(grid) : null
+            Grid = grid != null && hasSize ? LineFormat.ReadGrid(grid) : null, GridName = gridName
         };
     }
 
@@ -136,6 +144,12 @@ public sealed class ScriptFormat : IScriptFormat
         };
         return new ScriptVariable(name, type, per, fields.Find("default")?.GetRawText())
         {
+            IsShared = fields.Text("of") switch
+            {
+                null or "script" => false,
+                "level" => true,
+                var word => throw new FormatException($"\"of\" is \"{word}\" and should be \"level\", or left out")
+            },
             IsSetting = fields.Find("setting") switch
             {
                 null => false,
@@ -237,10 +251,15 @@ public sealed class ScriptFormat : IScriptFormat
             writer.WriteNumber("beat", script.Beat);
         }
 
-        if (script.Grid is { } grid)
+        if (script.HasGrid)
         {
             writer.WriteStartObject("grid");
-            LineFormat.WriteGrid(writer, grid);
+            WriteText(writer, "name", script.GridName);
+            if (script.Grid is { } grid)
+            {
+                LineFormat.WriteGrid(writer, grid);
+            }
+
             writer.WriteEndObject();
         }
     }
@@ -252,6 +271,11 @@ public sealed class ScriptFormat : IScriptFormat
         if (variable.Per != ScriptPer.Script)
         {
             writer.WriteString("per", variable.Per == ScriptPer.Cell ? "cell" : "run");
+        }
+
+        if (variable.IsShared)
+        {
+            writer.WriteString("of", "level");
         }
 
         if (variable.Default is { } json)

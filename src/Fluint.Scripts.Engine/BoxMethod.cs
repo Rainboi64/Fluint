@@ -167,7 +167,8 @@ internal sealed class BoxMethod
     private static string? DefaultOf(ParameterInfo parameter)
     {
         var type = parameter.ParameterType;
-        return type.IsEnum ? JsonSerializer.Serialize(Named(Enum.GetName(type, parameter.DefaultValue!)!)) : ScriptTypes.Write(parameter.DefaultValue ?? ScriptTypes.Of(type)!.Nothing);
+        return IsAllCells(type) ? "\"\"" // No variable.
+            : type.IsEnum ? JsonSerializer.Serialize(Named(Enum.GetName(type, parameter.DefaultValue!)!)) : ScriptTypes.Write(parameter.DefaultValue ?? ScriptTypes.Of(type)!.Nothing);
     }
 
     private static ImmutableArray<ScriptPin> OutputsOf(MethodInfo method, string only)

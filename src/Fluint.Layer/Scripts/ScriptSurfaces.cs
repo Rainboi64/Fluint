@@ -175,12 +175,14 @@ public interface IScriptSurfaces : IModule
     /// <param name="script">One with a <see cref="CheckedScript.Surface" />.</param>
     /// <param name="settings">Values for its settings as JSON, checked before. The others have their defaults.</param>
     /// <param name="imageOf">Gives the picture at a path, or null when it is not there. Such a picture is white.</param>
-    /// <param name="valueOf">Says what a value of the level is at a place, or null where nobody has it. Without this they all have their default.</param>
     /// <returns>It holds code of modules, so do not keep it longer than those stay. Many threads can use it at once.</returns>
     /// <exception cref="FlowException">It becomes too much code.</exception>
-    ScriptLooks Compile(CheckedScript script, PropertyMap settings, Func<string, ImagePixels?> imageOf, Func<string, Vector3, double?>? valueOf = null);
+    ScriptLooks Compile(CheckedScript script, PropertyMap settings, Func<string, ImagePixels?> imageOf);
 }
 
 /// <summary>Calculates what many points look like. There are as many looks as points.</summary>
+/// <param name="points">The points.</param>
+/// <param name="looks">Gets one for each.</param>
+/// <param name="valueOf">Says what a value of the level is at a place, or null where nobody has it. Without this they all have their default.</param>
 /// <exception cref="FlowException">A box failed, or it takes too many steps.</exception>
-public delegate void ScriptLooks(ReadOnlySpan<ScriptPoint> points, Span<ScriptLook> looks);
+public delegate void ScriptLooks(ReadOnlySpan<ScriptPoint> points, Span<ScriptLook> looks, Func<string, Vector3, double?>? valueOf = null);

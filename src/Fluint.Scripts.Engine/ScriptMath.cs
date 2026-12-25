@@ -196,9 +196,10 @@ internal static class ScriptMath
 
     // What is outside of the grid has nothing, and nothing can be put there.
 
-    public static T ReadCell<T>(T[] cells, int cell) where T : struct
+    public static T ReadCell<T>(T[]? cells, int cell) where T : struct
     {
-        return (uint)cell < (uint)cells.Length ? cells[cell] : default;
+        // Before the level plays there are none.
+        return cells != null && (uint)cell < (uint)cells.Length ? cells[cell] : default;
     }
 
     public static void WriteCell<T>(T[] cells, int cell, T value)

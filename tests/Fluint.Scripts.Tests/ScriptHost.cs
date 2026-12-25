@@ -26,6 +26,9 @@ internal sealed class ScriptHost : IDisposable
     private static readonly Lazy<ModuleManifest> Manifest = new(() => ModulesManager.GenerateManifest(Path.Combine(AppContext.BaseDirectory, "base")));
     private readonly string _folder = Directory.CreateTempSubdirectory("fluint-scripts-").FullName;
 
+    /// <summary>How many cores the next one uses for scripts on objects. 0 is all.</summary>
+    public static int Cores;
+
     public ScriptHost(params Type[] boxes)
     {
         Workspace = new LevelWorkspace(_folder);
@@ -33,7 +36,7 @@ internal sealed class ScriptHost : IDisposable
         {
             collection.AddInstance<ILevelFileStore>(new LevelFileStore());
             collection.AddInstance(Workspace);
-            collection.AddInstance<IConfigurationManager>(new PatientLimits());
+            collection.AddInstance<IConfigurationManager>(new PatientLimits(cores: Cores));
             foreach (var type in boxes.Append(typeof(TestBoxes)))
             {
                 collection.AddModule(type);

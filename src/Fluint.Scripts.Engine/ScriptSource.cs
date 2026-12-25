@@ -76,6 +76,14 @@ internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFl
             return null;
         }
 
+        if (program.Script.GridName.Length > 0 || program.Script.Variables.Any(variable => variable.IsShared))
+        {
+            var shared = program.Script.Variables.FirstOrDefault(variable => variable.IsShared)?.Name;
+            problems = [new FlowProblem(shared ?? "", $"{(shared == null ? $"The grid \"{program.Script.GridName}\"" : $"\"{shared}\"")} belongs to the level, and scripts share that while the level plays.",
+                "Put the script on an object with the operation add_script of level-edit, and play the level."), .. problems];
+            return null;
+        }
+
         if (program.Script.NeedsObject is { } box)
         {
             problems = [new FlowProblem(box, "It does not say which block, and this script runs on the level itself and not on an object.", "Lead a wire there, use an event for every block, or put the script on an object with the operation add_script of level-edit."), .. problems];

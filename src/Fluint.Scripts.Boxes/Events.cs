@@ -39,8 +39,9 @@ public sealed class Events : IScriptBoxes
         return clock.Once;
     }
 
-    [ScriptEvent("every-cell", "Again and again for every cell of the grid. All of them see what was before, and change together.", Each = ScriptEach.Cell, Repeats = true, Title = "Every cell, each beat")]
-    public static double? EveryCell(ScriptClock clock, [Value(Seconds, Min = 0, Unit = "s")] double every = 0)
+    [ScriptEvent("every-cell", "Again and again for every cell of the grid. All of them see what was before, and change together.", Each = ScriptEach.Cell, Repeats = true, Near = "near", Title = "Every cell, each beat")]
+    public static double? EveryCell(ScriptClock clock, [Value(Seconds, Min = 0, Unit = "s")] double every = 0,
+        [Value("Only for cells in which this variable is something, and for those beside one. Something is any number but 0, or true. What is empty then costs nothing.")] ScriptCells<double>? near = null)
     {
         return Again(clock, every);
     }

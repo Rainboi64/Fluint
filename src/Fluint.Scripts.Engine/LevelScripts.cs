@@ -14,6 +14,7 @@ using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Modularity;
 using Fluint.Layer.Scripts;
@@ -30,6 +31,7 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
 {
     private readonly IFlowGridFactory _grids;
     private readonly IMachines? _machines;
+    private readonly IMaterials? _materials;
     private readonly IVirtualFileSystem? _project;
     private readonly ConditionalWeakTable<LevelDocument, ActorRun> _runs = [];
     private readonly IFlowScheduler _scheduler;
@@ -39,10 +41,10 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
     private (long Revision, Dictionary<string, Known> Scripts) _known = (-1, []);
 
     public LevelScripts(IScriptChecker checker, IScriptFormat format, IFlowScheduler scheduler, IFlowGridFactory grids, IFlowStages stages, IMachines? machines = null, IVirtualFileSystem? project = null,
-        IConfigurationManager? configuration = null)
+        IConfigurationManager? configuration = null, IMaterials? materials = null)
     {
         _scripts = new ScriptFinder(checker, format, project, configuration);
-        (_scheduler, _grids, _stages, _machines, _project) = (scheduler, grids, stages, machines, project);
+        (_scheduler, _grids, _stages, _machines, _project, _materials) = (scheduler, grids, stages, machines, project, materials);
     }
 
     internal static bool IsActor(LevelDocument document, Entity entity)
@@ -147,6 +149,53 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
         {
             get;
         } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    public IReadOnlyList<SharedValueReport> ValuesOf(LevelDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return Ask(document, run => run.Values(SurfacesOf(document)));
+    }
+
+    public IReadOnlyList<SharedGrid> GridsOf(LevelDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return Ask(document, run => run.Grids);
+    }
+
+    private T Ask<T>(LevelDocument document, Func<ActorRun, T> question)
+    {
+        if (_runs.TryGetValue(document, out var playing))
+        {
+            return question(playing);
+        }
+
+        using var run = Make(document);
+        return question(run);
+    }
+
+    // A material reads values too, and nobody would guess that from the scripts on objects.
+    private IEnumerable<(string Path, CheckedScript Script, StableId Object, string Name)> SurfacesOf(LevelDocument document)
+    {
+        foreach (var entity in document.Objects())
+        {
+            if (document.Registry.TryGet<HeightSurface>(entity, out var surface) && _materials?.Find(surface.Material)?.Script is { } path && Check(path) is { } script)
+            {
+                yield return (path, script, document.IdOf(entity), document.NameOf(entity));
+            }
+        }
+    }
+
+    private CheckedScript? Check(string path)
+    {
+        try
+        {
+            return _scripts.Check(path, _scripts.Load(path), out _);
+        }
+        catch (LevelEditException)
+        {
+            return null; // The material says it itself.
+        }
     }
 
     public ScriptTrace? Watch(LevelDocument document, string path, StableId on, ScriptWatch watch)

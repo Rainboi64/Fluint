@@ -39,7 +39,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         var isSurface = ScriptSurfaces.IsSurface(script);
         var unit = new Unit(path, isSurface ? WithPoint(script) : script, "");
         _units.Add(path, unit);
-        AddVariables(unit, true);
+        AddVariables(unit, true, isSurface);
         Look(unit);
         foreach (var function in script.Functions)
         {
@@ -85,6 +85,11 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             Follow(one, functions);
         }
 
+        if (events.Find(one => !one.Grows.IsEmpty) is { } growing && _variables.Find(variable => variable.IsShared) is { } shared)
+        {
+            Say(growing.Name, $"A living thing grows once and stays as it is, so it cannot follow \"{shared.Name}\", which belongs to the level.", "A script on an object can.");
+        }
+
         if (isSurface)
         {
             FollowSurface(functions, surface);
@@ -92,7 +97,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
         return HasErrors ? null : new CheckedScript
         {
-            NeedsObject = _needsObject, Path = path, Beat = script.Beat, Grid = script.Grid is { } grid ? grid with { Layers = LayersOf(_variables) } : null, Variables = [.. _variables], Functions = functions,
+            NeedsObject = _needsObject, Path = path, Beat = script.Beat, Grid = script.Grid is { } grid ? grid with { Layers = LayersOf(_variables) } : null, GridName = script.GridName, Variables = [.. _variables], Functions = functions,
             Events = [.. events.OrderBy(one => one.Name, StringComparer.Ordinal)], Surface = surface
         };
     }
@@ -143,11 +148,11 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
     /// <summary>The layers that the grid needs for the variables of a script.</summary>
     public static ImmutableArray<FlowLayerInfo> LayersOf(ScriptDocument script)
     {
-        return [.. script.Variables.Where(variable => variable.Per == ScriptPer.Cell && ScriptTypes.Find(variable.Type) is { FitsInCell: true })
+        return [.. script.Variables.Where(variable => variable is { Per: ScriptPer.Cell, IsShared: false } && ScriptTypes.Find(variable.Type) is { FitsInCell: true })
             .Select(variable => new FlowLayerInfo(variable.Name, LayerFor(ScriptTypes.Find(variable.Type)!)))];
     }
 
-    private static ImmutableArray<FlowLayerInfo> LayersOf(IEnumerable<CheckedVariable> variables)
+    internal static ImmutableArray<FlowLayerInfo> LayersOf(IEnumerable<CheckedVariable> variables)
     {
         return [.. variables.Where(variable => variable.Layer >= 0).OrderBy(variable => variable.Layer).Select(variable => new FlowLayerInfo(variable.Name, LayerFor(variable.Type)))];
     }
@@ -171,7 +176,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
     // Variables and functions
     // ---------------------------------------------------------------------------------------------------------
 
-    private void AddVariables(Unit unit, bool isOwn)
+    private void AddVariables(Unit unit, bool isOwn, bool isSurface = false)
     {
         var layers = 0;
         foreach (var variable in unit.Script.Variables)
@@ -189,7 +194,22 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
                 continue;
             }
 
-            if (variable.Per == ScriptPer.Cell && unit.Script.Grid == null && isOwn)
+            if (variable.IsShared && (variable.Per == ScriptPer.Run || variable.IsSetting))
+            {
+                Say(label, variable.IsSetting ? "It belongs to the level, so it cannot be a setting of the script." : "It cannot belong to the level and to every run.", "Take \"of\":\"level\" away, or the other.");
+            }
+
+            if (variable.IsShared && !type.CanBeTyped)
+            {
+                Say(label, $"A {type} cannot belong to the level.", "It can have what can be typed.");
+                continue;
+            }
+
+            if (variable is { IsShared: true, Per: ScriptPer.Cell } && isOwn && !isSurface && unit.Script.GridName.Length == 0)
+            {
+                Say(label, "Every cell should have it, and it belongs to the level, but the grid of the script has no name.", "Give the grid one in the first line: \"grid\":{\"name\":\"ground\",\"size\":[64,1,64],\"cell\":1}. Scripts with a grid of the same name have the same one.");
+            }
+            else if (variable is { Per: ScriptPer.Cell, IsShared: false } && !unit.Script.HasGrid && isOwn)
             {
                 Say(label, "Every cell should have this variable, but the script has no grid.", "Add one to its first line: \"grid\":{\"size\":[32,1,32],\"cell\":1}.");
             }
@@ -208,7 +228,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             unit.Variables.Add(variable.Name, _variables.Count);
             _variables.Add(new CheckedVariable(label, type, variable.Per, value)
             {
-                IsSetting = variable.IsSetting, Min = variable.Min, Max = variable.Max, Layer = variable.Per == ScriptPer.Cell && isOwn ? layers++ : -1,
+                IsSetting = variable.IsSetting, Min = variable.Min, Max = variable.Max, IsShared = variable.IsShared, Layer = variable is { Per: ScriptPer.Cell, IsShared: false } && isOwn ? layers++ : -1,
                 IsSet = unit.Script.Boxes.Any(box => box.Kind == ScriptKinds.Set + variable.Name || box.Kind == ScriptKinds.Increase + variable.Name)
             });
         }
@@ -801,6 +821,11 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
     private InputState? AllCells(BoxState box, ScriptInput input, string? json, bool hasWire)
     {
+        if (!hasWire && !input.IsNeeded && (json == null || ScriptTypes.Read(ScriptTypes.Text, json) is ""))
+        {
+            return new InputState(input) { Type = ScriptTypes.Text, Special = new CheckedValue.AllCells(-1, TypeOfParameter(box, input)) };
+        }
+
         var names = box.Unit.Script.Variables.Where(variable => variable.Per == ScriptPer.Cell).Select(variable => variable.Name).ToList();
         var hint = names.Count == 0 ? "No variable has \"per\":\"cell\"." : $"There are {string.Join(", ", names)}.";
         if (hasWire || json == null || ScriptTypes.Read(ScriptTypes.Text, json) is not string name || !box.Unit.Variables.TryGetValue(name, out var index) || _variables[index].Per != ScriptPer.Cell)
@@ -815,7 +840,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             return null;
         }
 
-        var parameter = box.Method!.Method.GetParameters().First(parameter => BoxMethod.IsInput(parameter) && BoxMethod.Named(parameter.Name!) == input.Name).ParameterType;
+        var parameter = TypeOfParameter(box, input);
         if (parameter.GetGenericArguments()[0] == typeof(bool) && _variables[index].Type != ScriptTypes.Truth)
         {
             Say(box.Label, $"The input \"{input.Name}\" needs a variable that is a truth, and \"{name}\" is a {_variables[index].Type}.");
@@ -823,6 +848,11 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         }
 
         return new InputState(input) { Type = ScriptTypes.Text, Special = new CheckedValue.AllCells(index, parameter) };
+    }
+
+    private static Type TypeOfParameter(BoxState box, ScriptInput input)
+    {
+        return box.Method!.Method.GetParameters().First(parameter => BoxMethod.IsInput(parameter) && BoxMethod.Named(parameter.Name!) == input.Name).ParameterType;
     }
 
     private InputState? Choose(BoxState box, ScriptInput input, IReadOnlyList<string> choices, string? json)
@@ -1014,7 +1044,12 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         var index = body.Boxes.Select((one, i) => (one.Name, i)).ToDictionary(pair => pair.Name, pair => pair.i);
         var states = box.Unit.In("").Values.Where(state => index.ContainsKey(state.Box.Name)).ToDictionary(state => state, state => index[state.Box.Name]);
         var mark = box.Method!.Event!;
-        return new CheckedEvent(box.Box.Name, mark.Each, box.Method.Method, box.Method.Gives, body) { Grows = [.. mark.Grows], Repeats = mark.Repeats, When = mark.When, On = mark.On, Needs = InputsOf(box, states) };
+        var needs = InputsOf(box, states);
+        return new CheckedEvent(box.Box.Name, mark.Each, box.Method.Method, box.Method.Gives, body)
+        {
+            Grows = [.. mark.Grows], Repeats = mark.Repeats, When = mark.When, On = mark.On, Needs = needs,
+            Near = mark.Near.Length > 0 && needs.FirstOrDefault(input => input.Name == mark.Near)?.Value is CheckedValue.AllCells near ? near.Variable : -1
+        };
     }
 
     private void SayWhatNeverRuns(Unit unit)
@@ -1066,7 +1101,14 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         {
             foreach (var box in functions[index].Body.Boxes)
             {
-                if (box.Inputs.FirstOrDefault(input => IsOwn(input.Value)) is { } own)
+                var isShared = box.Variable >= 0 && _variables[box.Variable].IsShared;
+                if (isShared && !_variables[box.Variable].Type.FitsInCell)
+                {
+                    Say(box.Label, $"A surface cannot read \"{_variables[box.Variable].Name}\", because it is a {_variables[box.Variable].Type}.", "It reads numbers and truths of the level.");
+                }
+
+                // Without a cell it is what the level has at the point.
+                if (box.Inputs.FirstOrDefault(input => IsOwn(input.Value)) is { } own && !(isShared && box.Kind == CheckedKind.Get))
                 {
                     Say(box.Label, $"It does not say which {own.Value.Type}, and a surface is not calculated for one.");
                 }

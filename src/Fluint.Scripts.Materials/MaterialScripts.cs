@@ -13,6 +13,7 @@ using Fluint.Layer.Configuration;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -129,7 +130,7 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
         return found.Distinct().ToArray();
     }
 
-    public bool Calculate(string material, ReadOnlySpan<ScriptPoint> points, Span<ScriptLook> looks)
+    public bool Calculate(string material, ReadOnlySpan<ScriptPoint> points, Span<ScriptLook> looks, Func<string, Vector3, double?>? valueOf = null)
     {
         Wait(material);
         ScriptLooks? code;
@@ -143,7 +144,7 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
             return false;
         }
 
-        code(points, looks);
+        code(points, looks, valueOf);
         return true;
     }
 
