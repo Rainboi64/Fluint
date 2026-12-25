@@ -35,9 +35,13 @@ internal static class MapShaders
         VARYING(8) out float v_cut;
         #endif
 
+        // Where an outline has the outside of its body. 0: the line is no outline.
+        vec3 line_out = vec3(0.0);
+
         // Whether the viewer sees only one of two faces that meet in a line at this place.
         bool is_outline(vec3 at, vec3 left, vec3 right)
         {
+            line_out = left + right;
             vec3 to_eye = u_screen.w > 0.0 ? -(view * vec4(at, 1.0)).xyz : vec3(0.0, 0.0, 1.0);
             return dot((view * vec4(left, 0.0)).xyz, to_eye) > 0.0 != dot((view * vec4(right, 0.0)).xyz, to_eye) > 0.0;
         }
@@ -139,6 +143,13 @@ internal static class MapShaders
 
             // Half a pixel longer at both ends, so that the corners of a box have no gaps.
             vec2 offset = vec2(-along.y, along.x) * side * half_width + along * (at_end * 2.0 - 1.0) * 0.5;
+            if (dot(line_out, line_out) > 0.0) {
+                // More beside the body than on it: the face there is seen from its edge and hides what is on it in places.
+                vec3 away = (view * vec4(line_out, 0.0)).xyz;
+                vec2 outwards = u_screen.w > 0.0 ? from.xy * away.z - away.xy * from.z : away.xy;
+                vec2 across = vec2(-along.y, along.x);
+                offset += across * (dot(across, outwards) < 0.0 ? 1.0 - half_width : half_width - 1.0) * 0.5;
+            }
             vec4 clip = at_end > 0.5 ? clip_to : clip_from;
             clip.xy += offset / (u_screen.xy * 0.5) * clip.w;
             gl_Position = clip;
