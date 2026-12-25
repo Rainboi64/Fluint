@@ -107,17 +107,19 @@ public sealed class FileTests : IDisposable
     public async Task ClosingInTheMiddleOfAnAnswerKeepsWhatThereIs(bool hangs)
     {
         StableId id;
+        var end = new TaskCompletionSource();
         using (var program = new Program(folder: _folder))
         {
             program.Script.Answer = async (answer, stop) =>
             {
                 answer.Write("so far");
-                await Task.Delay(hangs ? 6000 : Timeout.Infinite, hangs ? CancellationToken.None : stop);
+                await (hangs ? end.Task : Task.Delay(Timeout.Infinite, stop));
             };
             id = program.Send("a");
             await Program.Until(() => program.Text(id) == "so far");
         }
 
+        end.SetResult();
         using var next = new Program(folder: _folder);
         Refresh(next);
         Assert.Equal(("so far", "Fluint was closed before the answer was finished."), (next.Text(id), next.Failure(id)));
