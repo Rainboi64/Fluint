@@ -585,7 +585,7 @@ internal sealed partial class World
     private void WakeAround(BoundingBox box)
     {
         var found = new Found([]);
-        _simulation.BroadPhase.GetOverlaps(box.Min - new Vector3(Beside), box.Max + new Vector3(Beside), ref found);
+        _simulation.BroadPhase.GetOverlaps(box.Min - new Vector3(Beside), box.Max + new Vector3(Beside), _pool, ref found);
         foreach (var one in found.All)
         {
             if (one.Mobility == CollidableMobility.Dynamic)

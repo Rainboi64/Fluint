@@ -5,6 +5,7 @@
 //
 
 using System.Linq;
+using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
@@ -156,6 +157,56 @@ public class CatchTests
         var made = map.Document.BoundsOf(map.Session.SelectedObjects().Single())!.Value;
         MapDriver.Near(new Vector3(-2.4f, 0, -2.3f), made.Min with { Y = 0 });
         MapDriver.Near(new Vector3(0.13f, 0, 0.17f), made.Max with { Y = 0 });
+    }
+
+    // Every point is clicked a little beside a corner, and the grid would put it somewhere else.
+    [Theory]
+    [InlineData(LevelView.Top)]
+    [InlineData(LevelView.Perspective)]
+    public void APipeGoesFromCornerToCorner(LevelView view)
+    {
+        using var map = Drawing(Key.U);
+        Vector3 from = new(0.13f, 1.1f, 1.97f), to = new(-2.4f, 1.1f, -2.3f);
+        Beside(map, view, from, to);
+        map.Press(Key.Enter);
+
+        var made = map.Bounds("pipe-1");
+        MapDriver.Near(((from + to) / 2) with { Y = 0 }, ((made.Min + made.Max) / 2) with { Y = 0 });
+    }
+
+    [Fact]
+    public void AnOutlineThatIsTurnedBeginsAtACorner()
+    {
+        using var map = Drawing(Key.K);
+        Beside(map, LevelView.Top, new Vector3(2.13f, 0, 1.97f));
+        Beside(map, LevelView.Top, new(4, 0, 1), new(4, 0, 0), new(2.13f, 0, 1.97f), new(4.05f, 0, 0.5f));
+
+        var made = map.Bounds("spin-1");
+        Assert.Equal((2.13f, 5.87f, 1.97f), (made.Min.X, made.Max.X, made.Max.Z), Within);
+    }
+
+    private static readonly IEqualityComparer<(float, float, float)> Within = EqualityComparer<(float, float, float)>.Create((a, b) =>
+        Math.Abs(a.Item1 - b.Item1) + Math.Abs(a.Item2 - b.Item2) + Math.Abs(a.Item3 - b.Item3) < 1e-3f, _ => 0);
+
+    private static MapDriver Drawing(Key tool)
+    {
+        var map = new MapDriver(tools: [new SelectTool(), new SpinTool(), new FollowTool()]);
+        Put(map, "Box", new Vector3(0.13f, 0, 0.17f), new Vector3(2.13f, 1.1f, 1.97f));
+        Put(map, "Other", new Vector3(-3.4f, 0, -3.3f), new Vector3(-2.4f, 1.1f, -2.3f));
+        map.Session.Grid = new LevelGrid(0.5f, true);
+        map.Session.Selection = LevelSelection.Empty;
+        map.Press(tool);
+        return map;
+    }
+
+    private static void Beside(MapDriver map, LevelView view, params Vector3[] points)
+    {
+        foreach (var point in points)
+        {
+            var at = map.On(view, point + new Vector3(point.X < 0 || point.X > 2 ? -0.08f : 0.08f, 0, -0.08f)); // On the top of the block, near its corner.
+            map.Drag(at, at);
+            map.Frame(30); // So that two clicks near each other are no double click.
+        }
     }
 
     [Fact]

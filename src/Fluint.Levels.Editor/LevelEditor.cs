@@ -27,6 +27,9 @@ namespace Fluint.Levels.Editor;
 /// <param name="dimensions">Knows what becomes of dimensions when something is deleted. Null when no loaded module does.</param>
 public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPrefabs? prefabs = null, IDimensions? dimensions = null) : ILevelEditor
 {
+    // What a list of steps is called in the history.
+    private const string Batch = "batch";
+
     public IReadOnlyList<OperationInfo> GetOperations()
     {
         return Operations().OrderBy(operation => operation.Name, StringComparer.Ordinal)
@@ -65,7 +68,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(json);
 
-        var name = "batch";
+        var name = Batch;
         int? current = null;
         try
         {
@@ -381,6 +384,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
         }
 
         var step = steps[^1];
+        label = label == Batch ? step.Label : label; // A list says nothing about what it does.
         var context = new EditContext(session, Operations, step.Changes, dimensions);
         var (changes, _) = Record(session, () =>
         {

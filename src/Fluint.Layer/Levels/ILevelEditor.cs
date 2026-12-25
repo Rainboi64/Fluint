@@ -154,4 +154,11 @@ public sealed record OperationParameter(string Name, string Type, bool Required,
         get;
         init;
     }
+
+    /// <summary>The limits, when it says of how many pieces a shape is made. See <see cref="CountAttribute" />.</summary>
+    public (int Least, int Most)? Count
+    {
+        get;
+        init;
+    }
 }

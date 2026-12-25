@@ -11,6 +11,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
@@ -25,7 +26,8 @@ namespace Fluint.Editor.Map.Tools;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         This file has the box and its handles, <c>BlockTool.Sketch.cs</c> the lines and the pulling.
+///         This file has the box and its handles, <c>BlockTool.Sketch.cs</c> the lines and the pulling,
+///         <c>BlockTool.Counts.cs</c> how many corners it has.
 ///     </para>
 ///     <para>
 ///         The block is built when the mouse is released. Until something ends that, the same block can still be adjusted, with
@@ -85,11 +87,12 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         var shape = Shapes.TitleOf(context.State.Shape).ToLowerInvariant();
         var keys = MapKeys.Of(context);
         return _sketch != null ? SketchHint(context)
-            : _isOverBlock && context.HasPointer
+            : _drag == Drag.Draw && !_isClick && CanCount(context) ? CountHint(context)
+            : _isOverBlock && context.HasPointer && _counting == Counted.Nothing
                 ? texts.Text("block.hint.on", "Drag, or click the corners: draw on this block. Then scroll down or type a minus to cut into it, up to build on it")
                   + (context.View.IsFlat ? "" : "   " + texts.Text("block.hint.face", "Double click: pull the face"))
             : Adjusted(context) != null
-                ? $"{(CanScrollDepth(context) ? texts.Text("block.hint.depth", "Scroll or digits: how deep it is, - for the other way") + "   " : "")}Drag its handles in any view, or change it in the panel   {MapKeys.Command}: no snapping   {keys.NameOf(MapKeys.Build)}: done   {keys.NameOf(MapKeys.Undo)}: take it away"
+                ? $"{(CanScrollDepth(context) && _counting == Counted.Nothing ? texts.Text("block.hint.depth", "Scroll or digits: how deep it is, - for the other way") + "   " : "")}{(CanCount(context) ? CountHint(context) + "   " : "")}Drag its handles in any view, or change it in the panel   {MapKeys.Command}: no snapping   {keys.NameOf(MapKeys.Build)}: done   {keys.NameOf(MapKeys.Undo)}: take it away"
             : context.State.PendingBlock != null
                 ? $"Not built yet. Drag its handles or change it in the panel   {keys.NameOf(MapKeys.Cancel)}: throw it away"
                 : context.View.IsFlat ? texts.Text("block.hint.flat", "Drag: a {0}   Click the corners: any other shape", shape)
@@ -116,7 +119,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         if (_drag == Drag.None)
         {
             Hover(context, input);
-            if (CanScrollDepth(context))
+            if (!Count(context, input) && CanScrollDepth(context))
             {
                 ChangeDepth(context, input);
             }
@@ -181,12 +184,13 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
 
         if (_drag == Drag.Draw)
         {
+            Count(context, input);
             DrawOnPlane(context, input);
         }
 
         if (_drag == Drag.Draw && !IsPulled(context))
         {
-            if (context.Scroll != 0)
+            if (context.Scroll != 0 && _counting == Counted.Nothing)
             {
                 state.LastBlock = Deeper(context, state.LastBlock, input);
             }
@@ -266,6 +270,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         }
 
         Dimensions.Draw(painter, box, color);
+        DrawCounts(context, painter, box);
         DrawDepth(context, painter, box);
     }
 
@@ -283,7 +288,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
     /// <summary>What a box would become.</summary>
     public ShapePreview Preview(IMapContext context, LevelBounds box)
     {
-        var request = Request(context, box);
+        var request = Whole(context, box); // Dividing it changes nothing about its shape.
         if (_preview == null || request != _previewOf)
         {
             _previewOf = request ?? "";
@@ -346,7 +351,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
 
         var session = context.Session;
         var before = Current(context);
-        if ((before == null ? context.ExecuteJson(request) : Amend(context, request)) == null)
+        if ((before == null ? Execute(context, request) : Amend(context, request)) == null)
         {
             // The line at the bottom says why. A new box stays, to be corrected; one that is built stays as it is.
             if (before != null)
@@ -383,6 +388,12 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
             .FirstOrDefault() ?? Shapes.TitleOf(state.Shape);
         _built = new Built(step, box, name, isSelected ? made : before!.Selection);
         _revision = context.Document.Revision;
+    }
+
+    // A list of steps has no name of its own in the history.
+    private static EditResult? Execute(IMapContext context, string request)
+    {
+        return context.ExecuteJson(request, request[0] == '[' ? context.State.Shape : null);
     }
 
     private static EditResult? Amend(IMapContext context, string request)
@@ -448,7 +459,8 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         if (drag == Drag.Draw)
         {
             (context.State.PendingBlock, context.State.LastBlock) = (null, _lastBlock);
-            (_plane, _rectangle) = (null, null);
+            (_plane, _rectangle, _counting) = (null, null, Counted.Nothing);
+            _counts = _built == null ? BlockCounts.Plain : _counts;
         }
         else if (Current(context) != null)
         {
@@ -469,6 +481,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         _drag = Drag.None;
         (_handle, _part, _hotHandle, _hotPart) = (null, null, null, null);
         (_outline, _towards, _drawnAlong, _plane, _rectangle) = (null, null, null, null, null);
+        (_counts, _frame, _isFree, _counting) = (BlockCounts.Plain, null, false, Counted.Nothing);
         _length.Clear();
     }
 
@@ -480,12 +493,24 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         }
     }
 
+    /// <summary>What builds the block into a box.</summary>
     private string? Request(IMapContext context, LevelBounds box)
+    {
+        return Whole(context, box) is { } request ? Divided(request, box, _outline) : null;
+    }
+
+    /// <summary>The same before it is divided.</summary>
+    private string? Whole(IMapContext context, LevelBounds box)
     {
         // Another shape from the panel takes the place of what was drawn with lines.
         if (_outline is { } drawn && drawn.Shape == context.State.Shape)
         {
-            return drawn.Request(context, box);
+            return drawn.Request(context, box, _isFree ? null : _counts.Corners, _frame?.Up ?? Vector3.UnitY);
+        }
+
+        if (context.State.Shape == Box && _counts.Corners is not (null or EvenOutline.Rectangle))
+        {
+            return Rectangle(_frame ?? SketchPlane.Through(Vector3.Zero, Vector3.UnitY), box, context.State.Shape).Request(context, box, _counts.Corners, _frame?.Up ?? -Vector3.UnitZ);
         }
 
         var shape = Shapes.Of(context.Operations).FirstOrDefault(shape => shape.Name == context.State.Shape);
@@ -526,6 +551,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         }
 
         _drag = Drag.Draw;
+        (_drawn, _counting) = (BlockCounts.Plain, Counted.Nothing);
         _startPoint = context.View.ToWorld(pointer);
         _plane = SketchPlane.Under(context, pointer);
     }
@@ -549,6 +575,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         max[depth] = context.State.LastBlock.Max[depth];
         context.State.PendingBlock = new LevelBounds(min, max);
         (_built, _asked, _outline, _towards, _drawnAlong) = (null, "", null, null, context.View.Depth);
+        (_counts, _frame, _isFree) = (_drawn, _plane, false);
     }
 
     private Vector3? PointAt(IMapContext context, Vector2 pointer)
