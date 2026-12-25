@@ -201,9 +201,10 @@ public readonly record struct TakenJoint(long? LetGo, double Rate);
 /// <param name="Most">The most that the motor has given since the level stood still, without a sign.</param>
 /// <param name="Load">
 ///     In N. For a hinge, a slider and a fixed joint how hard the two parts pull or push at each other, for gears the force between two teeth along their
-///     circles, and for a cable how hard it is pulled; less than 0 when it would have to push.
+///     circles, and for a cable how hard it is pulled; less than 0 when it would have to push. For a cam how hard the outline pushes the part, 0 while they do not touch.
 /// </param>
-public readonly record struct JointForces(double Motor, double Most, double Load);
+/// <param name="Gap">For a cam: how far the part is away from the outline, in metres. 0 while they touch.</param>
+public readonly record struct JointForces(double Motor, double Most, double Load, double Gap = 0);
 
 /// <summary>
 ///     Where the moving parts of a level are while it runs, joined ones and loose ones. It is not part of the level: never saved, never undone, and it does not

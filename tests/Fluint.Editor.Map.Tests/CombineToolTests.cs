@@ -96,7 +96,7 @@ public class CombineToolTests
     [Fact]
     public void CommandAndJIsNotTheKeyOfJoints()
     {
-        using var map = new MapDriver(tools: [new SelectTool(), new JointTool(), new CombineTool()]);
+        using var map = new MapDriver(tools: [new SelectTool(), new MotorTool(), new CombineTool()]);
         map.Press(Key.LeftSuper, Key.J);
         Assert.Equal("combine", map.Map.State.Tool);
         map.Press(Key.Escape);
@@ -106,7 +106,7 @@ public class CombineToolTests
         map.Press(Key.U);
         Assert.Equal("select", map.Map.State.Tool);
         map.Press(Key.J);
-        Assert.Equal("joint", map.Map.State.Tool);
+        Assert.Equal("motor", map.Map.State.Tool);
         Assert.EndsWith("+J", map.Map.Keys.NameOf(MapKeys.Combine));
     }
 

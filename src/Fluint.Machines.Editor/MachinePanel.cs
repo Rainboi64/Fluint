@@ -57,7 +57,7 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
         {
             if (_loose is not { Things: > 0 })
             {
-                ui.Text(texts.Text("none", "No parts are joined yet. Take the tool Joint and click a round edge of the part that moves, then what it moves on. To let something fall, select it and tick Loose in its details."), ThemeColor.Muted);
+                DrawTools(ui);
             }
 
             return;
@@ -75,6 +75,17 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
         }
 
         DrawJoints(ui, document, report);
+    }
+
+    // How one begins: the same tools as in the view.
+    private void DrawTools(IPanelUi ui)
+    {
+        var tool = workspace.Map.Tool;
+        var pictures = Enum.GetValues<MachineVerb>().Select(verb => new PanelPicture(verb.IdOf(), texts.TitleOf(verb), JointIcons.Of(verb), texts.AboutOf(verb)));
+        if (ui.Pictures("tools", ref tool, [.. pictures], texts.Text("none", "Nothing moves yet. Take one and click a part."), 3))
+        {
+            workspace.Map.Tool = tool;
+        }
     }
 
     private void DrawLoose(IPanelUi ui, LevelDocument document)
@@ -168,6 +179,8 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
         {
             { HasLetGo: true } => texts.Text("row.let_go", "motor has let go"),
             { MotorForce: { } motor, MostMotorForce: { } most } => texts.Text("row.motor", "motor {0}, most {1}", Texts.ForceOf(joint, motor), Texts.ForceOf(joint, most)),
+            { Kind: JointKind.Cam, Gap: > 0 } => texts.Text("row.off", "has lifted off"),
+            { Kind: JointKind.Cam, LoadInNewtons: { } push } => texts.Text("row.push", "pushed with {0}", Texts.LoadOf(push)),
             { LoadInNewtons: { } load } => texts.Text("row.load", "holds {0}", Texts.LoadOf(load)),
             _ => null
         };

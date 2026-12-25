@@ -446,6 +446,8 @@ public sealed class MapWindow : IDisposable
             Panel = _panels.Keyboard ?? _under,
             IsPressed = isFree && _controller.Keys.IsPressed(input, MapKeys.Wheel),
             IsHeld = _controller.Keys.IsHeld(input, MapKeys.Wheel),
+            IsClicked = input.IsMouseButtonJustPressed(MouseButton.Left),
+            KeyName = _controller.Keys.NameOf(MapKeys.Wheel),
             IsGivenUp = IsAsking || _controller.Keys.IsPressed(input, MapKeys.Cancel, true),
             Refuse = reason => _controller.Say(reason, true)
         });

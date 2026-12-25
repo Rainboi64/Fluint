@@ -7,6 +7,7 @@
 using System;
 using System.ComponentModel;
 using System.Globalization;
+using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
@@ -28,35 +29,35 @@ public enum CableEnd
 /// <summary>Joins two parts of a machine.</summary>
 public sealed record CreateJointRequest
 {
-    [Description("How they are joined.")]
-    public required JointKind Kind
+    [Description("How they are joined. Left out, with nothing but the part given: a hinge or a slider, whichever fits its form.")]
+    public JointKind? Kind
     {
         get;
         init;
     }
 
-    [Description("Name or id of what moves: a block or a group. For gears and cables: the first of the two, and it may be a single block in a part.")]
+    [Description("Name or id of what moves: a block or a group. For gears and cables: the first of the two, and it may be a single block in a part. For a cam: what rides on the outline and is pushed by it; a single block in a part, such as its round end, is allowed too.")]
     public required string Part
     {
         get;
         init;
     }
 
-    [Description("Name or id of what it moves on. Left out, the level, which stands still. Whatever no joint moves stands still too.")]
+    [Description("Name or id of what it moves on. Left out, the level, which stands still. A hinge or a slider with neither on, at nor axis finds all three by itself, and the answer says what it found. Whatever no joint moves stands still too. For a cam: what has the outline, which is always needed. In a group with several of them, name the one block.")]
     public string? On
     {
         get;
         init;
     }
 
-    [Description("A point on the axis. A hinge without it goes where both have something round. For gears: the middle of the part's gear, which is that of its hinge when left out. For a cable: where it leaves the part.")]
+    [Description("A point on the axis. A hinge without it goes where both have something round. For gears: the middle of the part's gear, which is that of its hinge when left out. For a cable: where it leaves the part. For a cam: any point in the plane in which the two touch, which is the middle of where both are when left out.")]
     public Vector3? At
     {
         get;
         init;
     }
 
-    [Description("The direction of the axis, or the way a slider goes. A hinge finds it like the point. Turning is positive counter-clockwise when the axis points at you.")]
+    [Description("The direction of the axis, or the way a slider goes. A hinge finds it like the point, and a cam takes the one at right angles to the way in which both parts move. Turning is positive counter-clockwise when the axis points at you.")]
     public Vector3? Axis
     {
         get;
@@ -169,12 +170,12 @@ public sealed record CreateJointRequest
     }
 }
 
-public sealed class CreateJoint(IRoundEdges? edges = null) : LevelOperation<CreateJointRequest>
+public sealed class CreateJoint(IRoundEdges? edges = null, IJointFinder? finder = null, IOutlines? outlines = null) : LevelOperation<CreateJointRequest>
 {
     public override string Name => "create_joint";
 
     public override string Description =>
-        "Joins two parts so that they move like in a machine: a hinge, a slider, fixed, two gears in the exact ratio of their teeth, or a tight cable. What no joint moves stands still. machine-check says what is wrong, machine-run moves it.";
+        "Joins two parts so that they move like in a machine: a hinge, a slider, fixed, two gears in the exact ratio of their teeth, a tight cable, or a cam: part rides on the outline of on, whatever shape that block has, and is only pushed by it, so it needs a spring or its weight to come back. A cam needs only part and on, after both have their hinge or slider. For a wheel, a bar or a box that turns or slides, the name of the part is enough: what it sits on and its axis are found. What no joint moves stands still. machine-check says what is wrong, machine-run moves it.";
 
     protected override void Execute(CreateJointRequest request, IEditContext context)
     {
@@ -186,21 +187,30 @@ public sealed class CreateJoint(IRoundEdges? edges = null) : LevelOperation<Crea
             throw new LevelEditException("same_part", $"{document.NameOf(part)} cannot be joined with itself.");
         }
 
-        if (request.Speed != null && !JointParts.CanBeDriven(request.Kind))
+        if (request is { Kind: null or JointKind.Hinge or JointKind.Slider, On: null, At: null, Axis: null } && finder != null)
+        {
+            var found = Find(request, context, part);
+            on = found.On;
+            request = request with { Kind = found.Kind, At = found.At.ToVector3(), Axis = found.Axis.ToVector3() };
+        }
+
+        var kind = request.Kind ?? throw new LevelEditException("missing_parameter", "The joint needs kind.", "hinge, slider, fixed, gears or cable. Only with nothing but a part it is found.");
+        if (request.Speed != null && !JointParts.CanBeDriven(kind))
         {
             throw new LevelEditException("no_motor_here", "Only a hinge or a slider can have a motor.");
         }
 
         GearPair? gears = null;
         Cable? cable = null;
-        var pose = request.Kind switch
+        var pose = kind switch
         {
             JointKind.Gears => PlaceGears(request, document, part, on, out gears),
             JointKind.Cable => PlaceCable(request, document, part, on, out cable),
+            JointKind.Cam => PlaceCam(request, document, part, on),
             _ => Place(request, document, part, on)
         };
-        var joint = context.Create(request.Name, request.Kind.ToString().ToLowerInvariant());
-        context.Set(joint, new Joint(request.Kind, document.IdOf(part), on is { } other ? document.IdOf(other) : StableId.None));
+        var joint = context.Create(request.Name, kind.ToString().ToLowerInvariant());
+        context.Set(joint, new Joint(kind, document.IdOf(part), on is { } other ? document.IdOf(other) : StableId.None));
         context.Set(joint, pose);
         if (gears is { } pair)
         {
@@ -224,12 +234,12 @@ public sealed class CreateJoint(IRoundEdges? edges = null) : LevelOperation<Crea
 
         if (request.Friction != null || request.Damping != null)
         {
-            JointParts.SetResistance(context, joint, request.Kind, request.Friction, request.Damping);
+            JointParts.SetResistance(context, joint, kind, request.Friction, request.Damping);
         }
 
         if (request.Stiffness != null || request.Relaxed != null)
         {
-            JointParts.SetSpring(context, joint, request.Kind, request.Stiffness, request.Relaxed);
+            JointParts.SetSpring(context, joint, kind, request.Stiffness, request.Relaxed);
         }
 
         if (request.Least != null || request.Most != null)
@@ -238,6 +248,29 @@ public sealed class CreateJoint(IRoundEdges? edges = null) : LevelOperation<Crea
             JointParts.CheckLimits(least, most);
             context.Set(joint, new JointLimits(least, most));
         }
+    }
+
+    // With only the part, the rest is found like for a person who clicks it.
+    private JointGuess Find(CreateJointRequest request, IEditContext context, Entity part)
+    {
+        var document = context.Document;
+        var name = document.NameOf(part);
+        var guess = finder!.Find(document, new JointQuestion(part) { Kind = request.Kind, IsPart = true })
+                    ?? throw new LevelEditException("no_axis", $"{name} has no form that shows how it could move, so at and axis are needed.");
+        if (guess.Joint is { } joint)
+        {
+            throw new LevelEditException("has_joint", $"{document.NameOf(joint)} already moves {name}.", "set_motor gives it a motor, and set_joint a spring. For another joint say on, at and axis.");
+        }
+
+        if (!guess.IsSure)
+        {
+            throw new LevelEditException("unclear", $"{name} can sit on {string.Join(" or on ", guess.Others.Select(document.NameOf))}, and would move differently.", "Say on, at and axis.");
+        }
+
+        var (verb, at, axis) = (guess.Kind == JointKind.Slider ? "slides" : "turns", guess.At, guess.Axis);
+        context.Warn(string.Create(CultureInfo.InvariantCulture,
+            $"Found: {name} {verb} on {(guess.On is { } on ? document.NameOf(on) : "the level")}, at [{at.X:0.####}, {at.Y:0.####}, {at.Z:0.####}] along [{axis.X:0.###}, {axis.Y:0.###}, {axis.Z:0.###}]."));
+        return guess;
     }
 
     private Pose Place(CreateJointRequest request, LevelDocument document, Entity part, Entity? on)
@@ -270,6 +303,63 @@ public sealed class CreateJoint(IRoundEdges? edges = null) : LevelOperation<Crea
         // The same axis pointing to where more of its numbers are positive, so that all hinges of a machine count the same way.
         var along = edge.Axis.X + edge.Axis.Y + edge.Axis.Z < 0 ? -edge.Axis : edge.Axis;
         return JointParts.On(request.At is { } near ? near : edge.Center, request.Axis is { } way ? JointParts.Direction(way) : along);
+    }
+
+    // Where the two touch, or come nearest to each other, while everything is at rest.
+    private Pose PlaceCam(CreateJointRequest request, LevelDocument document, Entity part, Entity? on)
+    {
+        if (on is not { } other)
+        {
+            throw new LevelEditException("missing_parameter", "A cam needs on: the block whose outline pushes the part.");
+        }
+
+        var (name, onName) = (document.NameOf(part), document.NameOf(other));
+        var axis = request.Axis is { } given ? JointParts.Direction(given) : AxisBetween(document.CarrierOf(part), document.CarrierOf(other))
+            ?? throw new LevelEditException("missing_parameter", $"It is not known in which plane {name} and {onName} touch, so axis is needed: the direction at right angles to it.", "Or give both their hinge or slider first, and it is found from those.");
+        Double3 point;
+        if (request.At is { } at)
+        {
+            point = at;
+        }
+        else
+        {
+            if (document.ReachOf(part, axis) is not var (least, most) || document.ReachOf(other, axis) is not var (first, last))
+            {
+                throw new LevelEditException("no_outline", $"{name} or {onName} has no block in it, so there is no outline.");
+            }
+
+            var (low, high) = (Math.Max(least, first), Math.Min(most, last));
+            if (low >= high)
+            {
+                throw new LevelEditException("no_outline", string.Create(CultureInfo.InvariantCulture, $"{name} and {onName} are beside each other along [{axis.X:0.###}, {axis.Y:0.###}, {axis.Z:0.###}], so they can never touch."), "Move one of them so that both are in the same plane.");
+            }
+
+            point = axis * ((low + high) / 2);
+        }
+
+        if (outlines == null)
+        {
+            return JointParts.On(point, axis);
+        }
+
+        return outlines.Between(document, part, other, point, axis) is { } touch ? JointParts.On(touch.Place, axis)
+            : throw new LevelEditException("no_outline", $"The plane through at, at right angles to axis, does not cut both {name} and {onName}.", "Leave at out, or choose a point where both are.");
+
+        // Both have to stay in the plane of the outline: they turn about its axis, and slide at right angles to it.
+        static Double3? AxisBetween((JointKind Kind, Double3 Axis)? own, (JointKind Kind, Double3 Axis)? other)
+        {
+            if (other is { Kind: JointKind.Hinge } turning)
+            {
+                return turning.Axis;
+            }
+
+            if (own is { Kind: JointKind.Hinge } rocking)
+            {
+                return rocking.Axis;
+            }
+
+            return own is { Kind: JointKind.Slider } one && other is { Kind: JointKind.Slider } two && Double3.Cross(one.Axis, two.Axis) is { Length: > 1e-3 } across ? across.Normalized() : null;
+        }
     }
 
     private Pose PlaceGears(CreateJointRequest request, LevelDocument document, Entity part, Entity? on, out GearPair? gears)

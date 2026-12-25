@@ -82,6 +82,11 @@ internal sealed class Pushes
         /// <summary>For something in a joint.</summary>
         public ForceJoint? Joint;
 
+        /// <summary>For something that rides on an outline: where they touch at the end. <see cref="Kind" /> is the number of the place then.</summary>
+        public CamRule? Cam;
+
+        public CamPlace Place;
+
         /// <summary>For a hand. <see cref="Kind" /> is the axis then.</summary>
         public HandPull? Hand;
 
@@ -111,6 +116,14 @@ internal sealed class Pushes
             foreach (var joint in machines[i].Joints)
             {
                 AddJoint(machines[i], changes[i], joint, false, time);
+            }
+        }
+
+        for (var i = 0; i < machines.Count; i++)
+        {
+            foreach (var cam in machines[i].Mechanism.Cams)
+            {
+                AddCam(machines[i], changes[i], cam, time);
             }
         }
 
@@ -173,6 +186,18 @@ internal sealed class Pushes
                 joint.Last[row.Kind] = row.Push;
                 joint.AllPush += row.Push;
                 joint.MotorPush += row.Kind == 0 ? row.Push : 0;
+            }
+            else if (row is { Cam: { } cam, Machine: { } pushed })
+            {
+                cam.Last[row.Kind] = row.Push;
+                cam.AllPush += row.Push;
+                cam.Pushes |= row.Push > 0;
+                var (last, start) = (row.Place, IsSame(cam.Start, row.Place) ? cam.Start!.Value : row.Place);
+                foreach (var place in (ReadOnlySpan<CamPlace>)[start, last])
+                {
+                    pushed.Note(cam.Part, place.Own, place.Push * (row.Push / 2));
+                    pushed.Note(cam.On, place.Other, place.Push * (row.Push / -2));
+                }
             }
             else if (row is { Hand: { } hand, Machine: { } held })
             {
@@ -306,6 +331,40 @@ internal sealed class Pushes
         }
     }
 
+    // Whether both are the same place a moment apart, and not another side of the outline.
+    private static bool IsSame(CamPlace? before, in CamPlace now)
+    {
+        return before is { } place && Double3.Dot(place.Push, now.Push) > 0.9;
+    }
+
+    // An outline pushes what rides on it away, but never pulls it. All that time it pushes in the direction between the first and the last, and at the end nothing goes into
+    // it any more. That way what goes around a bend keeps its energy, and not only nearly.
+    private void AddCam(Dynamics machine, int change, CamRule cam, double time)
+    {
+        var ways = machine.Mechanism.Ways.Length;
+        var slope = ways <= 128 ? stackalloc double[ways] : new double[ways];
+        var push = ways <= 128 ? stackalloc double[ways] : new double[ways];
+        var count = cam.Look(cam.Size * 1e-3);
+        for (var i = 0; i < count; i++)
+        {
+            ref var row = ref Add();
+            var place = cam.Place(i);
+            (row.Cam, row.Kind, row.Place, row.High) = (cam, i, place, Hardest * time);
+            cam.SlopeAt(place, slope);
+            slope.CopyTo(push);
+            for (var k = 0; k < ways; k++)
+            {
+                row.Speed += slope[k] * machine.Speeds[k];
+                push[k] = IsSame(cam.Start, place) ? (slope[k] + cam.StartSlope[k]) / 2 : slope[k];
+            }
+
+            // As fast as it takes to be just there at the end. It is never shot out.
+            row.Target = Math.Min(0, row.Speed - 2 * place.Gap / time);
+            Connect(ref row, machine, change, slope, push);
+            row.Push = row.Machine == null ? 0 : Math.Clamp(cam.Last[i], 0, row.High);
+        }
+    }
+
     // A spring that is as strong in all three directions as what is held needs in the one where it is lightest. In the others the joints hold it.
     private void AddHand(Dynamics machine, int change, HandPull hand, double time)
     {
@@ -356,8 +415,9 @@ internal sealed class Pushes
         }
     }
 
-    // How the machine answers to a push along the row. Without a machine in the row it does not answer at all.
-    private void Connect(ref Row row, Dynamics machine, int change, ReadOnlySpan<double> slope)
+    // How the machine answers to a push along the row. Without a machine in the row it does not answer at all. It may be pushed in a slightly other direction than its speed is
+    // looked at.
+    private void Connect(ref Row row, Dynamics machine, int change, ReadOnlySpan<double> slope, ReadOnlySpan<double> push = default)
     {
         row.Open = machine.Open;
         row.Own = Reserve(row.Open);
@@ -382,7 +442,15 @@ internal sealed class Pushes
             return;
         }
 
-        own.CopyTo(answer);
+        if (push.IsEmpty)
+        {
+            own.CopyTo(answer);
+        }
+        else
+        {
+            machine.ToOpen(push, answer);
+        }
+
         machine.Give(answer);
         (row.Machine, row.Change) = (machine, change);
         for (var i = 0; i < own.Length; i++)

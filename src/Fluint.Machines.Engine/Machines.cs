@@ -164,6 +164,7 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
             problems.Add(new MachineProblem("no_weight", $"{own.FirstOrDefault()?.PartName ?? "Something"} is open or as thin as nothing, so it has no weight in a machine that feels its weight.", [.. own.Select(joint => joint.Id)]));
         }
 
+        problems.AddRange(CamCheck.Look(plan));
         if (edges != null)
         {
             problems.AddRange(GearCheck.Look(document, plan, edges));
@@ -220,6 +221,7 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
             SpringForce = joint.Stiffness > 0 && state.Forces != null ? joint.Stiffness * (joint.Relaxed - state.Value) : null,
             PartsOfStep = run.PartsOfStep(joint),
             ForceUnit = !isMovable ? null : joint.Joint.Kind == JointKind.Slider ? "N" : "N·m",
+            Gap = joint.Cam == null || run.IsStopped ? null : state.Forces?.Gap ?? 0,
             LoadInNewtons = state.Forces?.Load
         };
     }

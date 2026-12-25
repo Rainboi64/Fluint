@@ -40,8 +40,8 @@ public sealed class MachineSwitchTests : IDisposable
     }
 
     [Theory]
-    [InlineData("hinge", 60f, 90f, 1f)]
-    [InlineData("slider", 0.1f, 0.5f, 1000f)]
+    [InlineData("hinge", 30f, 90f, 1f)]
+    [InlineData("slider", 0.3f, 0.5f, 1000f)]
     public void TheSwitchesOfAJoint(string kind, float speed, float reach, float stiffness)
     {
         Do(new { op = "create_joint", kind, name = "joint", part = "arm", at = new V3(0, 2.5f, 0), axis = new V3(0, 0, 1) });

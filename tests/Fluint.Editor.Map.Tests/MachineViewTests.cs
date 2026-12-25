@@ -37,8 +37,7 @@ public sealed class MachineViewTests : IDisposable
         var host = new Levels.Tests.TestHost(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
         _machines = host.Packet.GetSingleton<IMachines>();
         _runner = host.Packet.GetSingleton<ILevelRunner>();
-        var edges = host.Packet.GetSingleton<IRoundEdges>();
-        _map = new MapDriver(host, [new SelectTool(), new JointTool(_machines, edges)]);
+        _map = new MapDriver(host, [new SelectTool(), .. MachineToolTests.ToolsOf(host)]);
         IReadOnlyList<IMapOverlay> overlays = [new MachineOverlay(_runner, host.Packet.GetSingleton<ILevelHand>(), clock: _clock)];
         _map.Map.Overlays = () => overlays;
         _map.Session.Grid = new LevelGrid(0.25f, false);
@@ -62,14 +61,6 @@ public sealed class MachineViewTests : IDisposable
         _map.Frame();
     }
 
-    private Joint JointOf(string name, out Pose pose)
-    {
-        var entity = Assert.Single(_map.Document.FindByName(name));
-        Assert.True(_map.Document.Registry.TryGet<Joint>(entity, out var joint));
-        pose = _map.Document.PoseOf(entity);
-        return joint;
-    }
-
     private StableId Id(string name)
     {
         return _map.Document.IdOf(Assert.Single(_map.Document.FindByName(name)));
@@ -80,85 +71,6 @@ public sealed class MachineViewTests : IDisposable
     {
         Do($$"""{"op": "create_joint", "kind": "hinge", "name": "turn", "part": "wheel", "on": "slab", "at": [0, 0, 0], "axis": [0, 0, 1]{{more}}}""");
         _map.Session.Selection = LevelSelection.Empty;
-    }
-
-    [Fact]
-    public void TwoClicksJoinTwoParts()
-    {
-        _map.Press(Key.J);
-        Assert.Contains("round edge", _map.Map.Hint);
-        _map.Click(Front, new(1, 0, 0.5f)); // The edge of the wheel.
-        Assert.Contains("wheel on", _map.Map.Hint);
-        Assert.Empty(_map.Document.Objects().Where(entity => _map.Document.KindOf(entity) == LevelObjectKind.Joint));
-        _map.Click(Front, new(-3, 2, 0)); // The slab.
-        var joint = JointOf("hinge-1", out var pose);
-        Assert.Equal((JointKind.Hinge, Id("wheel"), Id("slab")), (joint.Kind, joint.Part, joint.On));
-        MapDriver.Near(new Vector3(0, 0, pose.Position.Z), pose.Position);
-        MapDriver.Near(new Vector3(0, 0, 1), pose.DirectionToWorld(new(0, 1, 0)).ToVector3());
-        Assert.Equal(["hinge-1"], _map.Selected());
-        Assert.True(_map.Host.Editor.Undo(_map.Session).Ok);
-        Assert.Empty(_map.Document.FindByName("hinge-1"));
-    }
-
-    [Fact]
-    public void ThePartSwingsToShowWhichWayItWillGo()
-    {
-        _map.Press(Key.J);
-        _map.Click(Front, new(1, 0, 0.5f));
-        var before = Drawn();
-        Assert.NotEmpty(before);
-        _map.Frame(36); // 0.6 seconds, when it is as far as it goes: 0.35 radians, 1 m from the middle.
-        var after = Drawn();
-        Assert.Equal(before.Count, after.Count);
-        Assert.InRange(before.Zip(after, (one, other) => (one.From - other.From).Length()).Max(), 0.25f, 0.5f);
-
-        List<(Vector3 From, Vector3 To)> Drawn()
-        {
-            var paper = new OthersTests.Paper(_map.Map.ViewOf(_map.Of(Front))!);
-            _map.Map.ActiveTool!.Draw(_map.Map, paper);
-            return paper.InLevel;
-        }
-    }
-
-    [Fact]
-    public void EmptySpaceIsTheLevel_AndEscGivesUp()
-    {
-        _map.Press(Key.J);
-        _map.Click(Front, new(1, 0, 0.5f));
-        _map.Press(Key.Escape);
-        Assert.Contains("round edge", _map.Map.Hint);
-        _map.Click(Front, new(1, 0, 0.5f));
-        _map.Click(Front, new(4.6f, 3.4f, 0));
-        var joint = JointOf("hinge-1", out _);
-        Assert.Equal((Id("wheel"), StableId.None), (joint.Part, joint.On));
-        _map.Press(Key.Escape);
-        Assert.Equal("select", _map.Map.State.Tool);
-    }
-
-    [Fact]
-    public void TheSettingsSayWhichJointAndHowFast()
-    {
-        _map.Press(Key.J);
-        var settings = Assert.IsAssignableFrom<IToolSettings>(_map.Map.ActiveTool);
-        Assert.Equal(["kind", "motor"], settings.SettingsOf(_map.Map).Select(setting => setting.Info.Name));
-        Assert.Null(settings.Set(_map.Map, "motor", "30"));
-        Assert.NotNull(settings.Set(_map.Map, "kind", "\"screw\""));
-        _map.Click(Front, new(1, 0, 0.5f));
-        _map.Click(Front, new(-3, 2, 0));
-        Assert.True(_map.Document.Registry.TryGet<Motor>(_map.Document.FindByName("hinge-1").Single(), out var motor));
-        Assert.Equal(30, motor.Speed);
-
-        // A cable from the upper side of one wheel to the upper side of the other. The small one has to turn on something first.
-        Do("""{"op": "create_joint", "kind": "hinge", "name": "other", "part": "small", "on": "slab", "at": [2.4, 0, 0], "axis": [0, 0, 1]}""");
-        Assert.Null(settings.Set(_map.Map, "kind", "\"cable\""));
-        Assert.Equal(["kind"], settings.SettingsOf(_map.Map).Select(setting => setting.Info.Name));
-        _map.Click(Front, new(0, 1, 0.5f));
-        _map.Click(Front, new(2.4f, 0.5f, 0.5f));
-        Assert.True(_map.Document.Registry.TryGet<Cable>(_map.Document.FindByName("cable-1").Single(), out var cable), _map.Map.Message.Text);
-        Assert.Equal((1, 0.5), (Math.Abs(cable.Radius), Math.Abs(cable.OnRadius)), new PairComparer());
-        Assert.Equal(Math.Sign(cable.Radius), Math.Sign(cable.OnRadius));
-        Assert.True(_machines.Drive(_map.Document, Id("hinge-1"), 90).Arrived);
-        Assert.Equal(180, _machines.Read(_map.Document, Id("other")).Value!.Value, 2);
     }
 
     [Fact]
@@ -179,7 +91,7 @@ public sealed class MachineViewTests : IDisposable
         Assert.Equal(180, _machines.Read(_map.Document, Id("turn")).Value!.Value, 0);
         _runner.Stop(_map.Document);
         _map.Frame();
-        Assert.Contains("round edge", _map.Map.Hint);
+        Assert.Contains("turn", _map.Map.Hint);
     }
 
     [Fact]
@@ -245,6 +157,31 @@ public sealed class MachineViewTests : IDisposable
         {
             // Behind it comes the small diamond at the part.
             return Drawn(Front).OnScreen[..^4];
+        }
+    }
+
+    [Fact]
+    public void TheMarkOfACamShowsWhetherItTouches()
+    {
+        Do("""{"op": "create_box", "name": "plate", "min": [-1, 1, 0], "max": [1, 1.2, 0.5]}""");
+        Do("""{"op": "create_joint", "kind": "hinge", "name": "shaft", "part": "wheel", "at": [-0.2, 0, 0], "axis": [0, 0, 1], "speed": 100}""");
+        Do("""{"op": "create_joint", "kind": "slider", "name": "slide", "part": "plate", "axis": [0, 1, 0], "stiffness": 10}""");
+        _map.Session.Selection = LevelSelection.Empty;
+        var without = Drawn(Front).OnScreen.Count;
+        Do("""{"op": "create_joint", "kind": "cam", "name": "ride", "part": "plate", "on": "wheel"}""");
+        _map.Session.Selection = LevelSelection.Empty;
+        Assert.Equal(15, Drawn(Front).OnScreen.Count - without);
+        var touching = Height();
+        _runner.RunTo(_map.Document, 0.4);
+        _map.Frame();
+        Assert.True(_machines.Read(_map.Document, Id("ride")).Gap > 0);
+        Assert.True(Height() > touching * 1.5f);
+
+        // It is drawn first. From the middle of its ring to the bar that lies on it.
+        float Height()
+        {
+            var mark = Drawn(Front).OnScreen[..15];
+            return mark[..14].Average(line => line.From.Y) - mark[14].From.Y;
         }
     }
 
@@ -408,18 +345,5 @@ public sealed class MachineViewTests : IDisposable
         var paper = new OthersTests.Paper(_map.Map.ViewOf(_map.Of(view))!);
         _map.Map.Draw(paper);
         return paper;
-    }
-
-    private sealed class PairComparer : IEqualityComparer<(double, double)>
-    {
-        public bool Equals((double, double) x, (double, double) y)
-        {
-            return Math.Abs(x.Item1 - y.Item1) < 1e-3 && Math.Abs(x.Item2 - y.Item2) < 1e-3;
-        }
-
-        public int GetHashCode((double, double) pair)
-        {
-            return 0;
-        }
     }
 }

@@ -177,6 +177,13 @@ public sealed record JointReading(StableId Id, string Name, JointKind Kind, stri
         init;
     }
 
+    /// <summary>For a cam: how far the part is away from the outline that it rides on, in metres. 0 while they touch. Null for the other kinds, and while the level is stopped.</summary>
+    public double? Gap
+    {
+        get;
+        init;
+    }
+
     /// <summary>In newtons, see <see cref="JointForces.Load" />. Null where the machine does not feel its weight.</summary>
     public double? LoadInNewtons
     {
@@ -186,7 +193,7 @@ public sealed record JointReading(StableId Id, string Name, JointKind Kind, stri
 }
 
 /// <summary>Something that is wrong with a machine.</summary>
-/// <param name="Code">Always the same for the same kind of problem: <c>missing_part</c>, <c>same_part</c>, <c>nothing_holds</c>, <c>locked</c>, <c>gears_apart</c>, <c>gear_axes</c>, <c>no_weight</c>, <c>too_fast</c>.</param>
+/// <param name="Code">Always the same for the same kind of problem: <c>missing_part</c>, <c>same_part</c>, <c>nothing_holds</c>, <c>locked</c>, <c>gears_apart</c>, <c>gear_axes</c>, <c>no_weight</c>, <c>too_fast</c>, <c>cam_axes</c>, <c>cam_outline</c>, <c>cam_apart</c>, <c>cam_inside</c>, <c>cam_returns</c>.</param>
 /// <param name="Message">As a sentence.</param>
 /// <param name="Joints">The joints it is about.</param>
 public sealed record MachineProblem(string Code, string Message, IReadOnlyList<StableId> Joints);

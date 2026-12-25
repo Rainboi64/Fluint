@@ -16,7 +16,7 @@ public sealed class MachineRule(IMachines machines) : ILevelRule
     public string Name => "machine";
 
     public string Description =>
-        "Joints that do not work: a part that is gone, parts that hold each other so that nothing can move, gears whose distance or teeth do not fit. Not noticed: parts that run into each other while the machine moves (machine-check does that).";
+        "Joints that do not work: a part that is gone, parts that hold each other so that nothing can move, gears whose distance or teeth do not fit, a cam that cannot reach what rides on it, or something that rides on a cam and that nothing brings back. Not noticed: parts that run into each other while the machine moves (machine-check does that).";
 
     public IReadOnlyList<LevelRuleSetting> Settings => [];
 

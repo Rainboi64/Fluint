@@ -112,7 +112,7 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
         var grid = map.Session.Grid;
         return
         [
-            .. map.Tools.Select(tool => Entry($"{Tool}{tool.Id}", tool.Title, MapKeys.ToolAction(tool.Id), () => map.Choose(tool)) with { IsChosen = map.ActiveTool == tool }),
+            .. map.Tools.Select(tool => Entry($"{Tool}{tool.Id}", tool.Title, MapKeys.ToolAction(tool.Id), () => map.Choose(tool)) with { Submenu = tool.Group?.Title, IsChosen = map.ActiveTool == tool }),
             .. Enum.GetValues<MapGizmo>().Select((gizmo, index) =>
                 Entry($"arrows.{gizmo.ToString().ToLowerInvariant()}", texts.ArrowsOf(gizmo), MapKeys.ArrowsAction(gizmo), () => map.Actions.SetArrows(gizmo), !map.Edit.IsOn, index == 0) with
                 {

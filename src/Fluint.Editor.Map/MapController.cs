@@ -246,6 +246,7 @@ public sealed partial class MapController : IMapContext
             return [];
         }
 
+        OpenedAt ??= Pointer;
         var all = new List<WheelSlice>();
         foreach (var slices in (Slices?.Invoke() ?? []).OrderBy(slices => slices is EditSlices ? 0 : 1).ThenBy(slices => slices.GetType().FullName, StringComparer.Ordinal))
         {
@@ -403,6 +404,12 @@ public sealed partial class MapController : IMapContext
 
     /// <summary>What can be done right now, for the line at the bottom.</summary>
     public string Hint => Transform.IsRunning ? Transform.Hint(this) : PointedView is { } view && IsFinished(view) ? "" : Ask(tool => tool.Hint(this)) ?? "";
+
+    public Vector2? OpenedAt
+    {
+        get;
+        private set;
+    }
 
     public bool HasPointer
     {
@@ -810,11 +817,13 @@ public sealed partial class MapController : IMapContext
         {
             (_captured, PointedView, HasPointer, Cursor, Hovered, HoveredElements, MenuView) = (null, null, false, null, StableId.None, [], null);
             Caught = null;
+            OpenedAt ??= Pointer;
             // Whoever is waited for may begin something at the mouse, such as a move from the wheel.
             Pointer = State.Panes.TryGetValue(State.ActiveView, out var last) ? input.MouseLocation - last.Position : Pointer;
             return;
         }
 
+        OpenedAt = null;
         var pointer = input.MouseLocation;
         var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right)
                                                                || input.IsMouseButtonHeld(MouseButton.Middle);
@@ -863,9 +872,27 @@ public sealed partial class MapController : IMapContext
         Walk.Notice(input, fingers);
 
         // With Command, scrolling always zooms. While flying, the wheel sets the speed.
-        var takesScroll = HasPointer && under == View.Id && keyboard && !input.IsCommandHeld() && !_navigation.IsBusy
-                          && (Transform.IsRunning || Ask(tool => tool.TakesScroll(this) ? "yes" : "") == "yes");
+        var canTake = HasPointer && under == View.Id && keyboard && !input.IsCommandHeld() && !_navigation.IsBusy;
+        var scrolled = canTake && !Transform.IsRunning ? OverlayThatScrolls() : null;
+        var takesScroll = canTake && (Transform.IsRunning || scrolled != null || Ask(tool => tool.TakesScroll(this) ? "yes" : "") == "yes");
         Scroll = _scroll.Update(takesScroll, frame, fingers);
+        if (scrolled != null)
+        {
+            if (Scroll != 0)
+            {
+                var steps = Scroll;
+                ForOverlays(overlay =>
+                {
+                    if (overlay == scrolled)
+                    {
+                        overlay.Scroll(this, Pointer, steps);
+                    }
+                });
+            }
+
+            Scroll = 0; // Nothing of it is for the tool.
+        }
+
         if (_scroll.IsTaken)
         {
             fingers = fingers with { PanDelta = Vector2.Zero, GlideDelta = Vector2.Zero, IsTouchpadScroll = false, IsScrollInverted = false };
@@ -1142,7 +1169,18 @@ public sealed partial class MapController : IMapContext
         if (wanted != null)
         {
             Choose(wanted);
+            if (wanted.Group is { } group)
+            {
+                State.LastTools[group.Id] = wanted.Id;
+            }
         }
+    }
+
+    private IMapOverlay? OverlayThatScrolls()
+    {
+        IMapOverlay? found = null;
+        ForOverlays(overlay => found ??= overlay.TakesScroll(this, Pointer) ? overlay : null);
+        return found;
     }
 
     // The first one that wants a click gets it. In a finished picture only those that have something for it are asked.

@@ -1,33 +1,65 @@
 # Machines
 
+**To put a motor on something:** press `J`, click it, press Play at the top of the 3D view. It turns or slides, and Stop puts everything back.
+
+![The tool Motor points at a wheel: it shows the axis and which way it will turn](images/motor-before.png)
+
+![After the click: a small card has the speed, the other way, and what it sits on](images/motor-after.png)
+
+Before the click the part swings a little, an arrow shows which way it will go, and the line at the bottom says what it moves on. After it a small card is beside the part. Scroll over the speed to change it.
+
+## With the mouse
+
+There is a tool for each thing. They are at the left side of the 3D view, in the menu *Tools › Machine*, and in the panel "Machine" as long as nothing moves. `J` takes the one that was used last.
+
+| Tool | Click | |
+|---|---|---|
+| **Motor** | a wheel, a bar or a box | it turns or slides by itself |
+| **Hinge** | a wheel or a bar | it turns freely |
+| **Slider** | a box | it slides freely |
+| **Spring** | a box or a bar | pulls it back to where it is now |
+| **Loose** | anything | it [falls](loose-things.md); a second click lets it stand still again |
+| **Cable** | one end, then the other | ties them together. Around a wheel that turns it does not slip |
+| **Gears** | one wheel, then the other | they turn each other. What turns on nothing yet gets a hinge |
+| **Cam** | what rides, then what pushes it | it [rides on the outline](#cams) of the other one. What turns or slides on nothing yet gets its joint |
+| **Fixed** | a part, then what holds it | it goes where the other one goes |
+
+Each click is one step to undo. A tool adds to what is there already: Motor on something with a hinge puts a motor into that hinge.
+
+Fluint finds out which part is meant, what it sits on and its axis: round things turn about their middle, a box slides on what is below it. **When it is wrong**, say it before the click:
+
+| | |
+|---|---|
+| Scroll | a larger or smaller part, when it is in a group. With Cmd or Ctrl the view zooms, as ever |
+| `X` `Y` `Z` | the axis. The same key again: as it was found |
+| Shift-click | then click what it sits on, or empty space for the level |
+
+When it cannot know, for example for a rod on two wheels that both turn, it asks for this second click by itself.
+
+**On the wheel** hold `Q`, let go, and hold it again: the second page has the same tools. They are for what is under the mouse, so to point at a wheel and choose Motor there is enough. See [The wheel](wheel.md#pages).
+
+**On the card** is what the part is on (click it to choose another thing), the speed or the stiffness (scroll over it), "Other way" and "Remove". On a cam it offers a spring that presses the part on. Everything else is in Details. The card comes back when the joint is selected.
+
+| | |
+|---|---|
+| Play, Pause, Stop | at the top of the 3D view as soon as the level has a joint, and in the panel "Machine". In [Render](view-looks.md#the-finished-picture) they come when the mouse is near |
+| Pull and throw a machine | while it plays, drag a part with Select or one of these tools. [Time goes on](#a-hand-on-a-running-machine), and letting go throws it |
+| Move a machine by hand | while it is stopped or paused, drag a part with one of these tools. Everything that is joined goes along, to an exact place |
+| Select a joint | click its mark with the Select tool, easiest in the look [Blueprint](view-looks.md), or its name in "Objects" or "Machine" |
+| Change it | in Details: motor and how strong it is, spring, limits, teeth, wheels. "Move to" turns the machine to an angle |
+| Remove it | `Delete` |
+
+While the level is stopped or paused, a drag with the Select tool changes the level, as always.
+
+## What it is
+
 A mechanism in a level can run: a crank turns, a piston goes up and down, gears turn each other in the exact ratio of their teeth. You join parts with **joints**, put a **motor** on one of them and press Play. Stop puts everything back. Running never changes the level.
 
 ![An engine that lifts a weight, at rest](images/machine-rest.png)
 
 ![The same engine after 3.4 seconds](images/machine-running.png)
 
-This is exact motion. A machine can also feel its [weight](#weight-and-forces): then motors can be too weak, pendulums swing, and [loose things](loose-things.md) push back. Parts of machines do not push each other when they touch.
-
-## With the mouse
-
-The tool **Joint** (`J`) connects two parts:
-
-1. Choose in Details which joint it will be, and the speed of a motor if you want one.
-2. Click a round edge or a hole of the part that **moves**. The part swings a little, so that you see what you chose. Scroll for a larger or smaller group.
-3. Click what it moves **on**, or empty space for the level.
-
-Without anything round, a straight edge or the face under the mouse gives the axis.
-
-| | |
-|---|---|
-| Play, Pause, Stop | at the top of the 3D view as soon as the level has a joint, and in the panel "Machine". In [Render](view-looks.md#the-finished-picture) they come when the mouse is near |
-| Pull and throw a machine | while it plays, drag a part with Select or with Joint. [Time goes on](#a-hand-on-a-running-machine), and letting go throws it |
-| Move a machine by hand | while it is stopped or paused, drag a part with the tool Joint. Everything that is joined goes along, to an exact place |
-| Select a joint | click its mark with the Select tool, easiest in the look [Blueprint](view-looks.md), or its name in "Objects" or "Machine" |
-| Change it | in Details: motor and how strong it is, spring, limits, teeth, wheels. "Move to" turns the machine to an angle |
-| Remove it | `Delete` |
-
-While the level is stopped or paused, a drag with the Select tool changes the level, as always.
+This is exact motion. A machine can also feel its [weight](#weight-and-forces): then motors can be too weak, pendulums swing, and [loose things](loose-things.md) push back. Parts of machines do not push each other when they touch, except where one [rides on the outline](#cams) of another.
 
 ## Joints
 
@@ -38,9 +70,10 @@ While the level is stopped or paused, a drag with the Select tool changes the le
 | Fixed | the part is held by the other one |
 | Gears | two gears turn in the ratio of their teeth. The other one can be a ring with its teeth inside |
 | Cable | a tight cable from one wheel to another, or tied to a part |
+| [Cam](#cams) | the part rides on the outline of the other one, which only pushes it |
 
 - A **part** is an object or a group. It moves when a hinge, a slider or a fixed joint says so. Everything else stands still, unless it is [loose](loose-things.md).
-- Gears and cables only say how two parts depend on each other. Each part still needs its hinge or slider.
+- Gears, cables and cams only say how two parts depend on each other. Each part still needs its hinge or slider.
 - Angles and places count from where the part is at rest. An angle goes on after a whole turn: 720 is two turns. Turning is positive counter-clockwise when the axis points at you.
 - The teeth do not push. The ratio is exact, and the teeth are only for the eye. `machine-check` says when they run into each other.
 - The editor draws a [spring](#springs) as a thin zigzag that gets longer and shorter with it, and the spring of a hinge as a spiral around the axis that is wound up and let go. A spring in the level is only a force, so the zigzag ends at the nearest thing along the axis that the part moves on. Render and exports do not have it.
@@ -49,6 +82,23 @@ While the level is stopped or paused, a drag with the Select tool changes the le
 A joint is an object with a name. It belongs to its part, so it is moved, turned, copied and deleted with it. A copy of a machine is a machine of its own. When something is deleted that a joint holds on to, the joint goes too, and the answer says so. The same happens to the joints of a group that is taken apart. In a [shared level](multiplayer.md) one person can delete what another one joins at the same moment: then the joint stays and says what is missing.
 
 Copies of [prefabs](prefabs.md) can be parts. Joints *inside* a prefab do not run in its copies.
+
+## Cams
+
+![Three cams on one shaft. The middle one turns so fast that its follower has lifted off](images/cam-shaft.png)
+
+A part on a hinge or a slider can ride on the outline of another part that turns or slides. What turns does not have to be round: an egg, a heart, a wedge or a ring with a groove all do.
+
+- **The outline is the block itself.** It is cut in the plane in which both are, so it does not matter how the block was made: drawn, cut or put together. When the block changes, the outline does too.
+- **The part touches with its own shape.** That is cut in the same plane, and nothing has to be chosen: a plate is a flat end, a cylinder is a roller or a round end, and a tip is a tip. They touch where the two shapes really do. A roller does not turn by itself, because there is no friction.
+- **Round is round.** A round block is made of flat sides, and a part would rattle over each corner. Where the block is meant to look round, the part rides on the round shape through its corners. Corners that one sees stay sharp.
+- **It only pushes.** Nothing pulls the part back but its weight, a [spring](#springs) or something else that is joined with it. In a machine that feels its weight, a part whose spring is too weak lifts off when the cam turns too fast, and lands again. It lands without bouncing.
+- **In a machine that does not feel its weight the part always lies on the outline.** It cannot lift off there, and Details says so.
+- There is no friction between the two.
+
+Details and the panel "Machine" say how hard the outline pushes, or how far the part has lifted off. The mark in the views is a ring with a bar on it, and the bar is higher while they do not touch.
+
+A drawn outline is as smooth as its points are exact. Give them with five digits after the point or more. With only four, a fast follower feels the rounding.
 
 ## Weight and forces
 
@@ -82,7 +132,7 @@ A hinge or a slider can have a spring. It pulls the part to one place, and twice
 - A spring makes the whole machine feel its weight, and Details says so. A motor that always keeps its speed still does, and it has to work against the spring.
 - Without friction and damping it swings for ever.
 
-The editor does not draw a spring. In the picture each ring is a part with a spring of its own, eight in a row.
+In the picture each ring is a part with a spring of its own, eight in a row.
 
 ### A motor that lets go
 
@@ -138,11 +188,16 @@ Joints are made with `level-edit`. No window is needed.
     {"op": "set_motor", "joint": "crank", "strongest": 200},
     {"op": "set_motor", "joint": "crank", "lets_go": 40},
     {"op": "set_joint", "joint": "crank", "friction": 2, "damping": 0.1},
-    {"op": "set_joint", "joint": "crank", "stiffness": 0.5, "relaxed": 90}
+    {"op": "set_joint", "joint": "crank", "stiffness": 0.5, "relaxed": 90},
+    {"op": "create_joint", "kind": "cam", "part": "lifter", "on": "egg"}
 ]
 ```
 
-A hinge without `at` and `axis` goes where both parts have something round on one axis. Teeth are counted when they are left out. `strongest` 0 is as much as it takes, `lets_go` 0 is never, and `stiffness` 0 takes the spring away. `set_motor` with nothing but the joint takes the motor away. `delete` removes a joint, and `arrange` renames it.
+For a wheel, a bar or a box the part is enough: `{"op": "create_joint", "part": "wheel", "speed": 30}`. What it sits on and its axis are found as for a click, and a warning in the answer says what was found. When it could be one thing or another, or the part has a joint already, nothing is made and the answer says what to give.
+
+A cam needs only `part`, what rides, and `on`, what has the outline. Both need their hinge or slider first: from those follows the plane in which they touch. Name the single block when a group has several cams on one shaft or a round end of its own.
+
+A hinge with `on` but without `at` and `axis` goes where both parts have something round on one axis. Teeth are counted when they are left out. `strongest` 0 is as much as it takes, `lets_go` 0 is never, and `stiffness` 0 takes the spring away. `set_motor` with nothing but the joint takes the motor away. `delete` removes a joint, and `arrange` renames it.
 
 | Command | Access | |
 |---|---|---|
@@ -157,15 +212,15 @@ A hinge without `at` and `axis` goes where both parts have something round on on
 | `machine-fling <object> --speed 0 4 0` | Write | [throws](#a-hand-on-a-running-machine) a part, a loose thing or what a script has made, while the run goes on. `--at` says at which point |
 | `machine-speed <joint> <speed>` | Write | another speed until Stop, without changing the level |
 
-`level-picture` shows the parts where they are now. `level-check` has the problems of joints too: gears that are too far apart for their teeth, joints with a missing part, and joints that hold each other so that nothing can turn, and parts without a weight in a machine that needs it. A joint that only stands at its turning point, such as a piston at the end of its way, is not one of them. An exact motor on that joint cannot start from there, and Play says so.
+`level-picture` shows the parts where they are now. `level-check` has the problems of joints too: gears that are too far apart for their teeth, joints with a missing part, and joints that hold each other so that nothing can turn, and parts without a weight in a machine that needs it. For cams: a part that never gets to its outline or is inside it at rest, that leaves the plane of the outline, or that nothing brings back. A part that rests on the round piece of its cam stands still for a while, and that is no problem. A joint that only stands at its turning point, such as a piston at the end of its way, is not one of them. An exact motor on that joint cannot start from there, and Play says so.
 
 ### Checking a machine
 
-`machine-check --seconds 4 --looks 48` runs four seconds and looks 48 times for parts that are inside each other. It does that with a copy of the level, beside the window: nothing moves in the views, and you can go on editing and playing. When the level has changed or was closed meanwhile, the answer says so; it is then about how the level was when the check began. An agent that does not want the answer any more can cancel it.
+`machine-check --seconds 4 --looks 48` runs four seconds and looks 48 times for parts that are inside each other. It does that with a copy of the level, beside the window: nothing moves in the views, and you can go on editing and playing. A part on a cam only touches it, and is named when it sinks in deeper than that. When the level has changed or was closed meanwhile, the answer says so; it is then about how the level was when the check began. An agent that does not want the answer any more can cancel it.
 
 An engine with 13 moving parts and 21 joints takes about a second for this.
 
-`samples/machines/engine.json` is the engine above as operations for `level-edit`, `samples/machines/two-winches.json` the two winches, and `samples/machines/springs-and-flywheel.json` the springs and the flywheel.
+`samples/machines/engine.json` is the engine above as operations for `level-edit`, `samples/machines/two-winches.json` the two winches, `samples/machines/springs-and-flywheel.json` the springs and the flywheel, and `samples/machines/cam-shaft.json` the cams.
 
 ## For code
 
@@ -190,6 +245,7 @@ runner.Stop(level);                                 // Everything is back in its
 | `ILevelHand` | holds, lets go and throws whatever runs. It writes that into `LevelMotion`, and each mover does it for its own parts, so a hand holds on when a module is replaced |
 | `LevelMotion`, in `LevelDocument.Motion` | where the parts are now. Whoever shows a level asks it: `PoseOf(entity, atRest)` |
 | `IRoundEdges` | finds round edges, holes and teeth in a block |
+| `IOutlines` | says where two parts touch in a plane, and how far apart they are |
 
 `LevelMotion` is plain data in `Fluint.Layer`, so a machine goes on when the module that runs it is [replaced](module-hot-swap.md).
 
@@ -219,6 +275,12 @@ What works suddenly or only up to a limit is found for all at once in each of th
 
 A spring is not among them, because it has no limit and nothing sudden. It is one of the forces in the equations of motion, so it is as exact as weight.
 
+### Cams
+
+The plane cuts both blocks. Where [the shading](view-looks.md#what-is-round) sees something round, the cut becomes a smooth curve through the corners: a circle where they lie on one, else a curve whose bend changes evenly too. (*A cubic spline, cut into pairs of bows.*) So an outline has only straight lines, bows and corners, and where two of those are nearest to each other has a formula. Nothing is searched for step by step.
+
+Without weight, "they touch" is one more equation between the numbers of the joints. With weight it is a push that can only be 0 or more, and it is found together with the stops and the weak motors. So the part lifts off by itself, exactly when it would have to be pulled.
+
 ### Fast machines and stiff springs
 
 Four parts of a step are enough for what is slow. At 6000 turns a minute a crank would turn 75° in each of them. So a machine divides each part further, for itself, and as often as it needs:
@@ -240,6 +302,7 @@ Loose things that touch such a machine go along with it piece by piece. Among th
 | at 6000 | 152 | 3.1 ms |
 | at 6000, and eight stiff springs beside it | 152 | 3.4 ms |
 | at 10,000 and more | up to 256 | 4.5 ms |
+| The sample with three cams at 120 | 4 | 0.25 ms |
 
 (On an Apple computer, release build.)
 
@@ -261,6 +324,13 @@ From the tests:
 | Crank, rod and slider at 6000 turns a minute, place of the slider | | off by less than 0.000001 mm |
 | The same, force in the pin of the slider | up to 2473 N | 0.01 N off |
 | The same without a motor, energy after 10 s | 330.531 J | 0.002 J off |
+| Flat end on a round cam, without weight: a sine | | off by less than 0.00001 mm |
+| The same with a spring at 30, 600 and 3000 turns a minute | | off by less than 0.00001 mm |
+| The same, how hard the cam pushes at 30, 600 and 3000 | up to 106, 943 and 16864 N | 0.06, 1.4 and 22 N off |
+| Roller on a round cam | | off by less than 0.00001 mm |
+| Roller on a drawn cam with a rest | | off by less than 0.02 mm |
+| Flat end with a weak and with a stiff spring lifts off | at 398.4 and 2145.7 turns a minute | touches at 99% of that, and is off at 101% |
+| Cam that turns freely under a part with a spring, energy after 60 s | 3.87 J of swing | 0.002 J off |
 | Wheel 8 s after its motor has let go, slowed by friction | 154.3 turns a minute | 154.4 |
 
 ### With a hand
@@ -290,8 +360,8 @@ So a library is the wrong tool for machines and the right one for [loose things]
 
 ## What it does not do yet
 
-- Parts of machines do not touch each other.
-- Nothing bends or breaks. Springs are only in joints, and nobody sees them.
-- A part cannot ride on the outline of another one, as on a cam.
+- Parts of machines do not touch each other, except where a cam says so.
+- What rides on a cam has no friction there, does not bounce, and touches in one plane only.
+- Nothing bends or breaks. Springs are only in joints.
 - A stack of more than twelve things on a machine is not felt all at once: the ones further away are felt a quarter of a step later.
 - An exact motor that presses something against a wall wins, and the thing is pressed into the wall. Give it a strongest force.

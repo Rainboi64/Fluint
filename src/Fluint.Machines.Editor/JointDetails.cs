@@ -96,7 +96,7 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
         var has = context.Document.Registry.TryGet<Motor>(entity, out var motor);
         if (ui.Checkbox($"motor.{id}", ref has, texts.Text("motor", "Motor"), texts.Text("motor.hint", "Moves it while the machine runs.")))
         {
-            context.ExecuteJson(LevelJson.Serialize(has ? new { op = "set_motor", joint = id, speed = kind == JointKind.Hinge ? 60f : 0.1f } : (object)new { op = "set_motor", joint = id }));
+            context.ExecuteJson(LevelJson.Serialize(has ? new { op = "set_motor", joint = id, speed = JointMaker.SpeedOf(kind) } : (object)new { op = "set_motor", joint = id }));
             return;
         }
 
@@ -130,10 +130,25 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
             ui.Text(texts.Text("spring.force", "The spring gives {0}", Texts.ForceOf(now, spring)), ThemeColor.Muted);
         }
 
-        if (now?.LoadInNewtons is { } load)
+        if (now is { Kind: JointKind.Cam })
+        {
+            DrawCam(ui, now);
+        }
+        else if (now?.LoadInNewtons is { } load)
         {
             ui.Text(texts.Text("load", "The joint holds {0}", Texts.LoadOf(load)), ThemeColor.Muted);
         }
+    }
+
+    private void DrawCam(IPanelUi ui, JointReading now)
+    {
+        if (now is { Gap: { } gap, LoadInNewtons: { } push })
+        {
+            ui.Text(gap > 0 ? texts.Text("cam.off", "It has lifted off by {0}", Texts.LengthOf(gap)) : texts.Text("cam.push", "It touches, and is pushed with {0}", Texts.LoadOf(push)), ThemeColor.Muted);
+        }
+
+        ui.Text(now.FeelsWeight ? texts.Text("cam.weighed", "The outline only pushes. A spring or its weight has to bring the part back.")
+            : texts.Text("cam.exact", "It always lies on the outline and cannot lift off, because this machine does not feel its weight. A spring or a loose part changes that."), ThemeColor.Muted);
     }
 
     // What holds a joint back changes nothing in a machine that only moves as its motors say.

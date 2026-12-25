@@ -184,11 +184,19 @@ public sealed class MapKeys
         return $"map.tool.{tool}";
     }
 
-    /// <summary>Gives tools their default keys, for those that are new. A module can bring one while the program runs.</summary>
+    /// <summary>The action that takes the tool of a group that was used last.</summary>
+    public static string GroupAction(string group)
+    {
+        return $"map.tools.{group}";
+    }
+
+    /// <summary>Gives tools and their groups their default keys, for those that are new. A module can bring one while the program runs.</summary>
     public void DefineTools(IEnumerable<IMapTool> tools)
     {
         Define(tools.Where(tool => !_actions.ContainsKey(ToolAction(tool.Id)))
             .Select(tool => (ToolAction(tool.Id), tool.Shortcut == Key.Unknown ? [] : (Key[])[tool.Shortcut], (Key[])[])).ToList());
+        Define(tools.Select(tool => tool.Group).OfType<ToolGroup>().DistinctBy(group => group.Id).Where(group => !_actions.ContainsKey(GroupAction(group.Id)))
+            .Select(group => (GroupAction(group.Id), group.Shortcut == Key.Unknown ? [] : (Key[])[group.Shortcut], (Key[])[])).ToList());
     }
 
     /// <summary>Whether the keys of an action went down in this frame.</summary>
