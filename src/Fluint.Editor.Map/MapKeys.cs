@@ -38,7 +38,7 @@ namespace Fluint.Editor.Map;
 public sealed class MapKeys
 {
     public const string New = "map.file.new", Open = "map.file.open", Save = "map.file.save", SaveAs = "map.file.save_as",
-        Export = "map.file.export", NewPrefab = "map.file.new_prefab", SaveAsPrefab = "map.file.save_as_prefab", Back = "map.file.back";
+        Export = "map.file.export", NewPrefab = "map.file.new_prefab", SaveAsPrefab = "map.file.save_as_prefab", Back = "map.file.back", Download = "map.file.download";
 
     /// <summary>Opens the box to search and run everything, or closes it.</summary>
     public const string Commander = "map.commander";
@@ -117,7 +117,7 @@ public sealed class MapKeys
         (Script, [Key.LeftControl, Key.D4], []), (Chat, [Key.LeftControl, Key.D5], []), (OnlyViews, [Key.LeftControl, Key.D0], []),
         (NextWorkspace, [Key.LeftControl, Key.D9], []),
         // No keys, but a person can give them some.
-        (NewPrefab, [], []), (SaveAsPrefab, [], []), (Back, [], []), (MakePrefab, [], []), (OpenPrefab, [], []), (DetachCopy, [], []),
+        (NewPrefab, [], []), (SaveAsPrefab, [], []), (Back, [], []), (Download, [], []), (MakePrefab, [], []), (OpenPrefab, [], []), (DetachCopy, [], []),
         (MakePlain, [], []), (SnapObjects, [], []), (Guides, [], []), (DeleteGuides, [], []), (Dimensions, [], []),
         (Combine, [Key.LeftControl, Key.J], []), (Join, [], []), (Overlap, [], []), (Subtract, [], []),
         (Undo, [Key.LeftControl, Key.Z], []), (Redo, [Key.LeftControl, Key.LeftShift, Key.Z], [Key.LeftControl, Key.Y]),

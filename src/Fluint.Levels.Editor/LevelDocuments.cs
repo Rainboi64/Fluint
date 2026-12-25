@@ -78,6 +78,13 @@ public sealed class LevelDocuments(IVirtualFileSystem? project = null, IPrefabs?
         Write(document, path, overwrite);
     }
 
+    public byte[] ToBytes(LevelDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        document.Sharing?.RequireSave();
+        return LevelText.Write(ContentOf(document), document.IsPrefab);
+    }
+
     private static void CheckEnding(string path)
     {
         if (!LevelFiles.IsLevel(path) && !LevelFiles.IsPrefab(path))
