@@ -37,50 +37,53 @@ public interface ISolidSplitter : IModule
 public readonly record struct SolidSplit(Solid? Front, Solid? Back, ImmutableArray<int> FrontCap,
     ImmutableArray<int> BackCap);
 
-/// <summary>Takes a shape, such as a box, out of a solid. Stateless.</summary>
+/// <summary>What becomes of several solids.</summary>
+public enum SolidCombining
+{
+    /// <summary>One solid of all of them. The walls inside are gone.</summary>
+    Join,
+
+    /// <summary>Only what is in all of them.</summary>
+    Overlap,
+
+    /// <summary>The first one, without what is in any of the others.</summary>
+    Subtract
+}
+
+/// <summary>Makes solids out of several others: joined, only what they share, or one without the others. Stateless.</summary>
 /// <remarks>
 ///     <para>
-///         What is left stays one solid with a hole in it, and its faces keep their ids: the side of a wall is still
-///         the same face after a window was cut into it. Only when the cut really separates it are there several parts.
+///         The first solid stays what it is as far as possible: its faces and corners keep their ids, and the side of a wall is
+///         still the same face after a window was cut into it. The solids may be concave, hollow and have holes, and bent faces
+///         where the others do not reach.
 ///     </para>
 ///     <para>
-///         An implementation gives a sound result or none: when the solid was sound and the result would not be, it
+///         An implementation gives a sound result or none: when the solids were sound and the result would not be, it
 ///         throws.
 ///     </para>
 /// </remarks>
 [Initialization(InitializationMethod.Singleton)]
-public interface ISolidSubtractor : IModule
+public interface ISolidCombiner : IModule
 {
-    /// <param name="solid">What to cut. It may be concave, hollow and have holes.</param>
-    /// <param name="cutter">
-    ///     The sides of the shape to take away, relative to the solid's own origin, facing out of that shape. The
-    ///     shape is what lies behind all of them.
-    /// </param>
-    /// <param name="material">The material of the new faces. Null takes the solid's most used one.</param>
+    /// <param name="solid">The first one.</param>
+    /// <param name="others">At least one, relative to the origin of the first.</param>
+    /// <param name="how">What to do with them.</param>
+    /// <param name="material">The material of the walls that <see cref="SolidCombining.Subtract" /> makes. Null takes the most used one of the first solid.</param>
     /// <exception cref="LevelEditException">There is no sound result.</exception>
-    SolidDifference Subtract(Solid solid, IReadOnlyList<SolidPlane> cutter, string? material = null)
-    {
-        return Subtract(solid, [cutter], material);
-    }
-
-    /// <summary>The same with a shape that need not be convex, put together from parts that are.</summary>
-    /// <param name="solid">What to cut. It may be concave, hollow and have holes.</param>
-    /// <param name="parts">
-    ///     Each like the cutter of the other method. Everything in any of them is taken away, in one go: where two parts touch
-    ///     nothing is left between them, and what lies in one plane becomes one face.
-    /// </param>
-    /// <param name="material">The material of the new faces. Null takes the solid's most used one.</param>
-    /// <exception cref="LevelEditException">There is no sound result.</exception>
-    SolidDifference Subtract(Solid solid, IReadOnlyList<IReadOnlyList<SolidPlane>> parts, string? material = null);
+    SolidCombination Combine(Solid solid, IReadOnlyList<Solid> others, SolidCombining how, string? material = null);
 }
 
-/// <summary>What is left of a solid after something was taken out of it.</summary>
-/// <param name="Missed">Nothing was cut; <paramref name="Parts" /> is the solid itself.</param>
+/// <summary>What <see cref="ISolidCombiner" /> has made.</summary>
+/// <param name="Missed">When something was to be taken away: nothing of it was in the solid. <paramref name="Parts" /> is the solid itself.</param>
 /// <param name="Parts">
-///     The solids that are left, largest first. Usually one; none when the solid was completely inside the cutter.
-///     All keep the ids of the faces and vertices they got from the original.
+///     The solids, largest first. Usually one. None when nothing is left or shared. All keep the ids of the faces and vertices
+///     they got from the first solid.
 /// </param>
-public sealed record SolidDifference(bool Missed, ImmutableArray<Solid> Parts);
+/// <param name="Apart">
+///     When joining: which of the others do not touch the first one, also not by way of the rest, by their place in the list. They are pieces
+///     of their own in the one solid.
+/// </param>
+public sealed record SolidCombination(bool Missed, ImmutableArray<Solid> Parts, ImmutableArray<int> Apart);
 
 /// <summary>
 ///     Cuts polygons into triangles, also concave ones. Stateless. Everything that draws, measures or exports uses

@@ -28,12 +28,10 @@ internal sealed class PulledOutline
     private readonly Double3 _by;
     private readonly Double3[] _corners;
 
-    // Has length 1 and points to the side it is pulled to. The corners are counter-clockwise seen from there.
-    private readonly Double3 _normal;
-
-    private PulledOutline(Double3[] corners, Double3 by, Double3 normal)
+    // The corners are counter-clockwise seen from the side it is pulled to.
+    private PulledOutline(Double3[] corners, Double3 by)
     {
-        (_corners, _by, _normal) = (corners, by, normal);
+        (_corners, _by) = (corners, by);
     }
 
     /// <param name="points">The corners, in either direction.</param>
@@ -76,28 +74,12 @@ internal sealed class PulledOutline
                 "Use at least 0.001 m in \"by\", at an angle to the outline. For one that lies on the ground that is [0, height, 0].");
         }
 
-        return along > 0 ? new PulledOutline(corners, by, normal) : new PulledOutline([.. corners.Reverse()], by, -normal);
+        return along > 0 ? new PulledOutline(corners, by) : new PulledOutline([.. corners.Reverse()], by);
     }
 
     public Solid ToSolid(string material)
     {
         return SolidShapes.Between(_corners, Far(), material);
-    }
-
-    public LevelBounds Bounds()
-    {
-        return LevelBounds.Around(_corners.Concat(Far()).Select(corner => corner.ToVector3()))!.Value;
-    }
-
-    /// <summary>The same as convex parts, each given by its sides, facing out. They touch each other with whole sides.</summary>
-    public List<IReadOnlyList<SolidPlane>> ToConvexParts(ISolidTriangulator triangulator)
-    {
-        SolidPlane[] ends = [SolidPlane.FromPointNormal(_corners[0], -_normal), SolidPlane.FromPointNormal(_corners[0] + _by, _normal)];
-        return ConvexParts(PolygonMath.Flatten(_corners, _normal), triangulator).ConvertAll(IReadOnlyList<SolidPlane> (part) =>
-        [
-            .. FaceRegions.EdgesOf(part).Select(edge => SolidPlane.FromPointNormal(_corners[edge.From], Double3.Cross(_corners[edge.To] - _corners[edge.From], _by))),
-            .. ends
-        ]);
     }
 
     private Double3[] Far()
@@ -169,59 +151,6 @@ internal sealed class PulledOutline
             var at = Math.Clamp((offset.X * line.X + offset.Y * line.Y) / square, 0, 1);
             var (x, y) = (offset.X - line.X * at, offset.Y - line.Y * at);
             return x * x + y * y < Solid.Tolerance * Solid.Tolerance;
-        }
-    }
-
-    /// <summary>Cuts a polygon into triangles, and takes out every cut that is not needed to keep the parts convex (Hertel and Mehlhorn).</summary>
-    private static List<List<int>> ConvexParts(Double2[] corners, ISolidTriangulator triangulator)
-    {
-        var parts = triangulator.Triangulate(corners).Chunk(3)
-            .Where(triangle => Double2.Turn(corners[triangle[0]], corners[triangle[1]], corners[triangle[2]]) > 0)
-            .Select(triangle => triangle.ToList()).ToList();
-        for (var i = 0; i < parts.Count; i++)
-        {
-            for (var j = i + 1; j < parts.Count; j++)
-            {
-                if (Joined(parts[i], parts[j]) is { } both)
-                {
-                    parts[i] = both;
-                    parts.RemoveAt(j);
-                    j = i; // Others may fit to it now.
-                }
-            }
-        }
-
-        return parts;
-
-        List<int>? Joined(List<int> one, List<int> other)
-        {
-            for (var i = 0; i < one.Count; i++)
-            {
-                var at = other.IndexOf(one[(i + 1) % one.Count]);
-                if (at < 0 || other[(at + 1) % other.Count] != one[i])
-                {
-                    continue;
-                }
-
-                // Around the first part from the end of the shared side to its beginning, then around the second one.
-                List<int> both =
-                [
-                    .. Enumerable.Range(1, one.Count).Select(k => one[(i + k) % one.Count]),
-                    .. Enumerable.Range(2, other.Count - 2).Select(k => other[(at + k) % other.Count])
-                ];
-                return IsConvexAt(both, one[i]) && IsConvexAt(both, one[(i + 1) % one.Count]) ? both : null;
-            }
-
-            return null;
-        }
-
-        bool IsConvexAt(List<int> part, int corner)
-        {
-            var at = part.IndexOf(corner);
-            var (a, b, c) = (corners[part[(at + part.Count - 1) % part.Count]], corners[corner], corners[part[(at + 1) % part.Count]]);
-            var (into, on) = (b - a, c - b);
-            // Not straight either: a side has to touch one other part or none.
-            return Double2.Cross(into, on) > 1e-6 * Math.Sqrt((into.X * into.X + into.Y * into.Y) * (on.X * on.X + on.Y * on.Y));
         }
     }
 }

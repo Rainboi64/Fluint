@@ -45,27 +45,32 @@ internal static class FaceRegions
     public static List<(List<int> Outline, List<List<int>> Holes)> ToAreas(IEnumerable<(int From, int To)> edges,
         IReadOnlyDictionary<int, Double3> positions, Double3 normal)
     {
+        return ToCells(Cancel(edges), positions, normal);
+    }
+
+    /// <summary>
+    ///     Like <see cref="ToAreas" />, but an edge that is there in both directions is a cut: the areas on its two sides are not
+    ///     joined.
+    /// </summary>
+    public static List<(List<int> Outline, List<List<int>> Holes)> ToCells(IEnumerable<(int From, int To)> edges,
+        IReadOnlyDictionary<int, Double3> positions, Double3 normal)
+    {
         var outlines = new List<(List<int> Loop, double Area)>();
-        var holes = new List<List<int>>();
-        foreach (var loop in TraceLoops(Cancel(edges), positions, normal))
+        var holes = new List<(List<int> Loop, double Area)>();
+        foreach (var loop in TraceLoops(edges, positions, normal))
         {
             var area = Double3.Dot(PolygonMath.AreaVector(Points(loop, positions)), normal);
-            if (area > 0)
-            {
-                outlines.Add((loop, area));
-            }
-            else
-            {
-                holes.Add(loop);
-            }
+            (area > 0 ? outlines : holes).Add((loop, Math.Abs(area)));
         }
 
         outlines.Sort((a, b) => b.Area.CompareTo(a.Area));
         var areas = outlines.ConvertAll(outline => (outline.Loop, Holes: new List<List<int>>()));
-        foreach (var hole in holes)
+        foreach (var (hole, size) in holes)
         {
-            // The smallest outline around it. There is always one unless the solid was broken before.
-            var owner = areas.FindLastIndex(area => IsInside(area.Loop, hole, positions, normal));
+            // The smallest outline around it. There is always one unless the solid was broken before. What a cut has taken out of
+            // the middle fills the hole exactly, and is not around it.
+            var around = outlines.FindLastIndex(outline => outline.Area > size * (1 + 1e-9));
+            var owner = around < 0 ? -1 : areas.FindLastIndex(around, area => IsInside(area.Loop, hole, positions, normal));
             if (owner >= 0)
             {
                 areas[owner].Holes.Add(hole);
