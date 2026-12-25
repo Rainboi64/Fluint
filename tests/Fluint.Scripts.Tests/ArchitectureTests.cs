@@ -107,7 +107,7 @@ public class ArchitectureTests
     public void OnlyTheCommandModuleHasCommands()
     {
         // The panel has the one that opens a script in it, as every panel has.
-        Assert.Equal(["ScriptOpen"], Load("Fluint.Scripts.Panel").GetTypes().Where(type => typeof(ICommand).IsAssignableFrom(type)).Select(type => type.Name));
+        Assert.Equal(["ScriptOpenCommand"], Load("Fluint.Scripts.Panel").GetTypes().Where(type => typeof(ICommand).IsAssignableFrom(type)).Select(type => type.Name));
         Assert.DoesNotContain(Modules.Where(module => module is not ("Fluint.Scripts.Commands" or "Fluint.Scripts.Panel")).SelectMany(module => Load(module).GetTypes()), type => typeof(ICommand).IsAssignableFrom(type));
     }
 }

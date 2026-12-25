@@ -1,0 +1,143 @@
+//
+// ScriptWindowTests.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System.Text;
+using Fluint.Layer.Input;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Scripts;
+using Fluint.Layer.UI.Panels;
+using ImGuiNET;
+using Xunit;
+using V2 = Fluint.Layer.Mathematics.Vector2;
+using V3 = Fluint.Layer.Mathematics.Vector3;
+
+namespace Fluint.Editor.Map.Tests;
+
+/// <summary>The script panel in the whole window: its key, its files, the one Details panel, the wheel, and a run that one looks at.</summary>
+[Collection("ImGui")]
+public sealed class ScriptWindowTests : IDisposable
+{
+    private const string Path = "scripts/heat.script";
+    private readonly WindowLab _lab = new(commander: true, workspace: "views");
+
+    private MapController Map => _lab.Map;
+
+    private ScriptView View => _lab.Workspace.Scripts.View;
+
+    public void Dispose()
+    {
+        _lab.Dispose();
+    }
+
+    private void Open()
+    {
+        _lab.Project.Write(Path, Encoding.UTF8.GetBytes("""
+                                                       {"fluint_script":1,"grid":{"size":[8,1,8],"cell":1,"at":[0,0,0]}}
+                                                       {"variable":"Heat","type":"whole","per":"cell"}
+                                                       {"name":"each","box":"every-cell","at":[0,0],"then":"rise"}
+                                                       {"name":"now","box":"get:Heat","at":[0,120]}
+                                                       {"name":"rise","box":"set:Heat","at":[240,0],"from":{"to":"more"}}
+                                                       {"name":"more","box":"plus","at":[120,160],"from":{"a":"now"},"set":{"b":1}}
+                                                       """));
+        Assert.Equal(Layer.Commands.CommandStatus.Success, _lab.Ask("script-open", new { script = "heat" }).Status);
+        _lab.Frame(10);
+        Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
+    }
+
+    private string Details()
+    {
+        var read = _lab.Panels.Read("map.details");
+        return string.Join('\n', read.Controls.Select(control => $"{control.Id} {control.Label} {control.Value}"));
+    }
+
+    [Fact]
+    public void TheKeyOfTheFlowPanelOpensTheScriptPanel()
+    {
+        Assert.False(_lab.Layout.IsOpen("script"));
+        _lab.Input.Press(Key.LeftControl);
+        _lab.Input.Press(Key.D4);
+        _lab.Frame(3);
+        _lab.Input.Release(Key.D4);
+        _lab.Input.Release(Key.LeftControl);
+        _lab.Frame(6);
+        Assert.True(_lab.Layout.IsInFront("script"));
+        Assert.False(_lab.Layout.IsOpen("flow"));
+
+        // An old flow opens where it always did.
+        _lab.Project.Write("flows/old.flow", Encoding.UTF8.GetBytes("""{"fluint_flow":1}"""));
+        Assert.Equal(Layer.Commands.CommandStatus.Success, _lab.Ask("flow-open", new { flow = "old" }).Status);
+        _lab.Frame(6);
+        Assert.True(_lab.Layout.IsOpen("flow"));
+    }
+
+    [Fact]
+    public void ThereIsOneDetailsPanelForBoxesAndObjects()
+    {
+        Assert.NotNull(Map.ExecuteJson("""{"op":"create_box","name":"floor","min":[0,-1,0],"max":[8,0,8]}"""));
+        Open();
+        _lab.Panels.Press("script", "drawing.more");
+        _lab.Frame(3);
+        Assert.Contains("more", View.Drawing!.Selected);
+        Assert.Contains("name.more", Details());
+
+        Map.Session.Selection = LevelSelection.Of(Map.Document.IdOf(Map.Document.FindByName("floor").Single()));
+        _lab.Frame(3);
+        Assert.Contains("size.", Details());
+
+        _lab.Panels.Press("script", "drawing.rise");
+        _lab.Frame(3);
+        Assert.DoesNotContain("size.", Details());
+
+        // Whoever takes a tool wants to see what it will build.
+        Map.State.Tool = "block";
+        _lab.Frame(3);
+        Assert.Contains("shape", Details());
+    }
+
+    [Fact]
+    public void ARunShowsWhatHappensInTheCellThatIsClicked()
+    {
+        Assert.NotNull(Map.ExecuteJson("""{"op":"create_box","name":"floor","min":[0,-1,0],"max":[8,0,8]}"""));
+        Open();
+        _lab.Click(_lab.On(LevelView.Perspective, new V3(5.5f, 0, 2.5f)));
+        Assert.Equal((5, 2), ((int)_lab.Workspace.Selection.Place!.Value.X, (int)_lab.Workspace.Selection.Place!.Value.Z));
+        var watch = new ScriptWatch(null, new V3(5.5f, 0.5f, 2.5f));
+        _lab.Panels.Press("script", "run.step");
+        Patient.Until(() =>
+        {
+            _lab.Frame();
+            _lab.Panels.Press("script", "run.step");
+            return _lab.Packet.GetSingleton<IScriptRunner>().Watch(Map.Document, watch) is { Ways.Count: 1 };
+        });
+        _lab.Frame(5);
+        Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
+        _lab.Panels.Press("script", "run.stop");
+    }
+
+    [Fact]
+    public void TheWheelAddsABoxWhereTheMouseIs()
+    {
+        Open();
+        var host = _lab.Panels;
+        Assert.Equal(["if", "for-each", "set", "get", "maths", "call", "event", "search"], host.WheelOf("script").Select(slice => slice.Id));
+        View.Drawing!.Pointer = new V2(300, 200);
+        host.WheelOf("script").First(slice => slice.Id == "if").Run();
+        _lab.Frame(3);
+        var added = _lab.Packet.GetSingleton<IScriptEditor>().Look(Path).Script.Boxes.Single(box => box.Kind == "if");
+        Assert.Equal(new V2(300, 200), added.Position);
+        Assert.Equal([added.Name], View.Drawing.Selected);
+        Assert.Equal(["disconnect", "duplicate", "comment", "gather", "delete"], host.WheelOf("script").Select(slice => slice.Id));
+        host.WheelOf("script").First(slice => slice.Id == "delete").Run();
+        Assert.DoesNotContain(_lab.Packet.GetSingleton<IScriptEditor>().Look(Path).Script.Boxes, box => box.Kind == "if");
+        _lab.Frame(3);
+
+        // One that opens a list shows only what belongs there.
+        host.WheelOf("script").First(slice => slice.Id == "get").Run();
+        _lab.Frame(3);
+        Assert.True(ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup));
+    }
+}

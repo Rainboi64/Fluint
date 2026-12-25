@@ -15,7 +15,7 @@ using Xunit;
 namespace Fluint.Scripts.Tests;
 
 /// <summary>Drawing scripts: every change is a change of the file, and nothing that somebody wrote is lost.</summary>
-public sealed class EditorTests : IDisposable
+public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : IDisposable
 {
     private const string Test = "scripts/test.script";
     private readonly ScriptHost _host = new();
@@ -194,7 +194,7 @@ public sealed class EditorTests : IDisposable
              {"name":"keep","box":"set:kept","from":{"to":"mine"}}
              {"name":"mine","box":"call:Branch","set":{"Length":4}}
              {"in":"Branch","name":"in","box":"function"}
-             {"in":"Branch","name":"half","box":"divide","from":{"a":"in"},"set":{"b":2}}
+             {"in":"Branch","name":"half","box":"divided-by","from":{"a":"in"},"set":{"b":2}}
              {"in":"Branch","name":"out","box":"return","from":{"value":"half"}}
              """);
         Open("""
@@ -339,8 +339,11 @@ public sealed class EditorTests : IDisposable
     [Fact]
     public void AMistakeIsShownAtItsBox_AndIsSaved()
     {
-        Open("""{"name":"begin","box":"start"}""");
-        var drawing = Change(new AddScriptBox("if", "wait"), new ConnectScript("begin", "wait"), new AddScriptBox("repeat", "check"), new ConnectScript("wait.yes", "check"), new ConnectScript("check.each", "wait"));
+        Open("""
+             {"variable":"far","type":"number"}
+             {"name":"begin","box":"start"}
+             """);
+        var drawing = Change(new AddScriptBox("set:far", "keep"), new ConnectScript("begin", "keep"), new AddScriptBox("distance", "check"), new ConnectScript("check", "keep.to"));
         Assert.Contains(drawing.Problems, problem => problem.Box == "check");
         Assert.Contains("check", File());
         Assert.NotNull(Drawn("check").Problem);
@@ -431,14 +434,24 @@ public sealed class EditorTests : IDisposable
         Open(string.Join('\n', lines));
         Assert.Equal(300, Editor.Graph(Editor.Look(Test), "").Boxes.Length);
         Change(new SetScriptBox("b7", PropertyMap.Empty.With("b", "2")));
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        for (var i = 0; i < 5; i++)
+        TimeSpan change = default, look = default, draw = default;
+        for (var i = 0; i < 20; i++)
         {
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
             Change(new SetScriptBox("b7", PropertyMap.Empty.With("b", $"{i + 3}")));
-            Editor.Graph(Editor.Look(Test), "");
+            var changed = System.Diagnostics.Stopwatch.GetTimestamp();
+            var drawing = Editor.Look(Test);
+            var looked = System.Diagnostics.Stopwatch.GetTimestamp();
+            Editor.Graph(drawing, "");
+            draw += System.Diagnostics.Stopwatch.GetElapsedTime(looked);
+            look += System.Diagnostics.Stopwatch.GetElapsedTime(changed, looked);
+            change += System.Diagnostics.Stopwatch.GetElapsedTime(start, changed);
         }
 
+        output.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"300 boxes: a change with its check and its file {change.TotalMilliseconds / 20:0.0} ms, looking at it again {look.TotalMilliseconds / 20:0.000} ms, making the drawing {draw.TotalMilliseconds / 20:0.00} ms"));
+
         // Many times what it takes, so that a busy computer does not fail it.
-        Assert.InRange(clock.ElapsedMilliseconds / 5, 0, 1000);
+        Assert.InRange((change + look + draw).TotalMilliseconds / 20, 0, 1000);
     }
 }
