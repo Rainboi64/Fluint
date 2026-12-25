@@ -15,7 +15,7 @@ namespace Fluint.Scripts.Tests;
 
 /// <summary>
 ///     Measures scripts against flows and against C#, and only when asked to, because a busy computer would make it fail:
-///     <c>FLUINT_FLOW_SPEED=1 dotnet test tests/Fluint.Scripts.Tests -c Release --filter SpeedTests</c>.
+///     <c>FLUINT_FLOW_SPEED=1 fluint-queue --alone dotnet test tests/Fluint.Scripts.Tests -c Release --filter SpeedTests</c>.
 /// </summary>
 public class SpeedTests(ITestOutputHelper output)
 {
@@ -86,7 +86,7 @@ public class SpeedTests(ITestOutputHelper output)
         {"name":"light","box":"write-cells","set":{"layer":"fire","value":1}}
         """;
 
-    private static bool IsAsked => Environment.GetEnvironmentVariable("FLUINT_FLOW_SPEED") == "1";
+    private static bool IsAsked => Measured.IsAsked;
 
     [Fact]
     public void TheGameOfLife()

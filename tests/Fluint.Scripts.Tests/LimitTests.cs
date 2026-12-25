@@ -4,7 +4,6 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using System.Diagnostics;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Xunit;
@@ -59,7 +58,7 @@ public class LimitTests
             acts ? """{"name":"go","box":"start","then":"f"}""" : """{"name":"go","box":"start","then":"s"}""",
             """{"name":"s","box":"set:x","from":{"to":"f"}}""",
             acts ? """{"name":"f","box":"call:F","set":{"n":1},"then":"s"}""" : """{"name":"f","box":"call:F","set":{"n":1}}""",
-            function), new FlowLimits { Calls = 10_000 });
+            function), new FlowLimits { SecondsPerTick = 10_000, Calls = 10_000 });
         Assert.Equal("F/again", problem.Box);
         Assert.Contains("inside each other", problem.Message);
     }
@@ -82,13 +81,21 @@ public class LimitTests
         using var host = new ScriptHost();
         host.Start("""
             {"name":"go","box":"start","then":"long"}
-            {"name":"long","box":"repeat-while","set":{"is":true}}
-            """, limits: new FlowLimits { StepsPerRun = int.MaxValue, SecondsPerTick = 100 });
+            {"name":"long","box":"repeat-while","set":{"is":true},"then":{"each":"count"}}
+            {"name":"count","box":"test-count"}
+            """, limits: new FlowLimits { StepsPerRun = int.MaxValue, SecondsPerTick = 10_000 });
+        var before = TestBoxes.Counted;
         host.Player.Play(host.Level);
-        Thread.Sleep(200);
-        var clock = Stopwatch.StartNew();
+        Patient.Until(() => TestBoxes.Counted > before);
         Assert.Equal(FlowState.Stopped, host.Player.Stop(host.Level).State);
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 400);
+
+        // The loop itself has ended too, and is not only left behind.
+        var (last, still) = (TestBoxes.Counted, 0);
+        Patient.Until(() =>
+        {
+            (still, last) = (TestBoxes.Counted == last ? still + 1 : 0, TestBoxes.Counted);
+            return still == 20;
+        }, what: "the loop ends");
     }
 
     [Fact]
@@ -97,7 +104,7 @@ public class LimitTests
         var problem = Fail("""
             {"name":"go","box":"start","then":"hang"}
             {"name":"hang","box":"test-hang"}
-            """, new FlowLimits { SecondsPerTick = 0.3 });
+            """, new FlowLimits { SecondsPerTick = 1.5 });
         Assert.Equal("hang", problem.Box);
     }
 

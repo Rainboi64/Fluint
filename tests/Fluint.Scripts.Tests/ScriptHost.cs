@@ -5,6 +5,7 @@
 //
 
 using System.Text;
+using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
@@ -32,6 +33,7 @@ internal sealed class ScriptHost : IDisposable
         {
             collection.AddInstance<ILevelFileStore>(new LevelFileStore());
             collection.AddInstance(Workspace);
+            collection.AddInstance<IConfigurationManager>(new PatientLimits());
             foreach (var type in boxes.Append(typeof(TestBoxes)))
             {
                 collection.AddModule(type);
@@ -154,6 +156,14 @@ public sealed class TestBoxes : IScriptBoxes
     public static double Fail(double a = 0)
     {
         throw new InvalidOperationException("It is broken.");
+    }
+
+    public static long Counted;
+
+    [ScriptBox("test-count", "Counts how often it runs.", Acts = true)]
+    public static void Count()
+    {
+        Interlocked.Increment(ref Counted);
     }
 
     [ScriptBox("test-nothing", "Gives null.")]
