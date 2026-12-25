@@ -244,16 +244,16 @@ public class LivingTests(ITestOutputHelper output)
         using var map = Planted("{\"levels\":2}");
         Assert.True(map.Host.Editor.ExecuteJson(map.Session, $$"""{"op":"set_growth","objects":["oak"],"settings":{"levels":{{levels}} } }""").Ok);
         var id = map.Document.IdOf(map.Document.FindByName("oak")[0]);
-        var (longest, clock) = (0.0, Stopwatch.StartNew());
-        while (map.Map.Scene.Find(id)!.Points.Length != 8 * map.Document.Growths.Of(id).Pieces.Length || map.Document.Growths.Of(id).Progress < 1)
+        var (longest, work, clock) = (0.0, 0L, Stopwatch.StartNew());
+        Patient.Until(() => map.Document.Growths.Of(id).Progress == 1 && map.Map.Scene.Find(id)!.Points.Length == 8 * map.Document.Growths.Of(id).Pieces.Length, () =>
         {
             var start = Stopwatch.GetTimestamp();
-            map.Frame();
+            work = Math.Max(work, Measured.Bytes(() => map.Frame()));
             longest = Math.Max(longest, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-            Thread.Sleep(1);
-        }
+        });
 
-        output.WriteLine($"{map.Document.Growths.Of(id).Pieces.Length} pieces after {clock.ElapsedMilliseconds} ms, longest frame {longest:0.0} ms");
-        Assert.True(longest < 150, $"{longest} ms");
+        output.WriteLine($"{map.Document.Growths.Of(id).Pieces.Length} pieces after {clock.ElapsedMilliseconds} ms, longest frame {longest:0.0} ms, {work} bytes");
+        Assert.InRange(work, 0, 10_000_000); // The triangles are made on another thread.
+        Measured.Under(150, longest, "the longest frame");
     }
 }

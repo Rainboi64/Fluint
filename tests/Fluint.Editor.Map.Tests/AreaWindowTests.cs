@@ -167,8 +167,8 @@ public sealed class AreaWindowTests : IDisposable
         Session.Cameras["5"] = camera;
         var other = Session.Cameras["3"];
         _lab.Frame(2);
-        Thread.Sleep(1100); // Cameras are written when they have rested for a second.
-        _lab.Frame(2);
+        var writes = _states.Writes;
+        Patient.Until(() => _states.Writes > writes, () => _lab.Frame()); // Cameras are written when they have rested for a second.
 
         Restart();
         Assert.Equal("1:bottom 2:3d 3:front 4:left 5:front", Directions());
@@ -315,6 +315,8 @@ public sealed class AreaWindowTests : IDisposable
     {
         private readonly Dictionary<(string, string), string> _all = [];
 
+        public int Writes { get; private set; }
+
         public bool TryGet<T>(string scope, string key, out T value)
         {
             value = _all.TryGetValue((scope, key), out var text) ? JsonSerializer.Deserialize<T>(text)! : default!;
@@ -329,6 +331,7 @@ public sealed class AreaWindowTests : IDisposable
         public void Set<T>(string scope, string key, T value)
         {
             _all[(scope, key)] = JsonSerializer.Serialize(value);
+            Writes++;
         }
 
         public bool Remove(string scope, string key)

@@ -188,13 +188,7 @@ public sealed class MachineViewTests : IDisposable
 
         ClickBar(0);
         Assert.Equal(MotionState.Playing, Motion.State);
-        for (var i = 0; i < 6; i++)
-        {
-            Thread.Sleep(20);
-            _map.Frame();
-        }
-
-        Assert.True(Motion.Time > 0.03, $"{Motion.Time}");
+        Patient.Until(() => Motion.Time > 0.03, () => _map.Frame());
         Assert.Contains(Drawn(LevelView.Perspective).Texts, text => text.EndsWith(" s", StringComparison.Ordinal));
         ClickBar(-44); // Now it is wider, and pause is on the left.
         Assert.Equal(MotionState.Paused, Motion.State);

@@ -13,7 +13,7 @@ using Xunit.Abstractions;
 
 namespace Fluint.Editor.Map.Tests;
 
-/// <summary>Measures a drag in a large level. The limits are loose, because test computers differ; the numbers are printed.</summary>
+/// <summary>Measures a drag in a large level. The work is limited, and the times are printed.</summary>
 public class SpeedTests(ITestOutputHelper output)
 {
     [Theory]
@@ -30,12 +30,12 @@ public class SpeedTests(ITestOutputHelper output)
         Assert.Equal(["moved"], map.Selected());
 
         map.Hold(map.On(LevelView.Top, new(-1, 0, 0)), map.On(LevelView.Top, new(0, 0, 0)));
-        var frames = new List<double>();
+        var (frames, work, ofScene) = (new List<double>(), 0L, 0L);
         for (var i = 0; i < 200; i++)
         {
             map.Input.MouseLocation = map.On(LevelView.Top, new(i % 2 * 2, 0, i % 3));
             var start = Stopwatch.GetTimestamp();
-            map.Frame();
+            work = Math.Max(work, Measured.Bytes(() => map.Frame()));
             frames.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         }
 
@@ -46,13 +46,16 @@ public class SpeedTests(ITestOutputHelper output)
             map.Host.Editor.Rollback(map.Session, true);
             map.Host.Editor.Execute(map.Session, new TranslateRequest { Objects = ["@selection"], By = new(i % 5 + 1, 0, 0) });
             var start = Stopwatch.GetTimestamp();
-            map.Map.Scene.Update(map.Document);
+            ofScene = Math.Max(ofScene, Measured.Bytes(() => map.Map.Scene.Update(map.Document)));
             scene.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         }
 
         frames.Sort();
         scene.Sort();
         output.WriteLine($"{count} objects: one step of a drag {frames[100]:0.00} ms (95%: {frames[190]:0.00}), of which the scene {scene[100]:0.000} ms (95%: {scene[190]:0.000})");
-        Assert.True(frames[100] < 50, $"{frames[100]} ms");
+        output.WriteLine($"{work} bytes for a step, {ofScene} for the scene");
+        Assert.InRange(work, 0, 3_000_000);
+        Assert.InRange(ofScene, 0, 50_000);
+        Measured.Under(50, frames[100], "one step of a drag");
     }
 }
