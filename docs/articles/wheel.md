@@ -20,8 +20,8 @@ press, move, let go, without waiting for the picture.
 | down right | Stairs | Copy | | Pull out |
 | down | Brush | Material | | Material |
 | down left | Light | Cut | | Fit image |
-| left | Arch | Group | | Inset |
-| up left | Measure | Edit | | Delete |
+| left | [Measure](measuring.md) | Group | | Inset |
+| up left | [Walk](moving-around.md#walking) | Edit | | Delete |
 
 The same edit is always in the same place, so the hand can learn it. A place with nothing that fits stays empty; nothing else moves there.
 What does not work just now is faint, and says why.

@@ -19,6 +19,6 @@ public sealed class MeasuringSlices(ILocalizationManager? texts = null) : IMapSl
     public IReadOnlyList<WheelSlice> Of(IMapContext context)
     {
         return context.Session.Selection.Objects.Length > 0 ? []
-            : [new WheelSlice(MeasureTool.ToolId, WheelPlace.UpLeft, texts.Text("tool.measure", "Measure"), () => context.State.Tool = MeasureTool.ToolId)];
+            : [new WheelSlice(MeasureTool.ToolId, WheelPlace.Left, texts.Text("tool.measure", "Measure"), () => context.State.Tool = MeasureTool.ToolId)];
     }
 }

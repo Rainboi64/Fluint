@@ -109,10 +109,17 @@ public sealed class LinePanel(ModulePacket packet, ILocalizationManager texts, I
 
         var isBusy = map.IsDragging || map.Transform.IsRunning;
         var use = map.Edit.IsOn ? "edit" : map.ActiveTool is { } tool && map.Tools is [var usual, ..] && tool != usual ? tool.Id : "";
+        var walk = isBusy || use.Length > 0 ? null : map.Walk.Hint;
+        use = walk != null ? "walk" : use;
         if (use != _use)
         {
             _use = use;
             _read.Clear();
+        }
+
+        if (walk != null)
+        {
+            return _read.Contains(walk) ? null : new Said(walk, 15);
         }
 
         if ((isBusy || use.Length > 0) && map.Hint is { Length: > 0 } hint && (isBusy || !_read.Contains(hint)))

@@ -46,6 +46,8 @@ public sealed class MapWindow : IDisposable
     private const float LineHeight = 30, TextSize = 14;
     private const int LongestName = 32;
 
+    private const string StoredIn = "editor.map", WalkerKey = "walker";
+
     // What a person is called in messages about the theme and the layout.
     internal const string Person = "You";
 
@@ -67,6 +69,7 @@ public sealed class MapWindow : IDisposable
     private readonly Theme _theme;
     private readonly ITheme? _themes;
     private readonly InstancedView<IReadOnlyList<IMapTool>> _tools;
+    private readonly IApplicationStorage? _storage;
     private readonly LevelWorkspace _workspace;
     private readonly OpenViews _views;
     private readonly IWheel? _wheel;
@@ -75,6 +78,7 @@ public sealed class MapWindow : IDisposable
     private LayoutChange? _layoutChange;
     private MaterialChange? _materialChange;
     private MapNote? _note;
+    private MapWalker _walker = new();
     private int _themeVersion;
     private string _title = "";
     private (string Text, Action Undo)? _undoable;
@@ -84,7 +88,8 @@ public sealed class MapWindow : IDisposable
         IPanelLayout layout, IPanelHost panels, IVirtualFileSystem? project = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
-        IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null, IWheel? wheel = null, IRoundEdges? rounds = null)
+        IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null, IWheel? wheel = null,
+        IApplicationStorage? storage = null, IRoundEdges? rounds = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -130,6 +135,8 @@ public sealed class MapWindow : IDisposable
             Looks = () => looks.Value, Failed = Looks.Report,
             ScriptFailed = (script, exception) => _controller.Say(texts.Text("look.script_failed", "The graphics card cannot draw {0}, so it stays as it was. {1}", script, exception.Message.Split('\n')[0]), true)
         };
+        _storage = storage;
+        RecallWalker();
         workspace.Map.IsOpen = true;
         _note = workspace.Map.Note;
         return;
@@ -214,6 +221,7 @@ public sealed class MapWindow : IDisposable
         FollowLayout();
         FollowNote();
         FollowMaterials();
+        FollowWalker();
         Looks.Follow();
         DrawFrame(window);
 
@@ -290,6 +298,34 @@ public sealed class MapWindow : IDisposable
         {
             _materialChange = change;
             Tell(change.Text, change.IsUndo ? null : () => _library.Undo(Person));
+        }
+    }
+
+    // How large somebody is on foot is the same in every level and after a restart.
+    private void RecallWalker()
+    {
+        try
+        {
+            var state = _workspace.Map;
+            if (state.Walker == new MapWalker() && _storage?.State.TryGet<MapWalker>(StoredIn, WalkerKey, out var stored) == true && stored != null)
+            {
+                state.Walker = stored;
+            }
+        }
+        catch (Exception)
+        {
+            // What cannot be read is as usual.
+        }
+
+        _walker = _workspace.Map.Walker;
+    }
+
+    private void FollowWalker()
+    {
+        if (_workspace.Map.Walker is var walker && walker != _walker)
+        {
+            _walker = walker;
+            Try(() => _storage?.State.Set(StoredIn, WalkerKey, walker));
         }
     }
 

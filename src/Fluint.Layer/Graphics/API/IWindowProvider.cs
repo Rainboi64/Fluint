@@ -66,6 +66,13 @@ public interface IWindowProvider : IModule
         get;
     }
 
+    /// <summary>Whether the window keeps the pointer: nobody sees it, and it moves without an end.</summary>
+    public bool IsPointerHeld
+    {
+        get;
+        set;
+    }
+
     public void SetMouseLocation(Vector2 location);
     public void Adopt(IWindow window);
     public void Start();

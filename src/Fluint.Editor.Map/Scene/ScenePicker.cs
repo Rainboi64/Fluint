@@ -44,9 +44,15 @@ public static class ScenePicker
     /// <summary>What is seen under a point and has a surface. See <see cref="IMapContext.PickSurface" />.</summary>
     public static MapHit Surface(MapScene scene, MapView view, Vector2 point, Func<StableId, bool>? counts)
     {
+        return Seen(scene, view, point, counts) ?? new MapHit(StableId.None, Ground(view, point), false) { Direction = view.IsFlat ? -view.Forward : Vector3.UnitY };
+    }
+
+    /// <summary>The first surface under a point, also one that only a script shows, or null where there is nothing.</summary>
+    public static MapHit? Seen(MapScene scene, MapView view, Vector2 point, Func<StableId, bool>? counts = null)
+    {
         var objects = Visible(scene).ToList();
         var ray = view.IsFlat ? FlatRay(objects, view, point) : view.RayAt(point);
-        return AtSpatial(objects, ray, view.Section, counts) is [var first, ..] ? first : new MapHit(StableId.None, Ground(view, point), false) { Direction = view.IsFlat ? -view.Forward : Vector3.UnitY };
+        return AtSpatial(objects, ray, view.Section, counts) is [var first, ..] ? first : null;
     }
 
     // From just in front of everything. From as far away as a flat view really looks, a float would be out by centimetres.

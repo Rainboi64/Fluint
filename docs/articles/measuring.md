@@ -57,7 +57,7 @@ A dimension holds on to the corners, edges and faces themselves. When they move,
 deleted, it stays where it was, red and with **?**; drag its red dot to something else, or delete it. The panel Details says what it holds on to and which
 part of the distance counts.
 
-They are in all views for working and never in a finished one. **View > Dimensions** hides them.
+They are in all views for working and never in a finished one. A flat view leaves out those it would see from their thin side. **View > Dimensions** hides them.
 
 ## For agents
 

@@ -154,14 +154,28 @@ public sealed class MeasureViewTests : IDisposable
     }
 
     [Fact]
-    public void OnTheWheelItHasThePlaceOfTheWedge()
+    public void OnTheWheelItHasThePlaceOfTheArch()
     {
         IReadOnlyList<IMapSlices> slices = [new EditSlices(), new MeasuringSlices()];
         _map.Map.Slices = () => slices;
-        var slice = _map.Map.WheelOf("1").Single(slice => slice.Place == WheelPlace.UpLeft);
+        var slice = _map.Map.WheelOf("1").Single(slice => slice.Place == WheelPlace.Left);
         slice.Run();
         _map.Frame();
         Assert.Equal(MeasureTool.ToolId, _map.Map.State.Tool);
+    }
+
+    // As in a drawing: from its thin side it would only lie over what it measures.
+    [Fact]
+    public void AFlatViewShowsWhatIsDrawnInItsPlane()
+    {
+        _map.Do("""{"op": "create_dimension", "name": "m", "from": {"object": "wide", "at": [-3, 0, 1]}, "to": {"object": "wide", "at": [1, 0, 1]}, "aside": [0, -1, 0]}""");
+        foreach (var (view, selected) in ((LevelView, string)[])[(LevelView.Front, "m"), (Top, "wide")])
+        {
+            _map.Session.Selection = LevelSelection.Empty;
+            _map.Frame();
+            _map.Click(view, new(-2.5f, -1, 1));
+            Assert.Equal([selected], _map.Selected());
+        }
     }
 
     [Fact]
