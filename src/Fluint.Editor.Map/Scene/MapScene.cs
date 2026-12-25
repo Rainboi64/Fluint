@@ -36,6 +36,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     private readonly List<Task> _waiting = [];
     // What the machines of the level move while they run, and where it is at rest.
     private readonly List<Follower> _moving = [];
+    private readonly List<SceneObject> _surfaces = [];
     // The blocks among them. Two that look the same share a shape, however many machines there are.
     private Dictionary<(Solid? Solid, Pose Images), SceneShape> _movingShapes = [];
     // Things that are made of the same pieces share a shape as well.
@@ -93,6 +94,9 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     /// <summary>The objects that move while the level runs.</summary>
     public IEnumerable<SceneObject> Moving => _moving.Select(one => one.Item);
 
+    /// <summary>The grounds of the level. While it runs they change without another <see cref="Version" />, only with <see cref="Motions" />.</summary>
+    public IReadOnlyList<SceneObject> Surfaces => _surfaces;
+
     /// <summary>Says whether a material is drawn with an image. Set by whoever draws; without it, nothing is.</summary>
     public Func<string, bool>? HasImage
     {
@@ -142,6 +146,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         if (!ReferenceEquals(document, _document))
         {
             _objects.Clear();
+            _surfaces.Clear();
             _ordered = [];
             _document = document;
             _revision = -1;
@@ -160,6 +165,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
 
         _waiting.Clear();
         _moving.Clear();
+        _surfaces.Clear();
         _movingShapes = motion.State == MotionState.Stopped ? [] : _movingShapes;
         (_parts, _motion) = (motion.PartsVersion, motion.Version);
         _revision = document.ContentRevision;
@@ -189,6 +195,11 @@ public sealed class MapScene(ISolidTriangulator triangulator)
                 continue;
             }
 
+            if (document.IsSetting(entity))
+            {
+                continue;
+            }
+
             _seen.Add(id);
             if (!_objects.TryGetValue(id, out var item) || item.Entity != entity)
             {
@@ -210,6 +221,11 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             else
             {
                 Show(item, document, part, pose, _waiting);
+            }
+
+            if (item.Surface != null)
+            {
+                _surfaces.Add(item);
             }
 
             if (item.Class != classBefore && item.Version == versionBefore)
@@ -267,6 +283,12 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         item.Class = registry.TryGet<EntityClass>(entity, out var role) ? role.ClassName : null;
         var form = item.Class == null ? null : FormOf(item.Class);
         item.IsUnseen = form?.IsUnseen == true;
+        if (registry.TryGet<HeightSurface>(entity, out var ground) && document.KindOf(entity) == LevelObjectKind.Surface)
+        {
+            item.UpdateSurface(document.Values.SurfaceOf(entity), ground.Material);
+            return;
+        }
+
         if (document.ContentOf(entity) is { } content)
         {
             var kind = document.KindOf(entity);
@@ -380,6 +402,11 @@ public sealed class MapScene(ISolidTriangulator triangulator)
                 follower.Shown = version;
                 follower.Item.MoveTo(follower.Now);
             }
+        }
+
+        foreach (var item in _surfaces)
+        {
+            item.FollowSurface();
         }
 
         return true;

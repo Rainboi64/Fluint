@@ -48,6 +48,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
     private int _materialVersion = -1;
     private int _paletteVersion = -1;
     private ThingBatch? _things;
+    private readonly SurfaceBatch _surfaces = new(factory, textures);
     private int _version = -1;
     private int _motions = -1;
     // Around everything that no machine moves: all of it, and what is solid.
@@ -76,8 +77,11 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
     public IEnumerable<BlockBatch> BlocksIn(ViewCut cut, bool isFinished)
     {
         return _chunks.Where(chunk => chunk.Bounds is { } box && cut.Sees(box.Min, box.Max))
-            .SelectMany(chunk => (BlockBatch[])[chunk.Always, isFinished ? chunk.Finished : chunk.Working]);
+            .SelectMany(chunk => (BlockBatch[])[chunk.Always, isFinished ? chunk.Finished : chunk.Working]).Concat(_surfaces.LinesIn(cut));
     }
+
+    /// <summary>The grounds.</summary>
+    public SurfaceBatch Surfaces => _surfaces;
 
     /// <summary>The copies and living things.</summary>
     public ThingBatch Things => _things ??= new ThingBatch(_shapes, factory);
@@ -125,6 +129,13 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         private set;
     } = new SortedSet<string>(StringComparer.Ordinal);
 
+    /// <summary>Those among them that something has which is no ground.</summary>
+    public IReadOnlySet<string> OtherMaterials
+    {
+        get;
+        private set;
+    } = new HashSet<string>();
+
     public void Update(MapScene scene, Palette palette)
     {
         var isRecoloured = palette.Version != _paletteVersion || scene.MaterialVersion != _materialVersion;
@@ -135,6 +146,11 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         else if (scene.Motions != _motions)
         {
             Move(scene, palette);
+        }
+
+        if (_surfaces.Update(scene, palette))
+        {
+            Uploads++;
         }
 
         textures.Update(scene.Document, SkinMaterials, isRecoloured);
@@ -158,6 +174,11 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
                 Things.Set(known.Place, ThingOf(item, palette)!.Value);
                 _placed[item] = known with { Version = item.Version };
             }
+        }
+
+        foreach (var item in scene.Surfaces.Where(item => !item.IsHidden))
+        {
+            Include(item);
         }
 
         Things.Upload();
@@ -190,7 +211,8 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         }
 
         (Bounds, SolidBounds) = (null, null);
-        var moving = scene.Moving.ToHashSet();
+        var moving = scene.Moving.Concat(scene.Surfaces).ToHashSet();
+        var grounds = scene.Surfaces.Where(item => !item.IsHidden).Select(item => item.SurfaceMaterial).ToHashSet(StringComparer.Ordinal);
         // First what stands still, and then what moves, so that only the second has to be done again.
         foreach (var item in scene.Shown.Where(item => item is { HasGeometry: true, IsHidden: false } && !moving.Contains(item)))
         {
@@ -204,13 +226,19 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         }
 
         Place(scene, palette, isRecoloured);
+        foreach (var material in grounds)
+        {
+            _shapes.NumberOf(material);
+        }
+
         _shapes.Upload();
         Things.Upload();
         UpdateLooks(scene, palette, isRecoloured);
         _shownMaterials.Clear();
         Things.AddMaterials(_shownMaterials);
-        SkinMaterials = new SortedSet<string>(_chunks.SelectMany(chunk => chunk.Always.Skins.Materials.Concat(chunk.Finished.Skins.Materials))
+        OtherMaterials = new HashSet<string>(_chunks.SelectMany(chunk => chunk.Always.Skins.Materials.Concat(chunk.Finished.Skins.Materials))
             .Concat(_shownMaterials.Where(number => _hasImage[number]).Select(number => _shapes.Materials[number]!)), StringComparer.Ordinal);
+        SkinMaterials = new SortedSet<string>(OtherMaterials.Concat(grounds.Where(material => ImageOf(material) != null)), StringComparer.Ordinal);
     }
 
     /// <summary>A copy or something living with its usual colours, or null for a block.</summary>
@@ -323,6 +351,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         }
 
         _things?.Dispose();
+        _surfaces.Dispose();
         _shapes.Dispose();
         _looks?.Dispose();
     }
@@ -331,7 +360,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
     private void Assign(MapScene scene)
     {
         _present.Clear();
-        _present.UnionWith(scene.Objects.Where(item => item is { HasGeometry: true, Shape: null }));
+        _present.UnionWith(scene.Objects.Where(item => item is { HasGeometry: true, Shape: null, Surface: null }));
         foreach (var gone in _slots.Keys.Where(item => !_present.Contains(item)).ToList())
         {
             var slot = _slots[gone];

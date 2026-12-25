@@ -56,6 +56,7 @@ internal sealed class LevelLight : IDisposable
     private readonly ILevelLights? _lights;
     private readonly LookPipelines _pipelines;
     private readonly List<Vector3> _shades = [];
+    private readonly IConstantBuffer _surfaceConstants;
     private readonly IConstantBuffer _thingConstants;
     private readonly ITexture _nothing;
     private ISwapChain? _lampMap;
@@ -68,6 +69,7 @@ internal sealed class LevelLight : IDisposable
         (_factory, _geometry, _pipelines, _lights) = (factory, geometry, pipelines, lights);
         _frameConstants = factory.CreateConstantBuffer(new FrameConstants());
         _handConstants = factory.CreateConstantBuffer(new HandConstants());
+        _surfaceConstants = factory.CreateConstantBuffer(new SurfaceConstants());
         _thingConstants = factory.CreateConstantBuffer(new ThingConstants());
         _lightConstants = factory.CreateConstantBuffer(new LightConstants());
         using var textures = factory.CreateTextureFactory();
@@ -177,6 +179,7 @@ internal sealed class LevelLight : IDisposable
         _nothing.Dispose();
         _frameConstants.Dispose();
         _handConstants.Dispose();
+        _surfaceConstants.Dispose();
         _thingConstants.Dispose();
         _lightConstants.Dispose();
     }
@@ -311,6 +314,13 @@ internal sealed class LevelLight : IDisposable
 
         commands.End();
         _geometry.Things.DrawAllFaces(commands, () => Things(set.Boxes), () => Things(set.Others));
+        if (_geometry.Surfaces.Materials.Any())
+        {
+            Begin(_pipelines.Of(pass, true, true).Hand);
+            commands.SetConstantBuffer(_surfaceConstants, 0);
+            _geometry.Surfaces.Draw(commands, cut, null, _surfaceConstants, new SurfaceConstants { View = view, Projection = projection }, _geometry.Shapes.NumberOf);
+            commands.End();
+        }
 
         commands.Begin("Map: back to the window", null);
         commands.SetRenderTarget(null, null);

@@ -26,12 +26,12 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
     /// <summary>Multiplies what is there with the alpha of the shader. Only the editor itself does that.</summary>
     public const LookBlend Weaken = (LookBlend)(-1);
 
-    private readonly Dictionary<(string Pixel, LookBlend Blend, LookDepth Depth, LookFaces Which, bool IsFinished), (PipelineSet Set, Shader Pixel)> _sets = [];
+    private readonly Dictionary<(string Pixel, LookBlend Blend, LookDepth Depth, LookFaces Which, bool IsFinished, bool IsSurface), (PipelineSet Set, Shader Pixel)> _sets = [];
     private readonly Dictionary<object, IDisposable> _shared = [];
-    private readonly Dictionary<(string Pass, LookBlend Blend, LookDepth Depth, LookFaces Which, bool IsFinished, string Script), ScriptSet> _scripts = [];
+    private readonly Dictionary<(string Pass, LookBlend Blend, LookDepth Depth, LookFaces Which, bool IsFinished, string Script, bool IsSurface), ScriptSet> _scripts = [];
 
     // The same as above for who asks in every frame: comparing the texts would cost more than drawing. Forgotten whenever something changes.
-    private readonly Dictionary<(ByReference Pass, bool IsFinished, ByReference Script), ScriptSet> _found = [];
+    private readonly Dictionary<(ByReference Pass, bool IsFinished, ByReference Script, bool IsSurface), ScriptSet> _found = [];
     private bool _isChanged;
 
     // Scripts that are compiled at the same time.
@@ -43,23 +43,24 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
     /// <summary>The pipelines for a pass. Throws when its shader does not compile.</summary>
     /// <param name="pass">What to draw.</param>
     /// <param name="isFinished">Whether for a finished picture, without marks.</param>
-    public PipelineSet Of(LookPass pass, bool isFinished)
+    /// <param name="isSurface">Whether for grounds. Then only the first pipeline of the set is there.</param>
+    public PipelineSet Of(LookPass pass, bool isFinished, bool isSurface = false)
     {
         var depth = pass switch { FacePass faces => faces.Test, LinePass lines => lines.Test, _ => LookDepth.Any };
         var which = (pass as FacePass)?.Which ?? LookFaces.All;
-        var text = LookShaders.PixelOf(pass);
+        var text = LookShaders.PixelOf(pass, null, isSurface);
         isFinished &= pass is not ScreenPass;
-        if (_sets.TryGetValue((text, pass.Blend, depth, which, isFinished), out var known))
+        if (_sets.TryGetValue((text, pass.Blend, depth, which, isFinished, isSurface), out var known))
         {
             return known.Set;
         }
 
-        var pixel = factory.CreateShader(ShaderStage.Pixel, text, pass is FacePass ? VertexType.PositionTextureNormalTangent : VertexType.Unknown, []);
+        var pixel = factory.CreateShader(ShaderStage.Pixel, text, pass is FacePass && !isSurface ? VertexType.PositionTextureNormalTangent : VertexType.Unknown, []);
         try
         {
-            var parts = PartsOf(pass, isFinished);
+            var parts = PartsOf(pass, isFinished, isSurface);
             var set = new PipelineSet(parts[0](pixel), parts.ElementAtOrDefault(1)?.Invoke(pixel)!, parts.ElementAtOrDefault(2)?.Invoke(pixel)!);
-            _sets.Add((text, pass.Blend, depth, which, isFinished), (set, pixel));
+            _sets.Add((text, pass.Blend, depth, which, isFinished, isSurface), (set, pixel));
             return set;
         }
         catch
@@ -70,12 +71,13 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
     }
 
     // What makes the pipelines of a pass from its pixel shader. Everything else that they need is there already, so any thread can call them.
-    private Func<Shader, IPipeline>[] PartsOf(LookPass pass, bool isFinished)
+    private Func<Shader, IPipeline>[] PartsOf(LookPass pass, bool isFinished, bool isSurface)
     {
         var depth = DepthOf(pass switch { FacePass faces => faces.Test, LinePass lines => lines.Test, _ => LookDepth.Any });
         var blend = BlendOf(pass.Blend);
         return pass switch
         {
+            FacePass { WithImages: var withImages, Which: var which } when isSurface => [Faces(LookShaders.FaceVertex(which, withImages, isFinished) + LookShaders.SurfaceVertex, VertexType.Unknown)],
             FacePass { WithImages: var withImages, Which: var which } =>
             [
                 Faces(LookShaders.FaceVertex(which, withImages, isFinished) + LookShaders.HandFaceVertex, VertexType.PositionTextureNormalTangent),
@@ -129,22 +131,23 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
 
     /// <summary>The pipelines for the faces that a script calculates, or null as long as they are not ready. Never waits for them.</summary>
     /// <param name="pass">What to draw.</param>
-    /// <param name="isFinished">See <see cref="Of(LookPass, bool)" />.</param>
+    /// <param name="isFinished">See <see cref="Of(LookPass, bool, bool)" />.</param>
     /// <param name="script">The script.</param>
     /// <param name="colors">What is drawn into.</param>
     /// <param name="depth">The same for the depth.</param>
-    public PipelineSet? Of(FacePass pass, bool isFinished, ScriptShader script, IReadOnlyList<TextureView> colors, TextureView? depth)
+    /// <param name="isSurface">See <see cref="Of(LookPass, bool, bool)" />.</param>
+    public PipelineSet? Of(FacePass pass, bool isFinished, ScriptShader script, IReadOnlyList<TextureView> colors, TextureView? depth, bool isSurface = false)
     {
-        var asked = (new ByReference(pass), isFinished, new ByReference(script));
+        var asked = (new ByReference(pass), isFinished, new ByReference(script), isSurface);
         if (_found.TryGetValue(asked, out var made))
         {
             return made.Set;
         }
 
-        var key = (LookShaders.PixelOf(pass), pass.Blend, pass.Test, pass.Which, isFinished, script.Text);
+        var key = (LookShaders.PixelOf(pass), pass.Blend, pass.Test, pass.Which, isFinished, script.Text, isSurface);
         if (!_scripts.TryGetValue(key, out made))
         {
-            _scripts.Add(key, made = new ScriptSet(PartsOf(pass, isFinished), LookShaders.PixelOf(pass, script), script.Text, [.. colors], depth));
+            _scripts.Add(key, made = new ScriptSet(PartsOf(pass, isFinished, isSurface), LookShaders.PixelOf(pass, script, isSurface), script.Text, [.. colors], depth, isSurface));
             _isChanged = true;
             Start();
         }
@@ -276,7 +279,7 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
     }
 
     /// <summary>The pipelines of a pass for one script. They differ from those of the pass only in the pixel shader.</summary>
-    private sealed class ScriptSet(Func<Shader, IPipeline>[] parts, string pixel, string text, TextureView[] colors, TextureView? depth) : IDisposable
+    private sealed class ScriptSet(Func<Shader, IPipeline>[] parts, string pixel, string text, TextureView[] colors, TextureView? depth, bool isSurface) : IDisposable
     {
         private readonly List<IDisposable> _made = [];
         private PipelineSet? _compiled;
@@ -310,15 +313,15 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
         {
             try
             {
-                var shader = factory.CreateShader(ShaderStage.Pixel, pixel, VertexType.PositionTextureNormalTangent, []);
+                var shader = factory.CreateShader(ShaderStage.Pixel, pixel, isSurface ? VertexType.Unknown : VertexType.PositionTextureNormalTangent, []);
                 _made.Add(shader);
-                _compiled = new PipelineSet(Make(parts[0]), Make(parts[1]), Make(parts[2]));
+                _compiled = isSurface ? new PipelineSet(Make(parts[0]), null!, null!) : new PipelineSet(Make(parts[0]), Make(parts[1]), Make(parts[2]));
 
                 IPipeline Make(Func<Shader, IPipeline> part)
                 {
                     var pipeline = part(shader);
                     _made.Add(pipeline);
-                    pipeline.Prepare(colors, depth!, Unsafe.SizeOf<SkinBatch.Vertex>());
+                    pipeline.Prepare(colors, depth!, isSurface ? 0 : Unsafe.SizeOf<SkinBatch.Vertex>());
                     return pipeline;
                 }
             }

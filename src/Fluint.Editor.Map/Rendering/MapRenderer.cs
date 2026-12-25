@@ -75,6 +75,7 @@ internal sealed class MapRenderer : IDisposable
     private readonly List<IDisposable> _owned = [];
     private readonly ISampler _repeating;
     private readonly PipelineSet _spatialLines;
+    private readonly IConstantBuffer _surfaceConstants;
     private readonly IConstantBuffer _thingConstants;
     private readonly Dictionary<string, Target> _targets = [];
     private readonly MaterialTextures _textures;
@@ -121,6 +122,7 @@ internal sealed class MapRenderer : IDisposable
         });
         _light = Own(new LevelLight(factory, _geometry, _lookPipelines, lights));
         _clamped = Own(factory.CreateSampler(TextureAddressMode.Clamp, TextureAddressMode.Clamp, Filter.Linear, ComparisonFunction.Never));
+        _surfaceConstants = Own(factory.CreateConstantBuffer(new SurfaceConstants()));
         _thingConstants = Own(factory.CreateConstantBuffer(new ThingConstants()));
         _repeating = Own(factory.CreateSampler(TextureAddressMode.Wrap, TextureAddressMode.Wrap, Filter.Anisotropic, ComparisonFunction.Never));
 
@@ -623,6 +625,10 @@ internal sealed class MapRenderer : IDisposable
             if (step.Pass is { Shader: not null } pass)
             {
                 _lookPipelines.Of(pass, isFinished);
+                if (pass is FacePass && _geometry.Surfaces.Materials.Any())
+                {
+                    _lookPipelines.Of(pass, isFinished, true);
+                }
             }
         }
 
@@ -742,7 +748,7 @@ internal sealed class MapRenderer : IDisposable
         }
 
         var cleared = new HashSet<LookTarget>();
-        var hasDepth = Run(steps, new Part(_geometry.BlocksIn(cut, isFinished).ToList(), _geometry.Things));
+        var hasDepth = Run(steps, new Part(_geometry.BlocksIn(cut, isFinished).ToList(), _geometry.Things, _geometry.Surfaces));
         if (isFinished)
         {
             return;
@@ -956,6 +962,11 @@ internal sealed class MapRenderer : IDisposable
             {
                 Hand(null, batch => batch.DrawAll(_commands), part.Blocks.SelectMany(blocks => (SkinBatch[])[blocks.Plain, blocks.Skins]));
                 part.Things.DrawAllFaces(_commands, () => Things(set.Boxes, of), () => Things(set.Others, of));
+                if (part.Surfaces?.Materials.Any() == true)
+                {
+                    Ground(part.Surfaces, null, null, default);
+                }
+
                 return;
             }
 
@@ -967,6 +978,11 @@ internal sealed class MapRenderer : IDisposable
             (TextureView[] Colors, TextureView? Depth)? into = null;
             foreach (var material in _geometry.SkinMaterials)
             {
+                if (!_geometry.OtherMaterials.Contains(material))
+                {
+                    continue; // Only grounds have it.
+                }
+
                 var texture = _textures.Of(material);
                 (set, begin, script) = (usual.Set, usual.Begin, null);
                 if (texture.Script is { } drawn)
@@ -977,7 +993,7 @@ internal sealed class MapRenderer : IDisposable
                         continue;
                     }
 
-                    texture = Choose(drawn, texture);
+                    texture = Choose(drawn, texture, false);
                 }
 
                 var hands = part.Blocks.Select(blocks => blocks.Skins).Where(batch => batch.Has(material)).ToList();
@@ -995,15 +1011,47 @@ internal sealed class MapRenderer : IDisposable
                 target.IsMoving |= isSeen && script?.Shader.UsesTime == true;
             }
 
+            foreach (var material in part.Surfaces?.Materials.ToList() ?? [])
+            {
+                var texture = _geometry.SkinMaterials.Contains(material) ? _textures.Of(material) : none;
+                (set, begin, script) = (usual.Set, usual.Begin, null);
+                if (texture.Script is { } drawn)
+                {
+                    if (pass.Which != LookFaces.All && pass.Which == LookFaces.SeeThrough != drawn.Wanted.Average.Transparency > 0)
+                    {
+                        continue;
+                    }
+
+                    texture = Choose(drawn, texture, true);
+                }
+
+                var image = _geometry.ImageFor(material).Image;
+                var isSeen = Ground(part.Surfaces!, material, texture, image == null ? default : new Vector4(ReferenceEquals(image, MaterialTextures.Calculated) ? 0 : image.Width, image.Height, 0, 0),
+                    image == null ? default : texture.Tint with { W = 1 });
+                target.IsMoving |= isSeen && script?.Shader.UsesTime == true;
+            }
+
             return;
 
+            bool Ground(SurfaceBatch surfaces, string? material, MaterialTexture? image, Vector4 size, Vector4 tint = default)
+            {
+                begin(script == null ? _lookPipelines.Of(pass, isFinished, true).Hand : set.Hand);
+                _commands.SetConstantBuffer(_surfaceConstants, 0);
+                _commands.SetStructuredBuffer(_geometry.Looks, 3);
+                Bind(image);
+                var isAny = surfaces.Draw(_commands, cut, material, _surfaceConstants, new SurfaceConstants { View = constants.View, Projection = constants.Projection, Image = size, Tint = tint },
+                    _geometry.Shapes.NumberOf);
+                _commands.End();
+                return isAny;
+            }
+
             // The newest version that is ready. When none ever was, the colour that it has on the whole.
-            MaterialTexture Choose(DrawnScript drawn, MaterialTexture texture)
+            MaterialTexture Choose(DrawnScript drawn, MaterialTexture texture, bool isSurface)
             {
                 var (colors, behind) = into ??= TargetsOf(pass, (LookTarget?)pass.Depth ?? LookTarget.Picture);
                 foreach (var version in drawn.Versions)
                 {
-                    if (_lookPipelines.Of(pass, isFinished, version.Shader, colors, behind) is not { } ready)
+                    if (_lookPipelines.Of(pass, isFinished, version.Shader, colors, behind, isSurface) is not { } ready)
                     {
                         continue;
                     }
@@ -1051,10 +1099,18 @@ internal sealed class MapRenderer : IDisposable
             {
                 if (script != null)
                 {
-                    if (script.Settings.Length > 0)
+                    if (script.Settings.Length > 0 || script.Shader.Shared.Length > 0)
                     {
                         var settings = new ScriptConstants();
                         script.Settings.CopyTo(settings);
+                        for (var i = 0; i < script.Shader.Shared.Length; i++)
+                        {
+                            // What is no ground knows only the values that the level has one of.
+                            var value = script.Shader.Shared[i];
+                            var own = value.IsPerCell ? null : _scene?.Document?.Values.ValueOf(value.Name);
+                            settings[Layer.Scripts.ScriptShader.MostSettings + i / 4][i % 4] = own == null ? value.Default : (float)LevelValues.NumberOf(own);
+                        }
+
                         _commands.SetConstantBuffer(_scriptConstants, LookShaders.Settings);
                         _commands.UpdateConstantBuffer(_scriptConstants, in settings);
                     }
@@ -1331,7 +1387,7 @@ internal sealed class MapRenderer : IDisposable
     }
 
     /// <summary>What a look draws: the level, or what the person is inside of.</summary>
-    private readonly record struct Part(IReadOnlyList<BlockBatch> Blocks, ThingBatch Things);
+    private readonly record struct Part(IReadOnlyList<BlockBatch> Blocks, ThingBatch Things, SurfaceBatch? Surfaces = null);
 
     private sealed record LookNumber(int Value);
 

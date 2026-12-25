@@ -77,6 +77,7 @@ public sealed class SceneObject
     private Pose _pose;
     private bool _hasDirection;
     private Solid? _solid;
+    private long _surfaceShown = -1;
 
     public required StableId Id
     {
@@ -164,13 +165,27 @@ public sealed class SceneObject
     }
 
     /// <summary>Its corners. Those of a copy or of something living are calculated when somebody asks, which can take a while; see <see cref="Shape" />.</summary>
-    public Vector3[] Points => _points ??= Array.ConvertAll(_copied!.Details.Points, point => _pose.ToWorld(point).ToVector3());
+    public Vector3[] Points => _points ??= Surface is { } surface ? Border(surface) : Array.ConvertAll(_copied!.Details.Points, point => _pose.ToWorld(point).ToVector3());
 
     // Which corners belong together is the same in all copies, and those lists are shared.
     public (int From, int To)[] Edges => _copied?.Details.Edges ?? _edges;
 
     public SceneFace[] Faces => _faces ??= _pose.Rotation == Quaternion.Identity ? _copied!.Details.Faces
         : Array.ConvertAll(_copied!.Details.Faces, face => face with { Normal = _pose.DirectionToWorld(face.Normal).ToVector3() });
+
+    /// <summary>For the ground over a grid: its form now. Its <see cref="Points" /> and <see cref="Edges" /> are only its border, and it has no <see cref="Faces" />.</summary>
+    public HeightField? Surface
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>The material of <see cref="Surface" />.</summary>
+    public string SurfaceMaterial
+    {
+        get;
+        private set;
+    } = "";
 
     /// <summary>What it is made of when it is a copy, living or a part of a machine that runs, or null. All that look the same have the same object.</summary>
     internal SceneShape? Shape => _copied;
@@ -179,7 +194,7 @@ public sealed class SceneObject
     internal Pose Pose => _pose;
 
     /// <summary>The materials of its faces, each once.</summary>
-    public IReadOnlyList<string> Materials => _copied?.Materials ?? (_materials ??= [.. Faces.Select(face => face.Material).Distinct()]);
+    public IReadOnlyList<string> Materials => _copied?.Materials ?? (Surface != null ? [SurfaceMaterial] : _materials ??= [.. Faces.Select(face => face.Material).Distinct()]);
 
     /// <summary>Around what is drawn. For a marker that is more than the point the entity is at.</summary>
     public LevelBounds DrawnBounds
@@ -206,7 +221,7 @@ public sealed class SceneObject
     internal IReadOnlyList<(int First, string Name)> Parts => _copied?.Details.Parts ?? [];
 
     /// <summary>Whether it can be seen and hit, unlike a group or a layer.</summary>
-    public bool HasGeometry => _copied?.Parts > 0 || (_copied == null && _points!.Length > 0);
+    public bool HasGeometry => Surface != null || _copied?.Parts > 0 || (_copied == null && _points?.Length > 0);
 
     /// <summary>For something that has grown: the name of a part of its <see cref="Shape" />, which is a piece or something in one.</summary>
     internal string? PieceAt(int part)
@@ -243,6 +258,65 @@ public sealed class SceneObject
 
         _solid = solid;
         return true;
+    }
+
+    /// <summary>The same for the ground over a grid.</summary>
+    /// <param name="surface">Its form, or null when its value is not there.</param>
+    /// <param name="material">What it looks like.</param>
+    internal void UpdateSurface(HeightField? surface, string material)
+    {
+        if (surface == null)
+        {
+            (Surface, SurfaceMaterial) = (null, material);
+            Update(LevelObjectKind.Surface, null, Pose.Identity, null!);
+            return;
+        }
+
+        if (!ReferenceEquals(surface, Surface) || material != SurfaceMaterial)
+        {
+            (Kind, Surface, SurfaceMaterial, _solid, _copied, _surfaceShown) = (LevelObjectKind.Surface, surface, material, null, null, -1);
+            _faces = [];
+        }
+
+        FollowSurface();
+    }
+
+    /// <summary>Notices that the ground has another form than before.</summary>
+    internal void FollowSurface()
+    {
+        if (Surface is not { } surface || surface.Field.Version == _surfaceShown)
+        {
+            return;
+        }
+
+        _surfaceShown = surface.Field.Version;
+        Version++;
+        _points = null;
+        if (_edges.Length != Sides(surface).Total)
+        {
+            _edges = [.. Enumerable.Range(0, Sides(surface).Total).Select(i => (i, (i + 1) % Sides(surface).Total))];
+        }
+
+        Bounds = DrawnBounds = surface.Bounds;
+    }
+
+    private static (int East, int South, int Total) Sides(HeightField surface)
+    {
+        return (surface.East, surface.South, 2 * (surface.East + surface.South));
+    }
+
+    // Once around it, from corner to corner.
+    private static Vector3[] Border(HeightField surface)
+    {
+        var (east, south, total) = Sides(surface);
+        var points = new Vector3[total];
+        for (var i = 0; i < total; i++)
+        {
+            points[i] = i < east ? surface.CornerAt(i, 0) : i < east + south ? surface.CornerAt(east, i - east)
+                : i < 2 * east + south ? surface.CornerAt(2 * east + south - i, south) : surface.CornerAt(0, total - i);
+        }
+
+        return points;
     }
 
     /// <summary>The same for a copy of a prefab, and for something that has grown.</summary>

@@ -26,6 +26,9 @@ internal static class LookShaders
     /// <summary>The constant buffer for the settings of a material that is a script.</summary>
     public const int Settings = 3;
 
+    /// <summary>What is in that buffer: the settings, and the values of the level, four in one.</summary>
+    public const int MostScriptEntries = ScriptShader.MostSettings + (ScriptShader.MostShared + 3) / 4;
+
     /// <summary>The slots of the images that such a material looks into. It has no image of its own, and no pass that draws materials has as many inputs.</summary>
     public static readonly int[] ScriptImages = [Image, Bumps, Bumps - 1, Bumps - 2];
 
@@ -474,11 +477,71 @@ internal static class LookShaders
         }
         """;
 
+    /// <summary>The corners of one tile of a ground, from a <see cref="SurfaceBatch" />. The number of a corner says where it is.</summary>
+    public const string SurfaceVertex =
+        """
+        UNIFORM_BLOCK(0, SurfaceConstants) {
+            mat4 view;
+            mat4 projection;
+            vec4 u_grid;  // where the grid begins (x, z), the size of a cell, number of the ground
+            vec4 u_tile;  // first corner to the east and to the south, corners in a row, entries for each
+            vec4 u_count; // cells to the east and to the south, number of the material
+            vec4 u_image; // width and height of an image in metres, or 0
+            vec4 u_tint;  // a colour instead of that of the material, when there is a 1 at the end
+        };
+
+        STRUCTURED_BUFFER(0, u_corners); // height, where it looks (x, z); then the values of the level, four in one
+        STRUCTURED_BUFFER(3, u_looks);   // see Things in MapShaders
+
+        VARYING(0) out vec2 v_uv;
+        VARYING(1) flat out vec4 v_color;
+        VARYING(2) out vec3 v_normal;
+        VARYING(3) out float v_depth;
+        VARYING(4) flat out vec2 v_numbers;
+        VARYING(5) flat out vec4 v_values;
+        VARYING(6) out vec4 v_shared0;
+        VARYING(7) out vec4 v_shared1;
+
+        void main()
+        {
+            int row = int(u_tile.z);
+            int entries = int(u_tile.w);
+            int material = int(u_count.z);
+            vec4 corner = STRUCTURED_LOAD(u_corners, VERTEX_ID * entries);
+            v_shared0 = entries > 1 ? STRUCTURED_LOAD(u_corners, VERTEX_ID * entries + 1) : vec4(0.0);
+            v_shared1 = entries > 2 ? STRUCTURED_LOAD(u_corners, VERTEX_ID * entries + 2) : vec4(0.0);
+
+            // Corners are in the middles of cells, and on the border.
+            vec2 number = u_tile.xy + vec2(float(VERTEX_ID % row), float(VERTEX_ID / row));
+            vec2 on = clamp(number - 0.5, vec2(0.0), u_count.xy) * u_grid.z;
+            vec3 at = vec3(u_grid.x + on.x, corner.x, u_grid.y + on.y);
+            vec4 seen = view * vec4(at, 1.0);
+            v_normal = vec3(corner.y, sqrt(max(1.0 - corner.y * corner.y - corner.z * corner.z, 0.0)), corner.z);
+            v_depth = -seen.z;
+            v_numbers = vec2(u_grid.w, 0.0);
+            v_values = STRUCTURED_LOAD(u_looks, material * 2 + 1);
+            v_color = vec4(u_tint.w > 0.5 ? u_tint.rgb : STRUCTURED_LOAD(u_looks, material * 2).rgb, 1.0);
+            // Whole repeats make no difference, and far away there are many. A script does not repeat.
+            vec2 first = u_grid.xy + u_tile.xy * u_grid.z;
+            v_uv = u_image.x > 0.0 ? at.xz / u_image.xy - floor(first / u_image.xy) : at.xz;
+            gl_Position = is_wanted(float(material), v_values.w) ? projection * seen : vec4(2.0, 2.0, 2.0, 1.0);
+        }
+        """;
+
+    // Of a ground the same comes in, but smooth from corner to corner.
+    private const string SurfaceFaces = "#define SURFACE\n";
+
     private const string Faces =
         """
         VARYING(0) in vec2 v_uv;
         VARYING(1) flat in vec4 v_color;
+        #ifdef SURFACE
+        VARYING(2) in vec3 v_normal;
+        VARYING(6) in vec4 v_shared0;
+        VARYING(7) in vec4 v_shared1;
+        #else
         VARYING(2) flat in vec3 v_normal;
+        #endif
         VARYING(3) in float v_depth;
         VARYING(4) flat in vec2 v_numbers;
         VARYING(5) flat in vec4 v_values;
@@ -588,7 +651,8 @@ internal static class LookShaders
     /// <summary>The whole pixel shader of a pass.</summary>
     /// <param name="pass">The pass.</param>
     /// <param name="script">For the faces that this script calculates, instead of those with an image.</param>
-    public static string PixelOf(LookPass pass, ScriptShader? script = null)
+    /// <param name="isSurface">Whether for grounds, see <see cref="SurfaceVertex" />.</param>
+    public static string PixelOf(LookPass pass, ScriptShader? script = null, bool isSurface = false)
     {
         if (pass.Inputs.Count > MostInputs || pass.Values.Count > MostValues || pass.Into.Count > MostTargets)
         {
@@ -608,7 +672,7 @@ internal static class LookShaders
 
         var (parts, start) = pass switch
         {
-            FacePass faces => (Faces + (script != null ? CalculatedBy(script) : faces.WithImages ? Bent : ""), "color = v_color.rgb; normal = v_normal; depth = v_depth; part = v_numbers.x; whole = v_numbers.y; point = world(pixel, depth);\n"
+            FacePass faces => ((isSurface ? SurfaceFaces : "") + Faces + (script != null ? CalculatedBy(script) : faces.WithImages ? Bent : ""), "color = v_color.rgb; normal = " + (isSurface ? "normalize(v_normal)" : "v_normal") + "; depth = v_depth; part = v_numbers.x; whole = v_numbers.y; point = world(pixel, depth);\n"
                                       + "roughness = v_values.x; metalness = v_values.y; glow = v_values.z; transparency = v_values.w; bent_normal = normal;\n"
                                       + (script != null ? "calculate();\n" : faces.WithImages ? "color *= texture(u_image, v_uv).rgb; bent_normal = bent_by(texture(u_bumps, v_uv).rgb);\n" : "")),
             LinePass => (Lines, "color = v_color.rgb; strength = v_color.a; side = v_side; across = v_across; depth = v_depth; whole = v_whole; point = world(pixel - across * side, depth);\n"),
@@ -632,9 +696,19 @@ internal static class LookShaders
     private static string CalculatedBy(ScriptShader script)
     {
         var text = new StringBuilder();
-        if (script.Settings.Length > 0)
+        if (script.Settings.Length > 0 || script.Shared.Length > 0)
         {
-            text.Append($"UNIFORM_BLOCK({Settings}, ScriptConstants) {{ vec4 script_settings[{ScriptShader.MostSettings}]; }};\n");
+            text.Append($"UNIFORM_BLOCK({Settings}, ScriptConstants) {{ vec4 script_settings[{ScriptShader.MostSettings}]; vec4 u_given[{MostScriptEntries - ScriptShader.MostSettings}]; }};\n");
+        }
+
+        var share = new StringBuilder();
+        if (script.Shared.Length > 0)
+        {
+            text.Append($"float script_shared[{script.Shared.Length}];\n");
+            for (var i = 0; i < script.Shared.Length; i++)
+            {
+                share.Append($"#ifdef SURFACE\nscript_shared[{i}] = v_shared{i / 4}[{i % 4}];\n#else\nscript_shared[{i}] = u_given[{i / 4}][{i % 4}];\n#endif\n");
+            }
         }
 
         for (var i = 0; i < script.Images.Length; i++)
@@ -642,6 +716,6 @@ internal static class LookShaders
             text.Append($"TEXTURE_2D({ScriptImages[i]}, script_image{i});\n");
         }
 
-        return text.Append(script.Text).Append('\n').Append(Calculated).Append(script.HasBumps ? "bent_normal = bent_by_height(height);\n}\n" : "}\n").ToString();
+        return text.Append(script.Text).Append('\n').Append(Calculated.Replace("void calculate()\n{\n", $"void calculate()\n{{\n{share}", StringComparison.Ordinal)).Append(script.HasBumps ? "bent_normal = bent_by_height(height);\n}\n" : "}\n").ToString();
     }
 }

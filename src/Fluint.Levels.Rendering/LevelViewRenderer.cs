@@ -77,7 +77,8 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
         var color = ColorFrom(palette.ColorOf(document, material));
         if (script != null)
         {
-            return new SceneMaterial(color, ColorFrom(palette.TintOf(document, material)), Script: (points, looks, _) => scripts!.Calculate(material, points, looks, document.Values.At));
+            return new SceneMaterial(color, ColorFrom(palette.TintOf(document, material)), Script: (points, looks, _) => scripts!.Calculate(material, points, looks, document.Values.OnlyOneAt),
+                Ground: (points, looks, _) => scripts!.Calculate(material, points, looks, document.Values.SmoothAt));
         }
 
         if (images?.Load(material) is not { } image)

@@ -43,6 +43,15 @@ internal struct HandConstants
     public Vector4 Tint;
 }
 
+/// <summary>One tile of a ground, see <see cref="LookShaders.SurfaceVertex" />.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct SurfaceConstants
+{
+    public Matrix View;
+    public Matrix Projection;
+    public Vector4 Grid, Tile, Count, Image, Tint;
+}
+
 /// <summary>See <see cref="LookShaders" />.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct FrameConstants
@@ -52,8 +61,8 @@ internal struct FrameConstants
     private readonly Vector4 _b, _c, _d, _e, _f, _g, _h;
 }
 
-/// <summary>The settings of a material that is a script, see <see cref="Layer.Scripts.ScriptShader" />.</summary>
-[InlineArray(Layer.Scripts.ScriptShader.MostSettings)]
+/// <summary>The settings of a material that is a script, see <see cref="Layer.Scripts.ScriptShader" />, and after them the values of the level for what is no ground.</summary>
+[InlineArray(LookShaders.MostScriptEntries)]
 internal struct ScriptConstants
 {
     private Vector4 _first;

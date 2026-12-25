@@ -145,6 +145,18 @@ public static class ScenePicker
                 return new Vector2(corner[across], corner[along]);
             }
 
+            if (item.Surface is { } ground)
+            {
+                // The border is a line. What is inside of it counts in the view from above, and from the side what is not over the ground.
+                var isLine = Array.Exists(item.Edges, edge => Distance(at, Flat(edge.From), Flat(edge.To)) <= reach);
+                if (isLine || depth == (int)LevelAxis.Y || ground.Raycast(Before(world, box, depth, view.Forward), view.Forward, out _, out _))
+                {
+                    hits.Add((new MapHit(item.Id, world, isLine), isLine ? -height : area));
+                }
+
+                continue;
+            }
+
             var line = Array.FindIndex(item.Edges, edge => Distance(at, Flat(edge.From), Flat(edge.To)) <= reach);
             if (line >= 0)
             {
@@ -176,6 +188,13 @@ public static class ScenePicker
         return hits.OrderBy(hit => hit.Hit.OnLine ? 0 : 1).ThenBy(hit => hit.Order).Select(hit => hit.Hit).ToList();
     }
 
+    // The same place in a flat view, but in front of a box.
+    private static Vector3 Before(Vector3 place, LevelBounds box, int depth, Vector3 forward)
+    {
+        place[depth] = forward[depth] < 0 ? box.Max[depth] + 1 : box.Min[depth] - 1;
+        return place;
+    }
+
     private static List<MapHit> AtSpatial(IEnumerable<SceneObject> objects, MapRay ray, Func<StableId, bool>? counts = null)
     {
         var hits = new List<(MapHit Hit, float Distance)>();
@@ -191,6 +210,16 @@ public static class ScenePicker
                 if (FindSpatial(shape, item.Pose, ray) is var (part, distance, normal))
                 {
                     hits.Add((new MapHit(item.Id, ray.At(distance), false) { Piece = item.PieceAt(part), Direction = normal }, distance));
+                }
+
+                continue;
+            }
+
+            if (item.Surface is { } ground)
+            {
+                if (ground.Raycast(ray.Origin, ray.Direction, out var away, out var up))
+                {
+                    hits.Add((new MapHit(item.Id, ray.At(away), false) { Direction = up }, away));
                 }
 
                 continue;

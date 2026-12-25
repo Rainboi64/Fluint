@@ -83,6 +83,31 @@ public sealed class LevelValues
         return ValueOf(value) is { } json ? NumberOf(json) : null;
     }
 
+    /// <summary>The same as <see cref="At" />, but smooth between the middles of the cells, as a surface shows it. In a grid with several floors it is that of the cell.</summary>
+    public double? SmoothAt(string value, Mathematics.Vector3 place)
+    {
+        if (FieldOf(value) is not { Info: { Up: 1 } info } field || field.CellAt(place) < 0)
+        {
+            return At(value, place);
+        }
+
+        var (x, z) = ((place.X - info.At.X) / info.CellSize - 0.5f, (place.Z - info.At.Z) / info.CellSize - 0.5f);
+        var (east, south) = ((int)MathF.Floor(x), (int)MathF.Floor(z));
+        var (right, down) = (x - east, z - south);
+        return (Cell(0, 0) * (1 - right) + Cell(1, 0) * right) * (1 - down) + (Cell(0, 1) * (1 - right) + Cell(1, 1) * right) * down;
+
+        double Cell(int beside, int below)
+        {
+            return field[Math.Clamp(east + beside, 0, info.East - 1) + info.East * Math.Clamp(south + below, 0, info.South - 1)];
+        }
+    }
+
+    /// <summary>What something that is no surface knows of a value: only one that the level has one of. Null for everything else.</summary>
+    public double? OnlyOneAt(string value, Mathematics.Vector3 place)
+    {
+        return FieldOf(value) == null ? At(value, place) : null;
+    }
+
     /// <summary>The form of a surface as it is now, or null when its value is not there or not one of a flat grid.</summary>
     public HeightField? SurfaceOf(Entity surface)
     {

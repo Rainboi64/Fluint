@@ -24,7 +24,7 @@ internal sealed record ScenePolygon(Double3[] Corners, int[] Triangles, Double3 
 internal sealed record SceneSkin(Texture? Texture, Color Tint, (double U, double V)[] Coordinates, ScriptLooks? Script = null);
 
 /// <summary>What a material looks like. The texture is null when it has no image, or it cannot be shown.</summary>
-internal sealed record SceneMaterial(Color Color, Color Tint, MaterialImage? Image = null, Texture? Texture = null, ScriptLooks? Script = null);
+internal sealed record SceneMaterial(Color Color, Color Tint, MaterialImage? Image = null, Texture? Texture = null, ScriptLooks? Script = null, ScriptLooks? Ground = null);
 
 /// <summary>An edge between two faces. The normals are null where a face is missing.</summary>
 internal sealed record SceneEdge(Double3 A, Double3 B, Double3? Left, Double3? Right);
@@ -70,6 +70,13 @@ internal sealed class SceneModel
         foreach (var entity in document.Objects())
         {
             var kind = document.KindOf(entity);
+            if (kind == LevelObjectKind.Surface && !document.IsHidden(entity) && document.Values.SurfaceOf(entity) is { } ground)
+            {
+                scene.Bounds = LevelBounds.Union(scene.Bounds, ground.Bounds);
+                scene.AddGround(ground, MaterialOf(document.Registry.Get<HeightSurface>(entity).Material), section, OwnerOf(entity));
+                continue;
+            }
+
             if (kind is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece) || document.IsHidden(entity) || document.Motion.IsCovered(entity))
             {
                 continue;
@@ -159,6 +166,69 @@ internal sealed class SceneModel
             }
 
             return owner;
+        }
+    }
+
+    // A picture has only so many pixels, so of a large ground every second, third or fourth corner is enough.
+    private void AddGround(HeightField ground, SceneMaterial material, SolidPlane? section, int owner)
+    {
+        const int most = 320;
+        var step = (Math.Max(ground.East, ground.South) + most - 1) / most;
+        var (width, depth) = ((ground.East + step - 1) / step, (ground.South + step - 1) / step);
+        var corners = new Double3[(width + 1) * (depth + 1)];
+        for (var i = 0; i < corners.Length; i++)
+        {
+            corners[i] = ground.CornerAt(Math.Min(i % (width + 1) * step, ground.East), Math.Min(i / (width + 1) * step, ground.South));
+        }
+
+        for (var square = 0; square < width * depth; square++)
+        {
+            var a = square % width + (width + 1) * (square / width);
+            var (b, c, d) = (a + 1, a + width + 1, a + width + 2);
+            Triangle(a, c, d);
+            Triangle(a, d, b);
+            if (square % width == 0)
+            {
+                Border(a, c);
+            }
+
+            if (square % width == width - 1)
+            {
+                Border(b, d);
+            }
+
+            if (square / width == 0)
+            {
+                Border(a, b);
+            }
+
+            if (square / width == depth - 1)
+            {
+                Border(c, d);
+            }
+        }
+
+        return;
+
+        void Triangle(int one, int two, int three)
+        {
+            Double3[] at = [corners[one], corners[two], corners[three]];
+            if (section is { } plane && plane.DistanceTo((at[0] + at[1] + at[2]) / 3) > 0)
+            {
+                return;
+            }
+
+            var skin = material.Texture == null && material.Ground == null ? null
+                : new SceneSkin(material.Texture, material.Tint, Array.ConvertAll(at, corner => material.Image?.CoordinateAt((corner.X, -corner.Z)) ?? (corner.X, -corner.Z)), material.Ground);
+            Polygons.Add(new ScenePolygon(at, [0, 1, 2], Double3.Cross(at[1] - at[0], at[2] - at[0]).Normalized(), material.Color, false, owner, skin));
+        }
+
+        void Border(int from, int to)
+        {
+            if (section is not { } plane || plane.DistanceTo((corners[from] + corners[to]) / 2) <= 0)
+            {
+                Edges.Add(new SceneEdge(corners[from], corners[to], null, null));
+            }
         }
     }
 

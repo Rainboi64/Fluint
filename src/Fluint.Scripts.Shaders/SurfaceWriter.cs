@@ -33,6 +33,7 @@ internal sealed class SurfaceWriter(CheckedScript script)
     private readonly List<FlowProblem> _problems = [];
     private readonly HashSet<(string, string)> _said = [];
     private readonly List<int> _settings = [];
+    private readonly List<int> _shared = [];
     private readonly StringBuilder _text = new();
     private readonly SortedSet<int> _variables = [];
     private readonly HashSet<int> _working = [];
@@ -58,6 +59,11 @@ internal sealed class SurfaceWriter(CheckedScript script)
             Say("", $"It uses {_images.Count} pictures. A surface can have {ScriptShader.MostImages}.");
         }
 
+        if (_shared.Count > ScriptShader.MostShared)
+        {
+            Say("", $"It reads {_shared.Count} values of the level. A surface can read {ScriptShader.MostShared}.");
+        }
+
         if (_problems.Count > 0)
         {
             return null;
@@ -70,6 +76,7 @@ internal sealed class SurfaceWriter(CheckedScript script)
             [.. _images])
         {
             UsesTime = boxes.SelectMany(box => box.Inputs).Any(input => WireOf(input.Value) is { Box: 0 } wire && wire.Output == time),
+            Shared = [.. _shared.Select(index => script.Variables[index]).Select(value => new ScriptShaderValue(value.Name, ScriptSurfaces.ToShader(value.Default).X, value.Per == ScriptPer.Cell))],
             HasBumps = ends.Exists(end => !IsNothing(end, "bumps")), IsSeeThrough = ends.Exists(end => !IsNothing(end, "transparency"))
         };
 
@@ -469,6 +476,29 @@ internal sealed class SurfaceWriter(CheckedScript script)
         {
             _variables.Add(box.Variable);
             return $"script_v{box.Variable}";
+        }
+
+        if (variable.IsShared)
+        {
+            var slot = _shared.IndexOf(box.Variable);
+            if (slot < 0)
+            {
+                slot = _shared.Count;
+                _shared.Add(box.Variable);
+            }
+
+            if (box.Inputs.Any(input => WireOf(input.Value) != null))
+            {
+                Say(box.Label, "A surface knows a value only at the point that is seen, not in another cell.", "Take the wire to \"cell\" away.");
+            }
+
+            return type switch
+            {
+                "bool" => $"script_shared[{slot}] >= 0.5",
+                "int" => $"script_whole(script_shared[{slot}])",
+                "float" => $"script_shared[{slot}]",
+                _ => Unknown(box)
+            };
         }
 
         if (variable.Per == ScriptPer.Cell)

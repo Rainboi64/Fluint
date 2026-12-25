@@ -109,7 +109,7 @@ public readonly record struct LevelBounds(Vector3 Min, Vector3 Max)
 ///     Exact comparison of vectors. The vector types' own <c>Equals</c> accepts a small difference, which is
 ///     wrong for undo ("is this still the value I left?") and for hashing.
 /// </summary>
-internal static class Exact
+public static class Exact
 {
     public static bool Same(Vector2 a, Vector2 b)
     {
