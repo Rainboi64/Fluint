@@ -376,6 +376,24 @@ public class JointTests
     }
 
     [Fact]
+    public void OnTwoThingsThatMove_ItAsksInsteadOfGuessing()
+    {
+        using var host = new MachineHost();
+        host.Do("""
+                [{"op": "create_cylinder", "name": "left", "min": [-0.3, 2.7, 0], "max": [0.3, 3.3, 0.2], "axis": "z", "sides": 32},
+                 {"op": "create_cylinder", "name": "right", "min": [1.7, 2.7, 0], "max": [2.3, 3.3, 0.2], "axis": "z", "sides": 32},
+                 {"op": "create_box", "name": "rod", "min": [-0.1, 2.9, 0.2], "max": [2.1, 3.1, 0.3]},
+                 {"op": "create_joint", "kind": "hinge", "part": "left", "at": [0, 3, 0], "axis": [0, 0, 1]},
+                 {"op": "create_joint", "kind": "hinge", "part": "right", "at": [2, 3, 0], "axis": [0, 0, 1]}]
+                """);
+        var error = host.Fail("""{"op": "create_joint", "part": "rod"}""");
+        Assert.Equal("unclear", error.Code);
+        Assert.Contains("left", error.Message);
+        Assert.Contains("right", error.Message);
+        Assert.Equal(2, host.Machines.Inspect(host.Level).Joints.Count);
+    }
+
+    [Fact]
     public void TwoMotorsAgainstEachOtherAreNamed()
     {
         using var host = MachineHost.WithEngine();
