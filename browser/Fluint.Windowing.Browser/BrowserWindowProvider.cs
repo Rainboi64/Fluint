@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 
 using System;
+using System.Diagnostics;
 using Fluint.Graphics.API.Common;
 using Fluint.Graphics.API.Common.Windowing;
 using Fluint.Layer.DependencyInjection;
@@ -22,18 +23,22 @@ namespace Fluint.Windowing.Browser;
 /// </summary>
 public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
 {
+    // A frame of a usual screen takes 16.7 ms. What the picture leaves of this is for work beside it, and a little in any case.
+    private static readonly TimeSpan Frames = TimeSpan.FromMilliseconds(13), Least = TimeSpan.FromMilliseconds(3);
+
     private readonly GraphicsDeviceBase _device;
     private readonly IJobManager _jobs;
     private readonly ILogger _logger;
     private readonly IMainThreadPump? _pump;
     private readonly IGuiInstanceManager? _windows;
+    private readonly Slices? _slices;
     private Vector2i _pixels;
     private double _last = -1;
     private string _title = "";
 
-    public BrowserWindowProvider(ModulePacket packet, ILogger logger, IJobManager jobs, IMainThreadDispatcher dispatcher, IGuiInstanceManager? windows = null)
+    public BrowserWindowProvider(ModulePacket packet, ILogger logger, IJobManager jobs, IMainThreadDispatcher dispatcher, IBackground background, IGuiInstanceManager? windows = null)
     {
-        (_logger, _jobs, Dispatcher, _windows) = (logger, jobs, dispatcher, windows);
+        (_logger, _jobs, Dispatcher, _slices, _windows) = (logger, jobs, dispatcher, background as Slices, windows);
         _pump = dispatcher.IsBound ? null : dispatcher.BindToCurrentThread(exception => _logger.Error(exception, "[{0}] An action queued for the main thread failed", "Page"));
         FitCanvas();
         _device = GraphicsDeviceBase.From(packet.GetSingleton<IGraphicsDevice>());
@@ -98,10 +103,21 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
         get;
     }
 
+    /// <summary>What the page has heard, for <see cref="PageInput" /> and <see cref="PageGestures" />.</summary>
+    internal PageEvents Events
+    {
+        get;
+    } = new();
+
+    /// <summary>A browser asks for it, may refuse it, and lets go when the person presses Esc. That arrives here as the key Esc.</summary>
     public bool IsPointerHeld
     {
         get;
-        set;
+        set
+        {
+            field = value;
+            Page.HoldPointer(value);
+        }
     }
 
     // A page cannot move the pointer.
@@ -146,6 +162,9 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
     {
         var time = _last < 0 ? 0 : (milliseconds - _last) / 1000;
         _last = milliseconds;
+        var began = Stopwatch.GetTimestamp();
+        Events.Add(Page.TakeEvents());
+        Events.Next();
         if (FitCanvas())
         {
             TellSize();
@@ -159,6 +178,8 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
         _jobs.Invoke(JobSchedule.WindowRender, new JobArgs(Client));
         Client.OnRender(time);
         _device.EndFrame();
+        var left = Frames - Stopwatch.GetElapsedTime(began);
+        _slices?.Run(left > Least ? left : Least);
     }
 
     // A window knows its scale only from here, so it has to hear it once also when nothing changes.
