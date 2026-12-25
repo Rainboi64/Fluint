@@ -8,7 +8,9 @@ using System.Diagnostics;
 using System.Text.Json;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Mathematics;
 using Fluint.Layer.Threading;
 
 namespace Fluint.Editor.Map.Speed;
@@ -39,7 +41,8 @@ internal static class CommandTimes
     /// <param name="backend">Metal, GL33 or VK.</param>
     /// <param name="pieces">So many blocks by hand, or 0 for the engine.</param>
     /// <param name="only">Only commands with this in their name.</param>
-    public static void Run(string backend, int pieces, string? only)
+    /// <param name="isDrawing">Draws the level all the time, as a window does, and says how long the pictures take meanwhile.</param>
+    public static void Run(string backend, int pieces, string? only, bool isDrawing)
     {
         using var lab = new Lab(backend);
         lab.Session.Grid = lab.Session.Grid with { Snap = false };
@@ -60,24 +63,67 @@ internal static class CommandTimes
 #endif
         );
         Console.WriteLine($"  {"command",-34}{"all of it",12}{"the main thread, at once",28}");
+        var box = lab.Document.Bounds()!.Value;
+        var size = new Vector2(1600, 900);
+        var view = new MapView(LevelView.Perspective, new MapView(LevelView.Perspective, new LevelCamera(box.Center + new Vector3(10, 10, 14), box.Center, 50), size).Framing(box), size);
+        var pictures = new List<double>();
         var (gateway, dispatcher) = (lab.Get<ICommandGateway>(), lab.Get<IMainThreadDispatcher>());
         using var pump = dispatcher.BindToCurrentThread();
+        if (isDrawing)
+        {
+            for (var i = 0; i < 400; i++)
+            {
+                Turn();
+                if (i == 100)
+                {
+                    pictures.Clear(); // The first ones make everything ready.
+                }
+            }
+
+            Say("nothing");
+        }
+
         foreach (var (name, arguments) in (pieces > 0 ? OnLevels : OnMachines).Where(one => only == null || one.Name.Contains(only, StringComparison.Ordinal)))
         {
             var (start, longest) = (Stopwatch.GetTimestamp(), TimeSpan.Zero);
             var call = Task.Run(() => gateway.Invoke(CommandCaller.Agent("speed", "1"), name, JsonSerializer.SerializeToElement(arguments)));
             while (!call.IsCompleted)
             {
-                // Between two pictures of a window.
-                var turn = Stopwatch.GetTimestamp();
-                pump.RunPending();
-                var took = Stopwatch.GetElapsedTime(turn);
+                var took = Turn();
                 longest = took > longest ? took : longest;
-                Thread.Sleep(1);
             }
 
             var text = $"{name} {string.Join(' ', JsonSerializer.SerializeToElement(arguments).EnumerateObject().Where(value => value.Value.ValueKind != JsonValueKind.Object).Select(value => value.Value.ToString()))}";
             Console.WriteLine($"  {(text.Length > 33 ? text[..33] : text),-34}{Stopwatch.GetElapsedTime(start).TotalMilliseconds,9:0.0} ms{longest.TotalMilliseconds,25:0.0} ms  {FirstLine(call.Result)}");
+            Say("meanwhile");
+        }
+
+        // One frame of a window: first what other threads want, and then the picture.
+        TimeSpan Turn()
+        {
+            var start = Stopwatch.GetTimestamp();
+            pump.RunPending();
+            var took = Stopwatch.GetElapsedTime(start);
+            if (isDrawing && lab.Workspace.Current is { } shown)
+            {
+                lab.Get<ILevelRunner>().Follow(shown);
+                lab.Draw(new MapView(LevelView.Perspective, view.Camera with { Zoom = 50 + pictures.Count % 2 * 0.01f }, size), 2);
+                lab.Finish();
+                pictures.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            }
+
+            Thread.Sleep(1);
+            return took;
+        }
+
+        void Say(string name)
+        {
+            if (pictures.Count > 0)
+            {
+                pictures.Sort();
+                Console.WriteLine($"    {name}: {pictures.Count} pictures, middle {pictures[pictures.Count / 2]:0.0} ms, 95% {pictures[pictures.Count * 95 / 100]:0.0} ms, longest {pictures[^1]:0.0} ms");
+                pictures.Clear();
+            }
         }
     }
 

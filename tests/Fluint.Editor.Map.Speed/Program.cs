@@ -141,7 +141,7 @@ internal static class Program
 
         if (args.Contains("--commands"))
         {
-            CommandTimes.Run(backend, Number("--pieces", 0), Text("--only"));
+            CommandTimes.Run(backend, Number("--pieces", 0), Text("--only"), args.Contains("--draw"));
             return 0;
         }
 
