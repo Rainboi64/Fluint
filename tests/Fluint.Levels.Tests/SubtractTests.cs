@@ -39,16 +39,20 @@ public class SubtractTests
     private static readonly string[] DoorAndTwoWindows = [Hole(1, 0, 2, 2.1), Hole(2.5, 1, 3.5, 2), Hole(4, 1, 5.5, 2)];
 
     [Fact]
-    public void ABentFaceThatCannotBeCutCanAfterTriangulating()
+    public void ABentFaceIsCutAlongItsCrease()
     {
         using var level = new Level();
         level.Do("""{"op": "create_box", "name": "box", "min": [0,0,0], "max": [4,2,2]}""");
         var corner = level.Info("box").Vertices!.Single(pair => pair.Value is { X: 4, Y: 2, Z: 2 }).Key;
         level.Do($$"""{"op": "move_elements", "object": "box", "vertices": [{{corner}}], "by": [0, 1, 0]}""");
-        const string cut = """{"op": "subtract", "objects": ["box"], "min": [1,1,0.5], "max": [2,9,1.5]}""";
-        Assert.Contains("triangulate_faces", level.Fail(cut).Hint);
+        var before = level.Check("box").Volume!.Value;
+        level.Do("""{"op": "subtract", "objects": ["box"], "min": [1,1,0.5], "max": [2,9,1.5]}""");
+        Assert.Empty(level.Check("box").Problems);
+
+        // A cube of 1 m, and a corner of it is higher where the top goes up: a pyramid over a triangle of 0.25 m2, 0.25 m high.
+        Assert.Equal(before - 1 - 0.25 * 0.25 / 3, level.Check("box").Volume!.Value, 4);
+        Assert.Equal(6 + 5, level.Solid("box").Faces.Length);
         level.Do("""{"op": "triangulate_faces", "object": "box"}""");
-        level.Do(cut);
         Assert.Empty(level.Check("box").Problems);
     }
 

@@ -68,7 +68,7 @@ public interface IMapTool : IModule
 
     /// <summary>
     ///     The key that chooses it, until the person sets another one: the key binding is called <c>map.tool.</c> and then
-    ///     <see cref="Id" />.
+    ///     <see cref="Id" />. <see cref="Key.Unknown" /> for none.
     /// </summary>
     Key Shortcut
     {
@@ -104,6 +104,12 @@ public interface IMapTool : IModule
     ///     <see cref="Update" />. A tool that is only waiting should say no, or nobody can zoom.
     /// </summary>
     bool TakesScroll(IMapContext context) => false;
+
+    /// <summary>
+    ///     Whether the view can be moved although a transaction is open: the tool shows something and waits for a click, with no
+    ///     button held. The panel "Details" then shows its <see cref="IToolSettings" /> and lets a person change them.
+    /// </summary>
+    bool LeavesView(IMapContext context) => false;
 
     /// <summary>
     ///     The right mouse button was clicked in the view: gives up what the tool is making. False when there is nothing to

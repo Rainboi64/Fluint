@@ -58,7 +58,10 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
         yield return Slice("copy", WheelPlace.DownRight, Text("copy", "Copy"), map.Actions.Duplicate);
         var blocks = HasBlocks(map) ? null : Text("only_blocks", "Only blocks have that.");
         yield return Material(map, blocks);
-        yield return Slice("cut", WheelPlace.DownLeft, Text("cut", "Cut"), map.Actions.Cut, map.WhyNotWork() ?? blocks);
+        // One block is cut by drawing on it, several by each other.
+        yield return map.Actions.CanCombine
+            ? Slice("combine", WheelPlace.DownLeft, Text("combine", "Combine"), () => map.Actions.Combine(), map.WhyNotWork())
+            : Slice("cut", WheelPlace.DownLeft, Text("cut", "Cut"), map.Actions.Cut, map.WhyNotWork() ?? blocks);
         yield return Slice("group", WheelPlace.Left, Text("group", "Group"), map.Actions.Group);
         yield return Slice("edit", WheelPlace.UpLeft, Text("edit", "Edit"), map.Edit.Enter, map.Edit.WhyNotEnter());
     }

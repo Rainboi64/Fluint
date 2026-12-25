@@ -298,6 +298,9 @@ public sealed partial class MapController : IMapContext
     /// <summary>Whether a drag is under way. Undo, delete and the like have to wait for its end.</summary>
     public bool IsDragging => Session.History.Transaction != null;
 
+    /// <summary>Whether the open transaction is that of a tool that shows something and waits, see <see cref="IMapTool.LeavesView" />.</summary>
+    internal bool IsToolWaiting => IsDragging && !Transform.IsRunning && Ask(tool => tool.LeavesView(this) ? "yes" : "") == "yes";
+
     public MapState State => _workspace.Map;
 
     public LevelDocument Document => _document!;
@@ -863,7 +866,7 @@ public sealed partial class MapController : IMapContext
         }
 
         // What follows the mouse with no button held leaves the buttons to the view.
-        if (!IsDragging || (Transform.IsRunning && Transform.LeavesView))
+        if (!IsDragging || (Transform.IsRunning ? Transform.LeavesView : IsToolWaiting))
         {
             var isIn = PointedView != null && (!Transform.IsRunning || under == View.Id);
             Walk.Update(View, frame);

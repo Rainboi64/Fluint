@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI.Panels;
 
@@ -54,6 +55,10 @@ public sealed class MapMenu(MapController map, ILocalizationManager? texts, Acti
     [
         Entry("group", "Group", MapKeys.Group, map.Actions.Group, map.Actions.HasSelection),
         Entry("ungroup", "Ungroup", MapKeys.Ungroup, map.Actions.Ungroup, map.Actions.HasSelection),
+        // They work with one block too, or none: the tool then asks for the others.
+        Combine("join", MapKeys.Join, SolidCombining.Join, true),
+        Combine("overlap", MapKeys.Overlap, SolidCombining.Overlap),
+        Combine("subtract", MapKeys.Subtract, SolidCombining.Subtract),
         Entry("hide", "Hide", MapKeys.Hide, map.Actions.HideSelection, map.Actions.HasSelection),
         Entry("show_all", "Show all", MapKeys.ShowAll, map.Actions.ShowAll),
         // It writes a file and asks for a name, so it is not for agents. They have the operation make_prefab.
@@ -80,6 +85,11 @@ public sealed class MapMenu(MapController map, ILocalizationManager? texts, Acti
             entries = [.. first, .. second];
             return [.. first.Select(entry => entry.Item), second[0].Item with { StartsGroup = true }, .. second.Skip(1).Select(entry => entry.Item)];
         }
+    }
+
+    private MapMenuEntry Combine(string id, string action, SolidCombining how, bool startsGroup = false)
+    {
+        return Entry(id, map.Actions.TitleOf(how), action, () => map.Actions.Combine(how), !map.Edit.IsOn, startsGroup);
     }
 
     private MapMenuEntry Entry(string id, string english, string action, Action run, bool isEnabled = true, bool startsGroup = false, bool isPersonOnly = false)
