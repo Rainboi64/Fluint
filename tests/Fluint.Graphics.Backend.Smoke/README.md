@@ -39,4 +39,5 @@ The Vulkan one needs the Khronos validation layer and loader (part of the Vulkan
 ## Why it is not an xunit project
 
 GLFW only creates windows on the process's main thread, and test runners execute tests on worker threads. The
-program also needs a display and a GPU driver, so it is kept out of `Fluint.sln` and out of `dotnet test`.
+program also needs a display and a GPU driver, so `dotnet test` does not start it. It is built with `Fluint.sln` and
+with `tests/Fluint.Editor.Map.Tests`, so a change that breaks it is noticed.

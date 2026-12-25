@@ -34,6 +34,9 @@
         <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\Fluint.Levels.Tests.Extension\Fluint.Levels.Tests.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionModule"/>
+        <!-- Not used by the tests. These two need a graphics card, so they are started by hand, but they use the renderer from the inside. Whoever changes it builds them here. -->
+        <ProjectReference Include="..\Fluint.Graphics.Backend.Smoke\Fluint.Graphics.Backend.Smoke.csproj" ReferenceOutputAssembly="false"/>
+        <ProjectReference Include="..\Fluint.Editor.Map.Speed\Fluint.Editor.Map.Speed.csproj" ReferenceOutputAssembly="false"/>
         <Content Include="..\..\samples\scripts\*.*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
         <Compile Include="..\Fluint.Levels.Tests\TestHost.cs" Link="TestHost.cs"/>
         <Compile Include="..\Fluint.Levels.Tests\OldLevelFile.cs" Link="OldLevelFile.cs"/>

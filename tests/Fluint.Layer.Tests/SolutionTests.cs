@@ -55,6 +55,18 @@ public partial class SolutionTests
             "The program does not need these, but build.sh builds them. Remove these lines from Fluint.sln:\n" + string.Join("\n", extra));
     }
 
+    /// <summary>A test project that nothing builds is broken before anybody sees it.</summary>
+    [Fact]
+    public void EveryProjectInTests_IsInTheSolution()
+    {
+        var paths = Paths().Values.ToHashSet();
+        var missing = Directory.EnumerateFiles(Path.Combine(Root, "tests"), "*.csproj", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(Root, file).Replace('\\', '/'))
+            .Where(path => !paths.Contains(path));
+
+        Assert.True(!missing.Any(), "Nothing builds these. Add them to Fluint.sln:\n" + string.Join("\n", missing));
+    }
+
     private static Dictionary<string, string> Paths() =>
         Projects().Matches(Solution).ToDictionary(match => match.Groups["id"].Value, match => match.Groups["path"].Value.Replace('\\', '/'));
 
