@@ -82,7 +82,7 @@ public class CommanderSwapTests
 
         gate.Set();
         Assert.Single(finder.FindNow("wall").Groups);
-        using (finder.StopUsing([], TimeSpan.FromSeconds(5)))
+        using (finder.StopUsing([], Patient.Limit))
         {
             Assert.Empty(finder.Find("wall").Groups);
             Assert.False(finder.Find("wall").IsDone);
@@ -110,7 +110,7 @@ public class CommanderSwapTests
 
         private System.Collections.Generic.IReadOnlyList<Found> Search(FindRequest request)
         {
-            gate.Wait(TimeSpan.FromSeconds(20));
+            gate.Wait(Patient.Limit);
             return [new Found("wall", "wall", 1)];
         }
     }

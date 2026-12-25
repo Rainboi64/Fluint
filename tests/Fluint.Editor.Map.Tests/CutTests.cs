@@ -4,7 +4,6 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using System.Diagnostics;
 using System.Reflection;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
@@ -366,13 +365,7 @@ public class CutTests
         using var map = new MapDriver();
         map.Host.Project.Write("flows/tree.flow", File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "samples", "tree.flow")));
         Assert.True(map.Host.Editor.ExecuteJson(map.Session, """{"op":"grow","flow":"tree","name":"oak","position":[0,0,0],"settings":{"levels":0}}""").Ok);
-        var clock = Stopwatch.StartNew();
-        while (map.Document.Growths.Of(map.Document.IdOf(map.Document.FindByName("oak")[0])).Progress < 1)
-        {
-            map.Frame();
-            Assert.True(clock.Elapsed.TotalSeconds < 20);
-            Thread.Sleep(1);
-        }
+        Patient.Until(() => map.Document.Growths.Of(map.Document.IdOf(map.Document.FindByName("oak")[0])).Progress == 1, () => map.Frame());
 
         map.Session.Grid = new LevelGrid(0.05f, true);
         map.Press(Key.B);

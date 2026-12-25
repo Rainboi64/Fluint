@@ -54,6 +54,13 @@ internal sealed class PanelHand
     /// <summary>The panel with the canvas that has the keyboard, or null when nobody asked for it.</summary>
     public string? Keyboard => ImGui.GetFrameCount() - _keptIn <= 1 ? _keyboard : null;
 
+    /// <summary>Whether the wheel is open. The canvas keeps the keyboard, but hears nothing.</summary>
+    public bool IsOnWheel
+    {
+        get;
+        set;
+    }
+
     /// <summary>This panel shows a canvas that wants the keyboard.</summary>
     /// <param name="panel">Its id.</param>
     /// <param name="isPointed">Whether the mouse is on the panel, so that a click now means it.</param>

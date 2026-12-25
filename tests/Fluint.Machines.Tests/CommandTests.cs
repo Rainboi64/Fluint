@@ -74,6 +74,39 @@ public class CommandTests
     }
 
     [Fact]
+    public void LooseThingsAreMarkedRunReadAndKept()
+    {
+        using var host = new MachineHost();
+        Ask(host, "level-edit", new
+        {
+            operations = JsonSerializer.Deserialize<JsonElement>("""
+            [
+                {"op": "create_box", "name": "floor", "min": [-5, -1, -5], "max": [5, 0, 5]},
+                {"op": "create_box", "name": "stone", "min": [0, 4.905, 0], "max": [0.2, 5.105, 0.2]},
+                {"op": "set_loose", "objects": ["stone"]}
+            ]
+            """)
+        });
+        Assert.Contains("1 loose thing.", Ask(host, "machine-status").Message);
+        Assert.Contains("1 loose thing, 1 of them moving", Ask(host, "machine-run", new { to = 0.5 }).Message);
+        var read = Ask(host, "machine-read", new { @object = "stone" });
+        Assert.Contains("stone: loose, at [0.1, ", read.Message);
+        var place = ((JsonElement)read.Data!).GetProperty("object");
+        Assert.Equal(-9.81 * 0.5, place.GetProperty("speed")[1].GetDouble(), 0.05);
+        Assert.Contains("nothing moves it", Ask(host, "machine-read", new { @object = "floor" }).Message);
+
+        Ask(host, "machine-run", new { to = 5 });
+        Assert.Contains("loose, at rest", Ask(host, "machine-read", new { @object = "stone" }).Message);
+        Ask(host, "machine-keep");
+        Assert.Equal((MotionState.Stopped, null), (host.Motion.State, host.Motion.Message));
+        Assert.Equal(0, host.Level.BoundsOf(host.Find("stone"))!.Value.Min.Y, 2);
+        Ask(host, "level-history", new { @do = "undo" });
+        Assert.Equal(4.905f, host.Level.BoundsOf(host.Find("stone"))!.Value.Min.Y, 4);
+        Ask(host, "machine-run", new { to = 0.1 });
+        Assert.Contains("nothing_loose", Ask(host, "machine-keep", new { objects = new[] { "floor" } }, false).Data!.ToString());
+    }
+
+    [Fact]
     public void ACheckFindsWhatRunsIntoEachOther()
     {
         using var host = Built();
@@ -92,9 +125,9 @@ public class CommandTests
         var renderer = host.Packet.GetSingleton<ILevelViewRenderer>();
         var options = new LevelViewOptions { View = LevelView.Front, Width = 200, Height = 200 };
         var atRest = renderer.Render(host.Level, options).Pixels;
-        host.Machines.RunTo(host.Level, 1.0 / 24); // 15 degrees.
+        host.Runner.RunTo(host.Level, 1.0 / 24); // 15 degrees.
         Assert.NotEqual(atRest, renderer.Render(host.Level, options).Pixels);
-        host.Machines.Stop(host.Level);
+        host.Runner.Stop(host.Level);
         Assert.Equal(atRest, renderer.Render(host.Level, options).Pixels);
         Assert.Equal(["arm", "wheel"], host.Packet.GetSingleton<ILevelExport>().BuildScene(host.Level).Nodes.Select(node => node.Name).Order());
     }

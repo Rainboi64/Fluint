@@ -20,6 +20,7 @@ using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map;
 
@@ -48,6 +49,9 @@ public sealed class MapController : IMapContext
     private readonly LevelWorkspace _workspace;
     private IMapTool? _activeTool;
     private string? _captured;
+
+    // The overlay that took the click, as long as the button is down.
+    private IMapOverlay? _held;
     private string? _touched;
     private double _sinceTouch = double.MaxValue;
     private LevelDocument? _document;
@@ -94,7 +98,9 @@ public sealed class MapController : IMapContext
         Inside = new InsideGroup(this, texts);
         Transform = new KeyTransform(texts);
         Others = new OthersHere(this, texts);
+        Drafts = new Drafts(this, prefabs);
         Follows = new FollowActions(this, texts);
+        MaterialMenu = new MaterialMenu(this, texts);
         View = new MapView(LevelView.Top, new LevelCamera(Vector3.Zero, Vector3.Zero, 0.02f), new Vector2(1, 1));
         EnsureLevel();
     }
@@ -174,6 +180,50 @@ public sealed class MapController : IMapContext
     public OthersHere Others
     {
         get;
+    }
+
+    /// <summary>The materials to choose from, in a menu at the mouse.</summary>
+    public MaterialMenu MaterialMenu
+    {
+        get;
+    }
+
+    /// <summary>What others are still writing.</summary>
+    internal Drafts Drafts
+    {
+        get;
+    }
+
+    /// <summary>What modules offer on the wheel. Asked for on every frame, like the tools. Set by the window.</summary>
+    public Func<IReadOnlyList<IMapSlices>>? Slices
+    {
+        get;
+        set;
+    }
+
+    /// <summary>What the wheel offers over a view. The editor's own come first.</summary>
+    public IReadOnlyList<WheelSlice> WheelOf(string view)
+    {
+        // Something that is under way has to end first, and in a view where the mouse was not, nothing would be where it should.
+        if (IsDragging || Transform.IsRunning || view != State.ActiveView)
+        {
+            return [];
+        }
+
+        var all = new List<WheelSlice>();
+        foreach (var slices in (Slices?.Invoke() ?? []).OrderBy(slices => slices is EditSlices ? 0 : 1).ThenBy(slices => slices.GetType().FullName, StringComparer.Ordinal))
+        {
+            try
+            {
+                all.AddRange(slices.Of(this));
+            }
+            catch (Exception exception) when (slices is not EditSlices)
+            {
+                Say($"{slices.GetType().Name} failed: {exception.Message}", true); // The others stay on the wheel.
+            }
+        }
+
+        return all;
     }
 
     /// <summary>What can be made to follow the mouse, for keys and menu.</summary>
@@ -562,13 +612,19 @@ public sealed class MapController : IMapContext
     /// <summary>Whether somebody can work in the view that was used last. If not, the person is told, because they have just tried it.</summary>
     internal bool CanWork()
     {
-        if (!IsFinished(State.ActiveView))
+        if (WhyNotWork() is not { } problem)
         {
             return true;
         }
 
-        Say(Looks!.OnlyShows(State.ActiveView));
+        Say(problem);
         return false;
+    }
+
+    /// <summary>Why nobody can work in the view that was used last, or null when they can.</summary>
+    internal string? WhyNotWork()
+    {
+        return IsFinished(State.ActiveView) ? Looks!.OnlyShows(State.ActiveView) : null;
     }
 
     /// <summary>Draws the marks of whoever has the input over one view. Over a finished picture there is only what an <see cref="IMapOverlay" /> has for it.</summary>
@@ -644,6 +700,7 @@ public sealed class MapController : IMapContext
         ForOverlays(overlay => overlay.Update(this));
         Scene.Update(Document);
         Others.Update(LevelWork.Now, time);
+        Drafts.Update(Others.All);
         if (!IsDragging)
         {
             Edit.Check();
@@ -661,6 +718,8 @@ public sealed class MapController : IMapContext
         if (IsWaiting)
         {
             (_captured, PointedView, HasPointer, Cursor, Hovered, HoveredElements, MenuView) = (null, null, false, null, StableId.None, [], null);
+            // Whoever is waited for may begin something at the mouse, such as a move from the wheel.
+            Pointer = State.Panes.TryGetValue(State.ActiveView, out var last) ? input.MouseLocation - last.Position : Pointer;
             return;
         }
 
@@ -746,7 +805,24 @@ public sealed class MapController : IMapContext
         // The path at the top of a view is over the level. A drag that ends there belongs to the tool.
         var isClicked = input.IsMouseButtonJustPressed(MouseButton.Left);
         var isFree = PointedView != null && (isClicked || (!isHeld && !JustReleased(input)));
-        if (isFree && !isFinished && Inside.StepAt(View.Id, Pointer) is { } step)
+        if (_held is { } held)
+        {
+            frame.ConsumeMouse();
+            var isDown = input.IsMouseButtonHeld(MouseButton.Left);
+            ForOverlays(overlay =>
+            {
+                if (overlay == held && isDown)
+                {
+                    overlay.Drag(this, Pointer);
+                }
+                else if (overlay == held)
+                {
+                    overlay.Release(this, Pointer);
+                }
+            });
+            _held = isDown ? _held : null;
+        }
+        else if (isFree && !isFinished && Inside.StepAt(View.Id, Pointer) is { } step)
         {
             frame.ConsumeMouse();
             if (isClicked)
@@ -787,6 +863,14 @@ public sealed class MapController : IMapContext
     /// <summary>Stops whatever is under way. Call it before the editor goes away.</summary>
     public void Close()
     {
+        ForOverlays(overlay =>
+        {
+            if (overlay == _held)
+            {
+                overlay.Release(this, Pointer);
+            }
+        });
+        _held = null;
         Transform.Cancel(this);
         _activeTool?.Cancel(this);
         _activeTool = null;
@@ -933,6 +1017,7 @@ public sealed class MapController : IMapContext
             isTaken = true;
             if (isClicked)
             {
+                _held = overlay;
                 overlay.Click(this, Pointer);
             }
         });

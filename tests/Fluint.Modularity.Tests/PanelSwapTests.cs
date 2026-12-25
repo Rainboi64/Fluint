@@ -118,6 +118,50 @@ public class PanelSwapTests
         Assert.Empty(lab.Swapper.CheckUnloads());
     }
 
+    private static string Wheel(string slices)
+    {
+        return $$"""
+                 public class TestPanel : Fluint.Layer.UI.Panels.IEditorPanel
+                 {
+                     private int _runs;
+                     public string Id => "test.panel";
+                     public string Title => "Test";
+                     public void Draw(Fluint.Layer.UI.Panels.IPanelUi ui) { ui.Text("ran " + _runs); }
+                     public System.Collections.Generic.IReadOnlyList<Fluint.Layer.UI.Panels.WheelSlice> WheelOf(string panel) { {{slices}} }
+                 }
+                 """;
+    }
+
+    [Fact]
+    public void WhatAPanelOffersOnTheWheel_ComesChangesAndGoesWithIt()
+    {
+        using var lab = CreateLab();
+        var host = lab.Packet.GetSingleton<IPanelHost>();
+        lab.Swap(Wheel("return [new(\"old\", Fluint.Layer.UI.Panels.WheelPlace.Up, \"Old\", () => _runs++)];"));
+        Assert.Equal("Up Old, ran 1", RunFirst(host));
+        lab.Swap(Wheel("return [new(\"new\", Fluint.Layer.UI.Panels.WheelPlace.Left, \"New\", () => _runs += 5)];"));
+        Assert.Equal("Left New, ran 5", RunFirst(host));
+
+        // A mistake there is only a wheel with nothing on it, and does not keep the module in the memory.
+        lab.Swap(Wheel("throw new InvalidOperationException(\"no\");"));
+        Assert.Equal("", RunFirst(host));
+        Assert.True(lab.Swapper.Swap(Lab.Module, 0).Succeeded);
+        Assert.Equal("", RunFirst(host));
+        Assert.Empty(lab.Swapper.CheckUnloads());
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string RunFirst(IPanelHost host)
+    {
+        if (host.WheelOf("test.panel").FirstOrDefault() is not { } slice)
+        {
+            return "";
+        }
+
+        slice.Run();
+        return $"{slice.Place} {slice.Title}, {host.Read("test.panel").Controls.Single().Label}";
+    }
+
     // In methods of their own, so that no hidden local variable of the test holds the panel.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static string Use(IPanelHost host)

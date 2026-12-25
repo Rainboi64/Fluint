@@ -110,6 +110,24 @@ public sealed class PanelHost : IPanelHost
         }
     }
 
+    public IReadOnlyList<WheelSlice> WheelOf(string panel)
+    {
+        if (CopyOf(panel) is not { } copy || FoundOf(copy) is not { Panels: [var one] } found || ProblemOf(found) != null)
+        {
+            return [];
+        }
+
+        try
+        {
+            return [.. one.WheelOf(copy).DistinctBy(slice => slice.Place)];
+        }
+        catch (Exception exception)
+        {
+            _logger.Error("The wheel of the panel {0} failed: {1}", copy, exception.ToString());
+            return [];
+        }
+    }
+
     public PanelContent Read(string panel)
     {
         var (found, copy) = Need(panel);

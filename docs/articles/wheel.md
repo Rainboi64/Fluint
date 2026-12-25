@@ -1,0 +1,77 @@
+# The wheel
+
+Hold **Q**, and what fits to the selection opens around the mouse. Move towards one and let go. Whoever knows where something is flicks:
+press, move, let go, without waiting for the picture.
+
+| You | |
+|---|---|
+| hold Q | the wheel opens |
+| move, in any direction and as far as you like | the slice in that direction is chosen; its name is in the middle |
+| let go of Q | does it |
+| let go in the middle, or Esc | nothing |
+
+**What is offered** depends on what is selected:
+
+| | Nothing | Objects | Corners, edges | Faces |
+|---|---|---|---|---|
+| up | Block | Move | Move | Move |
+| up right | Room | Turn | Turn | Turn |
+| right | Cylinder | Resize | Resize | Resize |
+| down right | Stairs | Copy | | Pull out |
+| down | Brush | Material | | Material |
+| down left | Light | Cut | | Fit image |
+| left | Arch | Group | | Inset |
+| up left | Wedge | Edit | | Delete |
+
+The same edit is always in the same place, so the hand can learn it. A place with nothing that fits stays empty; nothing else moves there.
+What does not work just now is faint, and says why.
+
+- **Move, Turn, Resize, Pull out and Inset** then follow the mouse, as after G, R, S, E and I. A click ends them, Esc takes them back.
+- **Material** opens a list at the mouse. With faces picked it is for those only.
+- **Cut** takes the block tool. Draw on the block, then move or scroll into it; a click cuts.
+- **Edit** opens the block in [Edit mode](edit-mode.md).
+
+While the right mouse button is down, Q flies down as before. While you type, it writes a Q. Beside the border of the window the wheel moves in, so that
+all of it can be seen; the mouse stays where it is. The key is `map.wheel` in the settings of the keys.
+
+## For a panel
+
+The wheel is a part of the UI library, and knows nothing of levels. It asks the panel that has the keyboard, or else the one under the mouse:
+
+```csharp
+public IReadOnlyList<WheelSlice> WheelOf(string panel)
+{
+    return
+    [
+        new WheelSlice("run", WheelPlace.Up, "Run", Run),
+        new WheelSlice("stop", WheelPlace.Down, "Stop", Stop) { Problem = _isRunning ? null : "Nothing runs." }
+    ];
+}
+```
+
+It is asked on every frame while the wheel is open, so the answer can depend on anything, and must be quick. `Run` should be the same method that a key or a menu
+calls. A slice with a `Problem` keeps its place, is faint, and is not run. With an empty list the key does nothing in that panel.
+
+The window calls `IWheel.Draw` once at the end of each frame and says where the mouse is and whether the key is down. The wheel keeps no slice from one frame
+to the next, so a panel can be [replaced](module-hot-swap.md) while it is open.
+
+An agent reads the same with `panel-wheel <panel>`. It does those things with the commands for them.
+
+## For a module of the map editor
+
+A module adds slices over the views with `IMapSlices`. The module scan finds it, and without the module they are gone:
+
+```csharp
+public sealed class Bevel : IMapSlices
+{
+    public IReadOnlyList<WheelSlice> Of(IMapContext context)
+    {
+        return context.Session.Selection.Editing == ElementKind.Edges
+            ? [new WheelSlice("bevel", WheelPlace.DownRight, "Bevel", () => Begin(context))]
+            : [];
+    }
+}
+```
+
+There are eight places. The editor's own slices come first, then those of modules in the order of their class names. When two want the same place, the first one has it
+and the other is not shown.

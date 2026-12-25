@@ -6,5 +6,10 @@
     "height": 1,
     "roughness": 0.03,
     "transparency": 0.85
+  },
+  "matter": {
+    "density": 2500,
+    "friction": 0.4,
+    "bounciness": 0.2
   }
 }

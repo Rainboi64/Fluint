@@ -6,6 +6,7 @@
 
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Materials;
@@ -746,18 +747,10 @@ public sealed class MaterialImageTests : IDisposable
         return (r, g, b) switch { (true, true, true) => "white", (true, false, false) => "red", (false, true, false) => "green", (false, false, true) => "blue", _ => $"{image.Pixels[i]} {image.Pixels[i + 1]} {image.Pixels[i + 2]}" };
     }
 
-    private static T WaitFor<T>(Func<T?> find) where T : class
+    private static T WaitFor<T>(Func<T?> find, [CallerArgumentExpression(nameof(find))] string what = "") where T : class
     {
-        var time = Stopwatch.StartNew();
-        while (true)
-        {
-            if (find() is { } found)
-            {
-                return found;
-            }
-
-            Assert.True(time.Elapsed.TotalSeconds < 20, "It did not happen.");
-            Thread.Sleep(20);
-        }
+        T? found = null;
+        Patient.Until(() => (found = find()) != null, what: what);
+        return found!;
     }
 }

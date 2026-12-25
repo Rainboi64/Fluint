@@ -176,7 +176,7 @@ public class McpTests
             // What the code that loads or unloads a module will call.
             packet.GetSingleton<ICommandRegistry>().Refresh();
 
-            await told.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await told.Task.WaitAsync(Patient.Limit);
         }
     }
 

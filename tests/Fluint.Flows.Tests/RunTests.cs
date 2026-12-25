@@ -5,6 +5,7 @@
 //
 
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Fluint.Layer;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
@@ -347,14 +348,13 @@ public class RunTests
         Assert.True(host.Wait().Ticks > 20);
     }
 
-    private static void PumpUntil(IMainThreadPump pump, Func<bool> isDone, Action? eachFrame = null, int frames = 2000)
+    private static void PumpUntil(IMainThreadPump pump, Func<bool> isDone, Action? eachFrame = null, [CallerArgumentExpression(nameof(isDone))] string what = "")
     {
-        for (var frame = 0; frame < frames && !isDone(); frame++)
+        Patient.Until(isDone, () =>
         {
             pump.RunPending();
             eachFrame?.Invoke();
-            Thread.Sleep(5);
-        }
+        }, what: what);
 
         pump.RunPending();
     }

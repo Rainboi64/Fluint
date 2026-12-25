@@ -43,14 +43,7 @@ public sealed class ModuleTests : IDisposable
         using var pump = _packet.GetSingleton<IMainThreadDispatcher>().BindToCurrentThread();
         var added = queue.Add(new WorkRequest { Name = "threads", Queue = "memory", Origin = Bench.Tester });
         var waiting = queue.WaitAsync(added.Item.Id);
-        var deadline = DateTime.UtcNow + Bench.Patience;
-        while (!waiting.IsCompleted && DateTime.UtcNow < deadline)
-        {
-            pump.RunPending();
-            Thread.Yield();
-        }
-
-        Assert.True(waiting.IsCompleted);
+        Patient.Until(() => waiting.IsCompleted, () => pump.RunPending());
         var mainThread = Environment.CurrentManagedThreadId;
         var job = await waiting;
         Assert.Equal((WorkState.Completed, null), (job.State, job.Error));

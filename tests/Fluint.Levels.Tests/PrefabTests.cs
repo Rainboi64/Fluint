@@ -75,12 +75,7 @@ public sealed class PrefabTests : IDisposable
     {
         Prefabs.Update(document);
         change();
-        var time = Stopwatch.StartNew();
-        while (!Prefabs.Update(document))
-        {
-            Assert.True(time.Elapsed.TotalSeconds < 20, "The change was not noticed.");
-            Thread.Sleep(20);
-        }
+        Patient.Until(() => Prefabs.Update(document), what: "the change from outside is noticed");
     }
 
     private Level OpenLevel(string path)

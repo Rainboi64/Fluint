@@ -92,6 +92,12 @@ public interface ILevelOperation : IModule
         get;
     }
 
+    /// <summary>
+    ///     Whether it also changes something outside of the level, such as a file of the project. It is never tried out on a copy of the
+    ///     level then, see <see cref="LevelDocument.IsCopy" />.
+    /// </summary>
+    bool ReachesOutside => false;
+
     /// <summary>The type of its parameters: a class with properties that JSON can fill.</summary>
     Type RequestType
     {
@@ -118,6 +124,8 @@ public abstract class LevelOperation<TRequest> : ILevelOperation where TRequest 
     {
         get;
     }
+
+    public virtual bool ReachesOutside => false;
 
     public Type RequestType => typeof(TRequest);
 

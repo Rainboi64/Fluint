@@ -52,7 +52,7 @@ public sealed class PanelLab : IDisposable
         foreach (var type in new[]
                  {
                      typeof(PanelHost), typeof(CommandRegistry), typeof(CommandRunner), typeof(CommandGateway), typeof(CommandAccessPolicy),
-                     typeof(PanelsCommand), typeof(PanelReadCommand), typeof(PanelSetCommand), typeof(PanelPressCommand), typeof(PanelDropCommand), typeof(BoomCommand),
+                     typeof(PanelsCommand), typeof(PanelReadCommand), typeof(PanelSetCommand), typeof(PanelPressCommand), typeof(PanelDropCommand), typeof(PanelWheelCommand), typeof(BoomCommand),
                      typeof(LightsPanel), typeof(FirstPanel), typeof(SecondPanel)
                  })
         {

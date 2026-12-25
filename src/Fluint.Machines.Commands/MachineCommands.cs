@@ -14,9 +14,9 @@ using Fluint.Layer.Machines;
 
 namespace Fluint.Machines.Commands;
 
-[Command("machine-status", "Lists the joints of the level with their angles, places, speeds and motors, and everything that is wrong with them. " +
-                           "Joints are made and changed with level-edit: create_joint, set_joint, set_motor, delete.", Access = CommandAccess.Read)]
-public sealed class MachineStatus(LevelWorkspace? workspace = null, IMachines? machines = null) : MachineCommand<NoArguments>(workspace, machines)
+[Command("machine-status", "Lists the joints of the level with their angles, places, speeds and motors, how many loose things there are, and everything that is wrong with them. " +
+                           "Joints are made and changed with level-edit: create_joint, set_joint, set_motor, delete. set_loose says what falls.", Access = CommandAccess.Read)]
+public sealed class MachineStatus(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<NoArguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(NoArguments arguments)
     {
@@ -24,39 +24,39 @@ public sealed class MachineStatus(LevelWorkspace? workspace = null, IMachines? m
     }
 }
 
-[Command("machine-play", "Lets the machines of the level run, in time with the clock. This never changes the level; machine-stop puts everything back.", Access = CommandAccess.Write)]
-public sealed class MachinePlay(LevelWorkspace? workspace = null, IMachines? machines = null) : MachineCommand<NoArguments>(workspace, machines)
+[Command("machine-play", "Lets the level run, in time with the clock: the machines move, and what is loose falls. This never changes the level; machine-stop puts everything back.", Access = CommandAccess.Write)]
+public sealed class MachinePlay(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<NoArguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(NoArguments arguments)
     {
-        Machines.Play(Level);
+        Runner.Play(Level);
         return Answer();
     }
 }
 
-[Command("machine-pause", "Lets the machines stand still where they are. machine-play goes on from there.", Access = CommandAccess.Write)]
-public sealed class MachinePause(LevelWorkspace? workspace = null, IMachines? machines = null) : MachineCommand<NoArguments>(workspace, machines)
+[Command("machine-pause", "Lets the machines and all loose things stand still where they are. machine-play goes on from there.", Access = CommandAccess.Write)]
+public sealed class MachinePause(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<NoArguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(NoArguments arguments)
     {
-        Machines.Follow(Level);
-        Machines.Pause(Level);
+        Runner.Follow(Level);
+        Runner.Pause(Level);
         return Answer();
     }
 }
 
-[Command("machine-stop", "Stops the machines and puts every part back to where it is in the level.", Access = CommandAccess.Write)]
-public sealed class MachineStop(LevelWorkspace? workspace = null, IMachines? machines = null) : MachineCommand<NoArguments>(workspace, machines)
+[Command("machine-stop", "Stops the run and puts every part and every loose thing back to where it is in the level.", Access = CommandAccess.Write)]
+public sealed class MachineStop(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<NoArguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(NoArguments arguments)
     {
-        Machines.Stop(Level);
+        Runner.Stop(Level);
         return Answer();
     }
 }
 
-[Command("machine-run", "Runs the machines to an exact time, as fast as the computer can, and pauses there. An earlier time begins from the start. The same time always gives the same result.", Access = CommandAccess.Write)]
-public sealed class MachineRunTo(LevelWorkspace? workspace = null, IMachines? machines = null) : MachineCommand<MachineRunTo.Arguments>(workspace, machines)
+[Command("machine-run", "Runs the machines and the loose things to an exact time, as fast as the computer can, and pauses there. An earlier time begins from the start. The same time always gives the same result.", Access = CommandAccess.Write)]
+public sealed class MachineRunTo(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<MachineRunTo.Arguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -65,7 +65,7 @@ public sealed class MachineRunTo(LevelWorkspace? workspace = null, IMachines? ma
             throw new LevelEditException("missing_parameter", "Say either --to a time or --for how long.");
         }
 
-        Machines.RunTo(Level, arguments.To ?? Level.Motion.Time + arguments.For!.Value);
+        Runner.RunTo(Level, arguments.To ?? Level.Motion.Time + arguments.For!.Value);
         return Answer();
     }
 
@@ -79,25 +79,64 @@ public sealed class MachineRunTo(LevelWorkspace? workspace = null, IMachines? ma
     }
 }
 
-[Command("machine-read", "Tells the exact angle or place of one joint, and its speed.", Access = CommandAccess.Read)]
-public sealed class MachineRead(LevelWorkspace? workspace = null, IMachines? machines = null) : MachineCommand<MachineRead.Arguments>(workspace, machines)
+[Command("machine-read", "Tells the exact angle or place of one joint and its speed, or where an object is now, how it is turned and how fast it moves.", Access = CommandAccess.Read)]
+public sealed class MachineRead(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<MachineRead.Arguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        Machines.Follow(Level);
-        var reading = Machines.Read(Level, Joint(arguments.Joint));
+        if (arguments.Joint == null == (arguments.Object == null))
+        {
+            throw new LevelEditException("missing_parameter", "Say either --joint or --object.");
+        }
+
+        Runner.Follow(Level);
+        if (arguments.Object is { } name)
+        {
+            var place = PlaceOf(name);
+            return Answer(new { Level.Motion.Time, Object = place }, TextOf(place));
+        }
+
+        var reading = Machines.Read(Level, Joint(arguments.Joint!));
         return Answer(new { Level.Motion.Time, Joint = reading }, TextOf(reading));
     }
 
     public sealed class Arguments
     {
-        [Parameter("Name or id of the joint.")]
-        public required string Joint { get; init; }
+        [Parameter("Name or id of a joint.")]
+        public string? Joint { get; init; }
+
+        [Parameter("Name or id of a block, a copy or a group. It does not have to move.")]
+        public string? Object { get; init; }
+    }
+}
+
+[Command("machine-keep", "Writes where the loose things lie now into the level, as one undo step, and ends the run. What joints move stays where the level says.", Access = CommandAccess.Write)]
+public sealed class MachineKeep(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, ILevelEditor? editor = null)
+    : MachineCommand<MachineKeep.Arguments>(workspace, machines, runner, loose)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        Runner.Follow(Level);
+        var result = (editor ?? throw new LevelEditException("not_loaded", $"This needs {nameof(ILevelEditor)}, which no loaded module provides."))
+            .ExecuteJson(Session, LevelJson.Serialize(new { op = "keep_places", objects = arguments.Objects }));
+        if (result.Error is { } error)
+        {
+            throw new LevelEditException(error.Code, error.Message, error.Hint);
+        }
+
+        Runner.Stop(Level);
+        return Answer("The loose things stay where they are now. level-history can undo it.");
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Names or ids of loose things. All when left out; the others go back.")]
+        public string[]? Objects { get; init; }
     }
 }
 
 [Command("machine-drive", "Turns a hinge to an angle or moves a slider to a place, and everything that is joined goes along. Says what is in the way when it cannot. The level stays as it is.", Access = CommandAccess.Write)]
-public sealed class MachineDrive(LevelWorkspace? workspace = null, IMachines? machines = null) : MachineCommand<MachineDrive.Arguments>(workspace, machines)
+public sealed class MachineDrive(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<MachineDrive.Arguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -118,11 +157,11 @@ public sealed class MachineDrive(LevelWorkspace? workspace = null, IMachines? ma
 }
 
 [Command("machine-speed", "Gives a motor another speed until the machines are stopped, without changing the level. set_motor in level-edit changes it for good.", Access = CommandAccess.Write)]
-public sealed class MachineSpeed(LevelWorkspace? workspace = null, IMachines? machines = null) : MachineCommand<MachineSpeed.Arguments>(workspace, machines)
+public sealed class MachineSpeed(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<MachineSpeed.Arguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        Machines.Follow(Level);
+        Runner.Follow(Level);
         var joint = Joint(arguments.Joint);
         Machines.SetSpeed(Level, joint, arguments.Speed);
         var reading = Machines.Read(Level, joint);
@@ -140,7 +179,7 @@ public sealed class MachineSpeed(LevelWorkspace? workspace = null, IMachines? ma
 }
 
 [Command("machine-check", "Says what is wrong with the machines, and runs them for a while to find parts that run into each other or get stuck. Everything is put back afterwards.", Access = CommandAccess.Write)]
-public sealed class MachineCheck(LevelWorkspace? workspace = null, IMachines? machines = null) : MachineCommand<MachineCheck.Arguments>(workspace, machines)
+public sealed class MachineCheck(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<MachineCheck.Arguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -159,9 +198,9 @@ public sealed class MachineCheck(LevelWorkspace? workspace = null, IMachines? ma
             {
                 try
                 {
-                    Machines.RunTo(Level, arguments.Seconds * i / looks);
+                    Runner.RunTo(Level, arguments.Seconds * i / looks);
                 }
-                catch (LevelEditException exception) when (exception.Code is "stuck" or "locked" or "no_motor")
+                catch (LevelEditException exception) when (exception.Code is "stuck" or "locked" or "nothing_moves")
                 {
                     stuck = exception.Message;
                 }
@@ -177,7 +216,7 @@ public sealed class MachineCheck(LevelWorkspace? workspace = null, IMachines? ma
         }
         finally
         {
-            Machines.Stop(Level);
+            Runner.Stop(Level);
         }
 
         var overlaps = worst.Values.OrderByDescending(one => one.Overlap.Volume).ToList();
@@ -208,7 +247,7 @@ public sealed class MachineCheck(LevelWorkspace? workspace = null, IMachines? ma
 }
 
 [Command("machine-axes", "Lists the round edges and holes of an object with their middle, axis and radius. Joints usually go there.", Access = CommandAccess.Read)]
-public sealed class MachineAxes(LevelWorkspace? workspace = null, IMachines? machines = null, IRoundEdges? edges = null) : MachineCommand<MachineAxes.Arguments>(workspace, machines)
+public sealed class MachineAxes(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, IRoundEdges? edges = null) : MachineCommand<MachineAxes.Arguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(Arguments arguments)
     {

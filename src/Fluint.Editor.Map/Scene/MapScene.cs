@@ -34,7 +34,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     // Large things that grow are cut into triangles on another thread. Until then they look as they did.
     private readonly List<Task> _waiting = [];
     // What the machines of the level move while they run, and where it is at rest.
-    private readonly List<(SceneObject Item, MovingPart Part, Pose AtRest)> _moving = [];
+    private readonly List<Follower> _moving = [];
     // The blocks among them. Two that look the same share a shape, however many machines there are.
     private Dictionary<(Solid? Solid, Pose Images), SceneShape> _movingShapes = [];
     private Dictionary<StableId, MaterialLook> _looks = [];
@@ -66,6 +66,12 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     public int Changes => Version + Motions;
 
     /// <summary>The objects that machines move while they run.</summary>
+    /// <summary>An object that is moved by a run, and which movement it was shown with last.</summary>
+    private sealed record Follower(SceneObject Item, MovingPart Part, Pose AtRest)
+    {
+        public long Version;
+    }
+
     public IEnumerable<SceneObject> Moving => _moving.Select(one => one.Item);
 
     /// <summary>Says whether a material is drawn with an image. Set by whoever draws; without it, nothing is.</summary>
@@ -174,37 +180,10 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             var (pose, part) = (document.PoseOf(entity), motion.PartOf(entity));
             if (part != null)
             {
-                _moving.Add((item, part, pose));
+                _moving.Add(new Follower(item, part, pose) { Version = part.Version });
             }
 
-            var now = part?.Motion.Moved(pose) ?? pose;
-            item.Class = registry.TryGet<EntityClass>(entity, out var role) ? role.ClassName : null;
-            var form = item.Class == null ? null : FormOf(item.Class);
-            item.IsUnseen = form?.IsUnseen == true;
-            if (document.ContentOf(entity) is { } content)
-            {
-                var kind = document.KindOf(entity);
-                var shape = _shapes.GetValue(content, inside => ShapeOf(inside, kind));
-                if (!shape.IsCompleted)
-                {
-                    _waiting.Add(shape);
-                }
-
-                item.UpdateCopy(shape.IsCompleted ? shape.Result : null, now, kind);
-            }
-            else
-            {
-                var solid = registry.TryGet<SolidShape>(entity, out var shape) ? shape.Solid : null;
-                if (part != null)
-                {
-                    item.UpdateMoving(ShapeOf(solid, pose), solid, now, document.KindOf(entity));
-                }
-                else
-                {
-                    item.Update(document.KindOf(entity), solid, pose, triangulator, form?.HasDirection == true);
-                }
-            }
-
+            Show(item, document, part, pose, _waiting);
             if (item.Class != classBefore && item.Version == versionBefore)
             {
                 item.Version++; // It has another colour.
@@ -246,6 +225,43 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         return true;
     }
 
+    /// <summary>Gives an object the shape and place it has in a level, which can also be another one than <see cref="Document" />.</summary>
+    /// <param name="item">What is drawn.</param>
+    /// <param name="document">The level its <see cref="SceneObject.Entity" /> is in.</param>
+    /// <param name="part">What moves it, or null.</param>
+    /// <param name="pose">Where it is at rest.</param>
+    /// <param name="waiting">Gets the work that has to be done before it looks as it should.</param>
+    internal void Show(SceneObject item, LevelDocument document, MovingPart? part, Pose pose, List<Task> waiting)
+    {
+        var (registry, entity) = (document.Registry, item.Entity);
+        var now = part?.Motion.Moved(pose) ?? pose;
+        item.Class = registry.TryGet<EntityClass>(entity, out var role) ? role.ClassName : null;
+        var form = item.Class == null ? null : FormOf(item.Class);
+        item.IsUnseen = form?.IsUnseen == true;
+        if (document.ContentOf(entity) is { } content)
+        {
+            var kind = document.KindOf(entity);
+            var shape = _shapes.GetValue(content, inside => ShapeOf(inside, kind));
+            if (!shape.IsCompleted)
+            {
+                waiting.Add(shape);
+            }
+
+            item.UpdateCopy(shape.IsCompleted ? shape.Result : null, now, kind);
+            return;
+        }
+
+        var solid = registry.TryGet<SolidShape>(entity, out var own) ? own.Solid : null;
+        if (part != null)
+        {
+            item.UpdateMoving(ShapeOf(solid, pose), solid, now, document.KindOf(entity));
+        }
+        else
+        {
+            item.Update(document.KindOf(entity), solid, pose, triangulator, form?.HasDirection == true);
+        }
+    }
+
     private bool Follow(LevelMotion motion)
     {
         if (motion.Version == _motion)
@@ -255,9 +271,14 @@ public sealed class MapScene(ISolidTriangulator triangulator)
 
         _motion = motion.Version;
         Motions++;
-        foreach (var (item, part, atRest) in _moving)
+        foreach (var follower in _moving)
         {
-            item.MoveTo(part.Motion.Moved(atRest));
+            // Of thousands of loose things most lie still.
+            if (follower.Version != follower.Part.Version)
+            {
+                follower.Version = follower.Part.Version;
+                follower.Item.MoveTo(follower.Part.Motion.Moved(follower.AtRest));
+            }
         }
 
         return true;

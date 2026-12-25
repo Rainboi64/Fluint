@@ -190,12 +190,7 @@ public sealed class LivingTests : IDisposable
         Must("""{"op":"translate","objects":["oak"],"by":[3,0,0]}""");
         Must("""{"op":"set_growth","objects":["oak"],"new_seed":true}""");
         Write("ann");
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (Grown(_annModules, _ann.Level).Problem != null)
-        {
-            Assert.True(clock.Elapsed.TotalSeconds < 20);
-            Thread.Sleep(20);
-        }
+        Patient.Until(() => Grown(_annModules, _ann.Level).Problem == null);
 
         Assert.Equal(Grown(_world.Modules, _world.Level).Pieces.ToList(), Grown(_annModules, _ann.Level).Pieces.ToList());
     }

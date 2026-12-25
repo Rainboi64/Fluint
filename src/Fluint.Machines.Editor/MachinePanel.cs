@@ -17,8 +17,8 @@ using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Machines.Editor;
 
-/// <summary>The machines of the level: Play, Pause and Stop, all joints with what they do now, and what is wrong with them.</summary>
-public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines = null, ILocalizationManager? texts = null) : IEditorPanel
+/// <summary>What moves in the level: Play, Pause, Stop and Keep, how many things are loose, all joints with what they do now, and what is wrong with them.</summary>
+public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, ILevelEditor? editor = null, ILocalizationManager? texts = null) : IEditorPanel
 {
     // More often nobody can read a number, and looking for what is wrong takes a while in a large machine.
     private static readonly TimeSpan LookEvery = TimeSpan.FromMilliseconds(200);
@@ -27,6 +27,7 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
     private TimeSpan _looked;
     private (LevelDocument, long, long, MotionState) _of;
     private MachineReport? _report;
+    private LooseReport? _loose;
     private string? _problem;
 
     public string Id => "machine";
@@ -48,9 +49,14 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
             ui.Text(_problem, ThemeColor.Problem);
         }
 
+        DrawLoose(ui, document);
         if (report.Joints.Count == 0)
         {
-            ui.Text(texts.Text("none", "No parts are joined yet. Take the tool Joint and click a round edge of the part that moves, then what it moves on."), ThemeColor.Muted);
+            if (_loose is not { Things: > 0 })
+            {
+                ui.Text(texts.Text("none", "No parts are joined yet. Take the tool Joint and click a round edge of the part that moves, then what it moves on. To let something fall, select it and tick Loose in its details."), ThemeColor.Muted);
+            }
+
             return;
         }
 
@@ -68,13 +74,32 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
         DrawJoints(ui, document, report);
     }
 
+    private void DrawLoose(IPanelUi ui, LevelDocument document)
+    {
+        if (_loose is not { } things)
+        {
+            return;
+        }
+
+        foreach (var problem in things.Problems.Take(8))
+        {
+            ui.Text(problem.Message, ThemeColor.Problem);
+        }
+
+        if (things.Things > 0)
+        {
+            ui.Text(document.Motion.State == MotionState.Stopped ? texts.Text("loose.count", "Loose things: {0}", things.Things)
+                : texts.Text("loose.awake", "Loose things: {0}, still moving: {1}", things.Things, things.Awake), ThemeColor.Muted);
+        }
+    }
+
     private void DrawButtons(IPanelUi ui, LevelDocument document, MachineReport report)
     {
         using (ui.Line())
         {
             var isPlaying = report.State == MotionState.Playing;
             string? pressed = null;
-            using (ui.Disabled(report.Joints.Count == 0))
+            using (ui.Disabled(report.Joints.Count == 0 && _loose is not { Things: > 0 }))
             {
                 if (ui.Button("run", isPlaying ? texts.Text("pause", "Pause") : texts.Text("play", "Play"), !isPlaying))
                 {
@@ -88,6 +113,11 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
                 {
                     pressed = "stop";
                 }
+
+                if (_loose is { Things: > 0 } && ui.Button("keep", texts.Text("keep", "Keep"), hint: texts.Text("keep.hint", "Keep it like this: what is loose stays where it lies now")))
+                {
+                    pressed = "keep";
+                }
             }
 
             if (report.State != MotionState.Stopped)
@@ -98,7 +128,7 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
             if (pressed != null)
             {
                 _problem = null;
-                MachineOverlay.Run(machines, document, pressed, message => _problem = message);
+                MachineOverlay.Run(runner, document, editor == null ? null : json => editor.ExecuteJson(workspace.Map.SessionIn(document), json), pressed, message => _problem = message);
                 _report = null;
             }
         }
@@ -131,7 +161,7 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
         var now = (document, document.Revision, document.Motion.PartsVersion, document.Motion.State);
         if (_report == null || _of != now || (document.Motion.State != MotionState.Stopped && _clock.Elapsed - _looked > LookEvery))
         {
-            (_of, _looked, _report) = (now, _clock.Elapsed, machines!.Inspect(document));
+            (_of, _looked, _report, _loose) = (now, _clock.Elapsed, machines!.Inspect(document), loose?.Inspect(document));
         }
 
         return _report;

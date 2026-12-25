@@ -114,7 +114,7 @@ public sealed class FinderTests : IDisposable
                 searched.Add(request.Words.Text);
             }
 
-            gate.Wait(TimeSpan.FromSeconds(20));
+            gate.Wait(Patient.Limit);
             Interlocked.Decrement(ref running);
             return [new Found("slow", $"slow {request.Words.Text}", 50)];
         };

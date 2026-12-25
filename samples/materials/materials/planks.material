@@ -4,5 +4,10 @@
     "image": "textures/planks.png",
     "width": 1.2,
     "height": 0.8
+  },
+  "matter": {
+    "density": 600,
+    "friction": 0.5,
+    "bounciness": 0.2
   }
 }

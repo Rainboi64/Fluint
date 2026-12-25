@@ -51,7 +51,9 @@ internal sealed class WindowLab : IDisposable
     /// <param name="folder">The project, or null for a new one.</param>
     /// <param name="commander">Whether the module with the Commander is there. The editor works without it.</param>
     /// <param name="workspace">Where the panels are, or null for the last one. A new person starts with the views only.</param>
-    public WindowLab(IApprovalRequests? approvals = null, IStateStore? states = null, string? folder = null, bool commander = false, string? workspace = "map")
+    /// <param name="more">Modules that only this test has.</param>
+    public WindowLab(IApprovalRequests? approvals = null, IStateStore? states = null, string? folder = null, bool commander = false, string? workspace = "map",
+        params Type[] more)
     {
         _host = new TestHost(workspace: new LevelWorkspace(folder ?? Directory.CreateTempSubdirectory("fluint-map-").FullName));
         ImGui.SetCurrentContext(_context);
@@ -79,7 +81,7 @@ internal sealed class WindowLab : IDisposable
         }
 
         foreach (var type in typeof(MapWindow).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type))
-                     .Append(typeof(PanelHost)).Append(typeof(PanelLayout)).Append(typeof(ImageReader)).Append(typeof(PanelOverlays)).Append(typeof(DrawingOpener)).Append(typeof(ChatStandIn))
+                     .Append(typeof(PanelHost)).Append(typeof(PanelLayout)).Append(typeof(ImageReader)).Append(typeof(PanelOverlays)).Append(typeof(Wheel)).Concat(more).Append(typeof(DrawingOpener)).Append(typeof(ChatStandIn))
                      .Concat(typeof(PanelLayout).Assembly.GetTypes().Where(type => !type.IsAbstract && type.Name.EndsWith("Command") && type.Namespace == typeof(PanelLayout).Namespace))
                      .Concat(commander ? typeof(Finder).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type)) : []))
         {

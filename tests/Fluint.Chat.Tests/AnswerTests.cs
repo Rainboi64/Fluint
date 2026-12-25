@@ -174,7 +174,7 @@ public sealed class AnswerTests : IDisposable
         var both = new Barrier(2);
         program.Script.Answer = async (answer, _) =>
         {
-            both.SignalAndWait(TimeSpan.FromSeconds(10));
+            both.SignalAndWait(Patient.Limit);
             for (var i = 0; i < 20; i++)
             {
                 answer.Write(answer.Question);

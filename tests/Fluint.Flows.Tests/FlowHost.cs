@@ -98,7 +98,7 @@ internal sealed class FlowHost : IDisposable
 
     public FlowStatus Wait()
     {
-        var status = Runner.Wait(Level, TimeSpan.FromSeconds(60));
+        var status = Runner.Wait(Level, Patient.Limit);
         Assert.True(status.HasEnded || status.State == FlowState.Paused, $"It is still {status.State}.");
         return status;
     }

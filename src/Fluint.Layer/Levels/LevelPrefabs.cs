@@ -70,6 +70,12 @@ public sealed class LevelPrefabs
         _placeholders.Clear();
     }
 
+    internal void TakeOver(LevelPrefabs other, long seenDocument)
+    {
+        Replace(other.Contents, other.Excess);
+        (SeenProject, SeenDocument) = (other.SeenProject, seenDocument);
+    }
+
     /// <summary>What to tell somebody who wants to change a part of a copy.</summary>
     /// <param name="document">The level.</param>
     /// <param name="copy">The copy.</param>

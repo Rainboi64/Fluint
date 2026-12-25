@@ -336,12 +336,12 @@ public class ThemeTests : IDisposable
         Assert.Equal(version, theme.Current.Version);
 
         File.WriteAllText(FilePath, File.ReadAllText(FilePath).Replace("#445566", "#80008"));
-        Assert.True(SpinWait.SpinUntil(() => theme.Current.Version == version && _log.Lines.Count > 0, 5000));
+        Patient.Until(() => theme.Current.Version == version && _log.Lines.Count > 0);
         Assert.Contains("\"#80008\" is not a colour", _log.Lines[0]);
         Assert.Equal(0x445566u, theme.Current[ThemeColor.Accent]);
 
         File.WriteAllText(FilePath, File.ReadAllText(FilePath).Replace("#80008", "#800080"));
-        Assert.True(SpinWait.SpinUntil(() => theme.Current[ThemeColor.Accent] == 0x800080, 5000));
+        Patient.Until(() => theme.Current[ThemeColor.Accent] == 0x800080);
         Assert.True(theme.Current.Version > version);
         Assert.Equal("The theme file changed Accent, #445566 to #800080.", theme.LastChange!.Text);
         theme.Undo("tester");
@@ -408,7 +408,7 @@ public class ThemeTests : IDisposable
         Assert.Equal("tester changed Accent, #B79CF0 to #900000.", theme.LastChange!.Text);
         Assert.Equal(0x900000u, theme.Current[ThemeColor.Accent]);
         Assert.Equal("#100000", InFile("Colors", "Accent"));
-        Assert.True(SpinWait.SpinUntil(() => theme.Current != null && InFile("Colors", "Accent") == "#900000", 5000));
+        Patient.Until(() => theme.Current != null && InFile("Colors", "Accent") == "#900000");
         Assert.Equal(0x900000u, theme.Current[ThemeColor.Accent]);
         Assert.Equal(2, _log.Told.Count); // Where it began and where it ended.
 

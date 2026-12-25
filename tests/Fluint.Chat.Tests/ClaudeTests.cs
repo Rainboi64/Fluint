@@ -131,6 +131,71 @@ public sealed class ClaudeTests : IDisposable
     }
 
     [Fact]
+    public async Task ACallIsShownWhileClaudeWritesIt()
+    {
+        var goOn = new TaskCompletionSource();
+        _server.Then(async reply =>
+        {
+            await reply.Begin();
+            await reply.Text("A crate.");
+            var end = await reply.Writes("use_1", "level-edit", "", """{"label": "Cra""", """te", "operations": [{"op":"create_box","name":"cr""", """ate","min":[0,0,0],"max":[1,1,1]}""");
+            await goOn.Task;
+            await reply.Event("content_block_delta", new { type = "content_block_delta", index = 1, delta = new { type = "input_json_delta", partial_json = "]}" } });
+            await end();
+            await reply.End("tool_use");
+        }).Then(async reply =>
+        {
+            await reply.Begin();
+            await reply.End();
+        });
+        var answer = Send("A crate");
+        await Program.Until(() => _program.Below<Writing>(answer) is [{ Label: "Crate", Count: 1 }]);
+        Assert.Single(_program.Do(() => _program.Level.Sessions.Single(session => session.Preview != null).Preview!.Changed.ToList()));
+        Assert.Empty(_program.Names());
+        goOn.SetResult();
+        await _program.Finished(answer);
+        Assert.Null(_program.Failure(answer));
+        Assert.Equal(["crate"], _program.Names());
+        Assert.Equal(ToolCallState.Done, _program.Below<ToolCall>(answer).Single().State);
+
+        // Without this the API keeps a long list back until its end.
+        Assert.All(_server.Requests.First().Body["tools"]!.AsArray(), tool => Assert.True((bool?)tool!["eager_input_streaming"]));
+    }
+
+    [Theory]
+    [InlineData("tool_use")]
+    [InlineData("max_tokens")]
+    public async Task ACallThatIsNoJsonIsRefused_AndNotTheWholeAnswer(string reason)
+    {
+        _server.Then(async reply =>
+        {
+            await reply.Begin();
+            await (await reply.Writes("use_1", "level-edit", """{"operations": [{"op":"create_box","min":[0,0,0],"max":[1,1,1]}, {"op":"cre"""))();
+            await reply.End(reason);
+        }).Then(async reply =>
+        {
+            await reply.Begin();
+            await reply.Text("Once more.");
+            await reply.End();
+        });
+        var answer = Send("A crate");
+        await _program.Finished(answer);
+        Assert.Empty(_program.Names());
+        Assert.All(_program.Level.Sessions, session => Assert.Null(session.Preview));
+        if (reason == "max_tokens")
+        {
+            Assert.Contains("too long", _program.Failure(answer));
+            return;
+        }
+
+        Assert.Null(_program.Failure(answer));
+        Assert.Equal("Once more.", _program.Text(answer).Trim());
+        var result = _server.Requests.Last().Body["messages"]!.AsArray().Last()!["content"]![0]!;
+        Assert.True((bool?)result["is_error"]);
+        Assert.Contains("not JSON", (string?)result["content"]);
+    }
+
+    [Fact]
     public async Task StopEndsTheRequest_AndWhatWasPaidIsKnown()
     {
         var isGone = new TaskCompletionSource();
@@ -158,7 +223,7 @@ public sealed class ClaudeTests : IDisposable
             return true;
         });
         await _program.Finished(answer);
-        await isGone.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await isGone.Task.WaitAsync(Patient.Limit);
         Assert.Equal("Stopped.", _program.Failure(answer));
         Assert.Equal(4m, _program.Do(() => _program.World.Get<Cost>(answer)?.Dollars));
     }

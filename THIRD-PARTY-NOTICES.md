@@ -7,6 +7,16 @@ the notice its licence requires us to keep.
 Libraries consumed as NuGet packages (OpenTK, ImGui.NET, Serilog, AssimpNet and
 so on) are not listed here; they ship with their own licence files.
 
+## BepuPhysics and BepuUtilities (libraries)
+
+**Used by:** `src/Fluint.Machines.Bodies` only, as the unchanged NuGet packages
+`BepuPhysics` and `BepuUtilities` 2.4.0. Their DLLs lie next to that module,
+without a licence file of their own, so they are named here.
+
+**Source:** <https://github.com/bepu/bepuphysics2>, by Ross Nordby.
+Licensed under the Apache License, Version 2.0:
+<https://www.apache.org/licenses/LICENSE-2.0>.
+
 ## SharpDX.Mathematics and SlimMath
 
 **Files:** everything in `src/Fluint.Layer/Mathematics/` except `Timeline.cs`,

@@ -96,6 +96,7 @@ place stays and says so, until the module is back or the person closes it.
 | `panel-set <panel> <control> <value>` | Write | a new value, within the same limits as for a person |
 | `panel-press <panel> <control> [action]` | Write | presses a button, clicks a row or chooses a menu item |
 | `panel-drop <panel> <control> <to-control> [to-panel] [x] [y]` | Write | drags what one control offers to another one |
+| `panel-wheel <panel>` | Read | what the [wheel](wheel.md) offers the person there now |
 
 These commands draw the panel once into a list instead of onto the screen, so they work the same for a panel that is not
 visible, and never disturb what a person is typing. An agent's value goes to its control in the middle of that, where a

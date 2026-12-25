@@ -54,7 +54,7 @@ public class JointTests
     {
         using var host = MachineHost.WithEngine();
         var atRest = host.State();
-        host.Machines.RunTo(host.Level, 0.4);
+        host.Runner.RunTo(host.Level, 0.4);
         var documents = host.Packet.GetSingleton<ILevelDocuments>();
         documents.Save(host.Level, "engine.level");
         Assert.False(host.Level.IsModified);
@@ -63,7 +63,7 @@ public class JointTests
         Assert.Equal(MotionState.Stopped, opened.Motion.State);
         Assert.Equal(atRest, string.Join('\n', opened.Objects().SelectMany(entity => opened.Registry.GetComponents(entity))
             .Select(record => $"{record.EntityId} {record.TypeName} {LevelJson.Serialize(record.Value)}").Order(StringComparer.Ordinal)));
-        host.Machines.RunTo(opened, 0.4);
+        host.Runner.RunTo(opened, 0.4);
         Assert.Equal(host.Value("piston-slide"), host.Machines.Read(opened, host.Id("piston-slide")).Value!.Value, 12);
     }
 
@@ -76,7 +76,7 @@ public class JointTests
         Assert.Empty(report.Problems.Select(problem => problem.Message));
         Assert.Equal((40, 20, 2), (report.Joints.Count, report.Parts, report.Freedom));
         host.Machines.SetSpeed(host.Level, host.Id("crank"), 120);
-        host.Machines.RunTo(host.Level, 1.1);
+        host.Runner.RunTo(host.Level, 1.1);
         var pistons = host.Machines.Inspect(host.Level).Joints.Where(joint => joint.Name.StartsWith("piston-slide", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, pistons.Count);
         Assert.NotEqual(pistons[0].Value!.Value, pistons[1].Value!.Value, 3);
@@ -90,12 +90,12 @@ public class JointTests
     public void AMachineRunsTheSameWhereverItIsPut(string change, double size)
     {
         using var host = MachineHost.WithEngine();
-        host.Machines.RunTo(host.Level, 0.7);
+        host.Runner.RunTo(host.Level, 0.7);
         var before = host.Machines.Inspect(host.Level).Joints.Where(joint => joint.Value != null).ToList();
-        host.Machines.Stop(host.Level);
+        host.Runner.Stop(host.Level);
         host.Do(change);
         Assert.Empty(Problems(host));
-        host.Machines.RunTo(host.Level, 0.7);
+        host.Runner.RunTo(host.Level, 0.7);
         foreach (var joint in before)
         {
             Assert.Equal(joint.Value!.Value * (joint.Kind == JointKind.Slider ? size : 1), host.Value(joint.Name), joint.Kind == JointKind.Slider ? 2e-5 : 2e-3);
@@ -148,7 +148,7 @@ public class JointTests
             context.Set(host.Find("elbow"), joint with { On = new StableId(12345, 678) });
         });
         Assert.Contains(Problems(host), problem => problem.StartsWith("missing_part: elbow joins something that is not there any more: what arm moved on is gone", StringComparison.Ordinal));
-        host.Machines.RunTo(host.Level, 0.5);
+        host.Runner.RunTo(host.Level, 0.5);
         Assert.Equal(180, host.Value("turn"), 9);
         host.Do("""{"op": "set_joint", "joint": "elbow", "on": "wheel"}""");
         Assert.Empty(Problems(host));
@@ -222,7 +222,7 @@ public class JointTests
         var problem = Assert.Single(host.Machines.Inspect(host.Level).Problems);
         Assert.Equal("locked", problem.Code);
         Assert.Contains("cannot move: these 6 joints hold each other", problem.Message);
-        var error = Assert.Throws<LevelEditException>(() => host.Machines.Play(host.Level));
+        var error = Assert.Throws<LevelEditException>(() => host.Runner.Play(host.Level));
         Assert.Equal("locked", error.Code);
         Assert.Equal(MotionState.Stopped, host.Motion.State);
     }
@@ -232,11 +232,11 @@ public class JointTests
     {
         using var host = MachineHost.WithEngine();
         host.Do("""{"op": "set_motor", "joint": "gear-shaft-turn", "speed": 60}""");
-        var error = Assert.Throws<LevelEditException>(() => host.Machines.Play(host.Level));
+        var error = Assert.Throws<LevelEditException>(() => host.Runner.Play(host.Level));
         Assert.Contains("crank and gear-shaft-turn work against each other through pinion-gear", error.Message);
         // The right speed is no contradiction, and the machine runs as with one.
         host.Do("""{"op": "set_motor", "joint": "gear-shaft-turn", "speed": -30}""");
-        host.Machines.RunTo(host.Level, 1);
+        host.Runner.RunTo(host.Level, 1);
         Assert.Equal(-45, host.Value("carrier-turn"), 9);
     }
 
@@ -266,6 +266,6 @@ public class JointTests
         host.Do("""{"op": "delete", "objects": ["big-end"]}""");
         host.Do("""{"op": "create_joint", "kind": "hinge", "name": "big-end", "part": "connecting-rod", "on": "crankshaft"}""");
         Assert.Empty(Problems(host));
-        host.Machines.RunTo(host.Level, 3.21);
+        host.Runner.RunTo(host.Level, 3.21);
     }
 }

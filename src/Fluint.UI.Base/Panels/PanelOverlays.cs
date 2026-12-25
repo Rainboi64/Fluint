@@ -10,7 +10,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.UI;
@@ -201,7 +200,7 @@ public sealed class PanelOverlays : IPanelOverlays
         if (!ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup))
         {
             // A panel that was clicked comes to the front. A menu that is open stays above.
-            Native.BringToFront(Native.CurrentWindow());
+            Front.Bring();
         }
 
         if (place.Mark is { } mark)
@@ -265,23 +264,5 @@ public sealed class PanelOverlays : IPanelOverlays
         {
             _logger.Error("The overlay {0} failed: {1}", overlay.GetType().Name, exception.ToString());
         }
-    }
-
-    // Not in the public part of ImGui: which window is in front can only be changed there together with the keyboard.
-    private static class Native
-    {
-        public static readonly WindowFunction CurrentWindow = Find<WindowFunction>("igGetCurrentWindow");
-        public static readonly FrontFunction BringToFront = Find<FrontFunction>("igBringWindowToDisplayFront");
-
-        private static T Find<T>(string name) where T : Delegate
-        {
-            return Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(NativeLibrary.Load("cimgui", typeof(ImGui).Assembly, null), name));
-        }
-
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        public delegate IntPtr WindowFunction();
-
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        public delegate void FrontFunction(IntPtr window);
     }
 }
