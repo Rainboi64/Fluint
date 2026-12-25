@@ -8,6 +8,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using Fluint.Layer.Diagnostics;
+using Fluint.Layer.Graphics.API;
 
 namespace Fluint.Graphics.API.Common;
 
@@ -24,6 +25,8 @@ namespace Fluint.Graphics.API.Common;
 ///         VERTEX_ID                                              // number of the vertex being shaded
 ///         INSTANCE_ID                                            // which time DrawInstanced is drawing it
 ///     </code>
+///     Two vertex shaders that calculate <c>gl_Position</c> in the same way put a corner at exactly the same place, on every backend. So something can be
+///     drawn over what another shader has drawn, with a depth test that lets the same depth pass.
 /// </summary>
 public static partial class ShaderText
 {
@@ -43,6 +46,9 @@ public static partial class ShaderText
 
         """;
 
+    // Without this a compiler may calculate a place in another order in each shader, and then the last digits differ.
+    private const string VertexPrelude = "invariant gl_Position;\n";
+
     public static string Read(string backendName, string filePath)
     {
         return File.Exists(filePath)
@@ -53,12 +59,16 @@ public static partial class ShaderText
     /// <summary>
     ///     Version line, the backend's macro definitions, the caller's macros, then the shader.
     /// </summary>
-    public static string Assemble(string versionLine, string prelude, IReadOnlyDictionary<string, string> macros,
+    public static string Assemble(string versionLine, string prelude, ShaderStage stage, IReadOnlyDictionary<string, string> macros,
         string shaderText)
     {
         var source = new StringBuilder();
         source.Append(versionLine).Append('\n');
         source.Append(prelude);
+        if (stage == ShaderStage.Vertex)
+        {
+            source.Append(VertexPrelude);
+        }
 
         foreach (var (name, value) in macros)
         {

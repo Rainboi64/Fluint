@@ -40,10 +40,13 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --looks p
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --looks pictures --level tests/Fluint.Editor.Map.Speed/levels/edges.json
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --times --project folder --level levels/house.level
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --white
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --tint <folder>
 ```
 
 `--white` looks at a white block in the look Materials and says whether red, green and blue are the same on every side: Fluint's own light
 has no colour.
+
+`--tint` selects a round block and a wall, from near and from far, and says where the tint of the selection is missing or shines through a thin plate, in every look. With a folder it keeps a picture of each.
 
 | | |
 |---|---|

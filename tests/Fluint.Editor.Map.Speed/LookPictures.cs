@@ -6,6 +6,7 @@
 
 using System.Globalization;
 using Fluint.Editor.Map.Rendering;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Looks;
@@ -109,6 +110,85 @@ internal static class LookPictures
         }
 
         return isWrong ? 1 : 0;
+    }
+
+    /// <summary>
+    ///     Whether the tint of a selected block is everywhere on it and nowhere else: on a round block and on a wall, from near and from far, in every
+    ///     look. A thin plate before the wall has to hide it. Returns 1 when something is wrong. With a folder, there is a picture of each look.
+    /// </summary>
+    public static int CheckTint(Lab lab, string? folder)
+    {
+        lab.Session.Grid = lab.Session.Grid with { Snap = false };
+        // The last box is there so that the camera is always inside the level: then the depth buffer has the most to tell apart.
+        lab.Do("""
+            [{"op": "create_cylinder", "name": "round", "min": [0, 0, 0], "max": [6, 4, 6], "sides": 48, "material": "paint"},
+             {"op": "create_box", "name": "wall", "min": [-400, -200, -8], "max": [400, 200, -7], "material": "paint"},
+             {"op": "create_box", "name": "plate", "min": [-100, 100, -7], "max": [0, 200, -6.99], "material": "paint"},
+             {"op": "create_box", "name": "behind", "min": [-1, 0, 150], "max": [1, 1, 151], "material": "paint"}]
+            """);
+        var isWrong = false;
+        foreach (var look in lab.Looks.Where(entry => !entry.About.IsFinished).Select(entry => entry.Name))
+        {
+            lab.Look = look;
+            var (all, missing, shining) = (0, 0, 0);
+            for (var i = 0; i < 12; i++)
+            {
+                // Nothing but the round block is seen.
+                var (x, z) = (3 + 4.1f * MathF.Cos(i * 0.7f), 3 + 4.1f * MathF.Sin(i * 0.7f));
+                Compare(new Vector3(x, 2.2f, z), new Vector3(3, 2, 3), "round", ref missing);
+            }
+
+            foreach (var away in new[] { 0.5f, 2, 6, 30, 100 })
+            {
+                foreach (var aside in new[] { 0, 0.21f, 0.5f })
+                {
+                    Compare(new Vector3(-170, -90, away - 7), new Vector3(-170 + away * aside, -90, -7), "wall", ref missing);
+                }
+            }
+
+            // The nearer, the less of the plate can be before it.
+            foreach (var away in new[] { 0.5f, 2, 6, 30 })
+            {
+                Compare(new Vector3(-50, 150, away - 7), new Vector3(-50 + away * 0.21f, 150, -7), "wall", ref shining, true);
+            }
+
+            var hides = look is not ("wireframe" or "xray");
+            isWrong |= missing > 0 || (hides && shining > 0);
+            Console.WriteLine($"{look,-12} {missing} of {all} pixels without a tint{(hides ? $", {shining} through a plate" : "")}");
+            if (folder is { } to && !to.StartsWith('-'))
+            {
+                Directory.CreateDirectory(to);
+                var view = new MapView(LevelView.Perspective, new LevelCamera(new Vector3(12, 7, 13), new Vector3(3, 2, 3), 50), Size);
+                Save(lab, lab.Draw(view, 2, [lab.Id("round")]), Path.Combine(to, $"tint-{look}.png"));
+            }
+
+            void Compare(Vector3 eye, Vector3 target, string selected, ref int count, bool isHidden = false)
+            {
+                var view = new MapView(LevelView.Perspective, new LevelCamera(eye, target, 50), new Vector2(300, 200));
+                var before = Picture(view, null);
+                var after = Picture(view, selected);
+                for (var at = 0; at < before.Length; at += 4)
+                {
+                    all += isHidden ? 0 : 1;
+                    count += before.AsSpan(at, 3).SequenceEqual(after.AsSpan(at, 3)) != isHidden ? 1 : 0;
+                }
+            }
+        }
+
+        return isWrong ? 1 : 0;
+
+        byte[] Picture(MapView view, string? selected)
+        {
+            IReadOnlyCollection<StableId>? chosen = selected == null ? null : [lab.Id(selected)];
+            TextureView picture = null!;
+            for (var (i, images) = (0, -1); i < 3 || images != lab.Renderer.Textures.Version; i++)
+            {
+                images = lab.Renderer.Textures.Version;
+                picture = lab.Draw(view, 1, chosen);
+            }
+
+            return lab.Read(picture);
+        }
     }
 
     /// <summary>On the colour of the pane, as in the editor.</summary>

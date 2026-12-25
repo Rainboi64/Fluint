@@ -235,7 +235,8 @@ internal sealed class MetalShader : ExplicitShader
 
         using (ObjC.Pool())
         {
-            using var options = new MTLCompileOptions();
+            // Without PreserveInvariance Metal does not do what the shaders ask for: see ShaderText.
+            using var options = new MTLCompileOptions { PreserveInvariance = true };
             var error = new NSError(0);
             var library = _device.Native.NewLibrary(source, options, ref error);
 

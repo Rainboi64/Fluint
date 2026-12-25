@@ -40,6 +40,12 @@ internal static class Program
             return LookPictures.CheckWhite(lab);
         }
 
+        if (args.Contains("--tint"))
+        {
+            using var lab = new Lab(backend);
+            return LookPictures.CheckTint(lab, Text("--tint"));
+        }
+
         if (Text("--script-pictures") is { } scripts)
         {
             ScriptMaterials.Pictures(backend, scripts, Text("--look") ?? "materials,sketch");
