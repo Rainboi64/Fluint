@@ -152,7 +152,7 @@ public sealed class LevelRunner(ModulePacket packet) : ILevelRunner
             if (!canMove)
             {
                 throw HasJoints(document)
-                    ? new LevelEditException("nothing_moves", "Nothing drives this machine, nothing in the level is loose, and no object has a script.", "Give a hinge or a slider a motor (set_motor), or mark one of its parts as loose (set_loose), so that it moves by its weight.")
+                    ? new LevelEditException("nothing_moves", "The joints in this level leave nothing free to move, nothing is loose, and no object has a script.", "machine-check says which joints hold each other. A hinge or a slider (create_joint) lets a part move.")
                     : new LevelEditException("nothing_moves", "Nothing in this level would move.", "Mark something that should fall (set_loose), join two parts and give the joint a motor (create_joint), or give something a script (add_script).");
             }
         }

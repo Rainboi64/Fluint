@@ -215,7 +215,8 @@ internal sealed class MachineRun
 
     public bool CanMove()
     {
-        return (_motors.Count != 0 || _plan.Weighed.Count != 0) && (Locked() is not { } problem ? true : throw problem);
+        // Without a motor and without weight it waits for a hand.
+        return (_motors.Count != 0 || _plan.Weighed.Count != 0 || _plan.Mechanisms.Exists(Diagnosis.IsFree)) && (Locked() is not { } problem ? true : throw problem);
     }
 
     private LevelEditException? Locked()

@@ -44,6 +44,12 @@ internal static class Diagnosis
         }
     }
 
+    /// <summary>Whether anything in it can move at all. One with very many parts is believed to.</summary>
+    public static bool IsFree(Mechanism mechanism)
+    {
+        return mechanism.Ways.Length > MostWays || (mechanism.Ways.Length > 0 && mechanism.Freedom().Length > 0);
+    }
+
     /// <summary>The hinges and sliders that cannot move at all, in groups that hold each other, and in how many ways the rest can move.</summary>
     public static (int Freedom, List<(string Message, List<MechanismJoint> Joints)> Locked) Look(Mechanism mechanism)
     {

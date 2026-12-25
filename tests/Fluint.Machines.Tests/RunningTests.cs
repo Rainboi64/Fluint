@@ -169,14 +169,24 @@ public class RunningTests
     }
 
     [Fact]
-    public void WithoutAMotorNothingRuns()
+    public void WithoutAMotorItWaitsForAHand_AndWhereNothingCanMoveItSaysSo()
     {
         using var host = new MachineHost();
         Assert.Equal("nothing_moves", Assert.Throws<LevelEditException>(() => host.Runner.Play(host.Level)).Code);
+        host.Block("post", 5, 0);
+        host.Joint("fixed", "glue", "post", null, "");
+        Assert.Contains("leave nothing free", Assert.Throws<LevelEditException>(() => host.Runner.Play(host.Level)).Message);
+        Assert.Equal(MotionState.Stopped, host.Motion.State);
         host.Block("wheel", 0, 0);
         host.Joint("hinge", "turn", "wheel", null, "\"at\": [0, 0, 0], \"axis\": [0, 0, 1]");
-        Assert.Equal("nothing_moves", Assert.Throws<LevelEditException>(() => host.Runner.Play(host.Level)).Code);
-        Assert.Equal(MotionState.Stopped, host.Motion.State);
+        host.Runner.Play(host.Level);
+        Assert.Equal(MotionState.Playing, host.Motion.State);
+        host.Runner.RunTo(host.Level, 2);
+        Assert.Equal(0, host.Value("turn"));
+        Assert.True(host.Hand.Fling(host.Level, host.Mover("wheel"), new Vector3(0.1f, 0, 0), new Vector3(0, 0.5f, 0)));
+        host.Runner.RunTo(host.Level, 2.1);
+        Assert.InRange(host.Value("turn"), 25, 29);
+        host.Runner.Stop(host.Level);
         // A program can drive it all the same.
         host.Machines.SetSpeed(host.Level, host.Id("turn"), 60);
         host.Runner.RunTo(host.Level, 0.5);

@@ -78,6 +78,8 @@ While the level plays, you can take everything that moves: a crank, a pendulum, 
 - **Letting go throws it.** The point leaves with the speed that the mouse had in the last 0.07 seconds. A mouse that has rested throws nothing. On joints the point gets what they allow: a wheel spins, a slider slides, and everything that is joined goes along.
 - **Not faster than 25 m/s and ten turns a second**, so that nothing comes through a wall.
 - A click without a drag still selects.
+- A level with nothing but joints can play too, without a motor and without anything loose. Nothing moves until you take it. Only where the joints leave nothing free, Play says so.
+- When the copies of a [repeat](repeat.md) are loose by themselves, the mouse takes each of them. `machine-fling` can only name the block that is repeated.
 
 What happens then depends on the machine:
 

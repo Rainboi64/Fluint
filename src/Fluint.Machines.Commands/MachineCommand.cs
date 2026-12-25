@@ -89,6 +89,11 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
             named = [found];
         }
 
+        if (named.Any(entity => motion.CopiesOf(entity).Any()))
+        {
+            throw new LevelEditException("many_parts", $"The copies in {reference} move by themselves.", "Name the block that is repeated. The others have no names, and only the mouse can take one of them.");
+        }
+
         return named.SelectMany(entity => level.AllMembersOf(entity).Prepend(entity))
             .Select(entity => motion.Things.FirstOrDefault(thing => thing.Owner == entity) is { } thing ? motion.MoverOf(thing) : motion.MoverOf(entity)).FirstOrDefault(what => what != null);
     }

@@ -35,7 +35,7 @@ namespace Fluint.Layer.Machines;
 public interface ILevelRunner : IModule
 {
     /// <summary>Lets time go on. Someone has to call <see cref="Follow" /> then.</summary>
-    /// <exception cref="LevelEditException">There is nothing that would move, or a machine cannot. The message says what the reason is.</exception>
+    /// <exception cref="LevelEditException">There is nothing that could move, not even by hand, or a machine cannot. The message says what the reason is.</exception>
     void Play(LevelDocument document);
 
     /// <summary>Lets time stand still. The parts stay where they are.</summary>
