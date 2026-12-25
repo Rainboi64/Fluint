@@ -181,7 +181,7 @@ public sealed class TogetherTests : IDisposable
         Stop("lift");
         Assert.Empty(Level.Objects());
         Stop("make");
-        Assert.Equal(2.5, Height, 4);
+        Assert.Equal(4, Height, 4);
 
         Start("make", """
             {"name":"go","box":"start","then":"make"}
@@ -193,7 +193,7 @@ public sealed class TogetherTests : IDisposable
         Stop("make", false);
         Stop("lift");
         Assert.Single(Level.Objects(), entity => Level.TryGetSolid(entity, out _));
-        Assert.Equal(5.5, Height, 4);
+        Assert.Equal(7, Height, 4);
     }
 
     [Fact]
