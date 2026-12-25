@@ -13,10 +13,10 @@ Nothing is published. The page runs on your computer, and only there.
 
 | In the page | |
 |---|---|
-| Drag | turns the view. While the level plays, takes what is under the pointer; let go to throw it |
+| Drag | turns the view. While the level plays, the pointer becomes a hand over everything that can be taken; let go to throw it |
 | Right button, wheel, two fingers on a touchpad | as in the 3D view of the editor |
 | One finger, two fingers on a screen | turn the view or take something; move and zoom |
-| **Walk** | on foot from where the middle of the picture is. The page holds the pointer until `Esc`. Keys as in [the editor](map-editor.md) |
+| **Walk** | on foot, from high above a few steps in front of what is in the middle of the picture. The page holds the pointer until `Esc`. Keys as in [the editor](moving-around.md) |
 | **Open…**, or drop a file | a `.level` file, or the folder of a project as a `.zip` file. It is unpacked into the memory of the page and sent nowhere |
 
 ## Try it
@@ -29,7 +29,7 @@ cp -R ~/.dotnet ~/.dotnet-browser
 DOTNET_ROOT=~/.dotnet-browser ~/.dotnet-browser/dotnet workload install wasm-tools
 
 browser/run.sh            # http://127.0.0.1:47400
-browser/run.sh --aot      # takes about eight minutes to build. What calculates a lot runs two to four times as fast
+browser/run.sh --aot      # takes about eleven minutes to build. What calculates a lot runs two to seven times as fast
 ```
 
 `build.sh` and `run.sh` know nothing of it. The projects are in `browser`, not in `src` and not in `Fluint.sln`.
@@ -112,22 +112,60 @@ console. `FLUINT_GL_VALIDATE=1` asks after every command, as on the desktop.
 
 Measured on an Apple M4 with Chrome and .NET 11.0.1, on the same computer that serves the page.
 
-| | Interpreted | Compiled ahead | Desktop |
-|---|---|---|---|
-| Sent to the browser | 7.0 MB | 16 MB | |
-| Until the first picture | 1.2 s | 1.5 s | |
-| Work for one frame of the block | 3 ms | 1.8 ms | |
-| BepuPhysics, one step with 1000 boxes that touch | 29 to 33 ms | 14 ms, without SIMD | 0.66 ms, one thread |
-| Roslyn, first small module, then each one more | 480 ms, 65 to 100 ms | 400 ms, 15 to 21 ms | 1000 to 2000 ms, 46 to 82 ms |
+| | Interpreted | Compiled ahead |
+|---|---|---|
+| Sent to the browser, without samples | 6.5 MB | 17.4 MB |
+
+One step of the level, on average over five seconds of its time. There are 120 steps in a second, so it goes at full speed below about 4 ms, when 8 ms of every picture are for the level.
+
+| Sample | Interpreted | Compiled ahead | Desktop | First picture | Pictures, and how fast its time goes |
+|---|---|---|---|---|---|
+| `engine` | 0.47 ms | 0.09 ms | 0.13 ms | 9.9 s, 4.9 s | 60, 1.00; 60, 1.00 |
+| `springs-and-flywheel` | 13.9 ms | 2.1 ms | 0.81 ms | 1.6 s, 1.8 s | 60, 0.50; 60, 1.00 |
+| 50 loose boxes | 0.70 ms | 0.30 ms | 0.11 ms | 1.4 s, 1.7 s | 60, 0.97; 60, 1.00 |
+| `bricks-and-dominoes`, 135 loose | 9.3 ms | 4.6 ms | 1.4 ms | 2.1 s, 2.0 s | 54, 0.50; 60, 0.72 |
+| `drums`, with scripts | 0.95 ms | 0.31 ms | 0.18 ms | 1.5 s, 1.9 s | 60, 1.00; 60, 1.00 |
+| `world`, with scripts | 2.4 ms | 1.1 ms | 1.1 ms | 1.5 s, 2.1 s | 40, 0.92; 59, 0.90 |
+
+The last two columns are interpreted first, then compiled ahead. `engine` opens slowly because its teeth are cut out while it opens.
+
+### Is it the same as on the desktop?
+
+`Fluint.Browser.Desktop` and the page let the same level run without a picture, and `compare.py` compares where everything is after 600 steps.
+
+| | Interpreted | Compiled ahead |
+|---|---|---|
+| Scripts and what they make (`drums`, `world`) | the same to the last bit | the same to the last bit |
+| Machines (`engine`, `springs-and-flywheel`) | all but one part to the last bit, that one within 10⁻¹³ m | as interpreted |
+| Loose things | the same to the last bit | **another result.** 50 boxes: up to 0.35 m apart. A wall that is knocked over: some bricks lie many metres away |
+
+The last one is because of SIMD, which has to be off when the page is compiled ahead. BepuPhysics adds up in another order then, and what falls over ends elsewhere.
+A desktop with `DOTNET_EnableHWIntrinsic=0` has exactly the places of that page, to the last bit. The page itself gives the same each time.
+
+### What modules still do that a page cannot
+
+A player needs none of it. The editor in a page will:
+
+- **Panels and marks.** `Fluint.UI.Base` is not among the modules of the page, so there are no panels, no wheel, and no line from the hand to what it holds.
+- **Threads and waiting:** the work queue, chats, multiplayer, the MCP server, the files panel and its small pictures, the search of the commander, `RunPlayer` and `PacedRun`.
+- **Commands** that wait for a picture, such as `map-screenshot` and `window-input`.
+- **Waiting while something is closed or prepared:** `LookPipelines`, `FolderFileSystem.Dispose`, the start of scripts by a command in `LevelStage`.
+- **`Parallel.For`** in `OverlapCheck`, `Levels.Export`, `Rasterizer` and `SurfaceBatch` works, one after the other, with the page standing still.
+- **Old `.fluint` files**, which need SQLite, and building or swapping modules.
+
+### Other things that were tried
+
+BepuPhysics alone, one step with 1000 boxes that touch: 29 to 33 ms interpreted, 14 ms compiled ahead without SIMD, 0.66 ms on the desktop with one thread. Roslyn, the first small module and then each one more:
+480 ms and 65 to 100 ms interpreted, 400 ms and 15 to 21 ms compiled ahead, 1000 to 2000 ms and 46 to 82 ms on the desktop.
 
 - **Threads.** Without more work there are none. `Task.Run` works, but on the one thread there is, so the page stands still meanwhile. `new Thread` and
   everything that waits throws a `PlatformNotSupportedException`: `Task.Wait`, `Monitor.Wait`, `SemaphoreSlim.Wait`. A build with `WasmEnableThreads`, which is
   experimental and needs the `wasm-experimental` workload, has all of it. The page has to be sent with the headers `Cross-Origin-Opener-Policy: same-origin` and
   `Cross-Origin-Embedder-Policy: require-corp`, as `serve.py` does. And it has to prepare enough threads (`pthreadPoolInitialSize`), or
-  `Parallel.For` waits for ever. The block does not draw there yet: .NET then runs on a thread beside the page. WebGL starts when its calls are
+  `Parallel.For` waits for ever. Drawing does not work there yet: .NET then runs on a thread beside the page. WebGL starts when its calls are
   sent over, but the page may not call .NET for a frame and wait for it.
 - **Modules from bytes** load and run. They are interpreted, and never go away again.
 - **Roslyn** runs. It needs reference DLLs to compile against, which the page has to bring.
 - **Dear ImGui** runs, and Fluint's own renderer for it draws it in the page.
-- **BepuPhysics** runs. .NET's compiler for pages crashes on it unless SIMD is switched off for the whole program (`WasmEnableSIMD=false`).
+- **BepuPhysics** runs. .NET's compiler for pages crashes on it unless SIMD is switched off for the whole program (`WasmEnableSIMD=false`). So it is off when compiled ahead, and on when interpreted.
 - **CoreCLR** instead of Mono (`UseMonoRuntime=false`) is new in .NET 11 and could not build a program with Roslyn in it.
