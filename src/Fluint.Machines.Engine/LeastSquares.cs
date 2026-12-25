@@ -5,6 +5,8 @@
 //
 
 using System;
+using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Fluint.Machines.Engine;
 
@@ -218,9 +220,37 @@ internal static class LeastSquares
 
         var sum = factor * (column[0] + Dot(mirror[1..], column[1..]));
         column[0] -= sum;
-        for (var i = 1; i < mirror.Length; i++)
+        Subtract(sum, mirror[1..], column[1..]);
+    }
+
+    /// <summary>Takes a multiple of one line from another, number by number.</summary>
+    /// <remarks>Several at once where the processor can. Each number is still multiplied, rounded, subtracted and rounded by itself, so the result is the same on every processor.</remarks>
+    public static void Subtract(double factor, ReadOnlySpan<double> from, Span<double> to)
+    {
+        var i = 0;
+        ArgumentOutOfRangeException.ThrowIfLessThan(to.Length, from.Length);
+        if (Vector.IsHardwareAccelerated)
         {
-            column[i] -= sum * mirror[i];
+            var (factors, width) = (new Vector<double>(factor), Vector<double>.Count);
+            ref var first = ref MemoryMarshal.GetReference(from);
+            ref var second = ref MemoryMarshal.GetReference(to);
+            for (; i <= from.Length - 4 * width; i += 4 * width)
+            {
+                (Vector.LoadUnsafe(ref second, (nuint)i) - factors * Vector.LoadUnsafe(ref first, (nuint)i)).StoreUnsafe(ref second, (nuint)i);
+                (Vector.LoadUnsafe(ref second, (nuint)(i + width)) - factors * Vector.LoadUnsafe(ref first, (nuint)(i + width))).StoreUnsafe(ref second, (nuint)(i + width));
+                (Vector.LoadUnsafe(ref second, (nuint)(i + 2 * width)) - factors * Vector.LoadUnsafe(ref first, (nuint)(i + 2 * width))).StoreUnsafe(ref second, (nuint)(i + 2 * width));
+                (Vector.LoadUnsafe(ref second, (nuint)(i + 3 * width)) - factors * Vector.LoadUnsafe(ref first, (nuint)(i + 3 * width))).StoreUnsafe(ref second, (nuint)(i + 3 * width));
+            }
+
+            for (; i <= from.Length - width; i += width)
+            {
+                (Vector.LoadUnsafe(ref second, (nuint)i) - factors * Vector.LoadUnsafe(ref first, (nuint)i)).StoreUnsafe(ref second, (nuint)i);
+            }
+        }
+
+        for (; i < from.Length; i++)
+        {
+            to[i] -= factor * from[i];
         }
     }
 

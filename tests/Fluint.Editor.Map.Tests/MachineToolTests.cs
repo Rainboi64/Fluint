@@ -192,6 +192,38 @@ public sealed class MachineToolTests : IDisposable
     }
 
     [Fact]
+    public void LooseOnAWheelMeansWhatCarriesIt_AndScrollingTheWheelItself()
+    {
+        Do("""{"op": "create_joint", "kind": "hinge", "part": "small", "on": "large", "at": [2.75, 0, 0.2], "axis": [0, 0, 1]}""");
+        Do("""{"op": "create_joint", "kind": "hinge", "part": "large", "on": "plate", "at": [2, 0, 0.2], "axis": [0, 0, 1]}""");
+        _map.Session.Selection = LevelSelection.Empty;
+        Take("loose");
+        var on = new Vector3(2.75f, 0.1f, 0.2f);
+        _map.Input.MouseLocation = _map.On(Front, on);
+        _map.Frame(2);
+        Assert.Contains("plate   Click: the whole machine is free", _map.Map.Hint);
+        Assert.Contains("Scroll", _map.Map.Hint);
+        _map.Wheel(-1);
+        _map.Wheel(0);
+        Assert.Contains("small   Click: its machine feels its weight", _map.Map.Hint);
+        _map.Wheel(1);
+        _map.Wheel(0);
+        _map.Click(Front, on);
+        Assert.True(IsLoose("plate"));
+        Assert.False(IsLoose("small") || IsLoose("large"));
+        Assert.Equal(["plate"], _map.Selected());
+        _map.Frame();
+        Assert.Contains("plate falls", _map.Map.Hint);
+        _map.Click(Front, on);
+        Assert.False(IsLoose("plate"));
+
+        bool IsLoose(string name)
+        {
+            return _map.Document.Registry.Has<Loose>(_map.Document.FindByName(name).Single());
+        }
+    }
+
+    [Fact]
     public void GearsMakeTheHingesToo()
     {
         Take("gears");

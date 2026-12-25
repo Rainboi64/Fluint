@@ -161,13 +161,13 @@ internal static class Program
         if (args.Contains("--free"))
         {
             var (wagons, crates) = (Number("--free", 10), Number("--crates", 0));
-            StepTimes.Run(backend, StepTimes.Wagons(wagons, crates), $"{wagons} free machines, {crates} crates", Number("--seconds", 5));
+            StepTimes.Run(backend, StepTimes.Wagons(wagons, crates), $"{wagons} free machines, {crates} crates", Number("--seconds", 5), null, Text("--numbers"));
             return 0;
         }
 
         if (args.Contains("--steps"))
         {
-            StepTimes.Run(backend, File.ReadAllText(Text("--level")!), Text("--level")!, Number("--seconds", 10));
+            StepTimes.Run(backend, File.ReadAllText(Text("--level")!), Text("--level")!, Number("--seconds", 10), Text("--then"), Text("--numbers"));
             return 0;
         }
 

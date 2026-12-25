@@ -407,6 +407,12 @@ public sealed class WorkQueue : IWorkQueue, IModuleUser, IHandoverState
 
             lock (_gate)
             {
+                // A stopped queue leaves the store alone, also when it was stopped in the middle of a pass.
+                if (_stopped)
+                {
+                    return null;
+                }
+
                 next = Earliest(next, store.PromoteDue(Now));
             }
         }
@@ -611,6 +617,11 @@ public sealed class WorkQueue : IWorkQueue, IModuleUser, IHandoverState
 
             lock (_gate)
             {
+                if (_stopped)
+                {
+                    return;
+                }
+
                 if (_running.Any(run => run.Item.Id == item.Id))
                 {
                     continue;
@@ -658,6 +669,11 @@ public sealed class WorkQueue : IWorkQueue, IModuleUser, IHandoverState
 
             lock (_gate)
             {
+                if (_stopped)
+                {
+                    return null;
+                }
+
                 if (ScheduleTimes.Next(schedule, Now, _time.LocalTimeZone) is not { } following)
                 {
                     store.RemoveSchedule(schedule.Id);
@@ -764,7 +780,18 @@ public sealed class WorkQueue : IWorkQueue, IModuleUser, IHandoverState
         return news;
     }
 
-    internal void AppendLog(IWorkStore store, string id, string message)
+    internal void Log(WorkRun run, string message)
+    {
+        lock (_gate)
+        {
+            if (!run.Over)
+            {
+                AppendLog(run.Store, run.Item.Id, message);
+            }
+        }
+    }
+
+    private void AppendLog(IWorkStore store, string id, string message)
     {
         store.AppendLog(id, message, Now);
     }

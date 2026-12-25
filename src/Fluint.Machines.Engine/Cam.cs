@@ -33,10 +33,14 @@ internal sealed class CamRule : Rule
     /// <summary>Nearer than this they touch.</summary>
     public const double Touching = 1e-7;
 
+    /// <summary>Places that are farther apart than the nearest by this part of its <see cref="Size" /> may touch as well before a piece of a step is over.</summary>
+    public const double Beside = 1e-3;
+
     private readonly Outline _own, _other;
     private readonly Double3 _u, _v;
     private readonly NearPlace[] _near = new NearPlace[MostPlaces];
     private (double Cos, double Sin, Double2 Shift, double Beyond) _seen = (double.NaN, 0, default, 0);
+    private (int, int)? _last;
     private int _count;
 
     public CamRule(MechanismJoint joint, Link part, Link on, Outline own, Outline other) : base(joint, part, on, 1)
@@ -127,7 +131,7 @@ internal sealed class CamRule : Rule
         }
 
         _seen = (cos, sin, shift, beyond);
-        _count = OutlineContact.Find(_own, _other, cos, sin, shift, beyond, _near);
+        _count = OutlineContact.Find(_own, _other, cos, sin, shift, beyond, _near, ref _last);
 
         Double2 Flat(Double3 way)
         {
@@ -205,7 +209,8 @@ public sealed class Outlines : IOutlines
         }
 
         var near = new NearPlace[1];
-        return OutlineContact.Find(own, other, 1, 0, default, 0, near) == 0 ? null
+        (int, int)? last = null;
+        return OutlineContact.Find(own, other, 1, 0, default, 0, near, ref last) == 0 ? null
             : new OutlineTouch(point + u * near[0].Other.X + v * near[0].Other.Y, u * -near[0].Looks.X + v * -near[0].Looks.Y, near[0].Gap);
     }
 

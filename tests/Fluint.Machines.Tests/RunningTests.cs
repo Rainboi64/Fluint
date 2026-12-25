@@ -4,9 +4,12 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Diagnostics;
+using System.Reflection;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 using Xunit;
 
 namespace Fluint.Machines.Tests;
@@ -52,6 +55,58 @@ public class RunningTests
         second.Runner.RunTo(second.Level, 3);
         second.Runner.RunTo(second.Level, 2.5);
         Assert.Equal(Values(first), Values(second));
+    }
+
+    [Fact]
+    public void AStepThatIsMuchTooLongLeavesTheWindowTimeForItself()
+    {
+        var slow = DispatchProxy.Create<ILevelScripts, SlowScripts>();
+        var steps = (SlowScripts)(object)slow;
+        using var host = new MachineHost(add: modules => modules.AddInstance(slow));
+        host.Runner.Play(host.Level);
+        var (held, began) = (TimeSpan.Zero, Stopwatch.GetTimestamp());
+        while (steps.Count < 5)
+        {
+            var (before, at) = (steps.Count, Stopwatch.GetTimestamp());
+            host.Runner.Follow(host.Level);
+            // Never two of them for one picture.
+            Assert.InRange(steps.Count - before, 0, 1);
+            held += steps.Count > before ? Stopwatch.GetElapsedTime(at) : TimeSpan.Zero;
+            Thread.Sleep(1);
+        }
+
+        // There are four breaks between five steps. A step may take 8 ms, and what was beyond that the window gets back.
+        var free = Stopwatch.GetElapsedTime(began) - held;
+        Assert.True(free > TimeSpan.FromMilliseconds(4 * (SlowScripts.Milliseconds - 8)), $"The window had {free.TotalMilliseconds} ms.");
+    }
+
+    /// <summary>Scripts of which each step takes much too long.</summary>
+    public class SlowScripts : DispatchProxy
+    {
+        public const int Milliseconds = 50;
+
+        public int Count
+        {
+            get;
+            private set;
+        }
+
+        protected override object? Invoke(MethodInfo? method, object?[]? arguments)
+        {
+            switch (method?.Name)
+            {
+                case nameof(IMover.Begin):
+                    return Array.Empty<MovingPart>();
+                case nameof(IMover.CanMove):
+                    return true;
+                case nameof(IMover.Step):
+                    Thread.Sleep(Milliseconds);
+                    Count++;
+                    return null;
+                default:
+                    return null;
+            }
+        }
     }
 
     [Fact]

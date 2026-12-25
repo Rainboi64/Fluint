@@ -30,6 +30,9 @@ public sealed class LevelRunner(ModulePacket packet) : ILevelRunner
     {
         public long At = Stopwatch.GetTimestamp();
         public double Owed;
+
+        /// <summary>Until then the window has the time for itself.</summary>
+        public long RestsUntil;
     }
 
     // Asked for late, because the movers know the runner too. One that is not there is left out.
@@ -118,7 +121,7 @@ public sealed class LevelRunner(ModulePacket packet) : ILevelRunner
         Prepare(document, movers);
         document.Motion.Continue(true);
         var clock = _clocks.GetOrCreateValue(document);
-        (clock.At, clock.Owed) = (Stopwatch.GetTimestamp(), 0);
+        (clock.At, clock.Owed, clock.RestsUntil) = (Stopwatch.GetTimestamp(), 0, 0);
     }
 
     public void Pause(LevelDocument document)
@@ -191,6 +194,11 @@ public sealed class LevelRunner(ModulePacket packet) : ILevelRunner
 
         var clock = _clocks.GetOrCreateValue(document);
         var now = Stopwatch.GetTimestamp();
+        if (now < clock.RestsUntil)
+        {
+            return;
+        }
+
         clock.Owed += Stopwatch.GetElapsedTime(clock.At, now).TotalSeconds;
         clock.At = now;
         var steps = (long)(clock.Owed / LevelMotion.TimeStep);
@@ -205,9 +213,13 @@ public sealed class LevelRunner(ModulePacket packet) : ILevelRunner
         for (; steps > 0 && stuck == null; steps--)
         {
             stuck = Advance(document, movers, ref step);
-            if (Stopwatch.GetElapsedTime(now) > LongestTurn)
+            var spent = Stopwatch.GetElapsedTime(now);
+            if (spent > LongestTurn)
             {
+                // A single step can be much too long, and nothing can end it early. As long as it held up the window beyond its turn, so long the window
+                // then goes on alone: the mouse and the camera stay usable, and the run gets slower.
                 clock.Owed = 0;
+                clock.RestsUntil = Stopwatch.GetTimestamp() + (long)((spent - LongestTurn).TotalSeconds * Stopwatch.Frequency);
                 break;
             }
         }

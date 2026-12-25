@@ -176,6 +176,7 @@ public class LifetimeTests
         {
             await release.Task;
             work.ReportProgress(100);
+            work.Log("still here");
             finished.SetResult();
             return "too late";
         });
@@ -196,6 +197,27 @@ public class LifetimeTests
         var item = bench.Queue.Get(job.Id);
         Assert.Equal(WorkState.Waiting, item.State);
         Assert.Null(item.Progress);
+        Assert.DoesNotContain(bench.Queue.Logs(job.Id), line => line.Message == "still here");
+    }
+
+    [Fact]
+    public async Task AStoppedQueue_ChangesNothingInItsStore()
+    {
+        using var bench = new Bench();
+        bench.Handle("tick", _ => null);
+        bench.Queue.Schedule(new WorkSchedule
+        {
+            Id = "tick", Every = TimeSpan.FromMinutes(1), Request = Bench.Request("tick")
+        });
+        var delayed = bench.Add("tick", null, request => request with { Delay = TimeSpan.FromMinutes(1) });
+        await bench.Queue.StopAsync(TimeSpan.FromSeconds(5));
+        bench.Clock.Advance(TimeSpan.FromHours(1));
+
+        // What the loop does when it was already looking for work at the moment the queue was stopped.
+        bench.Step();
+
+        var item = Assert.Single(bench.Queue.List(new WorkQuery()).Items);
+        Assert.Equal((delayed.Id, WorkState.Delayed), (item.Id, item.State));
     }
 
     [Fact]

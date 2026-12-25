@@ -42,6 +42,12 @@ internal sealed partial class Pushes
     // In metres or radians per second.
     private const double Enough = 1e-10;
 
+    // Closer than this, in metres or radians per second, all rows are where they were before.
+    private const double Same = 1e-7;
+
+    // The cubes of the sizes of all tables that were solved, added up: about three milliseconds.
+    private const long MuchWork = 10_000_000;
+
     // In newtons, at one point. Only what an exact motor presses against something that cannot move gets there, and nothing would stop it.
     private const double Hardest = 1e9;
 
@@ -105,6 +111,14 @@ internal sealed partial class Pushes
     private Row[] _rows = new Row[64];
     private (Double3 Speed, Double3 Turning)[] _things = [];
     private double[] _table = [], _right = [];
+
+    // What _rows get faster by a push in each other, from Between, or NaN when nobody has asked yet: it stays the same as long as the same rows are solved.
+    private double[] _between = [];
+    private (int Row, double First, double Second)[] _columns = [];
+
+    // How far each row was from what it should be at an earlier round. The pushes themselves can go on wandering between points that share a weight.
+    private double[] _seen = [];
+    private long _work;
     private int _count;
 
     // The first of the three rows of each point, or -1 when it does not matter.
@@ -182,9 +196,17 @@ internal sealed partial class Pushes
             }
         }
 
-        if (!IsFree(machines) || !SolveTogether(things))
+        if (_count <= MostAtOnce)
         {
-            Solve(things);
+            _between = _between.Length >= _count * _count ? _between : new double[RoomFor(_count) * RoomFor(_count)];
+            _between.AsSpan(0, _count * _count).Fill(double.NaN);
+        }
+
+        var isFree = IsFree(machines);
+        if (!isFree || !SolveTogether(things))
+        {
+            // What is joined to the level has fewer points that share a weight, so there it is only looked for circles when it gets expensive.
+            Solve(things, isFree ? 0 : MuchWork);
         }
 
         for (var i = 0; i < things.Length; i++)
@@ -376,7 +398,7 @@ internal sealed partial class Pushes
         var ways = machine.Mechanism.Ways.Length;
         var slope = ways <= 128 ? stackalloc double[ways] : new double[ways];
         var push = ways <= 128 ? stackalloc double[ways] : new double[ways];
-        var count = cam.Look(cam.Size * 1e-3);
+        var count = cam.Look(cam.Size * CamRule.Beside);
         for (var i = 0; i < count; i++)
         {
             ref var row = ref Add();
@@ -736,8 +758,13 @@ internal sealed partial class Pushes
         }
     }
 
-    private void Solve(ReadOnlySpan<TouchingThing> things)
+    /// <param name="things">What touches the machines.</param>
+    /// <param name="patience">How much work it does before it looks whether it goes in circles.</param>
+    private void Solve(ReadOnlySpan<TouchingThing> things, long patience)
     {
+        _seen = _seen.Length >= _count ? _seen : new double[_count * 2];
+        _work = 0;
+        var (atOnce, compared) = (_count <= MostAtOnce, 0);
         for (var round = 0; round < MostRounds; round++)
         {
             var change = Round(things);
@@ -747,10 +774,45 @@ internal sealed partial class Pushes
             }
 
             Round(things);
-            if (_count <= MostAtOnce)
+            if (!atOnce)
             {
-                AtOnce(things);
+                continue;
             }
+
+            AtOnce(things);
+            if (round > 0 && _work > patience && IsWhereItWas())
+            {
+                atOnce = false;
+            }
+            else if (round == compared)
+            {
+                // Twice as late each time, so that a circle of any length is found.
+                compared = round * 2 + 1;
+                Remember();
+            }
+        }
+    }
+
+    // Several things that are wedged between each other can have no answer in which all friction is right. Then solving at once always comes back to the same pushes, each time with
+    // the same row wrong. The rounds that are left spread that over all rows instead.
+    private bool IsWhereItWas()
+    {
+        for (var i = 0; i < _count; i++)
+        {
+            if (_rows[i].Ease > 0 && Math.Abs(Missing(_rows[i]) - _seen[i]) > Same)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void Remember()
+    {
+        for (var i = 0; i < _count; i++)
+        {
+            _seen[i] = Missing(_rows[i]);
         }
     }
 
@@ -815,6 +877,7 @@ internal sealed partial class Pushes
 
         for (var tries = _free.Count; tries > 0 && _free.Count > 0; tries--)
         {
+            _work += (long)_free.Count * _free.Count * _free.Count;
             SolveFree(things);
             // How far it can go.
             var (part, first) = (1.0, -1);
@@ -864,13 +927,31 @@ internal sealed partial class Pushes
         }
     }
 
-    // Gaussian elimination with pivoting. Something on four feet has more pushes than equations; a hint of softness chooses one of the answers.
+    // More than is needed now, because rows come one by one, but never more than there can be: large tables make the memory be cleaned up in the middle of a step.
+    private static int RoomFor(int size)
+    {
+        return Math.Min(MostAtOnce, size * 2);
+    }
+
+    private double KnownBetween(Span<double> line, int row, int pushed, ReadOnlySpan<TouchingThing> things)
+    {
+        ref var known = ref line[pushed];
+        if (double.IsNaN(known))
+        {
+            known = Between(_rows[row], _rows[pushed], things);
+        }
+
+        return known;
+    }
+
+    // Something on four feet has more pushes than equations; a hint of softness chooses one of the answers.
     private void SolveFree(ReadOnlySpan<TouchingThing> things)
     {
         var size = _free.Count;
         if (_right.Length < size)
         {
-            (_table, _right) = (new double[size * 2 * (size * 2)], new double[size * 2]);
+            var room = RoomFor(size);
+            (_table, _right) = (new double[room * room], new double[room]);
         }
 
         for (var i = 0; i < _count; i++)
@@ -878,75 +959,39 @@ internal sealed partial class Pushes
             _rows[i].Step = 0;
         }
 
+        // The rows are large, so what is needed of them for each number of the table is put side by side.
+        _columns = _columns.Length >= size ? _columns : new (int, double, double)[size * 2];
+        var columns = _columns.AsSpan(0, size);
+        for (var j = 0; j < size; j++)
+        {
+            var other = _free[j];
+            columns[j] = _rows[other].IsContact ? (other, _rows[other + 1].Slides * _rows[other + 1].Grip, _rows[other + 2].Slides * _rows[other + 2].Grip) : (other, 0, 0);
+        }
+
         var table = _table.AsSpan(0, size * size);
         var right = _right.AsSpan(0, size);
         for (var i = 0; i < size; i++)
         {
-            ref readonly var row = ref _rows[_free[i]];
+            var own = _free[i];
+            var line = _between.AsSpan(own * _count, _count);
+            ref readonly var row = ref _rows[own];
             right[i] = -Missing(row);
             for (var j = 0; j < size; j++)
             {
-                table[i * size + j] = Between(row, _rows[_free[j]], things);
                 // What slides on a contact is pushed harder when the contact is.
-                for (var k = 1; k <= 2 && _rows[_free[j]].IsContact; k++)
-                {
-                    ref readonly var sliding = ref _rows[_free[j] + k];
-                    if (sliding.Slides != 0)
-                    {
-                        table[i * size + j] += Between(row, sliding, things) * (sliding.Slides * sliding.Grip);
-                    }
-                }
+                var (other, first, second) = columns[j];
+                var number = KnownBetween(line, own, other, things);
+                number = first == 0 ? number : number + KnownBetween(line, own, other + 1, things) * first;
+                table[i * size + j] = second == 0 ? number : number + KnownBetween(line, own, other + 2, things) * second;
             }
 
             table[i * size + i] += row.Soft + row.Ease * 1e-10;
         }
 
-        for (var k = 0; k < size; k++)
+        Elimination.Solve(table, right, size);
+        for (var i = 0; i < size; i++)
         {
-            var best = k;
-            for (var i = k + 1; i < size; i++)
-            {
-                best = Math.Abs(table[i * size + k]) > Math.Abs(table[best * size + k]) ? i : best;
-            }
-
-            if (best != k)
-            {
-                for (var j = k; j < size; j++)
-                {
-                    (table[k * size + j], table[best * size + j]) = (table[best * size + j], table[k * size + j]);
-                }
-
-                (right[k], right[best]) = (right[best], right[k]);
-            }
-
-            var pivot = table[k * size + k];
-            for (var i = k + 1; i < size && pivot != 0; i++)
-            {
-                var factor = table[i * size + k] / pivot;
-                if (factor == 0)
-                {
-                    continue;
-                }
-
-                for (var j = k + 1; j < size; j++)
-                {
-                    table[i * size + j] -= factor * table[k * size + j];
-                }
-
-                right[i] -= factor * right[k];
-            }
-        }
-
-        for (var i = size - 1; i >= 0; i--)
-        {
-            var sum = right[i];
-            for (var j = i + 1; j < size; j++)
-            {
-                sum -= table[i * size + j] * _rows[_free[j]].Step;
-            }
-
-            var step = table[i * size + i] != 0 ? sum / table[i * size + i] : 0;
-            _rows[_free[i]].Step = double.IsFinite(step) ? step : 0;
+            _rows[_free[i]].Step = right[i];
         }
 
         for (var i = 0; i < _count; i++)

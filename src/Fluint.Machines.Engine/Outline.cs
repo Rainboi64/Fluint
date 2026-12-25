@@ -7,10 +7,52 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 
 namespace Fluint.Machines.Engine;
+
+/// <summary>Directions in a plane, as one bit for each 64th of a turn. So it takes a moment to see whether two pieces cannot look at each other.</summary>
+internal readonly record struct Ways(ulong Bits)
+{
+    private const int Count = 64;
+
+    /// <summary>All directions from one on, counter-clockwise. What lies near the end of a 64th also has the next, because <see cref="OutlinePiece.Looks" /> is not strict.</summary>
+    public static Ways Between(Double2 from, double turn)
+    {
+        const double nearly = 1e-6;
+        var (first, last) = (Part(Math.Atan2(from.Y, from.X) - nearly), Part(Math.Atan2(from.Y, from.X) + turn + nearly));
+        return new Ways(last - first >= Count - 1 ? ulong.MaxValue : BitOperations.RotateLeft((1UL << (last - first + 1)) - 1, first));
+    }
+
+    /// <summary>How far something has to be turned so that it looks straight against where it would look without this turn, for <see cref="Turned" />.</summary>
+    public static int Against(double cos, double sin)
+    {
+        return Part(Math.Atan2(-sin, -cos));
+    }
+
+    /// <summary>All of them turned by a number of parts and by one more, because an angle is somewhere between two of them.</summary>
+    public Ways Turned(int parts)
+    {
+        return new Ways(BitOperations.RotateLeft(Bits, parts) | BitOperations.RotateLeft(Bits, parts + 1));
+    }
+
+    public bool Meets(Ways other)
+    {
+        return (Bits & other.Bits) != 0;
+    }
+
+    public static Ways operator |(Ways a, Ways b)
+    {
+        return new Ways(a.Bits | b.Bits);
+    }
+
+    private static int Part(double angle)
+    {
+        return (int)Math.Floor(angle * (Count / Math.Tau));
+    }
+}
 
 /// <summary>
 ///     A piece of an outline. A bow has the same middle and the same radius all along; a corner is a bow without a radius that looks into all directions between its
@@ -26,6 +68,9 @@ namespace Fluint.Machines.Engine;
 internal readonly record struct OutlinePiece(Double2 Middle, double Radius, Double2 From, Double2 To, double Turn, Double2 Center, double Reach)
 {
     public bool IsLine => Turn < 0;
+
+    /// <summary>Roughly into which directions it looks, see <see cref="Ways" />. Never too few.</summary>
+    public Ways Facing { get; } = Turn < 0 ? Ways.Between(From, 0) : Ways.Between(From, Turn);
 
     /// <summary>Whether it looks into a direction somewhere.</summary>
     public bool Looks(Double2 way)
@@ -69,6 +114,14 @@ internal readonly record struct OutlinePiece(Double2 Middle, double Radius, Doub
     }
 }
 
+/// <summary>Pieces next to each other.</summary>
+/// <param name="First">The first of them.</param>
+/// <param name="Count">How many.</param>
+/// <param name="Center">The middle of a circle around them.</param>
+/// <param name="Reach">The radius of that circle.</param>
+/// <param name="Facing">Into which directions any of them looks.</param>
+internal readonly record struct OutlineGroup(int First, int Count, Double2 Center, double Reach, Ways Facing);
+
 /// <summary>What one sees of blocks when they are cut by a plane, and round where they are meant to be round.</summary>
 /// <remarks>
 ///     <para>
@@ -89,7 +142,7 @@ internal sealed class Outline
 
     private const double Shortest = 1e-7;
 
-    private Outline(OutlinePiece[] pieces, (int First, int Count, Double2 Center, double Reach)[] groups, Double2[][] around, double bulge)
+    private Outline(OutlinePiece[] pieces, OutlineGroup[] groups, Double2[][] around, double bulge)
     {
         (Pieces, Groups, Around, Bulge) = (pieces, groups, around, bulge);
         var middle = groups.Aggregate(new Double2(0, 0), (sum, group) => sum + group.Center) * (1.0 / groups.Length);
@@ -98,8 +151,8 @@ internal sealed class Outline
 
     public OutlinePiece[] Pieces { get; }
 
-    /// <summary>Pieces next to each other and a circle around them, so that most of them need not be looked at.</summary>
-    public (int First, int Count, Double2 Center, double Reach)[] Groups { get; }
+    /// <summary>Its pieces in groups, so that most of them need not be looked at.</summary>
+    public OutlineGroup[] Groups { get; }
 
     /// <summary>Points on it, close to each other, for finding out what is inside. One row for each closed line.</summary>
     public Double2[][] Around { get; }
@@ -130,7 +183,7 @@ internal sealed class Outline
     public static Outline? Of(IEnumerable<(Solid Solid, Pose Pose)> blocks, Double3 point, Double3 u, Double3 v)
     {
         var pieces = new List<OutlinePiece>();
-        var groups = new List<(int, int, Double2, double)>();
+        var groups = new List<OutlineGroup>();
         var around = new List<Double2[]>();
         var bulge = 0.0;
         foreach (var (solid, pose) in blocks)
@@ -144,7 +197,7 @@ internal sealed class Outline
                 {
                     var own = pieces.Skip(i).Take(Parts * 2).ToList();
                     var center = own.Aggregate(new Double2(0, 0), (sum, piece) => sum + piece.Center) * (1.0 / own.Count);
-                    groups.Add((i, own.Count, center, own.Max(piece => (piece.Center - center).Length + piece.Reach)));
+                    groups.Add(new OutlineGroup(i, own.Count, center, own.Max(piece => (piece.Center - center).Length + piece.Reach), own.Aggregate(default(Ways), (all, piece) => all | piece.Facing)));
                 }
             }
         }

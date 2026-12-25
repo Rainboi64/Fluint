@@ -165,7 +165,13 @@ internal sealed class Mechanism
     /// <summary>Puts all links where the numbers say.</summary>
     public void Place()
     {
-        foreach (var link in Links)
+        Place(Links);
+    }
+
+    // Only these, each after the one it hangs on.
+    private void Place(Link[] links)
+    {
+        foreach (var link in links)
         {
             var parent = link.Parent!.Motion;
             if (link.Way is not { } way)
@@ -282,6 +288,8 @@ internal sealed class Mechanism
             _values[sum.Way] = value;
         }
 
+        // Then each group of rules only moves what hangs on its own numbers.
+        Place();
         foreach (var block in schedule.Blocks)
         {
             if (!Solve(schedule, block))
@@ -290,7 +298,6 @@ internal sealed class Mechanism
             }
         }
 
-        Place();
         foreach (var rule in schedule.Checks)
         {
             Grow(ref _b, rule.Count);
@@ -344,7 +351,11 @@ internal sealed class Mechanism
         var best = double.PositiveInfinity;
         for (var tries = 0; tries < MostTries; tries++)
         {
-            Place();
+            if (tries > 0)
+            {
+                Place(block.Links);
+            }
+
             Grow(ref _b, rows);
             var row = 0;
             foreach (var rule in block.Rules)
@@ -390,7 +401,7 @@ internal sealed class Mechanism
 
             if (step <= Exact + LargestValue(block) * 4e-16)
             {
-                Place();
+                Place(block.Links);
                 return wrong <= Acceptable && IsNear(block);
             }
         }

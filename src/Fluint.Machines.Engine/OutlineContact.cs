@@ -37,58 +37,104 @@ internal static class OutlineContact
     /// <param name="shift">Where the origin of the first one is, seen from the second.</param>
     /// <param name="beyond">Also places that are farther apart than the nearest by this.</param>
     /// <param name="into">Gets the places as the second outline sees them. No more than fit.</param>
+    /// <param name="last">Where it was the last time, or null. It is only quicker with it: what is found is the same without. Gets where it is now.</param>
     /// <returns>How many.</returns>
-    public static int Find(Outline own, Outline other, double cos, double sin, Double2 shift, double beyond, Span<NearPlace> into)
+    public static int Find(Outline own, Outline other, double cos, double sin, Double2 shift, double beyond, Span<NearPlace> into, ref (int Own, int Other)? last)
     {
-        var (count, best) = (0, double.PositiveInfinity);
         // What is inside is as far from the surface as it is deep.
-        var around = beyond + Math.Min(own.Size, other.Size) * Deep;
-        foreach (var group in own.Groups)
+        var deep = Math.Min(own.Size, other.Size) * Deep;
+        var around = beyond + deep;
+        // Two pieces only touch where they look at each other. That leaves out nearly all, and costs less than their distance.
+        var turned = Ways.Against(cos, sin);
+        var (count, best, limit, most) = (0, double.PositiveInfinity, double.PositiveInfinity, deep);
+        (int, int)? place = null;
+        if (last is var (before, there))
         {
-            var center = Placed(group.Center);
-            foreach (var there in other.Groups)
+            // It has hardly moved since then. What is found there says at once what is too far away, so that the rest is quick.
+            for (var side = -1; side <= 1; side++)
             {
-                if (IsFar(center, group.Reach, there.Center, there.Reach, Math.Max(best, 0) + around))
-                {
-                    continue;
-                }
-
-                for (var i = group.First; i < group.First + group.Count; i++)
-                {
-                    ref readonly var piece = ref own.Pieces[i];
-                    var middle = Placed(piece.Center);
-                    if (IsFar(middle, piece.Reach, there.Center, there.Reach, Math.Max(best, 0) + around))
-                    {
-                        continue;
-                    }
-
-                    var placed = piece with { Middle = Placed(piece.Middle), From = Turned(piece.From), To = piece.IsLine ? Placed(piece.To) : Turned(piece.To) };
-                    for (var j = there.First; j < there.First + there.Count; j++)
-                    {
-                        ref readonly var against = ref other.Pieces[j];
-                        if (IsFar(middle, piece.Reach, against.Center, against.Reach, Math.Max(best, 0) + around))
-                        {
-                            continue;
-                        }
-
-                        for (var side = 0; side < 2; side++)
-                        {
-                            if (Between(placed, against, side == 1) is { } found && found.Gap <= best + beyond && IsReal(found))
-                            {
-                                Enter(found, into);
-                            }
-                        }
-                    }
-                }
+                Compare(before, (there + side + other.Groups.Length) % other.Groups.Length, into);
             }
+
+            (count, limit, best) = (0, best, double.PositiveInfinity);
         }
 
+        All(into);
+        if (count == 0)
+        {
+            // Deeper in each other than anything that rides on something.
+            (limit, most) = (double.PositiveInfinity, double.PositiveInfinity);
+            All(into);
+        }
+
+        last = place;
         while (count > 0 && into[count - 1].Gap > best + beyond)
         {
             count--;
         }
 
         return count;
+
+        void All(Span<NearPlace> into)
+        {
+            for (var i = 0; i < own.Groups.Length; i++)
+            {
+                for (var j = 0; j < other.Groups.Length; j++)
+                {
+                    Compare(i, j, into);
+                }
+            }
+        }
+
+        void Compare(int ownGroup, int otherGroup, Span<NearPlace> into)
+        {
+            ref readonly var group = ref own.Groups[ownGroup];
+            ref readonly var there = ref other.Groups[otherGroup];
+            if (!group.Facing.Turned(turned).Meets(there.Facing) || IsFar(Placed(group.Center), group.Reach, there.Center, there.Reach, Farthest()))
+            {
+                return;
+            }
+
+            for (var i = group.First; i < group.First + group.Count; i++)
+            {
+                ref readonly var piece = ref own.Pieces[i];
+                var opposite = piece.Facing.Turned(turned);
+                if (!opposite.Meets(there.Facing))
+                {
+                    continue;
+                }
+
+                var middle = Placed(piece.Center);
+                if (IsFar(middle, piece.Reach, there.Center, there.Reach, Farthest()))
+                {
+                    continue;
+                }
+
+                var placed = piece with { Middle = Placed(piece.Middle), From = Turned(piece.From), To = piece.IsLine ? Placed(piece.To) : Turned(piece.To) };
+                for (var j = there.First; j < there.First + there.Count; j++)
+                {
+                    ref readonly var against = ref other.Pieces[j];
+                    if (!opposite.Meets(against.Facing) || IsFar(middle, piece.Reach, against.Center, against.Reach, Farthest()))
+                    {
+                        continue;
+                    }
+
+                    for (var side = 0; side < 2; side++)
+                    {
+                        if (Between(placed, against, side == 1) is { } found && found.Gap <= best + beyond && found.Gap >= -most && IsReal(found))
+                        {
+                            place = found.Gap < best ? (ownGroup, otherGroup) : place;
+                            Enter(found, into);
+                        }
+                    }
+                }
+            }
+        }
+
+        double Farthest()
+        {
+            return Math.Max(Math.Min(best, limit), 0) + around;
+        }
 
         Double2 Turned(Double2 way)
         {
@@ -101,43 +147,43 @@ internal static class OutlineContact
         }
 
         // On the far side of a thin wall the two look at each other as well.
-        bool IsReal(NearPlace place)
+        bool IsReal(NearPlace one)
         {
-            if (place.Gap > -Math.Max(Shallow, 2 * (own.Bulge + other.Bulge)))
+            if (one.Gap > -Math.Max(Shallow, 2 * (own.Bulge + other.Bulge)))
             {
                 return true;
             }
 
-            var back = place.Other - shift;
-            return other.IsInside(place.Own) && own.IsInside(new Double2(back.X * cos + back.Y * sin, back.Y * cos - back.X * sin));
+            var back = one.Other - shift;
+            return other.IsInside(one.Own) && own.IsInside(new Double2(back.X * cos + back.Y * sin, back.Y * cos - back.X * sin));
         }
 
-        void Enter(NearPlace place, Span<NearPlace> into)
+        void Enter(NearPlace one, Span<NearPlace> into)
         {
             const double same = 1e-7;
-            best = Math.Min(best, place.Gap);
+            best = Math.Min(best, one.Gap);
             for (var i = 0; i < count; i++)
             {
                 // The end of one piece is the beginning of the next.
-                if ((into[i].Own - place.Own).Length < same && (into[i].Looks - place.Looks).Length < 1e-6)
+                if ((into[i].Own - one.Own).Length < same && (into[i].Looks - one.Looks).Length < 1e-6)
                 {
-                    into[i] = place.Gap < into[i].Gap ? place : into[i];
+                    into[i] = one.Gap < into[i].Gap ? one : into[i];
                     return;
                 }
             }
 
-            if (count == into.Length && place.Gap >= into[count - 1].Gap)
+            if (count == into.Length && one.Gap >= into[count - 1].Gap)
             {
                 return;
             }
 
             var at = count < into.Length ? count++ : count - 1;
-            for (; at > 0 && into[at - 1].Gap > place.Gap; at--)
+            for (; at > 0 && into[at - 1].Gap > one.Gap; at--)
             {
                 into[at] = into[at - 1];
             }
 
-            into[at] = place;
+            into[at] = one;
         }
     }
 

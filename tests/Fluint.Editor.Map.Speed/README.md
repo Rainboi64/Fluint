@@ -113,6 +113,13 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --free 1 
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --steps --level samples/machines/cart-with-a-motor.json --seconds 11
 ```
 
+`--then` changes the level first, for example the speed of a motor. `--numbers` writes all digits of every joint and part after each step into a file. Two builds calculate the same when `cmp` finds no difference between their files:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --steps --level samples/machines/four-pistons.json --seconds 2 \
+    --then '[{"op": "set_motor", "joint": "crank", "speed": 1200}]' --numbers after.txt
+```
+
 [Combining blocks](../../docs/articles/combine.md): how long holes, join, overlap and subtract take, each the middle of several times:
 
 ```bash

@@ -15,11 +15,16 @@ namespace Fluint.Editor.Map.Speed;
 /// <summary>Times each step of a level that runs, without drawing it: a line for each second of its own clock. It runs once before, because .NET is still translating then.</summary>
 internal static class StepTimes
 {
-    public static void Run(string backend, string operations, string name, int seconds)
+    public static void Run(string backend, string operations, string name, int seconds, string? then = null, string? numbers = null)
     {
         using var lab = new Lab(backend);
         lab.Session.Grid = lab.Session.Grid with { Snap = false };
         lab.Do(operations);
+        if (then != null)
+        {
+            lab.Do(then);
+        }
+
         var (runner, report) = (lab.Get<ILevelRunner>(), lab.Get<IMachines>().Inspect(lab.Document));
         Console.WriteLine($"{name}: {report.Parts} moving parts in machines, {report.Free} machines are free, {lab.Get<ILooseThings>().Inspect(lab.Document).Things} loose things"
 #if DEBUG
@@ -30,6 +35,7 @@ internal static class StepTimes
         runner.Stop(lab.Document);
         runner.RunTo(lab.Document, 0);
         var (step, all) = (0, new List<double>());
+        using var file = numbers == null ? null : new StreamWriter(numbers);
         for (var second = 1; second <= seconds; second++)
         {
             var times = new List<double>();
@@ -38,6 +44,7 @@ internal static class StepTimes
                 var start = Stopwatch.GetTimestamp();
                 runner.RunTo(lab.Document, ++step * LevelMotion.TimeStep);
                 times.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                Write(file, lab.Document.Motion);
             }
 
             all.AddRange(times);
@@ -77,6 +84,27 @@ internal static class StepTimes
         {
             text.Append(", ").Append(operation.ToString(CultureInfo.InvariantCulture));
         }
+    }
+
+    // All digits of what each joint and each moving part does, to compare two builds.
+    private static void Write(StreamWriter? file, LevelMotion motion)
+    {
+        if (file == null)
+        {
+            return;
+        }
+
+        foreach (var joint in motion.Joints.Values)
+        {
+            file.Write(FormattableString.Invariant($"{joint.Value:R} {joint.Rate:R} {joint.Forces?.Load ?? 0:R} "));
+        }
+
+        foreach (var part in motion.Parts)
+        {
+            file.Write(FormattableString.Invariant($"{part.Motion.Shift.X:R} {part.Motion.Shift.Y:R} {part.Motion.Shift.Z:R} "));
+        }
+
+        file.WriteLine();
     }
 
     private static string Say(List<double> times)

@@ -39,6 +39,10 @@ public sealed class SqliteDatabase : IDisposable
     private readonly string _connectionString;
     private readonly string _readOnlyConnectionString;
     private readonly Lock _writeGate = new();
+
+    // Guards the two fields below. An object and not a Lock, because Dispose waits on it.
+    private readonly object _usersGate = new();
+    private int _users;
     private bool _disposed;
 
     // Only set for an in-memory database, which exists for as long as this connection is open.
@@ -154,13 +158,13 @@ public sealed class SqliteDatabase : IDisposable
     public T Read<T>(Func<SqliteConnection, T> query)
     {
         ArgumentNullException.ThrowIfNull(query);
-        ObjectDisposedException.ThrowIf(_disposed, this);
 
         if (_memory is not null)
         {
             return Write(query);
         }
 
+        using var use = Use();
         using var connection = OpenConnection();
         // "Deferred" takes no lock until the first statement runs, and then only a read lock.
         using var transaction = connection.BeginTransaction(deferred: true);
@@ -188,7 +192,6 @@ public sealed class SqliteDatabase : IDisposable
     public T Write<T>(Func<SqliteConnection, T> work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        ObjectDisposedException.ThrowIf(_disposed, this);
 
         if (_writeGate.IsHeldByCurrentThread)
         {
@@ -198,12 +201,12 @@ public sealed class SqliteDatabase : IDisposable
                 "Write was called from inside another Write on the same database. Do all the work in one call.");
         }
 
+        using var use = Use();
+
         lock (_writeGate)
         {
             if (_memory is not null)
             {
-                // Again, now that it is this thread's turn: Dispose closes the connection under the same lock.
-                ObjectDisposedException.ThrowIf(_disposed, this);
                 return InTransaction(_memory, work);
             }
 
@@ -239,7 +242,7 @@ public sealed class SqliteDatabase : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxRows, 1);
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        using var use = Use();
 
         if (_memory is not null)
         {
@@ -297,27 +300,63 @@ public sealed class SqliteDatabase : IDisposable
     ///     Closes the pooled connections. The last one to close merges the write-ahead log into the main file
     ///     and removes the <c>-wal</c> and <c>-shm</c> files.
     /// </summary>
+    /// <remarks>
+    ///     Waits for the reads and writes other threads are in the middle of; from then on nothing touches the
+    ///     file, so it can be moved or deleted. Must not be called from inside a read or a write.
+    /// </remarks>
     public void Dispose()
     {
-        if (_disposed)
+        lock (_usersGate)
         {
-            return;
-        }
+            if (_disposed)
+            {
+                return;
+            }
 
-        _disposed = true;
+            _disposed = true;
+
+            while (_users > 0)
+            {
+                Monitor.Wait(_usersGate);
+            }
+        }
 
         if (_memory is not null)
         {
-            lock (_writeGate)
-            {
-                _memory.Dispose();
-            }
-
+            _memory.Dispose();
             return;
         }
 
         using var connection = new SqliteConnection(_connectionString);
         SqliteConnection.ClearPool(connection);
+    }
+
+    /// <summary>
+    ///     Counts the caller among those <see cref="Dispose" /> waits for, until the result is disposed.
+    /// </summary>
+    private User Use()
+    {
+        lock (_usersGate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _users++;
+        }
+
+        return new User(this);
+    }
+
+    private readonly struct User(SqliteDatabase database) : IDisposable
+    {
+        public void Dispose()
+        {
+            lock (database._usersGate)
+            {
+                if (--database._users == 0)
+                {
+                    Monitor.PulseAll(database._usersGate);
+                }
+            }
+        }
     }
 
     private void Initialize(DatabaseSchema schema)

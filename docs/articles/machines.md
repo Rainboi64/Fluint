@@ -18,7 +18,7 @@ There is a tool for each thing. They are at the left side of the 3D view, in the
 | **Hinge** | a wheel or a bar | it turns freely |
 | **Slider** | a box | it slides freely |
 | **Spring** | a box or a bar | pulls it back to where it is now |
-| **Loose** | anything | it [falls](loose-things.md); a second click lets it stand still again. On what carries a machine, the [whole machine](#free-machines) falls and rolls |
+| **Loose** | anything | it [falls](loose-things.md); a second click lets it stand still again. On any part of a machine it means what carries that machine: the [whole machine](#free-machines) falls and rolls. Scroll to take only the part. The hint says before the click what will fall |
 | **Cable** | one end, then the other | ties them together. Around a wheel that turns it does not slip |
 | **Gears** | one wheel, then the other | they turn each other. What turns on nothing yet gets a hinge |
 | **Cam** | what rides, then what pushes it | it [rides on the outline](#cams) of the other one. What turns or slides on nothing yet gets its joint |
@@ -127,7 +127,7 @@ A script or a program that sets the speed of a motor does not make it stronger. 
 
 ![It has gone over the bump and into the pile, and some of the crates lie on it](images/free-crash.png)
 
-**Mark what carries a machine as [loose](loose-things.md), and all of it falls, tips and rolls.** What carries it is the part that the joints sit on and that no joint moves itself: the bed of a cart, not its wheels. There is no other switch. As long as it is not marked it stands still, and the wheels only spin in the air. `machine-status` and the panel "Machine" say that then, and what to mark (`stands_still`).
+**Mark what carries a machine as [loose](loose-things.md), and all of it falls, tips and rolls.** What carries it is the part that the joints sit on and that no joint moves itself: the bed of a cart, not its wheels. There is no other switch. The tool **Loose** finds it by itself, whichever part you point at. As long as it is not marked it stands still, and the wheels only spin in the air. `machine-status` and the panel "Machine" say that then, and what to mark (`stands_still`).
 
 - The joints stay as exact as in any other machine: a wheel never leaves its axle, however hard the hit.
 - Its parts touch the level, surfaces, loose things and other machines, with the friction and the bounciness of their [materials](loose-things.md#how-heavy-how-smooth-how-bouncy). Parts of the same machine do not touch each other.
@@ -240,7 +240,7 @@ A hinge with `on` but without `at` and `axis` goes where both parts have somethi
 
 An engine with 13 moving parts and 21 joints takes about a second for this.
 
-`samples/machines/engine.json` is the engine above as operations for `level-edit`, `samples/machines/two-winches.json` the two winches, `samples/machines/springs-and-flywheel.json` the springs and the flywheel, `samples/machines/cam-shaft.json` the cams, and `samples/machines/cart-on-a-hill.json` and `samples/machines/cart-with-a-motor.json` the two [free machines](#free-machines).
+`samples/machines/engine.json` is the engine above as operations for `level-edit`, `samples/machines/two-winches.json` the two winches, `samples/machines/springs-and-flywheel.json` the springs and the flywheel, `samples/machines/cam-shaft.json` the cams, `samples/machines/four-pistons.json` an engine with four pistons, eight valves on cams and springs, and `samples/machines/cart-on-a-hill.json` and `samples/machines/cart-with-a-motor.json` the two [free machines](#free-machines).
 
 ## For code
 
@@ -299,7 +299,7 @@ A spring is not among them, because it has no limit and nothing sudden. It is on
 
 ### Cams
 
-The plane cuts both blocks. Where [the shading](view-looks.md#what-is-round) sees something round, the cut becomes a smooth curve through the corners: a circle where they lie on one, else a curve whose bend changes evenly too. (*A cubic spline, cut into pairs of bows.*) So an outline has only straight lines, bows and corners, and where two of those are nearest to each other has a formula. Nothing is searched for step by step.
+The plane cuts both blocks. Where [the shading](view-looks.md#what-is-round) sees something round, the cut becomes a smooth curve through the corners: a circle where they lie on one, else a curve whose bend changes evenly too. (*A cubic spline, cut into pairs of bows.*) So an outline has only straight lines, bows and corners, and where two of those are nearest to each other has a formula. Nothing is searched for step by step. A cam begins where it touched last time, and leaves out all pieces that look the other way or are farther away than what it has found already. The answer is the same as if it had compared all of them.
 
 Without weight, "they touch" is one more equation between the numbers of the joints. With weight it is a push that can only be 0 or more, and it is found together with the stops and the weak motors. So the part lifts off by itself, exactly when it would have to be pulled.
 
@@ -328,6 +328,8 @@ Loose things that touch such a machine go along with it piece by piece. Among th
 | A free machine with four wheels and two motors, on a floor | 4 | 0.22 ms |
 | Ten of them | 4 | 2.1 ms |
 | One of them that pushes 50 crates | 4 | 2.8 ms |
+
+The engine with four pistons, eight valves on cams and their springs (`samples/machines/four-pistons.json`) takes 0.9 ms a step at 30 to 120 turns a minute, 3.6 ms at 600 and 6.2 ms at 1200.
 
 (On an Apple computer, release build.)
 
@@ -394,7 +396,7 @@ So a library is the wrong tool for machines and the right one for [loose things]
 ## What it does not do yet
 
 - Parts of one machine do not touch each other, except where a cam says so. A machine that is joined to the level touches only loose things and free machines, not the level.
-- A free machine that pushes into a heap touches so much at once that a step can take several times as long, and single ones up to 50 ms.
+- A free machine that pushes into a heap touches so much at once that a step can take ten times as long as before. A cart in fifty crates takes 3 ms, and 6 ms in the moment of the hit. With more than 53 points at once the pushes are only found nearly.
 - What rides on a cam has no friction there, does not bounce, and touches in one plane only.
 - Nothing bends or breaks. Springs are only in joints.
 - A stack of more than twelve things on a machine is not felt all at once: the ones further away are felt a quarter of a step later.

@@ -98,7 +98,7 @@ internal sealed class WorkRun(WorkQueue queue, IWorkStore store, WorkItem claim,
     public void Log(string message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        queue.AppendLog(store, claim.Id, message);
+        queue.Log(this, message);
     }
 
     public IReadOnlyList<WorkItem> Children()

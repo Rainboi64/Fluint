@@ -45,7 +45,7 @@ public sealed class LooseTool(IMachines? machines = null, ILocalizationManager? 
         return RoleOf(context.Document, thing) switch
         {
             Role.Carries => Texts.Text("hint.loose.carries", "{0}   Click: the whole machine is free, it falls and rolls with all that is joined to it{1}", name, more),
-            Role.Joined => Texts.Text("hint.loose.joined", "{0}   Click: its machine feels its weight. To let all of it roll, click what carries it{1}", name, more),
+            Role.Joined => Texts.Text("hint.loose.joined", "{0}   Click: its machine feels its weight. To let all of it roll, scroll to what carries it{1}", name, more),
             _ => Texts.Text("hint.loose", "{0}   Click: it falls{1}", name, more)
         };
     }
@@ -57,7 +57,7 @@ public sealed class LooseTool(IMachines? machines = null, ILocalizationManager? 
         Carries
     }
 
-    // Something that a joint moves stays in it. What others are joined to takes them along.
+    // Something that a joint moves stays in it. What others are joined to takes them along, also as a part of a group.
     private static Role RoleOf(LevelDocument document, Entity thing)
     {
         var (id, role) = (document.IdOf(thing), Role.Alone);
@@ -69,7 +69,10 @@ public sealed class LooseTool(IMachines? machines = null, ILocalizationManager? 
                 return Role.Joined;
             }
 
-            role = joint.Carries && joint.On == id ? Role.Carries : role;
+            if (role == Role.Alone && joint.Carries && document.Registry.TryGetEntity(joint.On, out var on) && PartChoice.Around(document, on).Contains(thing))
+            {
+                role = Role.Carries;
+            }
         }
 
         return role;
@@ -77,7 +80,7 @@ public sealed class LooseTool(IMachines? machines = null, ILocalizationManager? 
 
     public override bool TakesScroll(IMapContext context)
     {
-        return Pointed is { } hit && context.Document.Registry.TryGetEntity(hit.Id, out var entity) && context.Document.GroupOf(entity) != null;
+        return Pointed is { } hit && context.Document.Registry.TryGetEntity(hit.Id, out var entity) && Choices(context.Document, entity).Count > 1;
     }
 
     private protected override bool Forget()
@@ -100,17 +103,16 @@ public sealed class LooseTool(IMachines? machines = null, ILocalizationManager? 
             return;
         }
 
-        var around = PartChoice.Around(document, entity);
         if (_chosen?.Object != id)
         {
             _chosen = null;
         }
 
-        // What is loose already, else the whole thing.
-        _thing = _chosen?.Thing ?? LooseAround(document, entity) ?? around[^1];
+        _thing = _chosen?.Thing ?? ThingAt(document, entity);
         if (context.Scroll != 0 && TakesScroll(context))
         {
-            _thing = around[Math.Clamp(around.IndexOf(_thing.Value) + context.Scroll, 0, around.Count - 1)];
+            var choices = Choices(document, entity);
+            _thing = choices[Math.Clamp(choices.IndexOf(_thing.Value) + context.Scroll, 0, choices.Count - 1)];
             _chosen = (id, _thing.Value);
         }
 
@@ -121,6 +123,49 @@ public sealed class LooseTool(IMachines? machines = null, ILocalizationManager? 
     public static Entity? LooseAround(LevelDocument document, Entity entity)
     {
         return PartChoice.Around(document, entity).Where(document.Registry.Has<Loose>).Select(one => (Entity?)one).FirstOrDefault();
+    }
+
+    /// <summary>
+    ///     What somebody means who points at an object: what is loose already, else what carries the machine that the object is a part of, else the whole thing. A wheel alone would only turn by its
+    ///     weight, and the cart would stay in the air.
+    /// </summary>
+    public static Entity ThingAt(LevelDocument document, Entity entity)
+    {
+        var carriers = new Dictionary<StableId, StableId>();
+        foreach (var row in document.Registry.View<Joint>())
+        {
+            if (row.Item1.Carries)
+            {
+                carriers.TryAdd(row.Item1.Part, row.Item1.On);
+            }
+        }
+
+        // From the wheel to its axle, from there to the bed, until no joint moves it any more. Something damaged could go in a circle.
+        for (var left = carriers.Count; left > 0 && LooseAround(document, entity) is null; left--)
+        {
+            var on = PartChoice.Around(document, entity).Select(one => carriers.GetValueOrDefault(document.IdOf(one))).FirstOrDefault(id => !id.IsNone);
+            if (on.IsNone || !document.Registry.TryGetEntity(on, out var next))
+            {
+                break;
+            }
+
+            entity = next;
+        }
+
+        return LooseAround(document, entity) ?? PartChoice.Around(document, entity)[^1];
+    }
+
+    // From the block itself to the largest thing that can be meant.
+    private static List<Entity> Choices(LevelDocument document, Entity entity)
+    {
+        var around = PartChoice.Around(document, entity);
+        var thing = ThingAt(document, entity);
+        if (!around.Contains(thing))
+        {
+            around.Add(thing);
+        }
+
+        return around;
     }
 
     private protected override void Click(IMapContext context, bool withShift)

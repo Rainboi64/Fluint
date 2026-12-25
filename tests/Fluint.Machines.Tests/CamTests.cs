@@ -219,4 +219,36 @@ public class CamTests(ITestOutputHelper output)
         Assert.InRange(farthest, 0.03, 0.08);
         Assert.Empty(host.Machines.Overlaps(host.Level));
     }
+
+    [Fact]
+    public void InTheEngineAllEightValvesStayOnTheirCams_AndWhereTheSearchBeganDoesNotMatter()
+    {
+        var sample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "four-pistons.json"));
+        using var host = new MachineHost();
+        host.Do(sample);
+        Assert.Empty(host.Machines.Inspect(host.Level).Problems.Select(problem => problem.Message));
+        // One turn of the cams is two turns of the crank, which is one second.
+        for (var step = 1; step <= 130; step++)
+        {
+            host.Runner.RunTo(host.Level, step * Step);
+            foreach (var ride in host.Machines.Inspect(host.Level).Joints.Where(joint => joint.Kind == JointKind.Cam))
+            {
+                Assert.True(ride.Gap == 0, $"{ride.Name} is {ride.Gap} m away after {step} steps");
+            }
+        }
+
+        Assert.Empty(host.Machines.Overlaps(host.Level));
+
+        // Each cam remembers where it touched last. That only makes it faster: from the other end of a turn it comes to the same digits.
+        host.Runner.RunTo(host.Level, 0.4);
+        using var fresh = new MachineHost();
+        fresh.Do(sample);
+        fresh.Runner.RunTo(fresh.Level, 0.4);
+        Assert.Equal(Digits(fresh), Digits(host));
+
+        static string Digits(MachineHost host)
+        {
+            return string.Join(' ', host.Machines.Inspect(host.Level).Joints.Select(joint => $"{joint.Name} {Text(joint.Value ?? 0)} {Text(joint.Speed ?? 0)}"));
+        }
+    }
 }
