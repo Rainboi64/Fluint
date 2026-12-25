@@ -122,21 +122,21 @@ internal sealed class ContactBook
     }
 
     /// <summary>By the number of the body and of the fixed piece, with who it is, see <see cref="NumberOf" />.</summary>
-    public List<(float Friction, float Bounciness, int Who)> Bodies { get; } = [];
+    public List<(float Friction, float Bounciness, float Rolling, int Who)> Bodies { get; } = [];
 
-    public List<(float Friction, float Bounciness, int Who)> Fixed { get; } = [];
+    public List<(float Friction, float Bounciness, float Rolling, int Who)> Fixed { get; } = [];
 
     public void Use(Simulation simulation)
     {
         _simulation = simulation;
     }
 
-    private (float Friction, float Bounciness, int Who) MatterOf(CollidableReference one)
+    private (float Friction, float Bounciness, float Rolling, int Who) MatterOf(CollidableReference one)
     {
         return one.Mobility == CollidableMobility.Static ? Fixed[one.StaticHandle.Value] : Bodies[one.BodyHandle.Value];
     }
 
-    public PairMaterialProperties Meet<TManifold>(CollidablePair pair, ref TManifold manifold, bool isOurs, out float bounciness, out float friction) where TManifold : unmanaged, IContactManifold<TManifold>
+    public PairMaterialProperties Meet<TManifold>(CollidablePair pair, ref TManifold manifold, bool isOurs, out float bounciness, out float friction, out float rolling) where TManifold : unmanaged, IContactManifold<TManifold>
     {
         var (a, b) = (MatterOf(pair.A), MatterOf(pair.B));
         var key = ((ulong)pair.A.Packed << 32) | pair.B.Packed;
@@ -156,6 +156,7 @@ internal sealed class ContactBook
         LetBeInside(key, IsFresh(pair), deepest, ref manifold);
         bounciness = Math.Max(a.Bounciness, b.Bounciness);
         friction = MathF.Sqrt(a.Friction * b.Friction);
+        rolling = Math.Max(a.Rolling, b.Rolling);
         if (!isOurs && bounciness > 0 && manifold.Count > 0)
         {
             Notice(key, pair, bounciness, ref manifold);
@@ -445,8 +446,8 @@ internal readonly struct Contacts(ContactBook book, MachineTouches touches) : IN
         where TManifold : unmanaged, IContactManifold<TManifold>
     {
         var isOurs = touches.Handles(pair);
-        material = book.Meet(pair, ref manifold, isOurs, out var bounciness, out var friction);
-        touches.Meet(pair, ref manifold, isOurs, friction, bounciness);
+        material = book.Meet(pair, ref manifold, isOurs, out var bounciness, out var friction, out var rolling);
+        touches.Meet(pair, ref manifold, isOurs, friction, bounciness, rolling);
         return !isOurs;
     }
 

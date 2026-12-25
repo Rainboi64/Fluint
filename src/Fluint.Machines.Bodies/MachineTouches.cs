@@ -70,7 +70,7 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
 
         public bool IsEdge;
         public Double3 At, Normal;
-        public double Gap, Friction, Bounciness;
+        public double Gap, Friction, Bounciness, Rolling;
 
         // The same point as each side sees it, to know how far they have come since then.
         public Vector3 OnThing, OnOther;
@@ -183,7 +183,7 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
         return one.Mobility != CollidableMobility.Dynamic || _together.Contains(one.BodyHandle.Value);
     }
 
-    public void Meet<TManifold>(CollidablePair pair, ref TManifold manifold, bool isOurs, float friction, float bounciness) where TManifold : unmanaged, IContactManifold<TManifold>
+    public void Meet<TManifold>(CollidablePair pair, ref TManifold manifold, bool isOurs, float friction, float bounciness, float rolling) where TManifold : unmanaged, IContactManifold<TManifold>
     {
         if (!_isWanted || manifold.Count == 0)
         {
@@ -202,7 +202,7 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
 
         if (pair.A.Mobility != CollidableMobility.Dynamic && pair.B.Mobility != CollidableMobility.Dynamic)
         {
-            MeetOwn(pair, ref manifold, friction, bounciness);
+            MeetOwn(pair, ref manifold, friction, bounciness, rolling);
             return;
         }
 
@@ -225,7 +225,7 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
     }
 
     // A part of a free machine and something that no library has to move.
-    private void MeetOwn<TManifold>(CollidablePair pair, ref TManifold manifold, float friction, float bounciness) where TManifold : unmanaged, IContactManifold<TManifold>
+    private void MeetOwn<TManifold>(CollidablePair pair, ref TManifold manifold, float friction, float bounciness, float rolling) where TManifold : unmanaged, IContactManifold<TManifold>
     {
         var isFirst = FreePart(pair.A) != null;
         var (own, other) = isFirst ? (pair.A, pair.B) : (pair.B, pair.A);
@@ -244,7 +244,7 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
             var place = at + normal * depth;
             _contacts.Add(new Contact
             {
-                Key = (((ulong)pair.A.Packed << 32) | pair.B.Packed, feature), Own = part, Other = other, At = place, Normal = normal, Gap = -depth, Friction = friction, Bounciness = bounciness, Round = round,
+                Key = (((ulong)pair.A.Packed << 32) | pair.B.Packed, feature), Own = part, Other = other, At = place, Normal = normal, Gap = -depth, Friction = friction, Bounciness = bounciness, Rolling = rolling, Round = round,
                 IsEdge = isEdge, OnOwn = onOwn, OnPart = HeavyPart(other) is { } heavy ? heavy.Before.Back(place) : default
             });
         }
@@ -507,7 +507,7 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
         return new TouchingPoint
         {
             Thing = -1, Other = -1, Own = contact.Own, Part = heavy, Round = contact.Round, IsEdge = contact.IsEdge, Speed = speed, At = at, Normal = normal, Gap = Double3.Dot(at - other, normal),
-            Friction = contact.Friction, Bounciness = contact.Bounciness, Push = _pushes.GetValueOrDefault(contact.Key)
+            Friction = contact.Friction, Bounciness = contact.Bounciness, Rolling = contact.Rolling, Push = _pushes.GetValueOrDefault(contact.Key)
         };
     }
 

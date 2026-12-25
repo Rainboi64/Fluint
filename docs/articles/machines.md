@@ -133,6 +133,8 @@ A script or a program that sets the speed of a motor does not make it stronger. 
 - Its parts touch the level, surfaces, loose things and other machines, with the friction and the bounciness of their [materials](loose-things.md#how-heavy-how-smooth-how-bouncy). Parts of the same machine do not touch each other.
 - What looks round rolls on a true circle, not over the corners of its sides. A ball still has corners.
 - A motor in it drives it. A wheel pushes it forward with friction, and spins when it gets more force than that. A motor always pushes back on what holds it.
+- What drives and what holds sideways share one grip. A wheel that spins or is locked hardly holds sideways any more, so a cart that drives off too hard or brakes too hard in a bend slides out.
+- What rolls comes to rest by itself, because the ground holds it back a little: `rolling` of the [material](loose-things.md#how-heavy-how-smooth-how-bouncy). On a slope that is too gentle to roll down it can still creep, a few millimetres in a second. A brake holds it.
 - A [hand](#a-hand-on-a-running-machine) can take any part of it, and throws the whole machine.
 - When nothing moves for a second it falls asleep and costs nothing. What comes near it wakes it, and so does ground that goes away. One with a motor that should turn never sleeps.
 - [Keep it like this](loose-things.md#with-the-mouse) leaves the whole machine where it is, with its joints at rest.

@@ -168,7 +168,7 @@ Fine patterns are not smoothed far away, as an image is, so they can flicker the
 
 ## How heavy it is
 
-The part `matter` has `density`, `friction` and `bounciness`, for [loose things](loose-things.md#how-heavy-how-smooth-how-bouncy) and what they fall on.
+The part `matter` has `density`, `friction`, `bounciness` and `rolling`, for [loose things](loose-things.md#how-heavy-how-smooth-how-bouncy) and what they fall on.
 
 ## A part from a module
 

@@ -114,6 +114,9 @@ public struct TouchingPoint
     /// <summary>How much of the speed is left after a hit.</summary>
     public double Bounciness;
 
+    /// <summary>For something round: how much of the push holds it back while it rolls.</summary>
+    public double Rolling;
+
     /// <summary>What the thing is pushed with, in newton-seconds. Goes in with a guess, such as the last one, and comes back as it is.</summary>
     public Double3 Push;
 }

@@ -22,11 +22,11 @@ public class GripTests(ITestOutputHelper output)
     // As in FreeTests.Cart: the wheels, from axle to axle, and from side to side.
     private const double Radius = 0.25, Length = 1.1, Track = 0.9;
 
-    private static void Material(MachineHost host, string name, double friction, string more = "")
+    private static void Material(MachineHost host, string name, double friction, double rolling = 0, string more = "")
     {
         var folder = Directory.CreateDirectory(Path.Combine(host.Workspace.ProjectFolder, "materials"));
         File.WriteAllText(Path.Combine(folder.FullName, $"{name}.material"),
-            string.Create(CultureInfo.InvariantCulture, $$"""{ "fluint_material": 1, "matter": { "density": 1000, "friction": {{friction}}{{more}} } }"""));
+            string.Create(CultureInfo.InvariantCulture, $$"""{ "fluint_material": 1, "matter": { "density": 1000, "friction": {{friction}}, "rolling": {{rolling}}{{more}} } }"""));
     }
 
     private static MovingPart Part(MachineHost host, string name)
@@ -50,10 +50,10 @@ public class GripTests(ITestOutputHelper output)
     }
 
     // A cart on a floor. 0 and 2 are the wheels at the back, and it drives towards +X. Then all of it is turned.
-    private static MachineHost Host(double friction, double climb = 0, double lean = 0, string more = "", Action<MachineHost>? before = null)
+    private static MachineHost Host(double friction, double climb = 0, double lean = 0, double rolling = 0, Action<MachineHost>? before = null)
     {
         var host = new MachineHost();
-        Material(host, "ground", friction, more);
+        Material(host, "ground", friction, rolling);
         host.Do("""{"op": "create_box", "name": "floor", "min": [-80, -1, -80], "max": [80, 0, 80], "material": "ground"}""");
         FreeTests.Cart(host, "cart", 0, 0, 0);
         host.Do(LevelJson.Serialize(new { op = "set_material", objects = Names, material = "ground" }));
@@ -75,6 +75,49 @@ public class GripTests(ITestOutputHelper output)
         {
             host.Do(string.Create(CultureInfo.InvariantCulture, $$"""{"op": "set_motor", "joint": "cart-axle-{{wheel}}", "speed": {{speed}}, "strongest": {{strongest}}}"""));
         }
+    }
+
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(0.05)]
+    public void WhatRollsComesToRestByItself(double rolling)
+    {
+        const double speed = 1.5;
+        using var host = Host(0.8, rolling: rolling);
+        var (all, _, wheel) = Sum(host);
+        Motors(host, -speed / Radius * 60 / Math.Tau, 5000, 0, 2);
+        host.Runner.RunTo(host.Level, 1);
+        foreach (var axle in new[] { 0, 2 })
+        {
+            host.Do($$"""{"op": "set_motor", "joint": "cart-axle-{{axle}}"}""");
+        }
+
+        host.Runner.RunTo(host.Level, 1 + 1 / 120.0);
+        var (from, began) = (Part(host, "cart").Motion.Shift.X, Part(host, "cart").Speed.X);
+        // The wheels turn as well, and what holds them back has to stop that too.
+        var slower = rolling * Gravity * all / (all + 4 * wheel / (Radius * Radius));
+        host.Runner.RunTo(host.Level, 1 + began / slower + 2);
+        var (way, wanted) = (Part(host, "cart").Motion.Shift.X - from, began * began / (2 * slower));
+        output.WriteLine($"From {began:0.000} m/s it rolls {way:0.0000} m, by the formula {wanted:0.0000}. At the end it goes {Part(host, "cart").Speed.Length:0.0e0} m/s.");
+        Assert.Equal(wanted, way, 0.01 * wanted + 0.005);
+        Assert.InRange(Part(host, "cart").Speed.Length, 0, 1e-3);
+    }
+
+    // On a slope that is steeper than it holds back it goes, and on one that is less steep it does not get away.
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(2)]
+    public void OnASlopeItRollsOnlyWhenThatIsSteeper(double share)
+    {
+        const double rolling = 0.05;
+        using var host = Host(0.8, Math.Atan(rolling * share) * 180 / Math.PI, rolling: rolling);
+        var (all, _, wheel) = Sum(host);
+        host.Runner.RunTo(host.Level, 3);
+        var way = (Part(host, "cart").Motion.Moved(new Double3(0, 0.35, 0)) - new Double3(0, 0.35, 0)).Length;
+        var angle = Math.Atan(rolling * share);
+        var wanted = Math.Max(0, Math.Sin(angle) - rolling * Math.Cos(angle)) * Gravity * all / (all + 4 * wheel / (Radius * Radius)) * 4.5;
+        output.WriteLine($"At {share} of the slope it has rolled {way:0.0000} m after 3 s, by the formula {wanted:0.0000}.");
+        Assert.Equal(wanted, way, 0.02 + 0.01 * wanted);
     }
 
     [Fact]
