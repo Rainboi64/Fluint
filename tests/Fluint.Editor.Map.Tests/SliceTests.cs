@@ -75,9 +75,9 @@ public class SliceTests
     public void WithNothingSelected_ItMakesSomethingNew()
     {
         using var map = Open();
-        Assert.Equal(["Up Block", "UpRight Room", "Right Cylinder", "DownRight Stairs", "Down Brush", "DownLeft Light", "Left Arch", "UpLeft Wedge"], Offered(map));
+        Assert.Equal(["Up Block", "UpRight Room", "Right Cylinder", "DownRight Stairs", "Down Brush", "DownLeft Light", "Left Arch", "UpLeft Walk"], Offered(map));
 
-        foreach (var (title, shape) in ((string, string)[])[("Room", "create_room"), ("Cylinder", "create_cylinder"), ("Stairs", "create_stairs"), ("Arch", "create_arch"), ("Wedge", "create_wedge"), ("Block", "create_box")])
+        foreach (var (title, shape) in ((string, string)[])[("Room", "create_room"), ("Cylinder", "create_cylinder"), ("Stairs", "create_stairs"), ("Arch", "create_arch"), ("Block", "create_box")])
         {
             Run(map, title);
             Assert.Equal((BlockTool.ToolId, shape), (map.Map.State.Tool, map.Map.State.Shape));

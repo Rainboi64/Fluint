@@ -189,6 +189,36 @@ public sealed class MapState
         set;
     } = 8;
 
+    /// <summary>
+    ///     The 3D views that somebody walks through, by their id, and how. The keys for moving belong to the walking there. To begin or end it, write
+    ///     here; the editor follows, and where the camera is stays as it is.
+    /// </summary>
+    public Dictionary<string, MapWalk> Walks
+    {
+        get;
+    } = [];
+
+    /// <summary>How large the person is on foot.</summary>
+    public MapWalker Walker
+    {
+        get;
+        set;
+    } = new();
+
+    /// <summary>On foot, in metres per second. In the air it is <see cref="FlySpeed" />.</summary>
+    public float WalkSpeed
+    {
+        get;
+        set;
+    } = 4;
+
+    /// <summary>Whether the last movement of a view came from a touchpad and not from a mouse. Then the pointer stays free while walking.</summary>
+    public bool IsOnTouchpad
+    {
+        get;
+        set;
+    }
+
     /// <summary>The operation that the block tool builds with, for example <c>create_box</c>.</summary>
     public string Shape
     {

@@ -46,13 +46,13 @@ public class TouchpadTests
     }
 
     [Fact]
-    public void In3DTwoFingersCircleAroundTheSelection_AndWithShiftTheyMoveTheView()
+    public void In3DTwoFingersCircleAroundWhatIsUnderThePointer_AndWithShiftTheyMoveTheView()
     {
         using var map = new MapDriver();
         map.Box("a", new Vector3(1, 0, 1), new Vector3(3, 2, 3));
         map.Press(Key.LeftSuper, Key.A);
-        map.MoveTo(LevelView.Perspective, Vector3.Zero);
-        var center = new Vector3(2, 1, 2);
+        var center = new Vector3(2, 2, 2); // On top of the box.
+        map.MoveTo(LevelView.Perspective, center);
         var before = map.Map.ViewOf(LevelView.Perspective.Id())!;
         Do(map, Swipe(80, 0));
         var after = map.Map.ViewOf(LevelView.Perspective.Id())!;

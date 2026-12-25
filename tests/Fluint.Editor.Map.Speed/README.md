@@ -124,6 +124,12 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --project
 
 `--make levels/new.level --level first.json --then second.json` makes a level as a person would: the first operations, a moment of Play, "Keep it like this", the second operations.
 
+[Walking](../../docs/articles/moving-around.md#walking) through a large level: what the editor does in a frame before it draws.
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --walk --pieces 100000
+```
+
 A [surface](../../docs/articles/shared-values.md#a-surface) of 1000 × 1000 cells: at rest, while one cell changes, and while all do.
 
 ```bash

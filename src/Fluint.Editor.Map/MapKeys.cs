@@ -89,6 +89,9 @@ public sealed class MapKeys
     public const string FlyForward = "map.fly.forward", FlyBack = "map.fly.back", FlyLeft = "map.fly.left", FlyRight = "map.fly.right",
         FlyUp = "map.fly.up", FlyDown = "map.fly.down";
 
+    /// <summary>In and out of walking through the 3D view. Meanwhile <see cref="FlyForward" /> and the like move without a mouse button, and these go up and down.</summary>
+    public const string Walk = "map.walk", WalkUp = "map.walk.up", WalkDown = "map.walk.down";
+
     /// <summary>Done; and stop, put it back or throw it away.</summary>
     public const string Build = "map.build", Cancel = "map.cancel";
 
@@ -124,6 +127,7 @@ public sealed class MapKeys
         (NudgeCloser, [Key.PageUp], []), (NudgeAway, [Key.PageDown], []),
         (FlyForward, [Key.W], []), (FlyBack, [Key.S], []), (FlyLeft, [Key.A], []), (FlyRight, [Key.D], []),
         (FlyUp, [Key.E], []), (FlyDown, [Key.Q], []),
+        (Walk, [Key.GraveAccent], []), (WalkUp, [Key.Space], []), (WalkDown, [Key.LeftShift], []),
         (Build, [Key.Enter], [Key.KeyPadEnter]), (Cancel, [Key.Escape], []), (EditMode, [Key.Tab], []),
         (Corners, [Key.D1], []), (Edges, [Key.D2], []), (Faces, [Key.D3], []),
         (Extrude, [Key.E], []), (Inset, [Key.I], [])
@@ -136,6 +140,9 @@ public sealed class MapKeys
         (ShowAll, [Key.LeftShift, Key.H], []), (Snap, [Key.G], [])
     ];
 
+    // What moves somebody who walks.
+    private static readonly string[] WalkActions = [FlyForward, FlyBack, FlyLeft, FlyRight, WalkUp];
+
     private readonly Dictionary<string, Binding> _actions = [];
     private readonly IBindingsManager? _manager;
 
@@ -145,6 +152,13 @@ public sealed class MapKeys
         _manager = manager;
         ReplaceOldDefaults();
         Define(Defaults);
+    }
+
+    /// <summary>Whether the keys for moving do that now, and nothing else. With Cmd, Ctrl or Alt they still mean what they always do.</summary>
+    public bool IsWalking
+    {
+        get;
+        set;
     }
 
     /// <summary>What the key that most shortcuts begin with is called on this computer.</summary>
@@ -186,7 +200,7 @@ public sealed class MapKeys
     }
 
     // Every shortcut asks this on every frame, and almost always the answer is no. So it allocates nothing.
-    private static bool IsPressed(IInputManager input, Key[]? keys, bool anyModifiers)
+    private bool IsPressed(IInputManager input, Key[]? keys, bool anyModifiers)
     {
         var isNew = false;
         foreach (var key in keys ?? [])
@@ -204,7 +218,13 @@ public sealed class MapKeys
             isNew |= input.IsKeyJustPressed(key) || (key == Key.Delete && input.IsKeyJustPressed(Key.Backspace));
         }
 
-        return isNew && ModifiersFit(input, keys!, anyModifiers);
+        return isNew && ModifiersFit(input, keys!, anyModifiers) && !(IsWalking && IsForWalking(keys!));
+    }
+
+    private bool IsForWalking(Key[] keys)
+    {
+        return !keys.Any(key => IsCommand(key) || IsAlt(key))
+               && WalkActions.Any(action => CombinationsOf(action).Any(walks => walks.Any(key => !Chord.IsModifier(key) && keys.Contains(key))));
     }
 
     /// <summary>Whether the keys of an action are down.</summary>
@@ -386,6 +406,7 @@ public sealed class MapKeys
             Key.Equal => "=",
             Key.Slash => "/",
             Key.Semicolon => ";",
+            Key.GraveAccent => "`",
             Key.Escape => "Esc",
             Key.PageUp => "Page Up",
             Key.PageDown => "Page Down",

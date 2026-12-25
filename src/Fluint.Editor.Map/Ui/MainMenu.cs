@@ -133,6 +133,8 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
         var all = new List<MapMenuEntry>
         {
             Entry("frame", "Show selection", MapKeys.Frame, map.Actions.Frame),
+            Entry("walk", Text("menu.walk", "Walk through the 3D view"), MapKeys.Walk, map.Walk.Toggle) with { IsChosen = map.Walk.IsOnNow },
+            Entry("walk_on_foot", Text("menu.walk_on_foot", "Walk on foot"), "", map.Walk.ToggleFeet) with { IsChosen = map.Walk.IsOnFootNow },
             Entry("fill", layout.Alone == null ? Text("view.fill", "Only the last used view") : Text("view.all", "All views"), MapKeys.Maximise, () => map.Fill?.Invoke(), startsGroup: true),
             Entry("reset_views", Text("view.reset", "Back to four views"), "", () => attempt(() => layout.ResetViews(MapWindow.Person)))
         };
