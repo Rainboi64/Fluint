@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
@@ -17,6 +18,9 @@ namespace Fluint.Levels.Queries;
 /// <summary>Reads documents and answers questions about them.</summary>
 public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQueries
 {
+    // A solid never changes. So it is cut into triangles once, where it is relative to itself, whatever happens to the level.
+    private readonly ConditionalWeakTable<Solid, Triangle[]> _known = [];
+
     public LevelDescription Describe(LevelDocument document, bool withGeometry = false)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -200,7 +204,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
 
             // The boxes overlap; a slanted or hollow solid may still miss.
             return piece.IsPoint ? box.Contains(bounds)
-                : !piece.Solid!.Topology.IsClosed || SolidComparison.SharedVolume(Triangles(piece.Solid, piece.Pose), boxSurface) > 1e-6;
+                : !piece.Solid!.Topology.IsClosed || SharedSpace.Volume(Triangles(piece.Solid, piece.Pose), boxSurface) > 1e-6;
         }
     }
 
@@ -240,7 +244,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
 
     private static double? SharedVolume(IReadOnlyList<Triangle> a, IReadOnlyList<Triangle> b)
     {
-        var shared = SolidComparison.SharedVolume(a, b);
+        var shared = SharedSpace.Volume(a, b);
 
         // Walls that touch can overlap by a rounding error. Spread over their whole surface that is a volume, so
         // compare with the volume of a layer as thin as the tolerance.
@@ -405,12 +409,25 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         return surface;
     }
 
-    private List<Triangle> Triangles(Solid solid, Pose pose)
+    private Triangle[] Triangles(Solid solid, Pose pose)
+    {
+        var own = _known.GetValue(solid, OwnTriangles);
+        var result = new Triangle[own.Length];
+        for (var i = 0; i < own.Length; i++)
+        {
+            var (a, b, c, face) = own[i];
+            result[i] = new Triangle(pose.ToWorld(a), pose.ToWorld(b), pose.ToWorld(c), face);
+        }
+
+        return result;
+    }
+
+    private Triangle[] OwnTriangles(Solid solid)
     {
         var result = new List<Triangle>();
         foreach (var face in solid.Faces)
         {
-            var corners = solid.Corners(face).Select(pose.ToWorld).ToArray();
+            var corners = solid.Corners(face);
             var indices = triangulator.Triangulate(solid, face);
             for (var i = 0; i < indices.Length; i += 3)
             {
@@ -418,9 +435,9 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
             }
         }
 
-        return result;
+        return [.. result];
     }
 
     /// <summary>What two things are compared by.</summary>
-    private sealed record Surface(List<Triangle> Triangles, bool Closed);
+    private sealed record Surface(IReadOnlyList<Triangle> Triangles, bool Closed);
 }
