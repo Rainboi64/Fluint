@@ -13,6 +13,17 @@ For a short question the [Commander](commander.md) is quicker: Cmd+K, write, Cmd
 
 Below an answer is a row for every change. **Show** selects what was changed and moves the views there. **Undo** takes back only that change, **Undo all of this answer** everything the answer did. **Stop** and the cost of the chat are always at the bottom.
 
+## You see it while it is written
+
+An agent needs much longer to write a `level-edit` than Fluint needs to do it. So every operation is shown as soon as it is complete:
+
+- **In the views** what is new appears object by object in the colour of the agent, see-through, and its [cursor](cursors.md) goes from one to the next. What it changes, moves or deletes keeps its picture and gets a line in that colour. When the call has come, the real things take the place of the preview in the same picture.
+- **In the chat** a line says what is being written and how much there is of it: "Red roof, 3 so far".
+
+It is only a picture. Nothing of it is in the level, in the file, in anybody's undo history or on the screen of others in a [shared level](multiplayer.md) until the call has come, and a call is still done as a whole or not at all. When it fails, or when you press **Stop**, the preview is gone. An operation that does not work in the preview is left out there; the call itself then says what is wrong. `make_prefab` is never shown before, because it writes a file.
+
+This works for Claude with a key and for the installed Claude Code. **It cannot work for an agent in a terminal that is connected over MCP**: Fluint only gets its calls when they are finished. Fluint asks such an agent to build in small steps, the rough shape first and one part for each call, and that is all it can do there.
+
 The same works from the console:
 
 | Command | Does | For agents |
@@ -36,7 +47,7 @@ Player
 └─ Agent, Model, StopRequested                      one chat
    ├─ Message, Author, Attached, LookingAt          what a person wrote, and what they saw
    └─ Message, Author, Answering, Cost, Failed      the answer
-      ├─ ToolCall                                   a command it ran
+      ├─ ToolCall, Writing                          a command it ran, or is still writing
       └─ LevelChange(Step)                          an undo step it made
 ```
 
@@ -144,6 +155,7 @@ public sealed class TowerAgent : IChatAgent
 | `Model` | what the person chose of your `Models` |
 | `Commands` | the commands you may run, with the JSON Schema of their arguments |
 | `Write(text)` | adds to the answer |
+| `Draft(command)` | says that you begin to write a command. Pass the text to `Write` as it comes, then call `Run`; dispose it when there will be no call |
 | `Run(command, input)` | runs a command and returns its result as text. The only way to see or change the level |
 | `Include(caller, command, input, run)` | runs a command that somebody else asked for as a part of this answer |
 | `Spent(dollars)` | adds to the cost. Call it as soon as something is paid |
@@ -154,4 +166,13 @@ Rules:
 2. **Throw `ChatException`** with a sentence for the person when you cannot answer. Any other exception is shown as "… failed" with its message.
 3. **Never put a key into a text**, also not into an exception. If you need one, return a `ChatKey` from `Key`: the panel asks for it, and you read it with `ISecrets.Read`.
 4. **Say in `State`** whether somebody is there, if your agent is not always. The chat then sends nothing into the void.
-5. **Keep nothing between two answers.** What you need is in `Before`. See also the [rules for a module that can be swapped](module-hot-swap.md#rules-for-a-swappable-module).
+5. **Use `Draft` when your input comes piece by piece**, as from a language model. Leave it out when you have it at once.
+6. **Keep nothing between two answers.** What you need is in `Before`. See also the [rules for a module that can be swapped](module-hot-swap.md#rules-for-a-swappable-module).
+
+## Show a command of your own while it is written
+
+A module can do for its commands what Fluint does for `level-edit`: a class that implements `ICommandPreview` and names the `Command`. The chat knows nothing of levels, and a preview nothing of agents.
+
+- `Show(draft)` is called on the main thread, once per frame while there is news. `draft.Input` reads JSON that has no end yet: `ItemsOf("operations")` are the elements that are complete. Return true when there is more to show than you had time for.
+- `End(draft)` is called when the call has come, in the same step in which it is done, or when it will not come. Take everything away that you have shown.
+- Keep what you show in the state it belongs to and not in your class, so that it survives when your module is replaced. For levels that is `LevelSession.Preview`: a copy of the level on which anything can be tried out.

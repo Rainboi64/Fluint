@@ -28,12 +28,14 @@ internal static class Cursor
     /// <param name="tags">Where there are tags already. This one is added.</param>
     public static void Draw(IMapPainter painter, Vector3 place, Somebody who, float opacity, Vector2? own, List<(Vector2 From, Vector2 To)> tags)
     {
-        if (!painter.View.TryToScreen(place, out var at) || at.X < 0 || at.Y < 0 || at.X > painter.Size.X || at.Y > painter.Size.Y)
+        var isInFront = painter.View.TryToScreen(place, out var at);
+        var (color, dark) = (who.Color with { Opacity = opacity }, (CanvasColor)ThemeColor.Backdrop with { Opacity = opacity });
+        if (!isInFront || at.X < 0 || at.Y < 0 || at.X > painter.Size.X || at.Y > painter.Size.Y)
         {
+            Hint();
             return;
         }
 
-        var (color, dark) = (who.Color with { Opacity = opacity }, (CanvasColor)ThemeColor.Backdrop with { Opacity = opacity });
         // The same arrow twice, the dark one a little larger, so that it can be seen on lines of any colour.
         Arrow(at - new Vector2(1.6f, 2.8f), 1.32f, dark);
         Arrow(at, 1, color);
@@ -61,6 +63,32 @@ internal static class Cursor
 
         painter.Text(corner + new Vector2(Padding + mark, 3), who.Name, ink);
         return;
+
+        // Out of sight: only a small arrowhead at the border, on the way there. The camera stays where the person has put it.
+        void Hint()
+        {
+            const float margin = 12, length = 9, half = 6;
+            var (middle, room) = (painter.Size * 0.5f, painter.Size * 0.5f - new Vector2(margin, margin));
+            var away = at - middle;
+            // What is behind the camera is around the corner, never above or below the picture.
+            away = isInFront ? away : new Vector2(away.X < 0 ? -1 : 1, 0);
+            if (room.X <= 0 || room.Y <= 0 || !float.IsFinite(away.X) || !float.IsFinite(away.Y) || away.LengthSquared() == 0)
+            {
+                return;
+            }
+
+            var tip = middle + away * Math.Min(room.X / Math.Max(Math.Abs(away.X), 1e-6f), room.Y / Math.Max(Math.Abs(away.Y), 1e-6f));
+            var ahead = Vector2.Normalize(away);
+            var aside = new Vector2(-ahead.Y, ahead.X);
+            Head(1.7f, dark);
+            Head(0, color);
+
+            void Head(float more, CanvasColor with)
+            {
+                var back = tip - ahead * (length + more);
+                painter.Triangle(tip + ahead * more * 1.6f, back + aside * (half + more), back - aside * (half + more), with);
+            }
+        }
 
         // Beside the arrow, on the first side where it covers neither the person's own pointer nor another tag. Always inside of
         // the view: a name that is cut off is no use.

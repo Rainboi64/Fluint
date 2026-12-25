@@ -24,15 +24,26 @@
         <ProjectReference Include="..\..\src\Fluint.Flows.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.Engine\Fluint.Machines.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Machines.Runner\Fluint.Machines.Runner.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Machines.Bodies\Fluint.Machines.Bodies.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.Operations\Fluint.Machines.Operations.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Chat\Fluint.Chat.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Jobs.Base\Fluint.Jobs.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
     </ItemGroup>
 
     <ItemGroup>
+        <Content Include="levels\house-calls.json" CopyToOutputDirectory="PreserveNewest"/>
         <Content Include="..\..\samples\**\*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
 
     <Target Name="CopyModules" AfterTargets="Build">
+        <!-- The library behind the loose things. -->
+        <ItemGroup>
+            <Library Include="..\..\src\Fluint.Machines.Bodies\bin\$(Configuration)\net11.0\Bepu*.dll"/>
+        </ItemGroup>
+        <Copy SourceFiles="@(Library)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
         <Copy SourceFiles="@(LevelModule)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
     </Target>
 

@@ -5,5 +5,10 @@
     "width": 1.2,
     "height": 0.8,
     "roughness": 0.7
+  },
+  "matter": {
+    "density": 650,
+    "friction": 0.5,
+    "bounciness": 0.2
   }
 }

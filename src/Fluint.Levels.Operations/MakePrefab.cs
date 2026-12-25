@@ -12,6 +12,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Operations;
@@ -54,6 +55,8 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
 
     public override string Description =>
         "Saves objects as a prefab, a file of its own, and puts a linked copy of it in their place. Place more with place_copy. Undo brings the objects back and leaves the file.";
+
+    public override bool ReachesOutside => true;
 
     protected override void Execute(MakePrefabRequest request, IEditContext context)
     {
@@ -99,6 +102,7 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
 
         var (outer, on) = (chosen.Select(document.GroupOf).Distinct().ToList(), chosen.Select(document.LayerOf).Distinct().ToList());
         var name = chosen.Count == 1 ? document.NameOf(chosen[0]) : null;
+        var isLoose = chosen.TrueForAll(document.Registry.Has<Loose>);
         foreach (var entity in chosen)
         {
             context.Delete(entity);
@@ -107,6 +111,11 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
         var copy = context.Create(request.Name ?? name, LevelFiles.PrefabNameOf(path));
         context.Set(copy, Pose.At(origin));
         context.Set(copy, new PrefabLink(path));
+        if (isLoose)
+        {
+            context.Set(copy, new Loose()); // A copy is one thing, so it cannot fall apart.
+        }
+
         if (outer is [{ } around])
         {
             context.Set(copy, new GroupMember(document.IdOf(around)));
@@ -162,6 +171,18 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
                 if (Changed(entity, component.Value) is { } value)
                 {
                     prefab.Registry.Apply(Change.ComponentAdded(id, component.TypeName, value));
+                }
+            }
+        }
+
+        // The group is not in the file, and with it the mark would be lost.
+        if (group is { } loose && document.Registry.TryGet<Loose>(loose, out var mark))
+        {
+            foreach (var entity in objects.Where(entity => document.GroupOf(entity) == loose))
+            {
+                if (document.MarkFor(entity, mark) is { } own && prefab.Registry.TryGetEntity(document.IdOf(entity), out var member))
+                {
+                    prefab.Registry.Set(member, own);
                 }
             }
         }

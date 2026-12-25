@@ -234,3 +234,6 @@ _Pvt_Extensions
 
 # Mono crash dumps
 mono_crash.*.json
+
+# Python
+__pycache__/

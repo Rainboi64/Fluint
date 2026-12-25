@@ -85,6 +85,10 @@ What says nothing is rough and no metal, so levels and materials from before loo
 
 **A name alone never makes metal.** `steel` without a file is a grey colour, as it has always been. That it reflects is said in one place only, the file. Otherwise a level would look different because of a word in it, and nobody could see why or change it.
 
+## How heavy it is
+
+The part `matter` has `density`, `friction` and `bounciness`, for [loose things](loose-things.md#how-heavy-how-smooth-how-bouncy) and what they fall on.
+
 ## A part from a module
 
 A part is a component, like those of a level, with a description on each value:

@@ -17,7 +17,7 @@ using Fluint.Layer.Mathematics;
 namespace Fluint.Machines.Engine;
 
 /// <summary>Keeps one <see cref="MachineRun" /> per open level.</summary>
-public sealed class Machines(ILevelQueries? queries = null, IRoundEdges? edges = null) : IMachines
+public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null, IRoundEdges? edges = null) : IMachines
 {
     private readonly ConditionalWeakTable<LevelDocument, MachineRun> _runs = [];
 
@@ -40,55 +40,98 @@ public sealed class Machines(ILevelQueries? queries = null, IRoundEdges? edges =
         return Reading(document, found, SpeedsOf(run, found.Mechanism));
     }
 
-    public void Play(LevelDocument document)
+    // ---------------------------------------------------------------------------------------------------------
+    // For the runner
+    // ---------------------------------------------------------------------------------------------------------
+
+    public string? Update(LevelDocument document)
     {
-        Present(document).Play();
+        return RunOf(document).Update();
     }
 
-    public void Pause(LevelDocument document)
+    public IReadOnlyList<MovingPart> Begin(LevelDocument document)
     {
-        Present(document).Pause();
+        return RunOf(document).Begin();
     }
 
-    public void Stop(LevelDocument document)
+    public bool CanMove(LevelDocument document)
     {
-        Present(document).Stop();
+        return RunOf(document).CanMove();
     }
 
-    public void Follow(LevelDocument document)
+    public string? Step(LevelDocument document, long step)
     {
-        // Nearly every level has no machine that runs, and this is asked before every picture.
-        if (document.Motion.State != MotionState.Stopped)
-        {
-            Present(document).Follow();
-        }
+        return RunOf(document).Advance(step);
     }
 
-    public void RunTo(LevelDocument document, double seconds)
+    public void Show(LevelDocument document)
     {
-        Present(document).RunTo(seconds);
+        RunOf(document).Show();
     }
+
+    public void End(LevelDocument document)
+    {
+        RunOf(document).End();
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // By hand and by code
+    // ---------------------------------------------------------------------------------------------------------
 
     public void SetSpeed(LevelDocument document, StableId joint, double? speed)
     {
         var run = Present(document);
-        run.SetSpeed(Find(document, run, joint), speed);
+        var found = Find(document, run, joint);
+        MachineRun.CheckSpeed(found, speed);
+        runner.Begin(document);
+        run.SetSpeed(found, speed);
+        Placed(document, run);
     }
 
     public MoveResult Drive(LevelDocument document, StableId joint, double value)
     {
         var run = Present(document);
-        return run.Drive(Find(document, run, joint), value);
+        var found = Find(document, run, joint);
+        MachineRun.CheckValue(found, value);
+        TakeInHand(document);
+        var result = run.Drive(found, value);
+        Placed(document, run);
+        return result;
     }
 
     public MoveResult Drag(LevelDocument document, Entity entity, Vector3 point, Vector3 target)
     {
-        return Present(document).Drag(entity, point, target);
+        var run = Present(document);
+        runner.Begin(document);
+        if (document.Motion.PartOf(entity) is not { IsLoose: false } part)
+        {
+            return new MoveResult(false, $"{document.NameOf(entity)} does not move, because no joint moves it.");
+        }
+
+        TakeInHand(document);
+        var result = run.Drag(part, point, target);
+        Placed(document, run);
+        return result;
     }
 
     public IReadOnlyList<PartOverlap> Overlaps(LevelDocument document)
     {
         return queries == null ? [] : OverlapCheck.Look(document, Present(document).Plan, queries);
+    }
+
+    private void TakeInHand(LevelDocument document)
+    {
+        runner.Begin(document);
+        runner.Pause(document);
+    }
+
+    // No time has gone by, so nothing has a speed from it.
+    private static void Placed(LevelDocument document, MachineRun run)
+    {
+        run.Place();
+        run.Show();
+        document.Motion.BeginStep();
+        document.Motion.Show(document.Motion.Step);
     }
 
     // What is wrong with the machine as it is in the level. So it is found once for each plan and not again while the machine runs.
@@ -115,9 +158,13 @@ public sealed class Machines(ILevelQueries? queries = null, IRoundEdges? edges =
     private MachineRun Present(LevelDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        var run = _runs.GetValue(document, static key => new MachineRun(key));
-        run.Update();
-        return run;
+        runner.Update(document);
+        return RunOf(document);
+    }
+
+    private MachineRun RunOf(LevelDocument document)
+    {
+        return _runs.GetValue(document, static key => new MachineRun(key));
     }
 
     private static PlannedJoint Find(LevelDocument document, MachineRun run, StableId id)
