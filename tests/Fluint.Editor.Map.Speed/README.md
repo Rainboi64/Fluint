@@ -113,7 +113,7 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --free 1 
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --steps --level samples/machines/cart-with-a-motor.json --seconds 11
 ```
 
-`--then` changes the level first, for example the speed of a motor. `--numbers` writes all digits of every joint and part after each step into a file. Two builds calculate the same when `cmp` finds no difference between their files:
+`--project samples/machines` is for a level that needs the scripts and materials of a project. `--then` changes the level first, for example the speed of a motor. `--numbers` writes all digits of every joint and part after each step into a file. Two builds calculate the same when `cmp` finds no difference between their files:
 
 ```bash
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --steps --level samples/machines/four-pistons.json --seconds 2 \

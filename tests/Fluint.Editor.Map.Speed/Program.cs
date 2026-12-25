@@ -167,7 +167,7 @@ internal static class Program
 
         if (args.Contains("--steps"))
         {
-            StepTimes.Run(backend, File.ReadAllText(Text("--level")!), Text("--level")!, Number("--seconds", 10), Text("--then"), Text("--numbers"));
+            StepTimes.Run(backend, File.ReadAllText(Text("--level")!), Text("--level")!, Number("--seconds", 10), Text("--then"), Text("--numbers"), Text("--project"));
             return 0;
         }
 
