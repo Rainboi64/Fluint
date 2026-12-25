@@ -149,13 +149,14 @@ public sealed class ScriptViewTests : IDisposable
         {
             x = x > 3 ? -3 : x + 0.1f;
             _map.MoveTo(LevelView.Top, new(x, 0, 1));
-            return Flowers > 5 || Player.GetAll(_map.Document).All(run => run.HasEnded);
+            return Player.GetAll(_map.Document).All(run => run.HasEnded || run.Made > 5);
         });
-        Assert.True(Flowers > 5, string.Join('\n', Player.GetAll(_map.Document)));
+        Assert.False(Assert.Single(Player.GetAll(_map.Document)).HasEnded);
         _map.Input.Release(MouseButton.Left);
         _map.Frame();
         Patient.Until(() => _map.Session.History.Undo.Count > steps, () => _map.Frame());
         Assert.Equal(steps + 1, _map.Session.History.Undo.Count);
+        Assert.True(Flowers > 5);
         Assert.True(_map.Host.Editor.Undo(_map.Session).Ok);
         Assert.Equal(0, Flowers);
     }
