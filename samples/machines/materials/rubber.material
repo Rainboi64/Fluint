@@ -1,0 +1,12 @@
+{
+  "fluint_material": 1,
+  "surface": {
+    "color": "#25262b",
+    "roughness": 0.9
+  },
+  "matter": {
+    "density": 1100,
+    "friction": 1,
+    "rolling": 0.012
+  }
+}

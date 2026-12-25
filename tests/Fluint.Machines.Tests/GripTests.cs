@@ -120,6 +120,58 @@ public class GripTests(ITestOutputHelper output)
         Assert.Equal(wanted, way, 0.02 + 0.01 * wanted);
     }
 
+    // Without springs a hard wheel is thrown up by a step, but it never gets more than it had.
+    [Theory]
+    [InlineData(3)]
+    [InlineData(6)]
+    [InlineData(10)]
+    public void SmallStepsGiveNothingToWhatRollsOverThem(double speed)
+    {
+        using var host = Host(0.8, before: host =>
+        {
+            for (var i = 0; i < 6; i++)
+            {
+                host.Do(string.Create(CultureInfo.InvariantCulture, $$"""{"op": "create_box", "name": "step-{{i}}", "min": [{{10 + i}}, 0, -3], "max": [{{10.3 + i}}, 0.02, 3], "material": "ground"}"""));
+            }
+        });
+        var masses = Names.Select(name => MassOf(host, name)).ToArray();
+        // It drives off as fast as its grip lets it, so it needs the more way the faster it shall be.
+        Motors(host, -speed / Radius * 60 / Math.Tau, 5000, 0, 1, 2, 3);
+        double Energy()
+        {
+            return Names.Zip(masses).Sum(each =>
+            {
+                var (part, mass) = (Part(host, each.First), each.Second);
+                var turning = part.Turning;
+                return mass.Kilograms * (part.Speed.LengthSquared / 2 + Gravity * part.Motion.Moved(mass.Middle).Y)
+                    + (mass.Inertia.XX * turning.X * turning.X + mass.Inertia.YY * turning.Y * turning.Y + mass.Inertia.ZZ * turning.Z * turning.Z) / 2;
+            });
+        }
+
+        var time = 1 / 60.0;
+        host.Runner.RunTo(host.Level, time);
+        while (Part(host, "cart").Motion.Shift.X < 8.5)
+        {
+            host.Runner.RunTo(host.Level, time += 1 / 60.0);
+        }
+
+        foreach (var axle in new[] { 0, 1, 2, 3 })
+        {
+            host.Do($$"""{"op": "set_motor", "joint": "cart-axle-{{axle}}"}""");
+        }
+
+        host.Runner.RunTo(host.Level, time += 1 / 60.0);
+        var (from, most, highest, still) = (Energy(), 0.0, 0.0, Part(host, "cart").Motion.Shift.Y);
+        for (var end = time + 10 / speed; time < end;)
+        {
+            host.Runner.RunTo(host.Level, time += 1 / 120.0);
+            (most, highest) = (Math.Max(most, Energy()), Math.Max(highest, Part(host, "cart").Motion.Shift.Y - still));
+        }
+
+        output.WriteLine($"At {speed} m/s it has {from:0} J, on the steps never more than {most:0} and at the end {Energy():0}; its bed goes up by {highest:0.000} m.");
+        Assert.InRange(most, 0, from * 1.005);
+    }
+
     [Fact]
     public void DrivesOffWithoutSpinning()
     {
