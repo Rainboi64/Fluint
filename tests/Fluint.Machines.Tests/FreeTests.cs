@@ -4,8 +4,9 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json;
+using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
@@ -352,43 +353,142 @@ public class FreeTests(ITestOutputHelper output)
         Assert.Contains(host.Machines.Inspect(host.Level).Problems, one => one.Code == "stands_still");
     }
 
-    [Theory]
-    [InlineData(1, 0)]
-    [InlineData(10, 0)]
-    [InlineData(1, 50)]
-    public void ItTakesThisLong(int carts, int crates)
+    [Fact]
+    public void ABodyOnASpringBobsLikeTheFormula_WhileTheWheelsRoll()
     {
         using var host = new MachineHost();
-        Box(host, "floor", new(-100, -1, -100), new(100, 0, 100));
-        for (var i = 0; i < carts; i++)
+        Box(host, "floor", new(-20, -1, -20), new(40, 0, 20));
+        Cart(host, "cart", 0, 0, 0);
+        Box(host, "body", new(-0.5f, 0.8f, -0.3f), new(0.5f, 1, 0.3f));
+        const double stiffness = 20_000;
+        host.Joint("slider", "spring", "body", "cart", $"\"at\": [0, 0.8, 0], \"axis\": [0, 1, 0], \"stiffness\": {stiffness}");
+        host.Runner.RunTo(host.Level, 0);
+        host.Hand.Fling(host.Level, host.Mover("cart"), new Vector3(0, 0.35f, 0), new Vector3(3, 0, 0));
+        var weight = MassOf(host, "body").Kilograms;
+        var (swing, sag) = (2 * Math.PI * Math.Sqrt(weight / stiffness), weight * Gravity / stiffness);
+        foreach (var part in new[] { 0.25, 0.5, 1, 1.5, 3, 3.5 })
         {
-            Cart(host, $"cart{i}", 0, crates > 0 ? 0 : 0.3f, i * 3);
-            host.Do($$"""{"op": "set_motor", "joint": "cart{{i}}-axle-0", "speed": -200, "strongest": 100}""");
-            host.Do($$"""{"op": "set_motor", "joint": "cart{{i}}-axle-2", "speed": -200, "strongest": 100}""");
+            // Only whole steps can be looked at.
+            var time = Math.Round(part * swing / LevelMotion.TimeStep) * LevelMotion.TimeStep;
+            host.Runner.RunTo(host.Level, time);
+            var wanted = -sag * (1 - Math.Cos(time / swing * 2 * Math.PI));
+            output.WriteLine($"{time:0.000} s: {host.Value("spring") * 1000:0.000} mm, by the formula {wanted * 1000:0.000} mm.");
+            Assert.Equal(wanted, host.Value("spring"), 0.01 * sag);
         }
 
-        for (var i = 0; i < crates; i++)
-        {
-            var (x, y, z) = (4 + i % 3 * 0.42f, i / 15 * 0.41f, -0.85f + i / 3 % 5 * 0.42f);
-            Box(host, $"crate{i}", new(x, y, z), new(x + 0.4f, y + 0.4f, z + 0.4f));
-        }
+        Assert.True(Part(host, "cart").Motion.Shift.X > 0.5);
+    }
 
-        if (crates > 0)
+    [Fact]
+    public void TwoBodiesOnASpringInTheAirSwingAboutTheirCommonMiddle()
+    {
+        using var host = new MachineHost();
+        Box(host, "one", new(0, 100, 0), new(0.5f, 100.5f, 0.5f));
+        Box(host, "other", new(1, 100.1f, 0.1f), new(1.3f, 100.4f, 0.4f));
+        host.Joint("slider", "spring", "other", "one", "\"at\": [1, 100.25, 0.25], \"axis\": [1, 0, 0], \"stiffness\": 5000, \"relaxed\": 0.1");
+        Loose(host, "one");
+        host.Runner.RunTo(host.Level, 0);
+        var before = Middle(host, "one", "other");
+        var (one, other) = (MassOf(host, "one").Kilograms, MassOf(host, "other").Kilograms);
+        var pace = Math.Sqrt(5000 * (one + other) / (one * other));
+        foreach (var time in new[] { 0.25, 1, 2.5 })
         {
-            Loose(host, [.. Enumerable.Range(0, crates).Select(i => $"crate{i}")]);
+            host.Runner.RunTo(host.Level, time);
+            var wanted = 0.1 * (1 - Math.Cos(pace * time));
+            output.WriteLine($"{time} s: {host.Value("spring"):0.000000} m, by the formula {wanted:0.000000} m.");
+            Assert.Equal(wanted, host.Value("spring"), 1e-3);
+            Assert.Equal(before.X, Middle(host, "one", "other").X, 1e-9);
         }
+    }
 
-        host.Runner.RunTo(host.Level, 1 / 120.0);
-        var times = new List<double>();
-        for (var i = 2; i <= 600; i++)
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(0.6f)]
+    public void HowHighItBouncesIsInItsMaterial(float bounciness)
+    {
+        using var host = new MachineHost();
+        Material(host, "test", 0.5f, bounciness);
+        Box(host, "ground", new(-5, -1, -5), new(5, 0, 5), "test");
+        Box(host, "body", new(-0.3f, 2, -0.3f), new(0.3f, 2.2f, 0.3f), "test");
+        Wheel(host, "top", new(0, 2.5f, 0), 0.1f, 0.1f);
+        host.Joint("hinge", "turn", "top", "body", "\"at\": [0, 2.5, 0], \"axis\": [0, 0, 1]");
+        Loose(host, "body");
+        var ground = Math.Sqrt(2 * 2 / Gravity);
+        host.Runner.RunTo(host.Level, ground + Math.Max(bounciness, 0.2) * ground);
+        var height = 2 + Part(host, "body").Motion.Shift.Y;
+        output.WriteLine($"Bounciness {bounciness}: {height:0.000} m high, by the formula {2 * bounciness * bounciness:0.000} m.");
+        Assert.Equal(2 * bounciness * bounciness, height, 0.03);
+    }
+
+    [Fact]
+    public void WhatLiesOnItGoesAlong()
+    {
+        using var host = new MachineHost();
+        Box(host, "slope", new(-5, -1, -5), new(60, 0, 5));
+        Cart(host, "cart", 0, 0, 0);
+        Box(host, "crate", new(-0.2f, 0.45f, -0.2f), new(0.2f, 0.85f, 0.2f));
+        host.Do(LevelJson.Serialize(new { op = "rotate", objects = new[] { "slope", "cart", "crate", "cart-wheel-0", "cart-wheel-1", "cart-wheel-2", "cart-wheel-3" }, axis = "z", degrees = -8, pivot = new Vector3(0, 0, 0) }));
+        Loose(host, "crate");
+        host.Runner.RunTo(host.Level, 3);
+        var (cart, crate) = (Part(host, "cart").Motion.Shift, Part(host, "crate").Motion.Shift);
+        output.WriteLine($"The cart went {cart.Length} m, and the crate {(crate - cart).Length} m other than it.");
+        Assert.True(cart.Length > 4);
+        Assert.InRange((crate - cart).Length, 0, 0.01);
+    }
+
+    [Fact]
+    public void PausingInBetweenChangesNothing()
+    {
+        Assert.Equal(Run(false), Run(true));
+        return;
+
+        static List<RigidMotion> Run(bool isPaused)
         {
-            var clock = Stopwatch.GetTimestamp();
-            host.Runner.RunTo(host.Level, i / 120.0);
-            times.Add(Stopwatch.GetElapsedTime(clock).TotalMilliseconds);
-        }
+            using var host = new MachineHost();
+            Box(host, "floor", new(-20, -1, -20), new(20, 0, 20));
+            Cart(host, "cart", 0, 1, 0);
+            for (var i = 1; i <= 4 && isPaused; i++)
+            {
+                host.Runner.RunTo(host.Level, i * 0.3);
+                host.Runner.Pause(host.Level);
+                host.Runner.Update(host.Level);
+            }
 
-        var parts = host.Motion.Parts;
-        output.WriteLine($"The first at {parts[^1].Motion.Shift}, {parts[^1].Speed}");
-        output.WriteLine($"{carts} carts, {crates} crates: {times.Average():0.000} ms a step, median {times.Order().ElementAt(times.Count / 2):0.000}, 95 % {times.Order().ElementAt(times.Count * 95 / 100):0.000}, most {times.Max():0.000}");
+            host.Runner.RunTo(host.Level, 2);
+            return [.. host.Motion.Parts.Select(part => part.Motion)];
+        }
+    }
+
+    [Theory]
+    [InlineData("cart-on-a-hill", 4, 8)]
+    [InlineData("cart-with-a-motor", 8.5, 11)]
+    public void TheSamplesGoOverTheBumpAndIntoTheCrates(string sample, double time, double place)
+    {
+        using var host = new MachineHost();
+        host.Do(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", $"{sample}.json")));
+        var report = host.Machines.Inspect(host.Level);
+        Assert.Empty(report.Problems);
+        Assert.Equal(1, report.Free);
+        host.Runner.RunTo(host.Level, time);
+        Assert.Null(host.Motion.Message);
+        var (bed, crates) = (Part(host, "bed"), Enumerable.Range(0, 5).Count(i => Part(host, $"crate-0-0-{i}").Motion.Shift.Length > 0.3));
+        output.WriteLine($"The bed is at {bed.Middle}, and {crates} of the 5 lowest crates have moved.");
+        Assert.True(bed.Middle.X > place);
+        Assert.InRange(bed.Middle.Y, 0.25, 0.45);
+        Assert.InRange(crates, 2, 5);
+    }
+
+    [Fact]
+    public void CheckingItLooksAtHowItsPartsMoveAgainstEachOther()
+    {
+        using var host = new MachineHost();
+        Box(host, "floor", new(-20, -1, -20), new(20, 0, 20));
+        Cart(host, "cart", 0, 0, 0);
+        var gateway = host.Packet.GetSingleton<ICommandGateway>();
+        var result = gateway.Invoke(CommandCaller.Agent("tester", "1"), "machine-check", JsonSerializer.SerializeToElement(new { seconds = 1, looks = 6 }));
+        output.WriteLine(result.Message);
+        output.WriteLine(gateway.Invoke(CommandCaller.Agent("tester", "1"), "machine-status", JsonSerializer.SerializeToElement(new { })).Message);
+        Assert.Equal(CommandStatus.Success, result.Status);
+        Assert.Contains("fit together", result.Message);
     }
 }

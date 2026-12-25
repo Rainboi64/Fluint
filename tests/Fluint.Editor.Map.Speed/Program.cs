@@ -158,6 +158,19 @@ internal static class Program
             return 0;
         }
 
+        if (args.Contains("--free"))
+        {
+            var (wagons, crates) = (Number("--free", 10), Number("--crates", 0));
+            StepTimes.Run(backend, StepTimes.Wagons(wagons, crates), $"{wagons} free machines, {crates} crates", Number("--seconds", 5));
+            return 0;
+        }
+
+        if (args.Contains("--steps"))
+        {
+            StepTimes.Run(backend, File.ReadAllText(Text("--level")!), Text("--level")!, Number("--seconds", 10));
+            return 0;
+        }
+
         Measure.Run(backend, Text("--scene") ?? "forest", Number("--pieces", 100_000), Number("--each", 1000), Number("--forms", 8), Number("--frames", 40), Text("--save"), Text("--look"));
         return 0;
 
