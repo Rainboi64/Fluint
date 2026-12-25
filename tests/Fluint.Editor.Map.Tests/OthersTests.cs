@@ -396,7 +396,14 @@ public sealed class OthersTests : IDisposable
 
         public Vector2 Scale => Vector2.One;
 
-        public void Line(Vector3 from, Vector3 to, CanvasColor color, float width = 1.5f) => Lines++;
+        /// <summary>The lines in the level, from end to end.</summary>
+        public List<(Vector3 From, Vector3 To)> InLevel { get; } = [];
+
+        public void Line(Vector3 from, Vector3 to, CanvasColor color, float width = 1.5f)
+        {
+            Lines++;
+            InLevel.Add((from, to));
+        }
 
         public void Line(Vector2 from, Vector2 to, CanvasColor color, float width = 1.5f) => Lines++;
 

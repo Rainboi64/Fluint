@@ -98,6 +98,26 @@ public sealed class MachineViewTests : IDisposable
     }
 
     [Fact]
+    public void ThePartSwingsToShowWhichWayItWillGo()
+    {
+        _map.Press(Key.J);
+        _map.Click(Front, new(1, 0, 0.5f));
+        var before = Drawn();
+        Assert.NotEmpty(before);
+        _map.Frame(36); // 0.6 seconds, when it is as far as it goes: 0.35 radians, 1 m from the middle.
+        var after = Drawn();
+        Assert.Equal(before.Count, after.Count);
+        Assert.InRange(before.Zip(after, (one, other) => (one.From - other.From).Length()).Max(), 0.25f, 0.5f);
+
+        List<(Vector3 From, Vector3 To)> Drawn()
+        {
+            var paper = new OthersTests.Paper(_map.Map.ViewOf(_map.Of(Front))!);
+            _map.Map.ActiveTool!.Draw(_map.Map, paper);
+            return paper.InLevel;
+        }
+    }
+
+    [Fact]
     public void EmptySpaceIsTheLevel_AndEscGivesUp()
     {
         _map.Press(Key.J);

@@ -125,7 +125,7 @@ public sealed class JointTool(IMachines? machines = null, IRoundEdges? edges = n
 
     public void Update(IMapContext context, InputFrame input)
     {
-        _now = input.Time;
+        _now += input.Time; // That is the time since the last frame.
         if (_part is { } part && !context.Document.Registry.IsAlive(part))
         {
             Forget(); // Somebody has deleted it meanwhile.
