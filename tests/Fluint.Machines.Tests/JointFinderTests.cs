@@ -13,8 +13,8 @@ using Xunit.Abstractions;
 
 namespace Fluint.Machines.Tests;
 
-/// <remarks>The rings of the springs are asked about twice. Whoever gives a ring a motor gets a hinge, but in the sample they hang on springs, and that is what the 14 others are.</remarks>
 /// <summary>What one click finds out, compared with machines that somebody has built with care.</summary>
+/// <remarks>The rings of the springs are asked about twice. Whoever gives a ring a motor gets a hinge, but in the sample they hang on springs, and that is what the 14 others are. The rocker over the cams turns where it touches its bracket, 3 cm beside the place in the sample.</remarks>
 public sealed class JointFinderTests(ITestOutputHelper output)
 {
     private sealed record Known(string Name, Joint Joint, Double3 At, Double3 Axis);
@@ -23,6 +23,7 @@ public sealed class JointFinderTests(ITestOutputHelper output)
     [InlineData("engine.json", 2)]
     [InlineData("springs-and-flywheel.json", 14)]
     [InlineData("two-winches.json", 0)]
+    [InlineData("cam-shaft.json", 4)]
     public void AnswersAreThoseOfTheSamples(string sample, int others)
     {
         using var host = new MachineHost();

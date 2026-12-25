@@ -80,6 +80,9 @@ internal sealed class PartForm(IRoundEdges edges, ILevelQueries queries)
 {
     private const int MostLines = 64, FewestToothCorners = 20;
 
+    // How much of a side has to be flat for something to lie on it.
+    private const double LeastFlat = 0.25;
+
     private readonly ConditionalWeakTable<Solid, IReadOnlyList<RoundEdge>> _round = [];
     private readonly ConditionalWeakTable<Solid, SolidSurface> _surfaces = [];
 
@@ -207,6 +210,32 @@ internal sealed class PartForm(IRoundEdges edges, ILevelQueries queries)
     {
         var relation = queries.Compare(one.Solid!, one.Pose, other.Solid!, other.Pose);
         return relation.Relation != SolidRelation.Apart || relation.Gap <= gap;
+    }
+
+    /// <summary>Whether a piece is curved where it is touched along a direction, like the side of a wheel or a cam. What lies there is pushed and rolled away, and not held.</summary>
+    public static bool IsCurvedAlong(LevelPiece piece, Double3 normal)
+    {
+        if (piece.Box != null || piece.Solid is not { } solid)
+        {
+            return false;
+        }
+
+        var own = piece.Pose.DirectionToLocal(normal).Normalized();
+        var cap = solid.Faces.Where(face => face.Vertices.Length >= FewestToothCorners).MaxBy(face => face.Vertices.Length);
+        if (cap == null || solid.Normal(cap) is var axis && Math.Abs(Double3.Dot(axis, own)) > 0.1)
+        {
+            return false;
+        }
+
+        // Along it and across: a plate with round corners is flat for most of its side.
+        var across = Double3.Cross(axis, own).Normalized();
+        var flat = solid.Faces.Where(face => Math.Abs(Double3.Dot(solid.Normal(face), own)) > 0.999).Select(face => WidthOf(solid.Corners(face))).DefaultIfEmpty(0).Max();
+        return flat < WidthOf(solid.Corners(cap)) * LeastFlat;
+
+        double WidthOf(Double3[] corners)
+        {
+            return corners.Max(corner => Double3.Dot(corner, across)) - corners.Min(corner => Double3.Dot(corner, across));
+        }
     }
 
     private SolidSurface SurfaceOf(LevelPiece piece)

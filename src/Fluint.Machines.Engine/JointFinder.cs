@@ -369,8 +369,18 @@ public sealed class JointFinder(IRoundEdges edges, ILevelQueries queries, IMatte
         Double3[] axes = [Direction(1, 0, 0), Direction(0, 1, 0), Direction(0, 0, 1)];
         var box = PartForm.BoxOf(pieces, axes);
         var up = Enumerable.Range(0, 3).MaxBy(axis => Math.Abs(axes[axis].Y));
+        var touching = ContactsOf(pieces, others, axes);
+        if (question.On == null)
+        {
+            // What is round where the part lies on it, like a cam, pushes the part and does not hold it.
+            var pushes = touching.Where(one => PartForm.IsCurvedAlong(one.Piece, axes[one.Normal])).Select(one => one.On).ToHashSet();
+            pushes.ExceptWith(touching.Where(one => !PartForm.IsCurvedAlong(one.Piece, axes[one.Normal])).Select(one => one.On));
+            touching.RemoveAll(one => pushes.Contains(one.On));
+            others = others.FindAll(one => !pushes.Contains(one.On));
+        }
+
         // What lies on a floor does not hold the floor. A beam that something hangs from is not smaller than that.
-        var contacts = ContactsOf(pieces, others, axes)
+        var contacts = touching
             .Where(one => one.Normal != up || one.IsBelow || Enumerable.Range(0, 3).Any(axis => axis != up && one.Other[axis].Length >= box[axis].Length)).ToList();
         var middle = axes[0] * box.A.Middle + axes[1] * box.B.Middle + axes[2] * box.C.Middle;
 
@@ -434,7 +444,7 @@ public sealed class JointFinder(IRoundEdges edges, ILevelQueries queries, IMatte
         }).MaxBy(line => line.Radius);
     }
 
-    private sealed record Contact(Entity On, bool Moves, TurnedBox Where, int Normal, bool IsBelow, double Area, TurnedBox Other);
+    private sealed record Contact(Entity On, bool Moves, TurnedBox Where, int Normal, bool IsBelow, double Area, TurnedBox Other, LevelPiece Piece);
 
     private List<Contact> ContactsOf(List<LevelPiece> pieces, List<Neighbour> others, Double3[] axes)
     {
@@ -454,7 +464,7 @@ public sealed class JointFinder(IRoundEdges edges, ILevelQueries queries, IMatte
                 // It lies on the side where the two are the least in each other.
                 var normal = Enumerable.Range(0, 3).MinBy(axis => shared[axis].Length);
                 var area = Enumerable.Range(0, 3).Where(axis => axis != normal).Aggregate(1.0, (size, axis) => size * Math.Max(shared[axis].Length, 1e-4));
-                found.Add(new Contact(other.On, other.Moves, shared, normal, Double3.Dot(axes[normal], new Double3(0, Math.Sign(theirs[normal].Middle - box[normal].Middle), 0)) < 0, area, theirs));
+                found.Add(new Contact(other.On, other.Moves, shared, normal, Double3.Dot(axes[normal], new Double3(0, Math.Sign(theirs[normal].Middle - box[normal].Middle), 0)) < 0, area, theirs, other.Piece));
             }
         }
 
