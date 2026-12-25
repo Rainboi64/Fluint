@@ -2,6 +2,8 @@
 
 Here a [flow](flows.md) is drawn: boxes, wires between them, and settings on the boxes. A double click on a `.flow` file in the Files panel opens it beside the 3D view, so that you see what it does while you change it. The flat views come back as they were when the panel is closed. It is a panel like all others, so it can be put anywhere, and then it stays there.
 
+> New things are drawn as [scripts](script-panel.md), whose panel is on the key that this one had. This one is only here for the flows there are, until they are moved over.
+
 ## With the mouse and the keyboard
 
 | | |

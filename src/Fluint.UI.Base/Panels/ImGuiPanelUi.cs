@@ -15,7 +15,9 @@ using System.Text;
 using Fluint.Layer.Input;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI;
+using Fluint.Layer.UI.Nodes;
 using Fluint.Layer.UI.Panels;
+using Fluint.UI.Base.Panels.Nodes;
 using ImGuiNET;
 
 namespace Fluint.UI.Base.Panels;
@@ -1286,6 +1288,24 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
         _canvas = (id, at, size);
         AllowOn();
+    }
+
+    public IReadOnlyList<NodeAction> Nodes(string id, NodeGraph graph, NodeView view, NodeLive? live = null)
+    {
+        if (!memory.Boards.TryGetValue(id, out var board))
+        {
+            memory.Boards.Add(id, board = new NodeBoard(Language));
+        }
+
+        var actions = board.Show(this, id, graph, view, live);
+        // For Accept: what comes last is the drawing, also when a value is typed on it.
+        var (canvas, at, size) = _canvas;
+        if (canvas == id)
+        {
+            (Last, _last) = (PanelControlKind.Canvas, (at, at + size, false));
+        }
+
+        return actions;
     }
 
     public override IDisposable On(Layer.Mathematics.Vector2 center, float width)

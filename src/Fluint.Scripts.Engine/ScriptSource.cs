@@ -16,7 +16,7 @@ using Fluint.Layer.Scripts;
 namespace Fluint.Scripts.Engine;
 
 /// <summary>A script to be played on a level, with the others that it uses as they were read.</summary>
-internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFlowScheduler scheduler, string path, string label, ScriptDocument script, bool isUnsaved) : IFlowSource
+internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFlowScheduler scheduler, string path, string label, ScriptDocument script, bool isUnsaved, ScriptTracer? tracer = null) : IFlowSource
 {
     private readonly Dictionary<string, ScriptDocument> _inside = new(StringComparer.Ordinal);
 
@@ -29,6 +29,9 @@ internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFl
     public string Label => label;
 
     public bool IsUnsaved => isUnsaved;
+
+    /// <summary>For whoever looks at the run. New rules for the same run have the same one.</summary>
+    public ScriptTracer Tracer { get; } = tracer ?? new ScriptTracer();
 
     public FlowGridInfo? Grid { get; } = script.Grid is { } grid ? grid with { Layers = Checking.LayersOf(script) } : null;
 
@@ -92,6 +95,6 @@ internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFl
 
     public IFlowSimulation Simulate(FlowSimulationStart start)
     {
-        return new ScriptSimulation(start.World, start.Grid, start.Seed, start.Settings, start.Limits, scheduler, start.Cores, start.Stopping);
+        return new ScriptSimulation(start.World, start.Grid, start.Seed, start.Settings, start.Limits, scheduler, start.Cores, start.Stopping) { Tracer = Tracer };
     }
 }

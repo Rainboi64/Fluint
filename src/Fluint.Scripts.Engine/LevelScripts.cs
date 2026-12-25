@@ -35,6 +35,7 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
     private readonly IFlowScheduler _scheduler;
     private readonly ScriptFinder _scripts;
     private readonly IFlowStages _stages;
+    private readonly ConditionalWeakTable<LevelDocument, Used> _used = [];
     private (long Revision, Dictionary<string, Known> Scripts) _known = (-1, []);
 
     public LevelScripts(IScriptChecker checker, IScriptFormat format, IFlowScheduler scheduler, IFlowGridFactory grids, IFlowStages stages, IMachines? machines = null, IVirtualFileSystem? project = null,
@@ -103,6 +104,55 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
     public IReadOnlyList<string> ThatHear(string signal)
     {
         return [.. _scripts.Files().Select(file => file.Path).Where(path => Rules(path).Hears.Contains(signal)).Order(StringComparer.Ordinal)];
+    }
+
+    public bool IsOn(LevelDocument document, string path)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var used = _used.GetOrCreateValue(document);
+        var at = (document.ContentRevision, document.Prefabs.Version);
+        if (used.At != at)
+        {
+            used.At = at;
+            used.Paths.Clear();
+            Collect(document, used.Paths);
+        }
+
+        return used.Paths.Contains(path);
+    }
+
+    private static void Collect(LevelDocument document, HashSet<string> paths)
+    {
+        var seen = new HashSet<LevelDocument>();
+        foreach (var entity in document.Objects())
+        {
+            if (document.Registry.TryGet<ObjectScripts>(entity, out var scripts))
+            {
+                paths.UnionWith(scripts.Items.Select(script => script.Path));
+            }
+
+            // Hundreds of copies have the same content.
+            if (document.Registry.Has<PrefabLink>(entity) && document.ContentOf(entity)?.Source is { } source && seen.Add(source))
+            {
+                Collect(source, paths);
+            }
+        }
+    }
+
+    private sealed class Used
+    {
+        public (long, long)? At;
+
+        public HashSet<string> Paths
+        {
+            get;
+        } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    public ScriptTrace? Watch(LevelDocument document, string path, StableId on, ScriptWatch watch)
+    {
+        ArgumentNullException.ThrowIfNull(watch);
+        return _runs.TryGetValue(document, out var run) ? run.Watch(path, on, watch) : null;
     }
 
     // A panel asks for every picture.

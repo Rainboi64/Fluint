@@ -51,6 +51,13 @@ public sealed class ScriptBoxAttribute(string name, string description, [CallerL
 
     public int Line => line;
 
+    /// <summary>Its name on the screen, in English, when its words alone would not say it: <c>every-cell</c> is "Every cell, each beat".</summary>
+    public string? Title
+    {
+        get;
+        set;
+    }
+
     /// <summary>
     ///     Whether it does something, and so has its place in the order of white wires. One that does not only calculates: it is
     ///     asked as often as somebody needs it, and always has the same answer.
@@ -118,6 +125,13 @@ public sealed class ScriptEventAttribute(string name, string description, [Calle
     public int Line => line;
 
     public ScriptWhen When
+    {
+        get;
+        set;
+    }
+
+    /// <summary>Its name on the screen, in English, when its words alone would not say it: <c>every-cell</c> is "Every cell, each beat".</summary>
+    public string? Title
     {
         get;
         set;
@@ -306,6 +320,13 @@ public sealed record ScriptBoxInfo(string Name, string About, IReadOnlyList<Scri
         init;
     }
 
+    /// <summary>Its name on the screen, in English, or null when its words say it.</summary>
+    public string? Title
+    {
+        get;
+        init;
+    }
+
     /// <summary>The module it comes from, or null.</summary>
     public string? Module
     {
@@ -363,6 +384,20 @@ public sealed record ScriptInput(string Name, string Type, string About)
     }
 
     public double? Max
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What a number is measured in, such as "m", or null.</summary>
+    public string? Unit
+    {
+        get;
+        init;
+    }
+
+    /// <summary>How much one step of a drag changes a number, or null for what suits it.</summary>
+    public double? Step
     {
         get;
         init;

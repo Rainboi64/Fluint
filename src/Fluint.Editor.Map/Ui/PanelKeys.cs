@@ -23,7 +23,7 @@ internal sealed class PanelKeys(MapKeys keys, IPanelLayout layout, IPanelHost pa
 
     private static readonly (string Action, string Panel)[] All =
     [
-        (MapKeys.Objects, ObjectsPanel.PanelId), (MapKeys.Details, DetailsPanel.PanelId), (MapKeys.Files, FilesPanel.PanelId), (MapKeys.Flow, MapWorkspace.FlowPanelId), (MapKeys.Chat, MapWorkspace.ChatPanelId)
+        (MapKeys.Objects, ObjectsPanel.PanelId), (MapKeys.Details, DetailsPanel.PanelId), (MapKeys.Files, FilesPanel.PanelId), (MapKeys.Script, MapWorkspace.ScriptPanelId), (MapKeys.Chat, MapWorkspace.ChatPanelId)
     ];
 
     private (string Action, string Panel, bool WasInFront, float Time)? _down;

@@ -4,7 +4,7 @@ A script is a program that is drawn: boxes joined by wires. It can make and move
 
 **White wires are order, coloured wires are values.** A box with a white wire does something, and then the next one does. A box without one only calculates, whenever somebody needs its result.
 
-> Scripts are going to replace [flows](flows.md). Until everything is moved over, both work side by side. The language, its files and commands, and [scripts on objects](#on-objects-and-in-prefabs) are there. The drawing comes next.
+> Scripts are going to replace [flows](flows.md). Until everything is moved over, both work side by side. A person draws scripts in the [script panel](script-panel.md), and puts them [on objects](#on-objects-and-in-prefabs) in Details.
 
 ```
 script-boxes                    what a script can be built of
@@ -231,7 +231,7 @@ An object or a group can have scripts. They run while the level plays, together 
 ]
 ```
 
-In Details, "Scripts" lists them with their settings. The list is part of the level: it is saved, copied, undone and shared. When an object has the same script twice, `number` says which one is meant, counted from 1.
+In Details, "Scripts" lists them with their settings, and a click on the name of one shows it in the [script panel](script-panel.md). The list is part of the level: it is saved, copied, undone and shared. When an object has the same script twice, `number` says which one is meant, counted from 1.
 
 **A script knows its object.** `own-block` is the object or group that it is on. Move that, and a group moves with all that is in it.
 
@@ -355,6 +355,7 @@ The simple loop is what one writes first, and it looks at every neighbour of eve
 | `IScriptChecker` | finds mistakes, and makes a `CheckedScript` |
 | `IScriptRunner` | checks, starts and changes scripts |
 | `ILevelScripts` | runs the scripts on objects while the level plays |
+| `IScriptEditor` | changes scripts step by step, with undo; see [The script panel](script-panel.md) |
 | `IScriptShaders` | turns a surface into code for graphics cards |
 | `IScriptSurfaces` | calculates a surface in .NET |
 | `IScriptGrowth` | prepares scripts that grow living things |

@@ -44,6 +44,17 @@ public interface ILevelScripts : IModule, IMover
     /// <summary>The scripts of the project that have an event for a kind of signal, such as <see cref="ScriptSignal.Held" /> for those that can be a brush.</summary>
     IReadOnlyList<string> ThatHear(string signal);
 
+    /// <summary>Whether a script is on an object of the level, or on one in a copy of a prefab.</summary>
+    bool IsOn(LevelDocument document, string path);
+
+    /// <summary>Which way a script went while the level plays, as <see cref="IScriptRunner.Watch" /> says it for a run.</summary>
+    /// <param name="document">The level.</param>
+    /// <param name="path">The script.</param>
+    /// <param name="on">The object it is on, or a copy that this is in. When it is on none of them, the first in the level that has it is meant.</param>
+    /// <param name="watch">For an event that runs for every cell or object.</param>
+    /// <returns>Null when the level is stopped, or nothing has happened since somebody began to look.</returns>
+    ScriptTrace? Watch(LevelDocument document, string path, StableId on, ScriptWatch watch);
+
     /// <summary>Tells scripts something from outside, in the next step. Nothing happens when the level does not play.</summary>
     /// <param name="document">The level.</param>
     /// <param name="signal">What.</param>

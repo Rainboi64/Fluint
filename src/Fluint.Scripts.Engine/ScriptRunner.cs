@@ -106,6 +106,12 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
         }
     }
 
+    public ScriptReading Read(string path, ScriptDocument script)
+    {
+        ArgumentNullException.ThrowIfNull(script);
+        return _scripts.Read(path, script, _scripts.LimitsOf(null));
+    }
+
     public FlowStatus Start(LevelSession session, FlowStart start, ScriptDocument? script = null)
     {
         ArgumentNullException.ThrowIfNull(start);
@@ -119,9 +125,16 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
         run = run with { Kind = ScriptSource.KindName };
         return _player.Change(run, () =>
         {
-            var path = _player.SourceOf(run)!.Path;
-            return SourceOf(path, script ?? _scripts.Load(path), script != null);
+            var source = (ScriptSource)_player.SourceOf(run)!;
+            var path = source.Path;
+            return SourceOf(path, script ?? _scripts.Load(path), script != null, source.Tracer);
         });
+    }
+
+    public ScriptTrace? Watch(FlowTarget run, ScriptWatch watch)
+    {
+        ArgumentNullException.ThrowIfNull(watch);
+        return (_player.SourceOf(run with { Kind = ScriptSource.KindName }) as ScriptSource)?.Tracer.Look(watch);
     }
 
     public void Dispose()
@@ -129,10 +142,10 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
         _player.End(this);
     }
 
-    private ScriptSource SourceOf(string path, ScriptDocument script, bool isUnsaved)
+    private ScriptSource SourceOf(string path, ScriptDocument script, bool isUnsaved, ScriptTracer? tracer = null)
     {
         var label = string.Format(CultureInfo.CurrentCulture, _language?.Fetch("scripts.step", "Script {0}") ?? "Script {0}", Path.GetFileNameWithoutExtension(path));
-        return new ScriptSource(this, _scripts, _scheduler, path, label, script, isUnsaved);
+        return new ScriptSource(this, _scripts, _scheduler, path, label, script, isUnsaved, tracer);
     }
 
     private static IEnumerable<ScriptBoxInfo> DescribeFunctions(string path, ScriptDocument script)

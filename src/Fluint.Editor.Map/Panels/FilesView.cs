@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Editor.Map.Panels;
@@ -42,6 +43,7 @@ internal enum FileKind
     /// <summary>Of all kinds that Fluint knows. A search finds every other file too.</summary>
     All,
     Levels,
+    Scripts,
     Flows,
     Prefabs,
     Materials,
@@ -190,6 +192,7 @@ internal static class FilePaths
     {
         return LevelFiles.IsLevel(name) || LevelFiles.IsOld(name) ? FileKind.Levels
             : LevelFiles.IsPrefab(name) ? FileKind.Prefabs
+            : ScriptFiles.IsScript(name) ? FileKind.Scripts
             : FlowFiles.IsFlow(name) ? FileKind.Flows
             : MaterialFiles.IsMaterial(name) ? FileKind.Materials : null;
     }

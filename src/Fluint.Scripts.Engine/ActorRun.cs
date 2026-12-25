@@ -301,6 +301,15 @@ internal sealed class ActorRun : IDisposable
         _news.Add(signal);
     }
 
+    /// <summary>What one of the scripts did last. The others write nothing down.</summary>
+    public ScriptTrace? Watch(string path, StableId on, ScriptWatch watch)
+    {
+        var number = _stage.NumberOf(on);
+        var all = _actors.FindAll(actor => actor.Simulation != null && string.Equals(actor.Path, path, StringComparison.OrdinalIgnoreCase));
+        var one = all.Find(actor => number >= 0 && actor.Who is { } who && (who.Number == number || who.Copies.Contains(number))) ?? all.FirstOrDefault();
+        return one == null ? null : (one.Simulation!.Tracer ??= new ScriptTracer()).Look(watch);
+    }
+
     public void Hold(string path, PropertyMap settings, ScriptSignal signal)
     {
         var actor = _actors.Find(actor => actor.Who == null && actor.Path == path && actor.Settings.Equals(settings));

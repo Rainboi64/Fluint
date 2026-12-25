@@ -24,7 +24,7 @@ namespace Fluint.Scripts.Engine;
 ///     are cut into parts of a fixed size. All of them read the old state, and what they want is kept for each part and put
 ///     together in the order of the parts. A cell that sets itself writes into the new state, where nobody else writes.
 /// </remarks>
-internal sealed class ScriptSimulation(IFlowWorld world, IFlowGridStore? grid, ulong seed, PropertyMap settings, FlowLimits limits, IFlowScheduler scheduler, int cores, CancellationToken stopping) : IFlowGrowing
+internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore? grid, ulong seed, PropertyMap settings, FlowLimits limits, IFlowScheduler scheduler, int cores, CancellationToken stopping) : IFlowGrowing
 {
     // As large as what ScriptCells counts at once.
     private const int CellsPerPart = 4096;
@@ -176,6 +176,8 @@ internal sealed class ScriptSimulation(IFlowWorld world, IFlowGridStore? grid, u
     {
         Remember();
         _program = null;
+        _telling = null;
+        Tracer?.Clear();
         (_due, _after) = ([], []); // They know the code.
         _frames = [];
         _next = [];
@@ -424,6 +426,7 @@ internal sealed class ScriptSimulation(IFlowWorld world, IFlowGridStore? grid, u
     private void Calculate(ScriptProgram program, List<(EventCode Event, ScriptSignal? News)> due)
     {
         _partsUsed = 0;
+        BeginTelling();
         foreach (var forget in _frames.Where(frame => frame != null).SelectMany(frame => frame!.Forgets))
         {
             forget();
@@ -467,6 +470,7 @@ internal sealed class ScriptSimulation(IFlowWorld world, IFlowGridStore? grid, u
             Add(one, from);
         }
 
+        EndTelling();
         (_due, _written) = (parts, written);
 
         // One that happens several times, because there are several news, is one event for what it shows.
@@ -503,6 +507,7 @@ internal sealed class ScriptSimulation(IFlowWorld world, IFlowGridStore? grid, u
             return;
         }
 
+        Trace(one, news, ids);
         var parts = (count + size - 1) / size;
         var first = _partsUsed;
         for (var i = 0; i < parts; i++)

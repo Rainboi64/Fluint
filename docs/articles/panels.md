@@ -213,6 +213,27 @@ described with [`[Value]`](materials.md).
 With `tile: 96` the same rows of a list stand side by side as **tiles**, with a large picture (`RowLook.Picture`, a `RowLook.Drawing` on a small canvas, the `Swatch` as a whole surface, or the icon) and the name
 below it. `using (ui.Line())` puts buttons, texts and fields side by side, each as wide as it needs, and goes on in the next line.
 
+## Boxes and wires
+
+`ui.Nodes` is a whole [node editor](node-editor.md): boxes, pins, wires, comments, values typed on a pin.
+
+## Showing in the Details what is selected
+
+There is one Details panel for everything. A panel in which something can be selected has none of its own. Its module brings an `ISelectionDetails`:
+
+```csharp
+public sealed class LampDetails(LevelWorkspace workspace, Lamps lamps) : ISelectionDetails
+{
+    public string Source => "lamps";
+
+    public bool HasSomething => lamps.Selected != null;
+
+    public void Draw(IPanelUi ui) { ... }
+}
+```
+
+and whenever the person selects something in the panel, it calls `workspace.Selection.Show("lamps")`. The Details show that until something is selected somewhere else, or a tool is taken. The objects of the level use the same, with `SelectionDesk.Level`.
+
 ## Dragging something to another control
 
 A row or a button can offer something, and a row, button, list or canvas can take it, also in another panel:
@@ -339,7 +360,7 @@ application database (`IStateStore`). When what is stored there cannot be read, 
 
 ### What the window starts with
 
-The workspace `views` has only the four views. Objects, Details, Files, Flow and Chat have their places around them in
+The workspace `views` has only the four views. Objects, Details, Files, Script and Chat have their places around them in
 `PanelArrangement.Closed`, for when somebody calls them; the workspace `map` has them all open. A place beside panels that are all closed
 is none: then the place that the workspace has for the panel counts, and without one the right side.
 
@@ -354,7 +375,7 @@ stands above it. One that is only there to be read sets `OverlayPlace.LetsThroug
 
 | Keys | |
 |---|---|
-| Cmd+1 to Cmd+5 (Ctrl on Windows and Linux) | Objects, Details, Files, Flow, Chat |
+| Cmd+1 to Cmd+5 (Ctrl on Windows and Linux) | Objects, Details, Files, Script, Chat |
 | Cmd+0 | only the views, and again for everything that was there |
 | Cmd+9 | the next workspace |
 

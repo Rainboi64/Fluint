@@ -35,7 +35,7 @@ Currently these modules include :
 - [`Fluint.IO.Base`](.) is a module that opens model files with Assimp. Nothing uses it yet; importing models into a level will.
 - [`Fluint.Localization.Base`](.) is a module that implements a localization/globalization system into fluint, with expandability in mind.
 - [`Fluint.Flows.*`](articles/flows.md) are the modules for automata and simulations: an engine, general boxes to build them of, commands, and the [panel](articles/flow-panel.md) to draw them in.
-- [`Fluint.Scripts.*`](articles/scripts.md) are the modules for scripts, the language that will replace flows: a compiler, boxes and commands.
+- [`Fluint.Scripts.*`](articles/scripts.md) are the modules for scripts, the language that will replace flows: a compiler, boxes, commands, and the [panel](articles/script-panel.md) to draw them in.
 - [`Fluint.Machines.*`](articles/machines.md) are the modules for mechanisms that run: an exact engine for joints, gears and cables, operations, commands, and what the map editor shows of them.
 - [`Fluint.Growing`](articles/living-things.md) grows objects such as trees from a flow and keeps them alive. [The brush](articles/brush.md) paints with them.
 - [`Fluint.Chat`](articles/chat.md) is a module that lets a person write to an AI agent that builds in the level. `Fluint.Chat.Claude` is the agent for Claude, `Fluint.Chat.Connected` lets an agent answer that you run yourself, `Fluint.Chat.ClaudeCode` runs the Claude Code that you have installed, and `Fluint.Chat.Panel` the panel.

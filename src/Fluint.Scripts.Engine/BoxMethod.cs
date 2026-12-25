@@ -50,7 +50,7 @@ internal sealed class BoxMethod
         };
         _main = asBox == null ? -1 : Array.FindIndex([.. Outputs], pin => pin.Name == asBox.Output);
         var acts = asEvent != null || asBox!.Acts;
-        Info = new ScriptBoxInfo(name, about, Inputs, Outputs, acts ? [""] : [], !acts, true) { IsEvent = asEvent != null, Module = method.DeclaringType!.Assembly.GetName().Name };
+        Info = new ScriptBoxInfo(name, about, Inputs, Outputs, acts ? [""] : [], !acts, true) { IsEvent = asEvent != null, Title = asEvent?.Title ?? asBox?.Title, Module = method.DeclaringType!.Assembly.GetName().Name };
     }
 
     public MethodInfo Method
@@ -158,6 +158,8 @@ internal sealed class BoxMethod
             Default = !own && parameter.HasDefaultValue && !type.IsGenericMethodParameter ? DefaultOf(parameter) : null,
             Min = mark == null || double.IsNaN(mark.Min) ? null : mark.Min,
             Max = mark == null || double.IsNaN(mark.Max) ? null : mark.Max,
+            Unit = mark?.Unit,
+            Step = mark == null || double.IsNaN(mark.Step) ? null : mark.Step,
             Choices = type.IsEnum ? [.. Enum.GetNames(type).Select(Named)] : null
         };
     }

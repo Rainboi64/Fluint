@@ -69,13 +69,13 @@ Agents cannot change anything in `chats`, however they try: every write, move an
 
 ## The Files panel
 
-Cmd+3 (Ctrl+3 on Windows and Linux) opens Files along the bottom. It shows what the project is made of as pictures: a level or a prefab as a small drawing, a flow as its boxes and wires, a material as it looks. Which folder they are in does not matter. Files over 1 MB only have an icon, because reading them would hold up a frame.
+Cmd+3 (Ctrl+3 on Windows and Linux) opens Files along the bottom. It shows what the project is made of as pictures: a level or a prefab as a small drawing, a flow as its boxes and wires, a material as it looks. Which folder they are in does not matter. A script has an icon. Files over 1 MB only have an icon, because reading them would hold up a frame.
 
 | To | |
 |---|---|
 | open a level or a prefab | double click it. A level with unsaved changes asks first, as with File > Open |
 | place a prefab | drag it into a view. It becomes a [linked copy](prefabs.md) where it is let go, in one undo step |
-| see one kind | Levels, Flows, Prefabs or Materials at the top. All shows them together |
+| see one kind | Levels, Scripts, Flows, Prefabs or Materials at the top. All shows them together |
 | see the folders | Folders at the top shows one folder at a time, with every file in it and the path above |
 | move something | in Folders, drag it onto a folder or onto a part of the path |
 | rename, delete, make a folder, find the folder of a file | a click with the right button. The ending of a file stays as it is |

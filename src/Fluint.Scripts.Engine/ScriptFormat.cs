@@ -33,6 +33,7 @@ public sealed class ScriptFormat : IScriptFormat
         var variables = new List<ScriptVariable>();
         var functions = new List<ScriptFunction>();
         var boxes = new List<ScriptBox>();
+        var notes = new List<ScriptNote>();
         var known = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = 1; i < lines.Length; i++)
         {
@@ -55,6 +56,12 @@ public sealed class ScriptFormat : IScriptFormat
                     return $"the function \"{functions[^1].Name}\"";
                 }
 
+                if (fields.Names.Contains("comment"))
+                {
+                    notes.Add(ReadNote(fields));
+                    return $"the comment \"{notes[^1].Name}\"{(notes[^1].In.Length == 0 ? "" : $" in \"{notes[^1].In}\"")}";
+                }
+
                 boxes.Add(ReadBox(fields));
                 return $"the box \"{boxes[^1].Name}\"{(boxes[^1].In.Length == 0 ? "" : $" in \"{boxes[^1].In}\"")}";
             });
@@ -64,7 +71,7 @@ public sealed class ScriptFormat : IScriptFormat
             }
         }
 
-        return script with { Variables = [.. variables], Functions = [.. functions], Boxes = [.. boxes] };
+        return script with { Variables = [.. variables], Functions = [.. functions], Boxes = [.. boxes], Notes = [.. notes] };
     }
 
     public byte[] Write(ScriptDocument script)
@@ -85,6 +92,11 @@ public sealed class ScriptFormat : IScriptFormat
         foreach (var box in script.Boxes)
         {
             LineFormat.AddLine(text, writer => WriteBox(writer, box));
+        }
+
+        foreach (var note in script.Notes)
+        {
+            LineFormat.AddLine(text, writer => WriteNote(writer, note));
         }
 
         return new UTF8Encoding(false).GetBytes(text.ToString());
@@ -334,6 +346,22 @@ public sealed class ScriptFormat : IScriptFormat
         }
 
         writer.WriteEndObject();
+    }
+
+    private static ScriptNote ReadNote(LineFields fields)
+    {
+        var (at, size) = (fields.Numbers("at", 2) ?? [0, 0], fields.Numbers("size", 2) ?? [200, 100]);
+        return new ScriptNote(Named(fields.Text("comment"), "a comment"), fields.Text("in") ?? "", fields.Text("text") ?? "", new Vector2((float)at[0], (float)at[1]),
+            size[0] > 0 && size[1] > 0 ? new Vector2((float)size[0], (float)size[1]) : throw new FormatException("the \"size\" of a comment is two numbers of more than 0"));
+    }
+
+    private static void WriteNote(Utf8JsonWriter writer, ScriptNote note)
+    {
+        WriteText(writer, "in", note.In);
+        writer.WriteString("comment", note.Name);
+        WriteText(writer, "text", note.Text);
+        LineFormat.WriteNumbers(writer, "at", note.Position.X, note.Position.Y);
+        LineFormat.WriteNumbers(writer, "size", note.Size.X, note.Size.Y);
     }
 
     private static void WriteText(Utf8JsonWriter writer, string name, string text)

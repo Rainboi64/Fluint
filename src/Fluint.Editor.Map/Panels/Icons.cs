@@ -134,7 +134,7 @@ internal static class Icons
         {
             FileKind.Levels => Block,
             FileKind.Prefabs => Copy,
-            FileKind.Flows => Flow,
+            FileKind.Flows or FileKind.Scripts => Flow,
             FileKind.Materials => Material,
             _ => File
         };

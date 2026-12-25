@@ -86,8 +86,8 @@ internal sealed class BodyCompiler
         var index = Expression.Variable(typeof(int), "index");
         var region = new Region(Expression.Variable(typeof(ulong), "chance"), []);
         FindGiven(one);
-        var work = From(_body.Boxes[0].Then[0].Box, region);
-        var needsFrame = _body.Boxes.Any(box => box.Kind is CheckedKind.Method or CheckedKind.Call or CheckedKind.Set or CheckedKind.Increase || IsLoop(box));
+        var work = Begin(region);
+        var needsFrame = _compiler.Tells || _body.Boxes.Any(box => box.Kind is CheckedKind.Method or CheckedKind.Call or CheckedKind.Set or CheckedKind.Increase || IsLoop(box));
         var (head, next, end) = (Expression.Label("head"), region.End, Expression.Label("end"));
         var ids = one.Each == ScriptEach.Block ? Hold("ids", Expression.Field(_frame, nameof(ScriptFrame.Ids))) : null;
         var label = Expression.Constant(_compiler.LabelFor(one.Name));
@@ -166,7 +166,7 @@ internal sealed class BodyCompiler
         }
         else
         {
-            var work = From(_body.Boxes[0].Then[0].Box, region);
+            var work = Begin(region);
             statements.AddRange(_results.Select((result, i) => Expression.Assign(result, Constant(function.Gives[i].Type.Nothing))));
             statements.AddRange(_perRun.Select(pair => Expression.Assign(pair.Variable, pair.Value)));
             statements.Add(work);
@@ -246,6 +246,15 @@ internal sealed class BodyCompiler
     // Order
     // ---------------------------------------------------------------------------------------------------------
 
+    /// <summary>Everything that comes after the beginning of an event or a function.</summary>
+    private Expression Begin(Region region)
+    {
+        var (entry, given) = (_body.Boxes[0], _given.Where(pair => pair.Key.Box == 0).OrderBy(pair => pair.Key.Output));
+        var work = From(entry.Then[0].Box, region);
+        return !_compiler.Tells ? work
+            : Expression.Block(typeof(void), [.. given.Select(pair => Gave(entry, pair.Key.Output, pair.Value)), Went(entry, entry.Then[0]), work]);
+    }
+
     /// <summary>Everything from this box on. It ends by jumping to the end of the region.</summary>
     private Expression From(int start, Region region)
     {
@@ -263,7 +272,7 @@ internal sealed class BodyCompiler
             var box = _body.Boxes[index];
             _compiler.Count(box, 1);
             code.Add(Expression.Label(labels[index]));
-            code.Add(Act(index, box, region, step => Expression.Goto(step.Box < 0 ? region.End : labels[step.Box])));
+            code.Add(Act(index, box, region, step => Expression.Block(typeof(void), Went(box, step), Expression.Goto(step.Box < 0 ? region.End : labels[step.Box]))));
         }
 
         return Expression.Block(typeof(void), code);
@@ -338,6 +347,7 @@ internal sealed class BodyCompiler
     /// <summary>Puts what a box has given where others find it.</summary>
     private void Keep(int index, CheckedBox box, Expression call, Code code)
     {
+        call = Telling(box, call);
         var used = box.Outputs.Select((output, i) => (output, i)).Where(pair => _given.ContainsKey((index, pair.i))).ToList();
         if (used.Count == 0)
         {
@@ -407,6 +417,8 @@ internal sealed class BodyCompiler
             statements.Add(Expression.Assign(place, round));
         }
 
+        statements.AddRange(Enumerable.Range(0, box.Outputs.Length).Where(output => _given.ContainsKey((index, output))).Select(output => Gave(box, output, _given[(index, output)])));
+        statements.Add(Went(box, box.Then[0]));
         statements.Add(work);
         statements.Add(Expression.Label(inner.End));
         statements.Add(Expression.Goto(head));
@@ -572,14 +584,14 @@ internal sealed class BodyCompiler
 
     private Expression Calculate(int index, CheckedBox box, Expression[] inputs, Region region)
     {
-        return box.Kind switch
+        return Telling(box, box.Kind switch
         {
             CheckedKind.Operation => Operate(box, inputs, region),
             CheckedKind.Method => CallMethod(index, box, inputs, region),
             CheckedKind.Call => CallFunction(box, inputs, region),
             CheckedKind.Get => Get(box, inputs),
             _ => throw new InvalidOperationException($"{box.Label} does not only calculate.")
-        };
+        });
     }
 
     private Expression Operate(CheckedBox box, Expression[] inputs, Region region)
@@ -630,6 +642,34 @@ internal sealed class BodyCompiler
     private static Expression Same(Expression a, Expression b)
     {
         return a.Type.IsPrimitive || a.Type.GetMethod("op_Equality") is not null && a.Type != typeof(string) && a.Type != typeof(Pose) ? Expression.Equal(a, b) : Static(nameof(ScriptMath.Same), a, b);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // For whoever looks. Without them, nothing of this is in the code
+    // ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>The same value, which is also written down.</summary>
+    private Expression Telling(CheckedBox box, Expression value)
+    {
+        if (!_compiler.Tells || value.Type == typeof(void) || box.Outputs.Length == 0)
+        {
+            return value;
+        }
+
+        var result = Expression.Variable(value.Type);
+        return Expression.Block(value.Type, [result],
+            [Expression.Assign(result, value), .. box.Outputs.Select((output, i) => Gave(box, i, Part(result, i, box.Outputs.Length, output.Type))), result]);
+    }
+
+    private Expression Gave(CheckedBox box, int output, Expression value)
+    {
+        return !_compiler.Tells ? Expression.Empty()
+            : Call(_frame, nameof(ScriptFrame.Gave), Expression.Constant(box.Label), Expression.Constant(box.Outputs[output].Name), Expression.Convert(value, typeof(object)));
+    }
+
+    private Expression Went(CheckedBox box, CheckedStep step)
+    {
+        return !_compiler.Tells || step.Box < 0 ? Expression.Empty() : Call(_frame, nameof(ScriptFrame.Went), Expression.Constant(box.Label), Expression.Constant(step.Output));
     }
 
     // ---------------------------------------------------------------------------------------------------------

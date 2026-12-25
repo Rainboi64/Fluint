@@ -24,8 +24,8 @@ public sealed class Blocks : IScriptBoxes
     private const string Room = "Only when nothing is there. A living thing always gets its piece.";
 
     [ScriptBox("make-block", "Makes a block that stands on a place: a block of the level, or a piece of a living thing. Boxes after it can already move the block, change it or tell it something.", Acts = true, Output = "top")]
-    public static (Pose Top, ScriptBlock Block) Make(IScript script, PieceName name, [Value("The middle of its underside, and how it is turned.")] Pose at, [Value("How long it is, in metres.", Min = 0.001)] double @long = 1,
-        [Value("How thick it is, in metres.", Min = 0.001)] double thick = 0.2, [Value("How deep it is, in metres. 0 is as deep as it is thick.", Min = 0)] double deep = 0,
+    public static (Pose Top, ScriptBlock Block) Make(IScript script, PieceName name, [Value("The middle of its underside, and how it is turned.")] Pose at, [Value("How long it is, in metres.", Min = 0.001, Unit = "m")] double @long = 1,
+        [Value("How thick it is, in metres.", Min = 0.001, Unit = "m")] double thick = 0.2, [Value("How deep it is, in metres. 0 is as deep as it is thick.", Min = 0, Unit = "m")] double deep = 0,
         [Value("What it is made of.")] string material = "", [Value("In a living thing: a prefab to put there instead.")] string prefab = "", [Value("On a level: a class such as \"light\".")] string @class = "",
         [Value(Room)] bool needsRoom = false, [Value("In a living thing: one more step in its name.")] string called = "")
     {
@@ -61,8 +61,8 @@ public sealed class Blocks : IScriptBoxes
     }
 
     [ScriptBox("show-block", "Shows a block at a place, for as long as it is asked to every time.", Acts = true)]
-    public static void Show(IScript script, [Value("Its middle, and how it is turned.")] Pose at, [Value("In metres.", Min = 0.001)] double wide = 1, [Value("In metres.", Min = 0.001)] double high = 1,
-        [Value("In metres.", Min = 0.001)] double deep = 1, [Value("What it is made of.")] string material = "", [Value("A class such as \"light\".")] string @class = "")
+    public static void Show(IScript script, [Value("Its middle, and how it is turned.")] Pose at, [Value("In metres.", Min = 0.001, Unit = "m")] double wide = 1, [Value("In metres.", Min = 0.001, Unit = "m")] double high = 1,
+        [Value("In metres.", Min = 0.001, Unit = "m")] double deep = 1, [Value("What it is made of.")] string material = "", [Value("A class such as \"light\".")] string @class = "")
     {
         script.Change.Show(new ScriptShape(at, new Vector3((float)wide, (float)high, (float)deep), material, @class));
     }
@@ -110,14 +110,14 @@ public sealed class Blocks : IScriptBoxes
     }
 
     [ScriptBox("is-something-at", "Whether an object is at a place.")]
-    public static bool IsSomethingAt(IScript script, [Value("Where to look.")] Pose at, [Value("How far around it, in metres.", Min = 0.001)] double within = 0.05, ScriptBlock except = default,
+    public static bool IsSomethingAt(IScript script, [Value("Where to look.")] Pose at, [Value("How far around it, in metres.", Min = 0.001, Unit = "m")] double within = 0.05, ScriptBlock except = default,
         [Value(OfClass)] string @class = "", [Value(Others)] bool others = false)
     {
         return @class.Length == 0 && !others ? script.IsSomethingIn(Around(at, within), except) : Those(script, at, within, except, "", @class, others).Any();
     }
 
     [ScriptBox("blocks-at", "The objects at a place.", Output = "blocks")]
-    public static ScriptList<ScriptBlock> At(IScript script, [Value("Where to look.")] Pose at, [Value("How far around it, in metres.", Min = 0.001)] double within = 0.05,
+    public static ScriptList<ScriptBlock> At(IScript script, [Value("Where to look.")] Pose at, [Value("How far around it, in metres.", Min = 0.001, Unit = "m")] double within = 0.05,
         [Value(OfClass)] string @class = "", [Value(Others)] bool others = false)
     {
         return @class.Length == 0 && !others ? script.BlocksIn(Around(at, within))
@@ -125,7 +125,7 @@ public sealed class Blocks : IScriptBoxes
     }
 
     [ScriptBox("nearest-block", "The object whose middle is nearest to a place, or none.", Output = "block")]
-    public static ScriptBlock Nearest(IScript script, [Value("Where to look.")] Pose at, [Value("How far around it, in metres.", Min = 0.001)] double within = 10, [Value("Only those of this material. Empty for all.")] string material = "",
+    public static ScriptBlock Nearest(IScript script, [Value("Where to look.")] Pose at, [Value("How far around it, in metres.", Min = 0.001, Unit = "m")] double within = 10, [Value("Only those of this material. Empty for all.")] string material = "",
         [Value(OfClass)] string @class = "", [Value(Others)] bool others = false)
     {
         // The first of several that are equally far, and they come in a fixed order.

@@ -1,8 +1,10 @@
 //
-// ScriptDetails.cs
+// ScriptsOfObject.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
+
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -16,10 +18,11 @@ using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.VirtualFileSystem;
 
-namespace Fluint.Scripts.Editor;
+namespace Fluint.Scripts.Panel;
 
 /// <summary>The scripts of the selected object and their settings, in the panel "Details". On a copy of a prefab also the settings of the scripts in it.</summary>
-public sealed class ScriptDetails(ILevelScripts? scripts = null, IVirtualFileSystem? project = null, ILocalizationManager? texts = null) : IObjectDetails
+public sealed class ScriptsOfObject(LevelWorkspace workspace, IScriptEditor editor, ILevelScripts? scripts = null, IVirtualFileSystem? project = null, IPanelLayout? layout = null, ILocalizationManager? texts = null)
+    : IObjectDetails
 {
     private (long Revision, IReadOnlyList<string> Paths) _files = (-1, []);
     private LevelUndoStep? _step;
@@ -41,8 +44,17 @@ public sealed class ScriptDetails(ILevelScripts? scripts = null, IVirtualFileSys
             var number = own.Items.Take(i + 1).Count(script => script.Path == path);
             using (ui.Line())
             {
-                ui.Text(ScriptFiles.NameOf(path), Files().Contains(path) ? ThemeColor.Text : ThemeColor.Problem);
-                if (ui.Button($"script.remove.{id}.{i}", texts.Text("remove", "Remove"), hint: texts.Text("remove.hint", "Takes the script away from this object. The file stays.")))
+                if (!Files().Contains(path))
+                {
+                    ui.Text(ScriptFiles.NameOf(path), ThemeColor.Problem);
+                }
+                else if (ui.Button($"script.open.{id}.{i}", ScriptFiles.NameOf(path), hint: texts.Text("object.open.hint", "Shows how it is drawn, in the panel Script.")))
+                {
+                    Open(context, path);
+                    return;
+                }
+
+                if (ui.Button($"script.remove.{id}.{i}", texts.Text("object.remove", "Remove"), hint: texts.Text("object.remove.hint", "Takes the script away from this object. The file stays.")))
                 {
                     context.Execute(new { op = "remove_script", objects = new[] { id }, script = path, number });
                     return;
@@ -59,7 +71,7 @@ public sealed class ScriptDetails(ILevelScripts? scripts = null, IVirtualFileSys
         var inside = settings.Where(setting => setting.Object.Length > 0).DistinctBy(setting => (setting.Variable.Name, setting.Variable.Type)).ToList();
         if (inside.Count > 0)
         {
-            ui.Text(texts.Text("inside", "Scripts in this copy"), ThemeColor.Muted);
+            ui.Text(texts.Text("object.inside", "Scripts in this copy"), ThemeColor.Muted);
             foreach (var setting in inside)
             {
                 Show(ui, context, $"script.copy.{id}.{setting.Variable.Name}", setting, (set, unset) => new { op = "set_copy_settings", objects = new[] { id }, set, unset });
@@ -67,9 +79,21 @@ public sealed class ScriptDetails(ILevelScripts? scripts = null, IVirtualFileSys
         }
 
         var chosen = "";
-        if (Files().Count > 0 && ui.Choice($"script.add.{id}", ref chosen, [.. Files().Select(ScriptFiles.NameOf)], texts.Text("add", "Add a script")) && chosen.Length > 0)
+        if (Files().Count > 0 && ui.Choice($"script.add.{id}", ref chosen, [.. Files().Select(ScriptFiles.NameOf)], texts.Text("object.add", "Add a script")) && chosen.Length > 0)
         {
             context.Execute(new { op = "add_script", objects = new[] { id }, script = chosen });
+        }
+    }
+
+    private void Open(IMapContext context, string path)
+    {
+        try
+        {
+            Opening.Open(workspace, editor, layout, path, "", Board.By);
+        }
+        catch (LevelEditException exception)
+        {
+            context.Say($"{exception.Message} {exception.Hint}".TrimEnd(), true);
         }
     }
 

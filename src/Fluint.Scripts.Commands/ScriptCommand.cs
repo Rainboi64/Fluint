@@ -29,6 +29,8 @@ public abstract class ScriptCommand<TArguments>(LevelWorkspace? workspace, IScri
         return new LevelEditException("not_loaded", $"This needs {contract}, which no loaded module provides.");
     }
 
+    protected LevelWorkspace? Workspace => workspace;
+
     protected LevelDocument Level => workspace?.Current ?? throw new LevelEditException("no_level", "No level is open.", "Use level-new or level-open first.");
 
     /// <summary>The script that is meant.</summary>

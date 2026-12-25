@@ -93,4 +93,11 @@ internal sealed class ScriptFinder(IScriptChecker checker, IScriptFormat format,
             return document;
         }
     }
+
+    /// <summary>What is known about a script that is being drawn.</summary>
+    public ScriptReading Read(string path, ScriptDocument script, FlowLimits limits)
+    {
+        var read = new Dictionary<string, ScriptDocument>(StringComparer.OrdinalIgnoreCase);
+        return checker.Read(path, script, other => read.TryGetValue(other, out var known) ? known : read[other] = Load(other), limits);
+    }
 }

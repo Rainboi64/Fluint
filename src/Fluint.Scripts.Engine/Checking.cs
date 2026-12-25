@@ -97,6 +97,32 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         };
     }
 
+    /// <summary>The pins of all boxes of the script that are known, after <see cref="Run" />, also when there are mistakes.</summary>
+    public Dictionary<string, ScriptBoxPins> Pins()
+    {
+        var pins = new Dictionary<string, ScriptBoxPins>(StringComparer.Ordinal);
+        if (!_units.TryGetValue(path, out var unit) || unit == null)
+        {
+            return pins;
+        }
+
+        foreach (var box in unit.Groups.Values.SelectMany(group => group.Values).Where(box => box.IsKnown))
+        {
+            pins[box.Label] = new ScriptBoxPins([.. box.Inputs.Select(input => input with { Type = NameOf(input.Type, box.Any), Choices = input.Choices?.ToArray() })],
+                [.. box.Outputs.Select(output => output with { Type = NameOf(output.Type, box.Any) })], [.. box.Then], box.Acts)
+            {
+                Begins = box.Kind is CheckedKind.Event or CheckedKind.Function, Title = box.Method?.Info.Title, About = box.Method?.Info.About ?? ScriptOperations.Find(box.Box.Kind)?.About ?? ScriptSurfaces.Boxes.FirstOrDefault(known => known.Name == box.Box.Kind)?.About ?? ""
+            };
+        }
+
+        return pins;
+    }
+
+    private static string NameOf(string type, ScriptType? any)
+    {
+        return any == null || type is not (ScriptInput.Any or ScriptInput.ListOfAny) ? type : TypeOf(type, any).Name;
+    }
+
     // A surface that is the same everywhere does not need to know where it is.
     private static ScriptDocument WithPoint(ScriptDocument script)
     {
@@ -349,7 +375,9 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         }
 
         unit.IsLookedAt = true;
-        foreach (var box in unit.Script.Boxes)
+        // Only the functions of another script are used. What it does by itself has nothing to do with this one.
+        var boxes = unit.Script.Boxes.Where(box => unit.Prefix.Length == 0 || box.In.Length > 0).ToList();
+        foreach (var box in boxes)
         {
             var one = new BoxState(unit, box);
             if (box.In.Length > 0 && unit.Script.Functions.All(function => function.Name != box.In))
@@ -361,7 +389,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             Recognize(one);
         }
 
-        _boxes += unit.Script.Boxes.Length;
+        _boxes += boxes.Count;
         foreach (var box in unit.Groups.Values.SelectMany(group => group.Values).ToList())
         {
             FindWires(box);

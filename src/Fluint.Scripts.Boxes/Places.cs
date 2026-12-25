@@ -22,20 +22,20 @@ public sealed class Places : IScriptBoxes
     private const int MostPoints = 1_000_000;
 
     [ScriptBox("turn", "Turns a place: first around its own upright axis, then it leans over to where it looks.", Output = "place")]
-    public static Pose Turn(Pose from, [Value("In degrees. 0 looks to the north, 90 to the west.")] double around = 0, [Value("In degrees. 90 lies flat.")] double tilt = 0)
+    public static Pose Turn(Pose from, [Value("In degrees. 0 looks to the north, 90 to the west.", Unit = "°")] double around = 0, [Value("In degrees. 90 lies flat.", Unit = "°")] double tilt = 0)
     {
         return from.ToWorld(new Pose(Vector3.Zero, Pose.About(LevelAxis.Y, around) * Pose.About(LevelAxis.X, -tilt)));
     }
 
     [ScriptBox("go", "A place some way from another one, as that one is turned.", Output = "place")]
-    public static Pose Go(Pose from, [Value("In metres, to where it looks.")] double ahead = 0, [Value("In metres.")] double up = 0, [Value("In metres.")] double right = 0)
+    public static Pose Go(Pose from, [Value("In metres, to where it looks.", Unit = "m")] double ahead = 0, [Value("In metres.", Unit = "m")] double up = 0, [Value("In metres.", Unit = "m")] double right = 0)
     {
         return from.ToWorld(Pose.At(new Vector3((float)right, (float)up, (float)-ahead)));
     }
 
     [ScriptBox("on-surface", "The nearest place on what a living thing grows on: a floor, a slope, a wall or a ceiling. When it grows on nothing, the place itself.", Output = "place")]
     public static Pose OnSurface(IScript script, Pose at, [Value("Whether it stands straight on the surface then, instead of staying turned as it is.")] bool turn = true,
-        [Value("How far in front of the surface, in metres. Less than 0 is inside.")] double lift = 0)
+        [Value("How far in front of the surface, in metres. Less than 0 is inside.", Unit = "m")] double lift = 0)
     {
         if (script.On(at.Position) is not { } found)
         {
@@ -47,7 +47,7 @@ public sealed class Places : IScriptBoxes
     }
 
     [ScriptBox("points-along", "Places along a line, all equally far from each other. They look along it.", Output = "places")]
-    public static ScriptList<Pose> Along([Value("The points of the line.")] ScriptList<Pose> points, [Value("How far from one to the next, in metres. It is changed a little, so that it comes out even.", Min = 0.001)] double every = 1,
+    public static ScriptList<Pose> Along([Value("The points of the line.")] ScriptList<Pose> points, [Value("How far from one to the next, in metres. It is changed a little, so that it comes out even.", Min = 0.001, Unit = "m")] double every = 1,
         [Value("Whether it leads back from the last point to the first.")] bool closed = false)
     {
         var count = points.Count < 2 ? 0 : points.Count - (closed ? 0 : 1);
