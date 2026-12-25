@@ -38,8 +38,9 @@ internal sealed class PulledOutline
 
     /// <param name="points">The corners, in either direction.</param>
     /// <param name="by">How far and where to it is pulled.</param>
+    /// <param name="count">When it is given, the points are a rectangle, and the outline is the even shape with this many corners that fills it.</param>
     /// <exception cref="LevelEditException">This encloses nothing.</exception>
-    public static PulledOutline Of(IReadOnlyList<Vector3> points, Vector3 by)
+    public static PulledOutline Of(IReadOnlyList<Vector3> points, Vector3 by, int? count = null)
     {
         if (points.Count > MostPoints)
         {
@@ -51,7 +52,8 @@ internal sealed class PulledOutline
             throw new LevelEditException("out_of_range", "A point of the outline is not a place.", "Use metres as [x, y, z].");
         }
 
-        var corners = WithoutNeedless(points.Select(point => (Double3)point));
+        // An even shape has no corner that says nothing. With many of them they are only nearly on a straight line.
+        var corners = count is { } wanted ? Even(points, wanted) : WithoutNeedless(points.Select(point => (Double3)point));
         var normal = corners.Length < 3 ? Double3.Zero : NormalOf(corners);
         if (normal == Double3.Zero)
         {
@@ -103,6 +105,16 @@ internal sealed class PulledOutline
     private Double3[] Far()
     {
         return Array.ConvertAll(_corners, corner => corner + _by);
+    }
+
+    private static Double3[] Even(IReadOnlyList<Vector3> points, int count)
+    {
+        OperationHelpers.CheckRange("corners", count, 1, EvenOutline.Most);
+        Double3[] rectangle = [.. points.Select(point => (Double3)point)];
+        return rectangle.Length == EvenOutline.Rectangle && (rectangle[0] + rectangle[2] - rectangle[1] - rectangle[3]).Length < Unevenness
+            ? EvenOutline.In(rectangle, count)
+            : throw new LevelEditException("not_a_rectangle", "With corners, the points have to be a rectangle.",
+                "Give its four corners in order. The first two are the side that a side of the shape lies on.");
     }
 
     private static Double3[] WithoutNeedless(IEnumerable<Double3> points)

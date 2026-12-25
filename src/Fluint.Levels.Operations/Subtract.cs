@@ -48,6 +48,13 @@ public sealed record SubtractRequest
         init;
     }
 
+    [Description("With points that are the four corners of a rectangle, for an even hole that fills it: how many corners it has, 1 to 128. 1 is a circle, 2 a lens. See create_prism.")]
+    public int? Corners
+    {
+        get;
+        init;
+    }
+
     [Description("What to cut: names or ids. Everything the box touches when left out.")]
     public IReadOnlyList<string>? Objects
     {
@@ -116,14 +123,14 @@ public sealed class Subtract(ISolidSubtractor subtractor, ISolidTriangulator tri
     {
         if (request is { Points: { } points, By: { } by, Min: null, Max: null, Degrees: 0 })
         {
-            var outline = PulledOutline.Of(points, by);
+            var outline = PulledOutline.Of(points, by, request.Corners);
             return (outline.ToConvexParts(triangulator), outline.Bounds());
         }
 
-        if (request is not { Min: { } min, Max: { } max, Points: null, By: null })
+        if (request is not { Min: { } min, Max: { } max, Points: null, By: null, Corners: null })
         {
             throw new LevelEditException("missing_parameter", "It is not clear what to cut out.",
-                "Give either min and max, for a box, or points and by, for any other outline. degrees only goes with min and max.");
+                "Give either min and max, for a box, or points and by, for any other outline. degrees only goes with min and max, and corners only with points.");
         }
 
         // A plane for every side, facing out of the hole.
