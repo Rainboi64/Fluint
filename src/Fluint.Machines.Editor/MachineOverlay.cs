@@ -270,7 +270,7 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
                     break;
                 case "keep" when edit != null:
                     runner.Follow(document);
-                    if (edit("""{"op": "keep_places"}""") is { Ok: false, Error: { } error })
+                    if (edit(KeepRequest.For(document)) is { Ok: false, Error: { } error })
                     {
                         say(error.Message);
                         break;

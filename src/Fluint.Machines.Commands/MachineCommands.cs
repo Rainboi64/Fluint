@@ -110,7 +110,7 @@ public sealed class MachineRead(LevelWorkspace? workspace = null, IMachines? mac
     }
 }
 
-[Command("machine-keep", "Writes where the loose things lie now into the level, as one undo step, and ends the run. What joints move stays where the level says.", Access = CommandAccess.Write)]
+[Command("machine-keep", "Writes what a run has made into the level, as one undo step, and ends the run: where the loose things lie, and what the values are that scripts share. What joints move stays where the level says.", Access = CommandAccess.Write)]
 public sealed class MachineKeep(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, ILevelEditor? editor = null)
     : MachineCommand<MachineKeep.Arguments>(workspace, machines, runner, loose)
 {
@@ -118,19 +118,19 @@ public sealed class MachineKeep(LevelWorkspace? workspace = null, IMachines? mac
     {
         Runner.Follow(Level);
         var result = (editor ?? throw new LevelEditException("not_loaded", $"This needs {nameof(ILevelEditor)}, which no loaded module provides."))
-            .ExecuteJson(Session, LevelJson.Serialize(new { op = "keep_places", objects = arguments.Objects }));
+            .ExecuteJson(Session, KeepRequest.For(Level, arguments.Objects));
         if (result.Error is { } error)
         {
             throw new LevelEditException(error.Code, error.Message, error.Hint);
         }
 
         Runner.Stop(Level);
-        return Answer("The loose things stay where they are now. level-history can undo it.");
+        return Answer("What the run has made stays. level-history can undo it.");
     }
 
     public sealed class Arguments
     {
-        [Parameter("Names or ids of loose things. All when left out; the others go back.")]
+        [Parameter("Names or ids of loose things: only their places are kept then, and everything else goes back. All of it when left out.")]
         public string[]? Objects { get; init; }
     }
 }
