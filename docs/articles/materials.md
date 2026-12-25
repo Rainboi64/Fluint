@@ -69,7 +69,7 @@ Transparent parts of an image are painted white. `transparency` is for the whole
 
 ## How it reflects light
 
-The look [Materials](view-looks.md#the-light) and exports use these, all in `surface`:
+The look [Render](view-looks.md#the-light) and exports use these, all in `surface`:
 
 | Value | Limits | When nothing is said | |
 |---|---|---|---|

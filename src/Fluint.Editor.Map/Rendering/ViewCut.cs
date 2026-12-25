@@ -66,6 +66,20 @@ internal readonly struct ViewCut
         _front = new Plane(default, 1);
     }
 
+    /// <summary>What a lamp shines on through a square in front of it.</summary>
+    /// <param name="eye">Where the lamp is.</param>
+    /// <param name="right">One axis of the square.</param>
+    /// <param name="up">The other one.</param>
+    /// <param name="forward">Where the square is.</param>
+    /// <param name="half">Half its width when it is one metre away.</param>
+    public ViewCut(Vector3 eye, Vector3 right, Vector3 up, Vector3 forward, float half)
+    {
+        (_forward, IsFlat, _eye) = (forward, false, eye);
+        (_pointsPerMetre, FadedFrom, ShortAs) = (0, 0, 0);
+        (_a, _b, _c, _d) = (PlaneAt(forward * half + right, 0), PlaneAt(forward * half - right, 0), PlaneAt(forward * half + up, 0), PlaneAt(forward * half - up, 0));
+        _front = PlaneAt(forward, 0);
+    }
+
     private ViewCut(in ViewCut other, Pose pose)
     {
         this = other;

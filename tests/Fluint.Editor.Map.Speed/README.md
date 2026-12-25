@@ -47,8 +47,9 @@ has no colour.
 
 | | |
 |---|---|
-| `--project`, `--level` | a level in the folder of a project. A file ending in `.json` has operations instead, as for `level-edit`. Without a level: the sample house, and for `--times` a forest of `--pieces` |
+| `--project`, `--level` | a level in the folder of a project. A file ending in `.json` has operations instead, as for `level-edit`. `forest` is one of `--pieces`. Without a level: the sample house, and for `--times` that forest |
 | `--look a,b` | only these |
+| `--view 3d,front` | pictures of only these views |
 
 `levels/edges.json` has what is hard for lines: blocks that touch and are flat with each other, blocks that cut each other, a thin sheet
 and rods, glass and something round. Run it on two backends and `compare` the folders.
@@ -58,4 +59,5 @@ and rods, glass and something round. Run it on two backends and `compare` the fo
 ```bash
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machines --gears 100
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machines --engines 200
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machines --engines 1 --lamps 4
 ```

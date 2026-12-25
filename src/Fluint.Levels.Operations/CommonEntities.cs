@@ -15,5 +15,7 @@ public sealed class CommonEntities : IEntityCatalog
 {
     public IReadOnlyList<string> Classes { get; } = ["player_start", LevelLighting.SunClass, LevelLighting.LampClass, "spawn_point", "trigger", "sound"];
 
-    public IReadOnlyList<EntityForm> Forms => LevelLighting.Forms;
+    public IReadOnlyList<EntityForm> Forms { get; } = [.. LevelLighting.Forms, new EntityForm("trigger", typeof(Trigger)) { IsUnseen = true }];
+
+    private sealed record Trigger;
 }

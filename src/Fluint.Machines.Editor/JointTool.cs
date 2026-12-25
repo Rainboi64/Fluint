@@ -226,7 +226,7 @@ public sealed class JointTool(IMachines? machines = null, IRoundEdges? edges = n
         var before = Apart(first, _hover);
         if (context.ExecuteJson(RequestOf(context, kind, part, first)) is not { Ok: true } result)
         {
-            return; // The status bar says why, and the first part stays chosen.
+            return; // The line at the bottom says why, and the first part stays chosen.
         }
 
         Forget();

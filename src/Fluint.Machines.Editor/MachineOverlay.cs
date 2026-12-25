@@ -19,10 +19,17 @@ using Fluint.Layer.UI.Panels;
 namespace Fluint.Machines.Editor;
 
 /// <summary>Quiet marks for the joints of the level, and Play, Pause and Stop at the top of the 3D view. A level without joints looks as ever.</summary>
-/// <remarks>It also gives the time to the machines while a level is on the screen.</remarks>
+/// <remarks>
+///     The marks stand out in a look that is for mechanisms, see <see cref="IMapContext.HasClearMarks" />. A finished picture has none of them, but
+///     to watch a machine run is what it is for: there the buttons come when the mouse is near them. It also gives the time to the machines
+///     while a level is on the screen.
+/// </remarks>
 public sealed class MachineOverlay(IMachines? machines = null, ILocalizationManager? texts = null) : IMapOverlay
 {
     private const float Button = 26, Top = 8, Padding = 8, TimeWidth = 52;
+
+    // How close the mouse has to be before a finished picture shows the buttons.
+    private const float Near = 60;
 
     // The mark in the middle of what is selected would be in the way of its handles.
     private const float HandleReach = 14;
@@ -40,6 +47,8 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
         Stop,
         Plate
     }
+
+    public bool IsForFinished => true;
 
     public void Update(IMapContext context)
     {
@@ -74,12 +83,23 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
         }
 
         var motion = context.Document.Motion;
+        if (context.IsFinished(painter.View.Id))
+        {
+            if (painter.Pointer is { } near && IsNearBar(motion, painter.View, near))
+            {
+                DrawBar(motion, painter);
+            }
+
+            return;
+        }
+
+        var isClear = context.HasClearMarks(painter.View.Id);
         var selected = context.Session.Selection.Objects;
-        var hot = painter.Pointer is { } pointer && !IsBusy(context) ? _marks.At(motion, painter.View, pointer)?.Id : null;
+        var hot = painter.Pointer is { } pointer && !IsBusy(context) ? _marks.At(motion, painter.View, pointer, isClear)?.Id : null;
         foreach (var mark in _marks.All)
         {
-            CanvasColor color = selected.Contains(mark.Id) ? ThemeColor.Accent : mark.Id == hot ? ThemeColor.Text : (CanvasColor)ThemeColor.Muted with { Opacity = mark.IsLine && mark.Kind != JointKind.Cable ? 0.35f : 0.7f };
-            JointMarks.Draw(motion, painter, mark, color);
+            CanvasColor color = selected.Contains(mark.Id) ? ThemeColor.Accent : mark.Id == hot ? ThemeColor.Text : isClear ? ThemeColor.Warning : (CanvasColor)ThemeColor.Muted with { Opacity = mark.IsLine && mark.Kind != JointKind.Cable ? 0.35f : 0.7f };
+            JointMarks.Draw(motion, painter, mark, color, isClear);
         }
 
         if (hot is { } id && context.Document.Registry.TryGetEntity(id, out var entity))
@@ -157,23 +177,23 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
 
     private JointMark? MarkAt(IMapContext context, Vector2 point)
     {
-        if (IsBusy(context))
+        if (IsBusy(context) || context.IsFinished(context.View.Id))
         {
             return null;
         }
 
         return context.SelectionBounds is { } box && context.View.TryToScreen(box.Center, out var middle) && Vector2.Distance(middle, point) < HandleReach ? null
-            : _marks.At(context.Document.Motion, context.View, point);
+            : _marks.At(context.Document.Motion, context.View, point, context.HasClearMarks(context.View.Id));
     }
 
     // ---------------------------------------------------------------------------------------------------------
     // Play, Pause and Stop
     // ---------------------------------------------------------------------------------------------------------
 
-    // One is enough: the first 3D view on the screen, or else the first view.
+    // One is enough: the first 3D view on the screen, or else the first view. A finished picture only shows the buttons when the mouse is near, so another view goes first.
     private static string? ViewOf(IMapContext context)
     {
-        return context.State.Panes.Keys.OrderBy(view => context.State.DirectionOf(view) != LevelView.Perspective).ThenBy(view => view.Length).ThenBy(view => view, StringComparer.Ordinal).FirstOrDefault();
+        return context.State.Panes.Keys.OrderBy(context.IsFinished).ThenBy(view => context.State.DirectionOf(view) != LevelView.Perspective).ThenBy(view => view.Length).ThenBy(view => view, StringComparer.Ordinal).FirstOrDefault();
     }
 
     private static (Vector2 From, float Width) PlaceOf(LevelMotion motion, MapView view)
@@ -182,9 +202,15 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
         return (new Vector2(MathF.Round((view.Size.X - width) / 2), Top), width);
     }
 
+    private static bool IsNearBar(LevelMotion motion, MapView view, Vector2 point)
+    {
+        var (from, width) = PlaceOf(motion, view);
+        return point.X > from.X - Near && point.X < from.X + width + Near && point.Y < from.Y + Button + Near;
+    }
+
     private Part PartAt(IMapContext context, Vector2 point)
     {
-        if (context.View.Id != _barView)
+        if (context.View.Id != _barView && !context.IsFinished(context.View.Id))
         {
             return Part.None;
         }

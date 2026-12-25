@@ -196,9 +196,19 @@ internal static class MapShaders
 
         const vec4 nothing = vec4(2.0, 2.0, 2.0, 1.0);
 
-        bool has_color(int thing, float material)
+        // In a finished picture what means something to the game has its own materials as well.
+        float mode_of(int thing)
         {
             float mode = STRUCTURED_LOAD(u_things, thing + 3).y;
+            #ifdef FINISHED
+            return mode < 1.5 ? 0.0 : mode;
+            #endif
+            return mode;
+        }
+
+        bool has_color(int thing, float material)
+        {
+            float mode = mode_of(thing);
             #ifdef LOOK
             v_values = mode > 0.5 ? vec4(1.0, 0.0, 0.0, 0.0) : STRUCTURED_LOAD(u_looks, int(material) * 2 + 1);
             if (!is_wanted(material, v_values.w)) {
@@ -214,7 +224,7 @@ internal static class MapShaders
 
         vec4 color_of(int thing, float material, vec3 normal)
         {
-            float mode = STRUCTURED_LOAD(u_things, thing + 3).y;
+            float mode = mode_of(thing);
             vec4 color = STRUCTURED_LOAD(u_things, thing + 2);
             if (mode > 1.5) {
                 return color;
@@ -329,7 +339,11 @@ internal static class MapShaders
 
             vec4 a = STRUCTURED_LOAD(u_items, entry);
             float material = floor(a.w / 128.0);
-            if (!has_color(thing, material)) {
+            bool is_there = true;
+            #ifndef FINISHED
+            is_there = a.w - material * 128.0 < 0.5; // The others are only for a finished picture.
+            #endif
+            if (!is_there || !has_color(thing, material)) {
                 return;
             }
 
@@ -413,7 +427,11 @@ internal static class MapShaders
         {
             vec4 block = STRUCTURED_LOAD(u_blocks, int(u_first.x) + INSTANCE_ID);
             int item = VERTEX_ID / 6;
-            if (item >= int(block.z)) {
+            bool is_there = item < int(block.z);
+            #ifdef FINISHED
+            is_there = is_there && STRUCTURED_LOAD(u_items, (int(block.x) + item) * 2).w < 0.5; // No marks.
+            #endif
+            if (!is_there) {
                 gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
                 v_color = vec4(0.0);
                 v_side = 0.0;

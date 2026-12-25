@@ -389,7 +389,7 @@ public sealed class OthersTests : IDisposable
 
         public Vector2 Size => view.Size;
 
-        public Vector2? Pointer => null;
+        public Vector2? Pointer { get; init; }
 
         public bool IsHeld => false;
 
@@ -407,9 +407,9 @@ public sealed class OthersTests : IDisposable
 
         public void Triangle(Vector2 a, Vector2 b, Vector2 c, CanvasColor color) => Triangles++;
 
-        public void Handle(Vector2 center, CanvasColor color, bool isHot, bool round = false)
-        {
-        }
+        public int Handles { get; private set; }
+
+        public void Handle(Vector2 center, CanvasColor color, bool isHot, bool round = false) => Handles++;
 
         public void Label(Vector2 center, string text, CanvasColor color) => Texts.Add(text);
 

@@ -56,7 +56,7 @@ internal struct FrameConstants
 [StructLayout(LayoutKind.Sequential)]
 internal struct LightConstants
 {
-    public Vector4 Sun, SunColor, ShadowRight, ShadowTop, ShadowForward, AllShadows, NearShadows;
+    public Vector4 Sun, SunColor, ShadowRight, ShadowTop, ShadowForward, AllShadows, NearShadows, Shades;
     public LampConstants Lamps;
 }
 

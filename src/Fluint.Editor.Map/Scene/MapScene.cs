@@ -170,6 +170,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
                 membership = true;
             }
 
+            var (classBefore, versionBefore) = (item.Class, item.Version);
             var (pose, part) = (document.PoseOf(entity), motion.PartOf(entity));
             if (part != null)
             {
@@ -178,6 +179,8 @@ public sealed class MapScene(ISolidTriangulator triangulator)
 
             var now = part?.Motion.Moved(pose) ?? pose;
             item.Class = registry.TryGet<EntityClass>(entity, out var role) ? role.ClassName : null;
+            var form = item.Class == null ? null : FormOf(item.Class);
+            item.IsUnseen = form?.IsUnseen == true;
             if (document.ContentOf(entity) is { } content)
             {
                 var kind = document.KindOf(entity);
@@ -198,8 +201,13 @@ public sealed class MapScene(ISolidTriangulator triangulator)
                 }
                 else
                 {
-                    item.Update(document.KindOf(entity), solid, pose, triangulator, item.Class != null && (FormOf(item.Class)?.HasDirection ?? false));
+                    item.Update(document.KindOf(entity), solid, pose, triangulator, form?.HasDirection == true);
                 }
+            }
+
+            if (item.Class != classBefore && item.Version == versionBefore)
+            {
+                item.Version++; // It has another colour.
             }
 
             item.Name = document.NameOf(entity);

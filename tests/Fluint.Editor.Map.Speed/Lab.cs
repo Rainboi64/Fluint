@@ -68,7 +68,7 @@ internal sealed class Lab : IDisposable
             services.AddInstance<IImageReader>(new ImageReader());
         });
         Packet = modules.GenerateModulePacket(null);
-        _looks = Packet.ViewInstances<IReadOnlyList<ViewLookEntry>>(ViewLooks.Among);
+        _looks = Packet.ViewInstances(modules => ViewLooks.Among([.. modules, new MaterialsLook()])); // The editor itself is not among the modules here.
         Document = Get<ILevelDocuments>().Create();
         Session = Document.OpenSession("speed");
         Scene = NewScene();

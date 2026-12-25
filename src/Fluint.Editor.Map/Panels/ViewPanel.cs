@@ -102,12 +102,20 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
         var view = map.ViewOf(id)!;
         var step = map.Session.Grid.Size;
         canvas.Fill(Vector2.Zero, canvas.Size, ThemeColor.Pane);
-        if (view.IsFlat)
+        var (isFinished, isActive) = (map.IsFinished(id), map.State.ActiveView == id || !window.HasSeveralViews);
+        if (view.IsFlat && !isFinished)
         {
             DrawGrid(canvas, view, step);
         }
 
         canvas.Image(window.Renderer.Draw(view, canvas.Scale, step, map.State.LookOf(id)), Vector2.Zero, canvas.Size);
+        if (isFinished)
+        {
+            map.Draw(new MapPainter(canvas, view));
+            window.Looks.Draw(canvas, id, window.TitleOf(view.Direction), isActive);
+            return;
+        }
+
         if (view.IsFlat && window.Renderer.IsCovering(id))
         {
             DrawGrid(canvas, view, step, CoveredGrid);
@@ -120,7 +128,7 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
 
         map.Draw(new MapPainter(canvas, view));
         DrawAxes(canvas, view);
-        window.Looks.Draw(canvas, id, window.TitleOf(view.Direction), map.State.ActiveView == id || !window.HasSeveralViews);
+        window.Looks.Draw(canvas, id, window.TitleOf(view.Direction), isActive);
         // In Edit mode every view has a frame in the colour of what is picked, so that nobody has to wonder.
         if (map.Edit.IsOn)
         {

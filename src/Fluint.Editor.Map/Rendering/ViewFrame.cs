@@ -30,8 +30,12 @@ internal sealed record LookTarget(string Name, Format? Format, float Part) : ILo
 }
 
 /// <summary>Writes down what a look wants.</summary>
-internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool isInside, float time, Palette palette) : IViewFrame
+/// <param name="isFinished">Whether it is a finished picture, see <see cref="ViewLookAttribute.IsFinished" />. The usual lines are then drawn as a pass of the look, because the shaders of the editor know nothing about that.</param>
+internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool isInside, float time, Palette palette, bool isFinished = false) : IViewFrame
 {
+    // As in MapShaders.LinePixel.
+    private const string UsualLine = "out_color = vec4(color, strength * clamp(v_half - 0.5 - abs(side), 0.0, 1.0));";
+
     private readonly List<LookStep> _steps = [];
 
     public IReadOnlyList<LookStep> Steps => _steps;
@@ -99,7 +103,7 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
 
     public void DrawLines(LinePass pass)
     {
-        Add(pass);
+        Add(isFinished && pass.Shader == null ? pass with { Shader = UsualLine } : pass);
     }
 
     public void DrawScreen(ScreenPass pass)
@@ -114,7 +118,10 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
 
     public void DrawGround()
     {
-        _steps.Add(default);
+        if (!isFinished)
+        {
+            _steps.Add(default);
+        }
     }
 
     private void Add(LookPass pass)

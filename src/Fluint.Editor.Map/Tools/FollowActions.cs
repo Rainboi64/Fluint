@@ -42,7 +42,7 @@ public sealed class FollowActions(MapController map, ILocalizationManager? texts
 
     private void Transform(MapGizmo mode)
     {
-        if (map.Edit.CanUse(SelectionRequests.NameOf(mode)))
+        if (map.CanWork() && map.Edit.CanUse(SelectionRequests.NameOf(mode)))
         {
             map.Transform.Begin(map, mode, map.Pointer);
         }
@@ -50,7 +50,7 @@ public sealed class FollowActions(MapController map, ILocalizationManager? texts
 
     private void Extrude()
     {
-        if (!map.Edit.CanUse("extrude_faces", texts.Text("edit.extrude.only_faces",
+        if (!map.CanWork() || !map.Edit.CanUse("extrude_faces", texts.Text("edit.extrude.only_faces",
                 "Only faces can be extruded, because a block is closed: a corner or an edge alone would stick out of it. {0} picks faces.", map.Keys.NameOf(MapKeys.Faces))))
         {
             return;
@@ -72,7 +72,7 @@ public sealed class FollowActions(MapController map, ILocalizationManager? texts
 
     private void Inset()
     {
-        if (map.Edit.CanUse("inset_faces", texts.Text("edit.inset.only_faces", "Only faces can be inset. {0} picks faces.", map.Keys.NameOf(MapKeys.Faces))))
+        if (map.CanWork() && map.Edit.CanUse("inset_faces", texts.Text("edit.inset.only_faces", "Only faces can be inset. {0} picks faces.", map.Keys.NameOf(MapKeys.Faces))))
         {
             map.BeginAmount(new MapAmount
             {
