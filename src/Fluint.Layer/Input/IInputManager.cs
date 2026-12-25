@@ -50,6 +50,17 @@ public interface IInputManager : IModule
         get;
     }
 
+    /// <summary>
+    ///     Where the pointer is held, in the window, or null when it is free. While it is held it cannot be seen, <see cref="MouseLocation" /> is this
+    ///     place, and <see cref="MouseMovementDelta" /> still says how the hand moves. Let go, the pointer appears where it was held.
+    /// </summary>
+    /// <remarks>Whoever sets it has to let go again when something else needs the pointer.</remarks>
+    Vector2? HeldAt
+    {
+        get;
+        set;
+    }
+
     void Load(IWindowProvider bindingContext);
 
     // Every query below describes the current frame. "Held" is a level (true for as long as the button is down);

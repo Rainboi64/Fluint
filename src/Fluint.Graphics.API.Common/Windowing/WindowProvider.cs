@@ -94,6 +94,12 @@ public class WindowProvider : GameWindow, IWindowProvider
         private set;
     }
 
+    public bool IsPointerHeld
+    {
+        get => CursorState == CursorState.Grabbed;
+        set => CursorState = value ? CursorState.Grabbed : CursorState.Normal;
+    }
+
     public void SetMouseLocation(Vector2 location)
     {
         MousePosition = OpenTKConversions.ToOpenTK(location);
