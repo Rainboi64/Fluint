@@ -155,8 +155,7 @@ public sealed class GLCommandList : CommandRecorder
             }
 
             case CommandType.SetStructuredBuffer:
-                _device.BindTextureUnit(command.A, TextureTarget.TextureBuffer,
-                    Alive((GLStructuredBuffer)command.Target).Texture);
+                Alive((GLStructuredBuffer)command.Target).Bind(command.A);
                 break;
 
             case CommandType.SetRenderTargets:
@@ -189,7 +188,7 @@ public sealed class GLCommandList : CommandRecorder
                     $"pass '{_passName}': DrawIndexed without an index buffer");
 
                 // OpenGL wants the start as a byte offset into the index buffer, so it depends on the index size.
-                GL.DrawElementsBaseVertex(_primitiveType, command.A, indices.ElementType,
+                _device.DrawElements(_primitiveType, command.A, indices.ElementType,
                     (IntPtr)((long)command.B * indices.IndexSize), command.C);
                 break;
             }
@@ -208,7 +207,7 @@ public sealed class GLCommandList : CommandRecorder
     private void ApplyRasterizer(RasterizerState state)
     {
         _rasterizer = state;
-        GLState.Apply(state);
+        GLState.Apply(state, _device);
     }
 
     private void BindLayout(GLInputLayout layout)
@@ -277,8 +276,7 @@ public sealed class GLCommandList : CommandRecorder
         GL.Disable(EnableCap.ScissorTest);
         GL.DepthMask(true);
         GL.StencilMask(-1);
-        // The cast matters: with a float argument the binding picks glClearDepthf, which is OpenGL 4.1.
-        GL.ClearDepth((double)command.X);
+        _device.ClearDepthValue(command.X);
         GL.ClearStencil(command.A);
         GL.Clear(ClearBufferMask.DepthBufferBit | ClearBufferMask.StencilBufferBit);
 

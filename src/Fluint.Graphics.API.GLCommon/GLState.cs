@@ -49,7 +49,7 @@ internal static class GLState
         GL.Disable(EnableCap.StencilTest);
     }
 
-    public static void Apply(RasterizerState state)
+    public static void Apply(RasterizerState state, GLDevice device)
     {
         // A triangle whose corners run counter-clockwise on screen is front-facing.
         GL.FrontFace(FrontFaceDirection.Ccw);
@@ -71,13 +71,13 @@ internal static class GLState
                 throw new ArgumentOutOfRangeException(nameof(state), state.CullMode, null);
         }
 
-        GL.PolygonMode(TriangleFace.FrontAndBack, state.FillMode == FillMode.Wireframe ? PolygonMode.Line : PolygonMode.Fill);
+        device.SetFillMode(state.FillMode);
 
         // OpenGL states this the other way round: "clamp" means "do not clip".
-        Set(EnableCap.DepthClamp, !state.IsDepthClipEnabled);
+        device.SetOptional(EnableCap.DepthClamp, !state.IsDepthClipEnabled);
         Set(EnableCap.ScissorTest, state.IsScissorEnabled);
-        Set(EnableCap.Multisample, state.IsMultiSampleEnabled);
-        Set(EnableCap.LineSmooth, state.IsAntialiasedLineEnabled);
+        device.SetOptional(EnableCap.Multisample, state.IsMultiSampleEnabled);
+        device.SetOptional(EnableCap.LineSmooth, state.IsAntialiasedLineEnabled);
 
         // Pushes filled triangles slightly away from the camera so lines drawn on top of them are not half hidden.
         Set(EnableCap.PolygonOffsetFill, state.IsPolygonOffsetEnabled);
@@ -128,7 +128,7 @@ internal static class GLState
         };
     }
 
-    private static void Set(EnableCap capability, bool enabled)
+    internal static void Set(EnableCap capability, bool enabled)
     {
         if (enabled)
         {
