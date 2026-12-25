@@ -1,0 +1,13 @@
+{"fluint_script":1,"about":"A hot stone goes dark after a while, and later it is gone."}
+{"variable":"Hot","type":"number","default":6,"setting":true,"min":0,"max":1000,"about":"How many seconds it glows."}
+{"variable":"Lies","type":"number","default":60,"setting":true,"min":0,"max":100000,"about":"How many seconds it lies there after that."}
+{"name":"cold","box":"told","set":{"message":"cold"},"at":[0,0],"then":"dark"}
+{"name":"dark","box":"set-material","set":{"material":"burnt rock"},"from":{"block":"itself"},"at":[158,0],"then":"much later"}
+{"name":"gone","box":"remove-block","from":{"block":"itself"},"at":[162,224]}
+{"name":"hot","box":"get:Hot","at":[134,578]}
+{"name":"it is time","box":"told","set":{"message":"gone"},"at":[0,224],"then":"gone"}
+{"name":"itself","box":"own-block","at":[158,116]}
+{"name":"later","box":"tell","set":{"itself":true,"message":"cold"},"from":{"after":"hot"},"at":[134,440]}
+{"name":"lies","box":"get:Lies","at":[346,138]}
+{"name":"much later","box":"tell","set":{"itself":true,"message":"gone"},"from":{"after":"lies"},"at":[346,0]}
+{"name":"start","box":"start","at":[0,440],"then":"later"}

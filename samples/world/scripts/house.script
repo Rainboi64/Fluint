@@ -1,23 +1,72 @@
-{"fluint_script":1,"about":"Takes its house away when it is flooded, when it burns, or when the ground has gone from under it.","beat":0.5,"grid":{"name":"ground","size":[128,1,128],"at":[-64,0,-64],"cell":1}}
+{"fluint_script":1,"about":"Takes its house away when it is flooded, when it burns, or when the ground has gone from under it. When something hits near it, or hits it hard, the house falls apart instead.","beat":0.5,"grid":{"name":"ground","size":[128,1,128],"at":[-64,0,-64],"cell":1,"edge":"empty"}}
+{"variable":"Broken","type":"truth"}
 {"variable":"Built at","type":"number","about":"How high the ground was when it was built."}
 {"variable":"Burnt","type":"number","per":"cell","of":"level","min":0,"max":1}
+{"variable":"Hard","type":"number","per":"run"}
 {"variable":"Height","type":"number","per":"cell","of":"level"}
+{"variable":"Hit at","type":"place","per":"run"}
 {"variable":"Holds","type":"number","default":1,"setting":true,"min":0.01,"max":100,"about":"How much the ground can change under it, in metres."}
+{"variable":"Lies","type":"number","default":90,"setting":true,"min":1,"max":100000,"about":"How many seconds its ruin lies there."}
 {"variable":"Water","type":"number","per":"cell","of":"level","min":0,"max":60}
-{"name":"at first","box":"start","then":"remember","at":[0,0]}
-{"name":"before","box":"get:Built at","at":[0,470]}
-{"name":"burns","box":"more-than","set":{"b":0.5},"from":{"a":"burnt"},"at":[570,580]}
-{"name":"burnt","box":"get:Burnt","from":{"cell":"cell"},"at":[380,580]}
-{"name":"cell","box":"cell-at","from":{"at":"itself"},"at":[190,150]}
-{"name":"flooded","box":"more-than","set":{"b":14},"from":{"a":"water"},"at":[570,470]}
-{"name":"gone","box":"remove-block","from":{"block":"itself"},"at":[190,320]}
-{"name":"ground is gone","box":"more-than","from":{"a":"how much","b":"holds"},"at":[570,690]}
-{"name":"height","box":"get:Height","from":{"cell":"cell"},"at":[380,150]}
-{"name":"holds","box":"get:Holds","at":[380,800]}
-{"name":"how much","box":"absolute","from":{"a":"moved"},"at":[380,690]}
-{"name":"it is over","box":"when","from":{"is":"something is wrong"},"then":"gone","at":[0,320]}
-{"name":"itself","box":"own-block","at":[0,150]}
-{"name":"moved","box":"minus","from":{"a":"height","b":"before"},"at":[190,470]}
-{"name":"remember","box":"set:Built at","from":{"to":"height"},"at":[190,0]}
-{"name":"something is wrong","box":"any-of","from":{"a":"flooded","b":"burns","c":"ground is gone"},"at":[760,470]}
-{"name":"water","box":"get:Water","from":{"cell":"cell"},"at":[380,470]}
+{"name":"a part of it","box":"times","set":{"b":0.5},"from":{"a":"something touches.hard"},"at":[372,1560]}
+{"name":"as hard as that","box":"set:Hard","from":{"to":"not too hard"},"at":[496,1466],"then":"falls apart"}
+{"name":"at first","box":"start","at":[0,0],"then":"remember"}
+{"name":"before","box":"get:Built at","at":[0,488]}
+{"name":"blast","box":"times","set":{"b":8},"from":{"a":"what is left"},"at":[770,1088]}
+{"name":"broken","box":"get:Broken","at":[192,872]}
+{"name":"burns","box":"more-than","set":{"b":0.5},"from":{"a":"burnt"},"at":[360,568]}
+{"name":"burnt","box":"get:Burnt","from":{"cell":"cell"},"at":[258,528]}
+{"name":"cell","box":"cell-at","from":{"at":"itself"},"at":[262,94]}
+{"name":"door","box":"find-block","set":{"name":"door"},"at":[1766,1154]}
+{"name":"door flies","box":"push","from":{"along":"low","block":"door","strength":"hard","tumble":"some turns"},"at":[1766,994],"then":"west flies"}
+{"name":"each for itself","box":"set-loose","set":{"apart":true},"from":{"block":"itself"},"at":[1158,994],"then":"walls fly"}
+{"name":"east flies","box":"push","from":{"along":"to the right","block":"east gable","strength":"hard","tumble":"some turns"},"at":[2014,994],"then":"grows over"}
+{"name":"east gable","box":"find-block","set":{"name":"roof.gable-east"},"at":[2014,1154]}
+{"name":"falls apart","box":"set:Broken","set":{"to":true},"at":[894,994],"then":"no house any more"}
+{"name":"flooded","box":"more-than","set":{"b":14},"from":{"a":"water"},"at":[360,488]}
+{"name":"gone","box":"remove-block","from":{"block":"itself"},"at":[198,200]}
+{"name":"ground is gone","box":"more-than","from":{"a":"how much","b":"holds"},"at":[360,650]}
+{"name":"grown over","box":"told","set":{"message":"grown over"},"at":[0,200],"then":"gone"}
+{"name":"grows over","box":"tell","set":{"itself":true,"message":"grown over"},"from":{"after":"lies there"},"at":[2138,994]}
+{"name":"half as hard","box":"times","set":{"b":0.45},"from":{"a":"hard"},"at":[1542,1256]}
+{"name":"hard","box":"get:Hard","at":[1420,1236]}
+{"name":"height","box":"get:Height","from":{"cell":"cell"},"at":[386,94]}
+{"name":"high","box":"turn","set":{"around":180,"tilt":-55},"from":{"from":"to the hit"},"at":[1670,1212]}
+{"name":"hit at","box":"get:Hit at","at":[1292,1154]}
+{"name":"hit here","box":"set:Hit at","from":{"to":"something touches.place"},"at":[248,1466],"then":"as hard as that"}
+{"name":"hit there","box":"set:Hit at","from":{"to":"something hit.place"},"at":[522,994],"then":"the nearer the harder"}
+{"name":"holds","box":"get:Holds","at":[256,566]}
+{"name":"how much","box":"absolute","from":{"a":"moved"},"at":[236,604]}
+{"name":"is it whole","box":"if","from":{"is":"broken"},"at":[124,1466],"then":{"no":"hit here"}}
+{"name":"is near","box":"less-than","set":{"b":1},"from":{"a":"part of the way"},"at":[398,1088]}
+{"name":"it is over","box":"when","from":{"is":"something is wrong"},"at":[484,416],"then":"wait a moment"}
+{"name":"itself","box":"own-block","at":[134,94]}
+{"name":"lies there","box":"get:Lies","at":[2138,1132]}
+{"name":"look again","box":"told","set":{"message":"look again"},"at":[0,778],"then":"still a house"}
+{"name":"low","box":"turn","set":{"around":180,"tilt":-25},"from":{"from":"to the hit"},"at":[1518,1154]}
+{"name":"moved","box":"minus","from":{"a":"height","b":"before"},"at":[112,488]}
+{"name":"near enough","box":"if","from":{"is":"is near"},"at":[398,994],"then":{"yes":"hit there"}}
+{"name":"no house any more","box":"set-class","set":{"class":"ruin"},"from":{"block":"walls"},"at":[1024,994],"then":"each for itself"}
+{"name":"not too hard","box":"smaller-of","set":{"b":9},"from":{"a":"a part of it"},"at":[496,1560]}
+{"name":"part of the way","box":"divided-by","from":{"a":"way","b":"reach"},"at":[272,1088]}
+{"name":"reach","box":"times","set":{"b":3},"from":{"a":"something hit.number"},"at":[148,1168]}
+{"name":"remember","box":"set:Built at","from":{"to":"height"},"at":[386,0]}
+{"name":"roof","box":"find-block","set":{"name":"roof.slopes"},"at":[1642,1154]}
+{"name":"roof flies","box":"push","from":{"along":"high","block":"roof","strength":"hard","tumble":"some turns"},"at":[1642,994],"then":"door flies"}
+{"name":"some turns","box":"random","set":{"from":-0.7,"to":0.7},"at":[1538,1338]}
+{"name":"something hit","box":"told","set":{"message":"hit"},"at":[0,994],"then":"near enough"}
+{"name":"something is wrong","box":"any-of","from":{"a":"flooded","b":"burns","c":"ground is gone"},"at":[484,488]}
+{"name":"something touches","box":"touched","set":{"hard":7},"at":[0,1466],"then":"is it whole"}
+{"name":"still a house","box":"if","from":{"is":"broken"},"at":[192,778],"then":{"no":"gone"}}
+{"name":"the nearer the harder","box":"set:Hard","from":{"to":"blast"},"at":[770,994],"then":"falls apart"}
+{"name":"to the hit","box":"look-at","from":{"from":"itself","to":"hit at"},"at":[1394,1154]}
+{"name":"to the left","box":"turn","set":{"around":150,"tilt":-45},"from":{"from":"to the hit"},"at":[1944,1212]}
+{"name":"to the right","box":"turn","set":{"around":210,"tilt":-45},"from":{"from":"to the hit"},"at":[2066,1212]}
+{"name":"wait a moment","box":"tell","set":{"after":0.1,"itself":true,"message":"look again"},"at":[608,416]}
+{"name":"walls","box":"find-block","set":{"name":"walls"},"at":[1024,1110]}
+{"name":"walls fly","box":"push","from":{"along":"low","block":"walls","strength":"half as hard","tumble":"some turns"},"at":[1518,994],"then":"roof flies"}
+{"name":"water","box":"get:Water","from":{"cell":"cell"},"at":[256,488]}
+{"name":"way","box":"distance","from":{"a":"itself","b":"something hit.place"},"at":[148,1088]}
+{"name":"west flies","box":"push","from":{"along":"to the left","block":"west gable","strength":"hard","tumble":"some turns"},"at":[1890,994],"then":"east flies"}
+{"name":"west gable","box":"find-block","set":{"name":"roof.gable-west"},"at":[1890,1154]}
+{"name":"what is left","box":"minus","set":{"a":1.2},"from":{"b":"part of the way"},"at":[646,1088]}

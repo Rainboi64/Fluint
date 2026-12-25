@@ -1,0 +1,23 @@
+{"fluint_script":1,"about":"Lets copies of a prefab fall from its object, one after the other. When the prefab is marked as loose, they fall.","beat":0.05}
+{"variable":"Dropped","type":"whole"}
+{"variable":"Every","type":"number","default":1,"setting":true,"min":0.05,"max":3600,"about":"How many seconds from one to the next."}
+{"variable":"Most","type":"whole","default":20,"setting":true,"min":0,"max":1000,"about":"How many in all."}
+{"variable":"Next","type":"number"}
+{"variable":"What","type":"text","default":"prefabs/drum.prefab","setting":true,"about":"The prefab."}
+{"name":"beat","box":"beat","at":[0,0],"then":"due"}
+{"name":"below","box":"go","set":{"up":-0.8},"from":{"from":"itself"},"at":[624,176]}
+{"name":"count","box":"increase:Dropped","at":[802,0],"then":"wait"}
+{"name":"dropped","box":"get:Dropped","at":[130,192]}
+{"name":"due","box":"if","from":{"is":"is due"},"at":[372,0],"then":{"yes":"one more"}}
+{"name":"every","box":"get:Every","at":[976,94]}
+{"name":"is due","box":"all-of","from":{"a":"late enough","b":"not all"},"at":[372,94]}
+{"name":"itself","box":"own-block","at":[496,138]}
+{"name":"late enough","box":"at-least","from":{"a":"time","b":"next"},"at":[248,94]}
+{"name":"most","box":"get:Most","at":[148,232]}
+{"name":"next","box":"get:Next","at":[150,94]}
+{"name":"not all","box":"less-than","from":{"a":"dropped","b":"most"},"at":[248,176]}
+{"name":"one more","box":"place-prefab","from":{"at":"below","prefab":"what"},"at":[624,0],"then":"count"}
+{"name":"then","box":"plus","from":{"a":"time","b":"every"},"at":[1080,94]}
+{"name":"time","box":"time","at":[124,132]}
+{"name":"wait","box":"set:Next","from":{"to":"then"},"at":[1080,0]}
+{"name":"what","box":"get:What","at":[662,138]}

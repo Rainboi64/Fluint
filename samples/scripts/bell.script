@@ -1,0 +1,17 @@
+{"fluint_script":1,"about":"Shines for a moment when something hits its object, and counts how often that was."}
+{"variable":"Bright","type":"text","default":"white glass","setting":true,"about":"The material when it shines."}
+{"variable":"Dark","type":"text","default":"dark glass","setting":true,"about":"The material otherwise."}
+{"variable":"Loudest","type":"number","about":"The hardest hit, in metres in a second."}
+{"variable":"Rings","type":"whole"}
+{"name":"before","box":"get:Loudest","at":[282,94]}
+{"name":"bright","box":"get:Bright","at":[560,116]}
+{"name":"count","box":"increase:Rings","at":[124,0],"then":"loudest"}
+{"name":"dark","box":"get:Dark","at":[162,376]}
+{"name":"go dark","box":"set-material","from":{"block":"itself","material":"dark"},"at":[162,260]}
+{"name":"hit","box":"touched","set":{"hard":0.3},"at":[0,0],"then":"count"}
+{"name":"itself","box":"own-block","at":[538,156]}
+{"name":"louder","box":"larger-of","from":{"a":"before","b":"hit.hard"},"at":[400,94]}
+{"name":"loudest","box":"set:Loudest","from":{"to":"louder"},"at":[400,0],"then":"shine"}
+{"name":"quiet","box":"told","set":{"message":"quiet"},"at":[0,260],"then":"go dark"}
+{"name":"shine","box":"set-material","from":{"block":"itself","material":"bright"},"at":[538,0],"then":"soon"}
+{"name":"soon","box":"tell","set":{"after":0.35,"itself":true,"message":"quiet"},"at":[676,0]}
