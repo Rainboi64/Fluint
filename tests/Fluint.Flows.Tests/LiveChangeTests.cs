@@ -256,13 +256,13 @@ public class LiveChangeTests
 
         public bool WaitUntilInside()
         {
-            return _inside.Wait(TimeSpan.FromSeconds(20));
+            return _inside.Wait(Patient.Limit);
         }
 
         public void Enter()
         {
             _inside.Set();
-            _open.Wait(TimeSpan.FromSeconds(20));
+            _open.Wait(Patient.Limit);
         }
     }
 

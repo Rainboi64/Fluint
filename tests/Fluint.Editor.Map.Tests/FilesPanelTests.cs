@@ -5,6 +5,7 @@
 //
 
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Fluint.Editor.Map.Panels;
 using Fluint.Graphics.API.Common;
@@ -68,14 +69,9 @@ public sealed class FilesPanelTests : IDisposable
     }
 
     // Files are looked up on another thread.
-    private void Until(Func<bool> isTrue)
+    private void Until(Func<bool> isTrue, [CallerArgumentExpression(nameof(isTrue))] string what = "")
     {
-        for (var clock = Stopwatch.StartNew(); !isTrue();)
-        {
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"Waited too long. There is: {string.Join(", ", Ids("fi"))}");
-            Thread.Sleep(5);
-            _lab.Frame();
-        }
+        Patient.Until(isTrue, () => _lab.Frame(), () => string.Join(", ", Ids("fi")), what);
 
         _lab.Frame(2);
     }

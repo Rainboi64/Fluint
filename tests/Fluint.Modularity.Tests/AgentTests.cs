@@ -105,7 +105,7 @@ public sealed class AgentTests : IDisposable
 
     private ApprovalRequest Finished(int id)
     {
-        Assert.True(SpinWait.SpinUntil(() => Approvals.Find(id)!.State != ApprovalState.Running, TimeSpan.FromSeconds(90)));
+        Patient.Until(() => Approvals.Find(id)!.State != ApprovalState.Running);
         return Approvals.Find(id)!;
     }
 
