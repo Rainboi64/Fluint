@@ -108,6 +108,26 @@ public sealed class VisitTests : IDisposable
     }
 
     [Fact]
+    public void TwoFingersOnAScreenMoveTheView_AndOnATouchpadTheyTurnIt()
+    {
+        var before = Camera;
+        _hands.MouseLocation = On(new Vector3(0, 1, 0));
+        Slide(true);
+        MapDriver.Near(Vector3.Normalize(before.Target - before.Position), Vector3.Normalize(Camera.Target - Camera.Position));
+        Assert.NotEqual(before.Position, Camera.Position);
+        before = Camera;
+        Slide(false);
+        Assert.True(Vector3.Distance(Vector3.Normalize(before.Target - before.Position), Vector3.Normalize(Camera.Target - Camera.Position)) > 0.05f);
+
+        void Slide(bool isOnScreen)
+        {
+            _heard.Follow(_hands, isOnScreen);
+            _map.Map.Update(_heard, 1 / 60.0, View, true, new GestureSnapshot { PanDelta = new Vector2(40, 0), IsTouchpadScroll = true, HasBegun = true });
+            _hands.NextFrame();
+        }
+    }
+
+    [Fact]
     public void NoKeyChangesTheLevel()
     {
         _map.Session.Selection = LevelSelection.Of(_map.Document.IdOf(_map.Document.FindByName("block")[0]));

@@ -71,4 +71,15 @@ public interface ILevelVisit : IModule, IDisposable
 /// <param name="Scale">Pixels per point.</param>
 /// <param name="HasInput">False while something else has the mouse and the keyboard.</param>
 /// <param name="Look">The name of an <see cref="IViewLook" />.</param>
-public sealed record VisitFrame(IInputManager Input, GestureSnapshot Fingers, double Time, Vector2 Size, Vector2 Scale, bool HasInput = true, string Look = ViewLooks.Materials);
+public sealed record VisitFrame(IInputManager Input, GestureSnapshot Fingers, double Time, Vector2 Size, Vector2 Scale, bool HasInput = true, string Look = ViewLooks.Materials)
+{
+    /// <summary>
+    ///     The fingers are on the screen itself and not on a touchpad: one is the pointer with its left button, which nobody can hold in the middle of the picture, and what
+    ///     two do is what they would do to a photo.
+    /// </summary>
+    public bool IsTouch
+    {
+        get;
+        init;
+    }
+}

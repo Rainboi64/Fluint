@@ -94,7 +94,8 @@ public sealed class LevelVisit : ILevelVisit
         _map.State.Views[View] = new MapViewInfo(LevelView.Perspective, frame.Look);
         _map.State.Panes.Clear();
         _map.State.Panes[View] = new MapPane(Vector2.Zero, frame.Size);
-        _input.Follow(frame.Input);
+        _map.State.IsOnTouchpad |= frame.IsTouch;
+        _input.Follow(frame.Input, frame.IsTouch && frame.Fingers.IsTouchpadScroll);
         _map.Looks!.Follow();
         _map.Update(_input, frame.Time, frame.HasInput ? View : null, frame.HasInput, frame.Fingers);
         _renderer.Update(_map.Scene, _palette, [], [], default);

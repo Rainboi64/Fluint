@@ -51,10 +51,16 @@ internal sealed class VisitInput(MapController map) : IInputManager
         set => _raw.HeldAt = value;
     }
 
+    // On a touchpad two fingers turn the view, and move it with Shift. On a screen one finger turns it, so two move it.
+    private bool _moves;
+
     /// <summary>Call it at the beginning of every frame.</summary>
-    public void Follow(IInputManager raw)
+    /// <param name="raw">What the hands really do.</param>
+    /// <param name="moves">Two fingers slide over the screen.</param>
+    public void Follow(IInputManager raw, bool moves = false)
     {
         _raw = raw;
+        _moves = moves && !map.Walk.IsOn(map.State.ActiveView);
         if (raw.IsMouseButtonJustPressed(MouseButton.Left))
         {
             _left = map.Document.Motion.State == MotionState.Playing && map.PickMover(raw.MouseLocation) != null ? MouseButton.Left
@@ -68,7 +74,7 @@ internal sealed class VisitInput(MapController map) : IInputManager
 
     public bool IsKeyHeld(Key key)
     {
-        return Counts(key) && _raw.IsKeyHeld(key);
+        return (_moves && key == Key.LeftShift) || (Counts(key) && _raw.IsKeyHeld(key));
     }
 
     public bool IsKeyJustPressed(Key key)
