@@ -61,6 +61,16 @@ public abstract class TwoClickTool : MachineTool
         return had;
     }
 
+    // The card of the joint made before would lie over what is clicked next.
+    private void Begin(IMapContext context, FoundAxis? first)
+    {
+        First = first;
+        if (first != null && context.Session.Selection.Objects.Any(id => context.Document.Registry.TryGetEntity(id, out var entity) && context.Document.Registry.Has<Joint>(entity)))
+        {
+            context.Session.Selection = LevelSelection.Empty;
+        }
+    }
+
     private protected override void Point(IMapContext context, Vector2 point, MapHit? hit)
     {
         var document = context.Document;
@@ -73,7 +83,7 @@ public abstract class TwoClickTool : MachineTool
         {
             var begin = context.State.BeginWith;
             context.State.BeginWith = StableId.None;
-            First = Whole(document, begin);
+            Begin(context, Whole(document, begin));
         }
 
         Hover = float.IsNaN(point.X) ? null : Look(context, point, hit);
@@ -107,7 +117,7 @@ public abstract class TwoClickTool : MachineTool
                 return;
             }
 
-            First = Hover;
+            Begin(context, Hover);
             return;
         }
 

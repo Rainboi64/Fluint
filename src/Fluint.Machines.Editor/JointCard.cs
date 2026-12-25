@@ -31,6 +31,10 @@ public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null
 
     private const float Width = 172, Row = 22, Padding = 9, Gap = 22;
 
+    // Who takes another tool goes on with something else, and the card would lie over it. With the tool Select it is back.
+    private StableId _putAway;
+    private string? _tool;
+
     // While somebody says what the part sits on, for this joint.
     private StableId _asksFor;
 
@@ -64,7 +68,7 @@ public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null
     private Card? CardIn(IMapContext context, MapView view)
     {
         var document = context.Document;
-        if (view.Id != context.State.ActiveView || context.IsFinished(view.Id) || context.Session.Selection.Editing != null || context.Session.Selection.Objects is not [var id]
+        if (view.Id != context.State.ActiveView || context.IsFinished(view.Id) || context.Session.Selection.Editing != null || context.Session.Selection.Objects is not [var id] || id == _putAway
             || !document.Registry.TryGetEntity(id, out var entity) || !document.Registry.TryGet<Joint>(entity, out var joint) || !document.Registry.TryGetEntity(joint.Part, out var part))
         {
             return null;
@@ -151,6 +155,17 @@ public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null
 
     public void Update(IMapContext context)
     {
+        var tool = context.State.Tool;
+        if (_tool != null && tool != _tool)
+        {
+            _putAway = context.Session.Selection.Objects is [var shown] && MachineVerbs.IsTool(tool) ? shown : StableId.None;
+        }
+        else if (context.Session.Selection.Objects is not [var still] || still != _putAway)
+        {
+            _putAway = StableId.None;
+        }
+
+        _tool = tool;
         if (!_asksFor.IsNone && (context.Session.Selection.Objects is not [var id] || id != _asksFor))
         {
             _asksFor = StableId.None;

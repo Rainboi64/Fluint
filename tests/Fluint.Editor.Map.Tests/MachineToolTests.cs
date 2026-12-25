@@ -367,6 +367,31 @@ public sealed class MachineToolTests : IDisposable
         }
     }
 
+    [Fact]
+    public void TheCardIsNotInTheWayOfTheNextTool()
+    {
+        Take("motor");
+        _map.Click(Front, new(1.7f, 0.1f, 0.2f));
+        Assert.True(HasCard());
+        Take("gears");
+        Assert.False(HasCard());
+        Take("select");
+        Assert.True(HasCard());
+
+        // The gears that were just made have their card, until somebody begins with the next ones.
+        Take("gears");
+        _map.Click(Front, new(1.7f, 0.1f, 0.2f));
+        _map.Click(Front, new(2.8f, 0, 0.2f));
+        Assert.True(HasCard());
+        _map.Click(Front, new(1.7f, 0.1f, 0.2f));
+        Assert.False(HasCard());
+
+        bool HasCard()
+        {
+            return Drawn().Texts.Contains("Remove");
+        }
+    }
+
     // The page of the wheel for machines, opened where the mouse is.
     private Dictionary<string, Fluint.Layer.UI.Panels.WheelSlice> Wheel(Vector3? at)
     {
