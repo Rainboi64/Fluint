@@ -43,7 +43,10 @@ function open() {
     });
 }
 
-const remember = id => {
+// On the way from one project to another both are held, and only then it is not clear yet which one it will be.
+const remember = () => {
+    if (held.size !== 1) return;
+    const [id] = held.keys();
     try { sessionStorage.setItem('fluint.project', id); localStorage.setItem('fluint.project', id); } catch { /* Then it begins with the newest one. */ }
 };
 
@@ -55,7 +58,11 @@ const lock = id => `fluint.project.${id}`;
 
 /** Holds it until "release", or says no. A page that was just loaded again waits a moment for the one before. */
 async function hold(id, patience = 700) {
-    if (held.has(id) || !navigator.locks) return true; // Without locks the version still says when somebody else has saved.
+    if (held.has(id)) return true;
+    if (!navigator.locks) {
+        held.set(id, () => { }); // The version still says when somebody else has saved.
+        return true;
+    }
     const end = AbortSignal.timeout(patience);
     return new Promise(done => {
         const gone = navigator.locks.request(lock(id), { signal: end }, () => new Promise(release => {
@@ -70,6 +77,7 @@ async function release(id) {
     held.delete(id);
     folders.delete(id);
     await letGo?.();
+    remember();
     changed();
 }
 async function elsewhere() {
@@ -138,7 +146,7 @@ async function read(id) {
             files.push(...await everything(folder));
             folders.set(id, folder);
         }
-        remember(id);
+        remember();
         answer({}, files);
         changed();
     } catch (error) {
@@ -187,7 +195,7 @@ async function save(what, content) {
     on.commit?.(); // The page may be about to close.
     await done;
     if (what.isNew) await hold(what.id);
-    remember(what.id);
+    remember();
     if (!wasAsked) {
         // The browser decides about it, and may ask the person. It is time when there is something to lose.
         wasAsked = true;

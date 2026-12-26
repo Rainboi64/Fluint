@@ -31,7 +31,12 @@ export default async first => {
     const counted = async (what, act) => {
         const before = await hands.look(`window.${what} ?? 0`);
         await act();
-        await hands.until(`(window.${what} ?? 0) > ${before}`, 40);
+        try {
+            await hands.until(`(window.${what} ?? 0) > ${before}`, 15);
+        } catch (error) {
+            if (pictures) await hands.picture(join(pictures, 'stuck.png'));
+            throw error;
+        }
     };
     const opened = async act => { await counted('fluintOpened', act); await hands.frames(5); };
     const kept = act => counted('fluintKept', act);
@@ -48,7 +53,9 @@ export default async first => {
         return [1303 + 180 * (at % 2), 195 + 143 * Math.floor(at / 2)];
     };
     const menu = async (name, entry) => { const at = await tile(name); await click(at, 'right'); await hands.frames(6); await click([at[0] + (at[0] > 1450 ? 0 : 40), at[1] + { open: 16, rename: 40, copy: 64, delete: 96 }[entry]]); };
-    const open = name => opened(async () => { const at = await tile(name); await click(at); await click(at); });
+    // A third click soon after two others would not be the first of the next two.
+    const twice = async name => { await wait(400); const at = await tile(name); await click(at); await click(at); };
+    const open = name => opened(() => twice(name));
     const draw = (x = 300, y = 250) => hands.play(`key B; drag ${x} ${y} ${x + 160} ${y + 80}; key Enter; key Esc`, () => { });
     const choose = (name, content) => { writeFileSync(join(files, name), content); return hands.choose('#file', [join(files, name)]); };
 
@@ -128,7 +135,7 @@ export default async first => {
         await said('is open in another window');
         await isPanelOpen().then(() => hands.frames(10));
     });
-    await step('the same project in it', async () => { const at = await tile('town 2'); await click(at); await click(at); await hands.frames(10); });
+    await step('the same project in it', async () => { await twice('town 2'); await hands.frames(10); });
     sure(await level() !== town, 'it is not opened');
     await open('town');
     await kept(() => draw(200, 300));
@@ -145,7 +152,7 @@ export default async first => {
         await said('There is no room left', 30);
     });
     const unkept = await level();
-    await step('and nobody leaves something behind', async () => { const at = await tile('project'); await click(at); await click(at); await wait(1500); });
+    await step('and nobody leaves something behind', async () => { await twice('project'); await wait(1500); });
     sure(await level() === unkept, 'it is still open');
     hands.questions.length = 0;
     await hands.page('Storage.overrideQuotaForOrigin', { origin: new URL(url).origin });
