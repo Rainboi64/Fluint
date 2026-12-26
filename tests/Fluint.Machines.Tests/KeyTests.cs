@@ -217,6 +217,40 @@ public sealed class KeyTests : IDisposable
         Assert.False(_host.Level.Registry.Has<JointKeys>(slew));
     }
 
+    // The sample samples/machines/crane.json: a crate is taken, lifted, brought to a stand and put down, with nothing but keys.
+    [Fact]
+    public void ACraneLiftsWithKeys()
+    {
+        using var host = new MachineHost();
+        host.Do(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "crane.json")));
+        Assert.Empty(host.Machines.Inspect(host.Level).Problems);
+        var crate = host.Level.FindByName("crate").Single();
+        var keys = host.Packet.GetSingleton<ILevelKeys>();
+        var tower = host.Level.FindByName("boom").Single();
+        keys.Take(host.Level, new MotionId(host.Level.IdOf(tower)));
+        CraneKeys(keys, host.Level);
+        var highest = 0f;
+        for (var time = 0.5; time <= 24; time += 0.5)
+        {
+            host.Runner.RunTo(host.Level, time);
+            Assert.Null(host.Motion.Message);
+            highest = Math.Max(highest, host.Motion.PoseOf(crate, host.Level.PoseOf(crate)).Position.Y);
+        }
+
+        var at = host.Motion.PoseOf(crate, host.Level.PoseOf(crate)).Position;
+        Assert.True(highest > 1.8f, $"{highest}");
+        Assert.True(at.X is > 1.7f and < 3.3f && at.Z is > -5.6f and < -4 && Math.Abs(at.Y - 1.3f) < 0.05f, $"{at}");
+    }
+
+    internal static void CraneKeys(ILevelKeys keys, LevelDocument level)
+    {
+        foreach (var (key, from, to) in ((Key, double, double)[])
+                 [(Key.Space, 0, 3), (Key.Down, 0.8, 2), (Key.Up, 4.5, 6.3), (Key.A, 6.5, 10), (Key.S, 8, 8.5), (Key.Down, 12, 12.6), (Key.Space, 14, 17), (Key.Up, 15, 16.5)])
+        {
+            keys.Press(level, [key], from, to - from);
+        }
+    }
+
     [Fact]
     public void ACopyHasItsOwnKeys()
     {

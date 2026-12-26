@@ -399,6 +399,32 @@ public sealed class ObjectTests : IDisposable
     }
 
     [Fact]
+    public void ItHearsAKeyWhenSomebodyHasTakenItsObjectOver()
+    {
+        _host.Write("scripts/lamp.script", """
+            {"fluint_script":1,"beat":0.02}
+            {"variable":"Pressed","type":"number"}
+            {"name":"pressed","box":"when","from":{"is":"held"},"then":"count"}
+            {"name":"held","box":"is-key-held","set":{"key":"E"}}
+            {"name":"count","box":"set:Pressed","from":{"to":"more.result"}}
+            {"name":"more","box":"add","from":{"a":"Pressed"},"set":{"b":1}}
+            """);
+        Box("lamp", 0);
+        Box("other", 5);
+        Add("lamp", "lamp", "other");
+        var keys = _host.Packet.GetSingleton<ILevelKeys>();
+        keys.Take(Level, new MotionId(Level.IdOf(Find("lamp"))));
+        foreach (var from in (double[])[0.5, 1, 1.5])
+        {
+            keys.Press(Level, [Fluint.Layer.Input.Key.E], from, 0.2);
+        }
+
+        Clock.RunTo(Level, 2);
+        Assert.Equal("3", Value(Status("lamp"), "Pressed"));
+        Assert.Equal("0", Value(Status("other"), "Pressed"));
+    }
+
+    [Fact]
     public void ItReadsAJoint_AndSetsTheSpeedOfItsMotor()
     {
         _host.Write("scripts/govern.script", """

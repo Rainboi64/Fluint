@@ -57,6 +57,30 @@ public sealed class MachineDetailsTests : IDisposable
     }
 
     [Fact]
+    public void KeysAreGivenChangedAndTakenAwayInDetails()
+    {
+        var joint = Document.FindByName("shoulder").Single();
+        Press("keys.");
+        Assert.Equal(["W 5", "S -5"], Keys());
+        Set("key.value.0.", "12");
+        Set("key.1.", "Down");
+        Assert.Equal(["Down -5", "W 12"], Keys().Order(StringComparer.Ordinal));
+        Press("key.add.");
+        Assert.Equal(3, Keys().Count);
+        for (var i = 0; i < 3; i++)
+        {
+            Press("key.remove.0.");
+        }
+
+        Assert.False(Document.Registry.Has<JointKeys>(joint));
+
+        List<string> Keys()
+        {
+            return [.. Document.Registry.Get<JointKeys>(joint).Items.Select(key => $"{Layer.Input.KeyNames.Of(key.Key)} {key.Value}")];
+        }
+    }
+
+    [Fact]
     public void WhileItRuns_ItSaysWhatTheMotorGives()
     {
         Set("strongest.", "100000");
@@ -148,6 +172,14 @@ public sealed class MachineDetailsTests : IDisposable
     private string TextOf(string panel)
     {
         return string.Join('\n', _lab.Panels.Read(panel).Controls.Select(control => $"{control.Label} {control.Value}"));
+    }
+
+    private void Press(string start)
+    {
+        var id = Controls(Details).Single(control => control.Id!.StartsWith(start, StringComparison.Ordinal)).Id;
+        var answer = _lab.Ask("panel-press", new { panel = Details, control = id });
+        Assert.True(answer.Status == CommandStatus.Success, answer.Message);
+        _lab.Frame(2);
     }
 
     private void Set(string start, string value)
