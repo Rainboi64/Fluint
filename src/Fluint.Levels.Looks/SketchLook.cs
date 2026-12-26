@@ -37,9 +37,11 @@ public sealed class SketchLook : IViewLook
             ivec2 last = ivec2(frame_size) - 1;
             nearest = ivec2(at);
             float depth = texelFetch(input0, nearest, 0).x;
-            for (int i = 0; i < 8; i++) {
-                vec2 away = vec2(float((i + i / 4) % 3), float((i + i / 4) / 3)) - 1.0;
-                ivec2 there = clamp(ivec2(at + away * (i % 2 == i / 4 ? 1.8 : 2.5) * frame_scale), ivec2(0), last);
+            for (int i = 0; i < 12; i++) {
+                // Eight a little away, and four beside it, for what is so narrow that it is between those.
+                int one = i < 8 ? i + i / 4 : (i - 8) * 2 + 1;
+                vec2 away = (vec2(float(one % 3), float(one / 3)) - 1.0) * (i >= 8 ? 1.0 : one % 2 == 0 ? 1.8 : 2.5);
+                ivec2 there = clamp(ivec2(at + away * frame_scale), ivec2(0), last);
                 float other = texelFetch(input0, there, 0).x;
                 if (other > 0.0 && (other < depth || depth <= 0.0)) {
                     depth = other;
@@ -101,7 +103,7 @@ public sealed class SketchLook : IViewLook
                      }
                      vec3 waves = waver(there);
                      vec2 one_pixel = frame_scale / frame_size * vec2(1.0, UP);
-                     vec4 fill = texture(input1, place - waves.zx * mix(1.0, 2.4, strength) * one_pixel);
+                     vec4 fill = texture(input1, place - waves.zx * mix(0.8, 1.8, strength) * one_pixel);
                      float first = texture(input2, place + waves.xy * mix(0.6, 2.2, strength) * one_pixel).a;
                      float second = texture(input2, place + waves.yz * mix(1.0, 3.0, strength) * one_pixel).a * max(strength - 0.4, 0.0) * 0.7;
                      // The hand presses more here and less there, and a pencil is not equally black everywhere.
@@ -112,7 +114,11 @@ public sealed class SketchLook : IViewLook
                          discard;
                      }
                      // The colour of a line is that of what it belongs to, also where it is beside it. Otherwise it would change along the way.
+                     // Something narrower than a pixel can miss the one that it was found at, then the pixels around it know.
                      vec4 near = texelFetch(input1, nearest, 0);
+                     for (int i = 0; i < 4 && near.a < 0.5; i++) {
+                         near += texture(input1, (vec2(nearest) + 0.5 + vec2(ivec2(i % 2, i / 2) * 2 - 1)) / frame_size);
+                     }
                      vec3 own = mix(theme_pane, near.a > 0.0 ? near.rgb / near.a : theme_wire, 0.85);
                      vec3 paint = mix(own, mix(theme_pane, fill.rgb / max(fill.a, 0.001), 0.85), fill.a);
                      float bright = dot(own, vec3(0.3, 0.6, 0.1));
