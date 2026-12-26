@@ -6,6 +6,7 @@
 
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 
 namespace Fluint.Layer.Ecs;
@@ -34,6 +35,18 @@ public sealed class RegistrySnapshot
     {
         Entities = entities;
         Components = components;
+    }
+
+    /// <summary>Puts what was collected into the order that a snapshot has: by entity, then by the name of the type. It can be done on any thread.</summary>
+    internal static RegistrySnapshot Sorted(StableId[] entities, List<ComponentRecord> components)
+    {
+        Array.Sort(entities);
+        components.Sort(static (left, right) =>
+        {
+            var byEntity = left.EntityId.CompareTo(right.EntityId);
+            return byEntity != 0 ? byEntity : string.CompareOrdinal(left.TypeName, right.TypeName);
+        });
+        return new RegistrySnapshot(entities, components);
     }
 
     /// <summary>Every entity, including those without components.</summary>

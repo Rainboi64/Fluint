@@ -163,7 +163,7 @@ public sealed class LevelDocument
     public bool IsCopy
     {
         get;
-        private init;
+        internal init;
     }
 
     /// <summary>
@@ -176,30 +176,33 @@ public sealed class LevelDocument
     /// </remarks>
     public LevelDocument Copy()
     {
-        var copy = new LevelDocument { IsCopy = true, Path = Path };
-        if (Path == null)
-        {
-            copy.IsPrefab = IsPrefab;
-        }
-
-        copy.Registry.Load(Registry.TakeSnapshot());
-        copy.Growths.TakeOver(Growths);
-        copy.Prefabs.TakeOver(Prefabs, Prefabs.SeenDocument == Revision ? copy.Revision : -1);
-        return copy;
+        var copying = new LevelCopying(this);
+        copying.Continue(TimeSpan.MaxValue);
+        return copying.Finish();
     }
 
     /// <summary>A <see cref="Copy" /> for something that takes long: another thread may read it while the level goes on changing.</summary>
     public LevelDocument CopyToRead()
     {
-        var copy = Copy();
+        BePreparedToBeRead();
+        return Copy();
+    }
+
+    /// <summary>A <see cref="CopyToRead" /> in slices, for whoever is not in a hurry and must not make a picture late, however large the level is.</summary>
+    public LevelCopying BeginCopyToRead()
+    {
+        BePreparedToBeRead();
+        return new LevelCopying(this);
+    }
+
+    // Both levels have the same contents, which are put together when somebody asks for the first time.
+    private void BePreparedToBeRead()
+    {
         foreach (var content in Prefabs.Contents.Values)
         {
-            // Both levels have the same contents, which are put together when somebody asks for the first time.
             _ = content.Pieces;
             _ = content.Problems;
         }
-
-        return copy;
     }
 
     /// <summary>Everybody who is editing in this program.</summary>

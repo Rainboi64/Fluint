@@ -470,44 +470,43 @@ public sealed class Registry
     /// </summary>
     public RegistrySnapshot TakeSnapshot()
     {
+        var entities = SharedEntities();
+        var components = new List<ComponentRecord>(SharedComponents());
+        return RegistrySnapshot.Sorted(entities, components);
+    }
+
+    /// <summary>The stable ids of all entities that have one, in no particular order.</summary>
+    internal StableId[] SharedEntities()
+    {
         var entities = new StableId[_byStableId.Count];
-        var entityCount = 0;
+        var count = 0;
         for (var i = 0; i < _aliveCount; i++)
         {
             var id = _stableIds[_entities[i].Index];
             if (!id.IsNone)
             {
-                entities[entityCount++] = id;
+                entities[count++] = id;
             }
         }
 
-        Array.Sort(entities);
+        return entities;
+    }
 
-        var components = new List<ComponentRecord>();
-        foreach (var pool in _poolOrder)
+    /// <summary>Every named component of those, one after the other. Whoever stops in between begins again when the registry has changed.</summary>
+    internal IEnumerable<ComponentRecord> SharedComponents()
+    {
+        for (var i = 0; i < _poolOrder.Count; i++)
         {
-            if (pool.Name == null)
-            {
-                continue;
-            }
-
-            for (var position = 0; position < pool.Count; position++)
+            var pool = _poolOrder[i];
+            for (var position = 0; pool.Name != null && position < pool.Count; position++)
             {
                 var id = _stableIds[pool.EntityAt(position).Index];
                 if (!id.IsNone)
                 {
-                    components.Add(new ComponentRecord(id, pool.Name, pool.GetBoxed(position)));
+                    yield return new ComponentRecord(id, pool.Name, pool.GetBoxed(position));
                 }
             }
         }
-
-        components.Sort(static (left, right) =>
-        {
-            var byEntity = left.EntityId.CompareTo(right.EntityId);
-            return byEntity != 0 ? byEntity : string.CompareOrdinal(left.TypeName, right.TypeName);
-        });
-
-        return new RegistrySnapshot(entities, components);
     }
 
     /// <summary>

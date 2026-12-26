@@ -36,10 +36,14 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
     // Somebody who changes one thing after the other is not finished.
     private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(0.3);
 
+    // Of each picture, to read the level for a check.
+    private static readonly TimeSpan Slice = TimeSpan.FromMilliseconds(0.5);
+
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private (LevelDocument? Document, long Revision) _seen;
     private long _changed;
     private bool _isWaiting;
+    private (LevelCopying Copy, long Revision, IReadOnlyList<string> Rules)? _copying;
     private Look? _look, _next;
     private int _index;
     private bool _isShown;
@@ -59,13 +63,13 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
     }
 
     // What was found in one state of the level. The other thread fills it, and nobody reads it before that has ended.
-    private sealed class Look(LevelDocument original, long revision, LevelDocument copy)
+    private sealed class Look(LevelDocument original, long revision)
     {
         public LevelDocument Original => original;
 
         public long Revision => revision;
 
-        public LevelDocument Copy => copy;
+        public LevelDocument? Copy;
 
         public List<Found> All = [];
 
@@ -96,17 +100,22 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
         {
             if (_seen.Document != document)
             {
-                (_look, _next, _isShown) = (null, null, false);
+                (_look, _next, _copying, _isShown) = (null, null, null, false);
             }
 
-            (_seen, _changed, _isWaiting) = ((document, document.ContentRevision), _clock.GetTimestamp(), true);
+            (_seen, _changed, _isWaiting, _copying) = ((document, document.ContentRevision), _clock.GetTimestamp(), true, null);
         }
 
-        var room = context.RoomForNotes;
         if (_isWaiting && _next == null && context.Session.History.Transaction == null && _clock.GetElapsedTime(_changed) >= Quiet)
         {
             _isWaiting = false;
             Begin(document);
+        }
+
+        if (_copying is { } copying && copying.Copy.Continue(Slice))
+        {
+            _copying = null;
+            Check(new Look(document, copying.Revision), copying.Copy, copying.Rules);
         }
 
         if (_next is { IsReady: true } next)
@@ -117,27 +126,38 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
 
         if (Current is { IsAsked: false } found && _look is { } look)
         {
-            found.IsAsked = true;
-            background.Start("repairs", () =>
-            {
-                IReadOnlyList<LevelRepair> repairs = [];
-                try
-                {
-                    repairs = checker.RepairsFor(look.Copy, found.Finding);
-                }
-                finally
-                {
-                    found.Repairs = repairs; // Without any there is still the sentence.
-                }
-
-                return false;
-            });
+            AskForRepairs(look, found);
         }
 
-        _isShown = Current?.Repairs != null && room switch { NoteRoom.New => true, NoteRoom.Same => _isShown, _ => false };
-        // Always in the same view. Decided before the views are drawn: while they are, the list of them only has those that came first.
-        _view = !_isShown ? null : context.State.Panes.Keys.Where(view => !context.IsFinished(view)).OrderBy(view => context.State.DirectionOf(view) != LevelView.Perspective)
-            .ThenBy(view => view.Length).ThenBy(view => view, StringComparer.Ordinal).FirstOrDefault();
+        _isShown = Current?.Repairs != null && context.RoomForNotes switch { NoteRoom.New => true, NoteRoom.Same => _isShown, _ => false };
+        _view = _isShown ? ViewOf(context) : null;
+    }
+
+    // Always in the same view. Decided before the views are drawn: while they are, the list of them only has those that came first.
+    private static string? ViewOf(IMapContext context)
+    {
+        return context.State.Panes.Keys.Where(view => !context.IsFinished(view)).OrderBy(view => context.State.DirectionOf(view) != LevelView.Perspective).ThenBy(view => view.Length)
+            .ThenBy(view => view, StringComparer.Ordinal).FirstOrDefault();
+    }
+
+    // Beside the picture. On its own, so that a frame in which nothing begins makes no garbage.
+    private void AskForRepairs(Look look, Found found)
+    {
+        found.IsAsked = true;
+        background!.Start("repairs", () =>
+        {
+            IReadOnlyList<LevelRepair> repairs = [];
+            try
+            {
+                repairs = checker!.RepairsFor(look.Copy!, found.Finding);
+            }
+            finally
+            {
+                found.Repairs = repairs; // Without any there is still the sentence.
+            }
+
+            return false;
+        });
     }
 
     private Found? Current => _look is { All.Count: > 0 } look ? look.All[Math.Min(_index, look.All.Count - 1)] : null;
@@ -151,12 +171,18 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
             return;
         }
 
-        var look = _next = new Look(document, document.ContentRevision, document.CopyToRead());
+        _copying = (document.BeginCopyToRead(), document.ContentRevision, rules);
+    }
+
+    private void Check(Look look, LevelCopying copying, IReadOnlyList<string> rules)
+    {
+        _next = look;
         background!.Start("notes", () =>
         {
             try
             {
-                foreach (var finding in checker.Check(look.Copy, rules).Findings.Where(finding => finding is { Short: not null, About.Count: > 0 }))
+                look.Copy = copying.Finish();
+                foreach (var finding in checker!.Check(look.Copy, rules).Findings.Where(finding => finding is { Short: not null, About.Count: > 0 }))
                 {
                     look.All.Add(new Found(finding));
                     look.Signatures.Add(finding.Signature);
