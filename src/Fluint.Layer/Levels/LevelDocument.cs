@@ -229,10 +229,10 @@ public sealed class LevelDocument
         return Everything().Where(entity => !IsSetting(entity)).ToList();
     }
 
-    /// <summary>Whether this is saved with the level but no object in it: the colour of a material, or a shared value with its grid and its cells.</summary>
+    /// <summary>Whether this is saved with the level but no object in it: the colour of a material, a shared value with its grid and its cells, or the air.</summary>
     public bool IsSetting(Entity entity)
     {
-        return Registry.Has<MaterialLook>(entity) || Registry.Has<SharedCells>(entity) || Registry.Has<SharedValue>(entity) || Registry.Has<SharedGrid>(entity);
+        return Registry.Has<MaterialLook>(entity) || Registry.Has<SharedCells>(entity) || Registry.Has<SharedValue>(entity) || Registry.Has<SharedGrid>(entity) || Registry.Has<Air>(entity);
     }
 
     /// <summary>The objects and what else is saved with the level, see <see cref="IsSetting" />.</summary>
@@ -265,6 +265,7 @@ public sealed class LevelDocument
             : Registry.TryGet<SharedValue>(entity, out var value) ? $"value {value.Name}"
             : Registry.TryGet<SharedGrid>(entity, out var grid) ? $"grid {grid.Name}"
             : Registry.TryGet<SharedCells>(entity, out var cells) ? $"cells of {cells.Value}"
+            : Registry.Has<Air>(entity) ? "air"
             : IdOf(entity).ToString();
     }
 
@@ -291,6 +292,22 @@ public sealed class LevelDocument
             : IsSetting(entity) ? LevelObjectKind.Value
             : LevelObjectKind.Other;
     }
+
+    /// <summary>The entity that says what air the level has, or null when it has none.</summary>
+    public Entity? AirEntry()
+    {
+        var newest = default(Entity?);
+        foreach (var row in Registry.View<Air>())
+        {
+            // Two users can have made one at the same moment.
+            newest = newest is not { } known || IdOf(row.Entity).CompareTo(IdOf(known)) > 0 ? row.Entity : known;
+        }
+
+        return newest;
+    }
+
+    /// <summary>The air of the level, or null when it has none.</summary>
+    public Air? Air => AirEntry() is { } entry && Registry.TryGet<Air>(entry, out var air) ? air : null;
 
     /// <summary>The entity that says how a material looks, or null when nobody has set that.</summary>
     public Entity? MaterialEntry(string material)

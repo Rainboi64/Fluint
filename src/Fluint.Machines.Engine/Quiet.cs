@@ -36,6 +36,9 @@ internal sealed class Quiet
         return Stays(_near, 0.002, 0.5 * Degree, Short) | Stays(_far, 0.008, 2 * Degree, Long);
     }
 
+    /// <summary>Whether it has left its place in this step.</summary>
+    public bool HasMoved => _near.Steps <= 1;
+
     /// <summary>As if it had come here just now.</summary>
     public void Forget()
     {

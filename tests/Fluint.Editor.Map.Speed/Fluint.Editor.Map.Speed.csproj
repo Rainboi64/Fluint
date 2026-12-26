@@ -25,6 +25,7 @@
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.Engine\Fluint.Machines.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.Runner\Fluint.Machines.Runner.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Machines.Air\Fluint.Machines.Air.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.Bodies\Fluint.Machines.Bodies.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.Commands\Fluint.Machines.Commands.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.Operations\Fluint.Machines.Operations.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
@@ -36,6 +37,7 @@
 
     <ItemGroup>
         <Compile Include="..\Fluint.Scripts.Tests\SurfaceCases.cs" Link="SurfaceCases.cs"/>
+        <Compile Include="..\Fluint.Scripts.Tests\KeyDriver.cs" Link="KeyDriver.cs"/>
         <Compile Include="..\Fluint.Implementation.Geometry.Tests\Support\ScriptedInput.cs" Link="ScriptedInput.cs"/>
         <Content Include="levels\house-calls.json" CopyToOutputDirectory="PreserveNewest"/>
         <Content Include="..\..\samples\**\*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>

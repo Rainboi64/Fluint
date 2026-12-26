@@ -74,7 +74,7 @@ internal sealed class MachineForces
                 joints.Add(own);
             }
 
-            var machine = new Dynamics(mechanism, plan.MassesOf(mechanism), [.. joints])
+            var machine = new Dynamics(mechanism, plan.MassesOf(mechanism), [.. joints], haveWeight ? plan.AirAround(mechanism) : null)
             {
                 Gravity = haveWeight ? Mass.Gravity : 0, Coasts = haveWeight ? 0 : HandFeel.Coasts, IsTaken = isTaken(mechanism)
             };
@@ -144,6 +144,15 @@ internal sealed class MachineForces
         var all = _of[mechanism].Hands;
         all.Clear();
         all.AddRange(hands);
+    }
+
+    /// <inheritdoc cref="LinkAir.Forget" />
+    public void ForgetAir()
+    {
+        foreach (var machine in _machines)
+        {
+            machine.ForgetAir();
+        }
     }
 
     /// <summary>The same in the same movement, with other motors.</summary>
@@ -287,12 +296,13 @@ internal sealed class MachineForces
 
     /// <summary>Begins a step.</summary>
     /// <param name="drivesAt">Where the exact motors of a machine are, a number of steps before the end of this one.</param>
-    public void Begin(Func<Dynamics, double, IReadOnlyList<(MechanismJoint, double)>> drivesAt)
+    /// <param name="flow">The air during this step.</param>
+    public void Begin(Func<Dynamics, double, IReadOnlyList<(MechanismJoint, double)>> drivesAt, AirFlow flow = default)
     {
         (_drives, _made) = (drivesAt, 0);
         foreach (var machine in _machines)
         {
-            machine.Begin();
+            machine.Begin(flow);
         }
 
         foreach (var (part, (machine, link)) in _parts)

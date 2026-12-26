@@ -107,6 +107,13 @@ internal static class Program
             return 0;
         }
 
+        if (Text("--film-keys") is { } driven)
+        {
+            using var lab = new Lab(backend, Text("--project"));
+            KeyFilm.Take(lab, driven, Text("--level")!, Text("--take")!, Text("--keys") ?? "round", Number("--seconds", 10), Number("--rate", 30), Text("--from"));
+            return 0;
+        }
+
         if (Text("--film-hand") is { } thrown)
         {
             using var lab = new Lab(backend);

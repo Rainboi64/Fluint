@@ -8,14 +8,16 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using Fluint.Layer;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Modularity;
 
 namespace Fluint.Machines.Bodies;
 
 /// <summary>Keeps one <see cref="LooseRun" /> per open level.</summary>
-public sealed class LooseThings(ILevelRunner runner, IMatter matter, ISolidSplitter? splitter = null, ISolidTriangulator? triangulator = null, IMachines? machines = null) : ILooseThings, IDisposable
+public sealed class LooseThings(ILevelRunner runner, IMatter matter, ISolidSplitter? splitter = null, ISolidTriangulator? triangulator = null, IMachines? machines = null, IAirflow? airflow = null) : ILooseThings, IModuleUser, IDisposable
 {
     private readonly ConditionalWeakTable<LevelDocument, LooseRun> _runs = [];
     private readonly ConvexParts _forms = new(splitter);
@@ -54,7 +56,7 @@ public sealed class LooseThings(ILevelRunner runner, IMatter matter, ISolidSplit
 
     public string? Step(LevelDocument document, long step)
     {
-        return RunOf(document).Step();
+        return RunOf(document).Step(step);
     }
 
     public void Show(LevelDocument document)
@@ -67,6 +69,20 @@ public sealed class LooseThings(ILevelRunner runner, IMatter matter, ISolidSplit
         RunOf(document).End();
     }
 
+    /// <inheritdoc />
+    public IDisposable StopUsing(IReadOnlyCollection<IModule> leaving, TimeSpan patience)
+    {
+        if (leaving.Any(module => module is IAirflow))
+        {
+            foreach (var (_, run) in _runs)
+            {
+                run.ForgetAir();
+            }
+        }
+
+        return new Nothing();
+    }
+
     public void Dispose()
     {
         foreach (var (_, run) in _runs)
@@ -77,6 +93,14 @@ public sealed class LooseThings(ILevelRunner runner, IMatter matter, ISolidSplit
 
     private LooseRun RunOf(LevelDocument document)
     {
-        return _runs.GetValue(document, key => new LooseRun(key, _forms, triangulator, matter, machines));
+        return _runs.GetValue(document, key => new LooseRun(key, _forms, triangulator, matter, machines, airflow));
+    }
+
+    // The shapes are asked for again when they are needed, so nothing has to go on after a swap.
+    private sealed class Nothing : IDisposable
+    {
+        public void Dispose()
+        {
+        }
     }
 }

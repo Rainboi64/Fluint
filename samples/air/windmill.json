@@ -1,0 +1,23 @@
+[
+{"op": "create_box", "name": "ground", "material": "grass", "min": [-20, -0.5, -20], "max": [20, 0, 20]},
+{"op": "create_prism", "name": "tower", "material": "wood", "points": [[-0.7, 0, -0.6], [0.7, 0, -0.6], [0.35, 6.5, -0.6], [-0.35, 6.5, -0.6]], "by": [0, 0, 1.2]},
+{"op": "create_cylinder", "name": "hub", "material": "steel", "min": [-1.0, 5.8, -0.2], "max": [-0.6, 6.2, 0.2], "axis": "x", "sides": 16},
+{"op": "create_box", "name": "blade-1", "material": "foam", "min": [-0.86, 6.15, -0.35], "max": [-0.82, 9.4, 0.35]},
+{"op": "rotate", "objects": ["blade-1"], "axis": "y", "degrees": 20, "pivot": [-0.84, 6, 0]},
+{"op": "create_joint", "kind": "fixed", "name": "blade-1-bolts", "part": "blade-1", "on": "hub"},
+{"op": "create_box", "name": "blade-2", "material": "foam", "min": [-0.86, 6.15, -0.35], "max": [-0.82, 9.4, 0.35]},
+{"op": "rotate", "objects": ["blade-2"], "axis": "y", "degrees": 20, "pivot": [-0.84, 6, 0]},
+{"op": "rotate", "objects": ["blade-2"], "axis": "x", "degrees": 90, "pivot": [-0.84, 6, 0]},
+{"op": "create_joint", "kind": "fixed", "name": "blade-2-bolts", "part": "blade-2", "on": "hub"},
+{"op": "create_box", "name": "blade-3", "material": "foam", "min": [-0.86, 6.15, -0.35], "max": [-0.82, 9.4, 0.35]},
+{"op": "rotate", "objects": ["blade-3"], "axis": "y", "degrees": 20, "pivot": [-0.84, 6, 0]},
+{"op": "rotate", "objects": ["blade-3"], "axis": "x", "degrees": 180, "pivot": [-0.84, 6, 0]},
+{"op": "create_joint", "kind": "fixed", "name": "blade-3-bolts", "part": "blade-3", "on": "hub"},
+{"op": "create_box", "name": "blade-4", "material": "foam", "min": [-0.86, 6.15, -0.35], "max": [-0.82, 9.4, 0.35]},
+{"op": "rotate", "objects": ["blade-4"], "axis": "y", "degrees": 20, "pivot": [-0.84, 6, 0]},
+{"op": "rotate", "objects": ["blade-4"], "axis": "x", "degrees": 270, "pivot": [-0.84, 6, 0]},
+{"op": "create_joint", "kind": "fixed", "name": "blade-4-bolts", "part": "blade-4", "on": "hub"},
+{"op": "create_joint", "kind": "hinge", "name": "shaft", "part": "hub", "on": "tower", "at": [-0.6, 6, 0], "axis": [1, 0, 0], "friction": 6},
+{"op": "set_loose", "objects": ["hub"]},
+{"op": "set_air", "wind": [6, 0, 0], "gust": 5, "every": 8}
+]

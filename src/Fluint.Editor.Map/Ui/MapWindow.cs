@@ -91,7 +91,7 @@ public sealed class MapWindow : IDisposable
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
         IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null, IWheel? wheel = null,
-        IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null)
+        IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null, ILevelKeys? keys = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -117,6 +117,7 @@ public sealed class MapWindow : IDisposable
         var sources = packet.ViewInstances<IReadOnlyList<ICatchSource>>(modules => [.. modules.OfType<ICatchSource>()]);
         _controller.CatchSources = () => sources.Value;
         _controller.Rounds = () => rounds;
+        _controller.Followed.Keys = keys;
         (_controller.OpenFile, _controller.Fill) = (_files.Open, Fill);
         _views = new OpenViews(_controller, layout);
         _controller.Remembered = _views.CameraOf;
@@ -509,7 +510,7 @@ public sealed class MapWindow : IDisposable
             HasSeveralViews = map.State.Panes.Count > 1;
             map.State.Panes.Clear();
             var others = map.Others.All.Where(_ => !map.State.Others.AreHidden).SelectMany(other => other.Selected).ToList();
-            _renderer.Update(map.Scene, Palette, map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered,
+            _renderer.Update(map.Scene, Palette, map.State.Follow is { Drives: true } ? [] : map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered,
                 map.Edit.Block is { } block ? (block, map.Session.Selection, map.IsDragging ? [] : map.HoveredElements) : null, map.ChosenPiece, map.Session.Inside);
             _renderer.Show(map.Drafts.Ghosts, map.Drafts.Version);
             return map.IsDragging;

@@ -1,0 +1,30 @@
+{"fluint_script":1,"about":"Lets a propeller turn faster and faster, and moves a tail so that what it is on climbs to a height and stays there. It only looks at how steeply it goes up and how high it is. That it flies at all comes from its shape.","beat":0.025}
+{"variable":"Height","type":"number","default":12,"setting":true,"min":0,"max":500,"about":"How high it goes, in metres."}
+{"variable":"Steepest","type":"number","default":0.12,"setting":true,"min":0,"max":0.5,"about":"How many metres it climbs at most for each metre that it flies."}
+{"variable":"Slowest","type":"number","default":11,"setting":true,"min":0,"max":100,"about":"It only climbs when it is faster than this, in metres per second. A wing that is too slow does not carry."}
+{"variable":"Turns","type":"number","default":1700,"setting":true,"min":0,"max":4000,"about":"How often the propeller turns in a minute."}
+{"name":"beat","box":"beat","then":"propeller","at":[0,0]}
+{"name":"propeller","box":"set-motor-speed","set":{"joint":"propeller"},"from":{"speed":"slowly"},"then":"tail","at":[180,0]}
+{"name":"tail","box":"set-motor-place","set":{"joint":"tail-hinge"},"from":{"place":"angle"},"at":[360,0]}
+{"name":"time","box":"time","at":[0,120]}
+{"name":"turns","box":"get:Turns","at":[0,210]}
+{"name":"faster","box":"times","set":{"b":500},"from":{"a":"time"},"at":[180,120]}
+{"name":"slowly","box":"smaller-of","from":{"a":"faster","b":"turns"},"at":[360,120]}
+{"name":"itself","box":"own-block","at":[0,330]}
+{"name":"moves","box":"speed-of","from":{"block":"itself"},"at":[180,330]}
+{"name":"further","box":"go","set":{"ahead":1},"from":{"from":"moves.along"},"at":[360,330]}
+{"name":"here","box":"parts-of-place","from":{"place":"moves.along"},"at":[540,420]}
+{"name":"there","box":"parts-of-place","from":{"place":"further"},"at":[540,330]}
+{"name":"climbs","box":"minus","from":{"a":"there.up","b":"here.up"},"at":[720,330]}
+{"name":"height","box":"get:Height","at":[540,510]}
+{"name":"missing","box":"minus","from":{"a":"height","b":"here.up"},"at":[720,510]}
+{"name":"to climb","box":"times","set":{"b":0.03},"from":{"a":"missing"},"at":[900,510]}
+{"name":"slowest","box":"get:Slowest","at":[360,660]}
+{"name":"spare","box":"minus","from":{"a":"moves.speed","b":"slowest"},"at":[540,660]}
+{"name":"can climb","box":"times","set":{"b":0.08},"from":{"a":"spare"},"at":[720,660]}
+{"name":"steepest","box":"get:Steepest","at":[720,750]}
+{"name":"may climb","box":"limit","set":{"least":-0.05},"from":{"value":"can climb","most":"steepest"},"at":[900,660]}
+{"name":"wanted","box":"limit","set":{"least":-0.12},"from":{"value":"to climb","most":"may climb"},"at":[1080,510]}
+{"name":"too steep","box":"minus","from":{"a":"climbs","b":"wanted"},"at":[1260,330]}
+{"name":"how far","box":"times","set":{"b":50},"from":{"a":"too steep"},"at":[1440,330]}
+{"name":"angle","box":"limit","set":{"least":-8,"most":8},"from":{"value":"how far"},"at":[1620,330]}

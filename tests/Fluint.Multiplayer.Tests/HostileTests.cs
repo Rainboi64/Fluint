@@ -62,6 +62,9 @@ public sealed class HostileTests : IDisposable
     [InlineData("""{"fluint.cells":{"value":{"value":"v","tile":-1,"is_by_hand":true,"cells":""}}}""")]
     [InlineData("""{"fluint.cells":{"value":{"value":"v","tile":0,"is_by_hand":true,"cells":null}}}""")]
     [InlineData("""{"fluint.surface":{"value":{"value":null,"material":""}}}""")]
+    [InlineData("""{"fluint.joint_keys":{"value":{"items":[{"key":"escape","does":"speed","value":60}]}}}""")]
+    [InlineData("""{"fluint.joint_keys":{"value":{"items":[{"key":"w","does":"speed","value":"NaN"}]}}}""")]
+    [InlineData("""{"fluint.joint_keys":{"value":{"items":[{"key":123456,"does":"speed","value":60}]}}}""")]
     [InlineData("""{"fluint.unknown":{"value":{"values":{"a":1}}}}""")]
     [InlineData("""{"bad name!":{"value":1}}""")]
     public void BadValuesAreRefusedAndNothingElseHappens(string parts)

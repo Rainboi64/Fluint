@@ -17,7 +17,7 @@ using Fluint.Layer.Threading;
 namespace Fluint.Machines.Commands;
 
 [Command("machine-status", "Lists the joints of the level with their angles, places, speeds, motors and forces, how many loose things there are, and everything that is wrong with them. " +
-                           "Joints are made and changed with level-edit: create_joint, set_joint, set_motor, delete. set_loose says what falls.", Access = CommandAccess.Read)]
+                           "Joints are made and changed with level-edit: create_joint, set_joint, set_motor, delete. set_loose says what falls, and set_air gives the level air and wind.", Access = CommandAccess.Read)]
 public sealed class MachineStatus(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<NoArguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(NoArguments arguments)

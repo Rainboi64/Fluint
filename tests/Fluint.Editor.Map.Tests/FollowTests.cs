@@ -1,0 +1,311 @@
+//
+// FollowTests.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using Fluint.Editor.Map.Rendering;
+using Fluint.Editor.Map.Tools;
+using Fluint.Layer.Input;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Looks;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Machines;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
+using Fluint.Machines.Editor;
+using Xunit;
+
+namespace Fluint.Editor.Map.Tests;
+
+/// <summary>Somebody clicks a machine that runs, drives it with the keyboard, and the view goes along.</summary>
+public sealed class FollowTests : IDisposable
+{
+    private const LevelView Space = LevelView.Perspective;
+    private readonly MapDriver _map;
+    private readonly ILevelRunner _runner;
+    private readonly string _view;
+
+    // A cart that drives to the east, and a loose crate.
+    public FollowTests()
+    {
+        var host = new Levels.Tests.TestHost(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
+        var packet = host.Packet;
+        _runner = packet.GetSingleton<ILevelRunner>();
+        _map = new MapDriver(host, [new SelectTool(), new BlockTool(), .. MachineToolTests.ToolsOf(host)]);
+        IReadOnlyList<IMapOverlay> overlays = [new MachineOverlay(_runner, packet.GetSingleton<ILevelHand>(), scripts: packet.GetSingleton<ILevelScripts>())];
+        _map.Map.Overlays = () => overlays;
+        _map.Map.Followed.Keys = packet.GetSingleton<ILevelKeys>();
+        IReadOnlyList<ViewLookEntry> looks = ViewLooks.Among([.. packet.GetInstances(), new MaterialsLook()]);
+        _map.Map.Looks = new LookChoice(_map.Map, () => looks);
+        _map.Session.Grid = new LevelGrid(0.25f, false); // Otherwise the wheels are not round their axles.
+        _map.Do("""
+            [{"op": "create_box", "name": "floor", "min": [-40, -1, -20], "max": [60, 0, 20]},
+             {"op": "create_box", "name": "bed", "min": [-1, 0.4, -0.5], "max": [1, 0.8, 0.5]},
+             {"op": "create_cylinder", "name": "wheel-1", "min": [-1, 0, 0.55], "max": [-0.4, 0.6, 0.75], "axis": "z", "sides": 32},
+             {"op": "create_cylinder", "name": "wheel-2", "min": [-1, 0, -0.75], "max": [-0.4, 0.6, -0.55], "axis": "z", "sides": 32},
+             {"op": "create_cylinder", "name": "wheel-3", "min": [0.4, 0, 0.55], "max": [1, 0.6, 0.75], "axis": "z", "sides": 32},
+             {"op": "create_cylinder", "name": "wheel-4", "min": [0.4, 0, -0.75], "max": [1, 0.6, -0.55], "axis": "z", "sides": 32},
+             {"op": "create_joint", "kind": "hinge", "name": "back-1", "part": "wheel-1", "on": "bed", "at": [-0.7, 0.3, 0], "axis": [0, 0, 1], "speed": 0, "strongest": 200},
+             {"op": "create_joint", "kind": "hinge", "name": "back-2", "part": "wheel-2", "on": "bed", "at": [-0.7, 0.3, 0], "axis": [0, 0, 1], "speed": 0, "strongest": 200},
+             {"op": "create_joint", "kind": "hinge", "name": "front-1", "part": "wheel-3", "on": "bed", "at": [0.7, 0.3, 0], "axis": [0, 0, 1]},
+             {"op": "create_joint", "kind": "hinge", "name": "front-2", "part": "wheel-4", "on": "bed", "at": [0.7, 0.3, 0], "axis": [0, 0, 1]},
+             {"op": "set_loose", "objects": ["bed"]},
+             {"op": "set_key", "joints": ["back-1", "back-2"], "key": "W", "speed": -120},
+             {"op": "set_key", "joints": ["back-1", "back-2"], "key": "S", "speed": 60},
+             {"op": "create_box", "name": "crate", "min": [0, 6, 4], "max": [1, 7, 5]}, {"op": "set_loose", "objects": ["crate"]}]
+            """);
+        _map.Session.Selection = LevelSelection.Empty;
+        _view = _map.Of(Space);
+        _map.Session.Cameras[_view] = new LevelCamera(new Vector3(3, 5, 8), Vector3.Zero, 60) { View = Space };
+        _map.Frame();
+    }
+
+    private LevelDocument Level => _map.Document;
+
+    private LevelCamera Camera => _map.Session.Cameras[_view];
+
+    private MapFollow? Follow => _map.Map.State.Follow;
+
+    public void Dispose()
+    {
+        _map.Dispose();
+    }
+
+    private Vector3 At(string name)
+    {
+        var entity = Level.FindByName(name).Single();
+        return Level.Motion.PoseOf(entity, Level.PoseOf(entity)).Position;
+    }
+
+    // On the clock of the level, whatever the one on the wall says: two steps for a picture.
+    private void Go(double seconds)
+    {
+        for (var i = 0; i < seconds * 60; i++)
+        {
+            _runner.RunTo(Level, (Level.Motion.Step + 2) * LevelMotion.TimeStep);
+            _map.Frame();
+        }
+    }
+
+    private void Begin()
+    {
+        Go(0.1);
+        _runner.Play(Level);
+        _map.Click(Space, new Vector3(0, 0.8f, 0.2f));
+        _runner.Pause(Level);
+    }
+
+    [Fact]
+    public void AClickTakesItOver_TheKeysDriveIt_AndTheViewGoesAlongBehind()
+    {
+        var before = Camera;
+        Begin();
+        Assert.True(Follow is { TakesKeys: true, IsOver: false });
+        Assert.NotNull(Level.Motion.Taken);
+        var from = At("bed");
+        _map.Input.Press(Key.W);
+        Go(6);
+        _map.Input.Release(Key.W);
+        var at = At("bed");
+        Assert.True(at.X > from.X + 12, $"{at}");
+        var away = Camera.Position - at;
+        Assert.True(away.X < -2 && Math.Abs(away.Z) < 0.7f && away.Y > 0.5f, $"behind it, but it is at {away}");
+        Assert.InRange(away.Length(), 3, 10);
+
+        // Backwards, and the view does not turn around.
+        Go(1);
+        _map.Input.Press(Key.S);
+        Go(10); // It is heavy.
+        Assert.True(At("bed").X < at.X - 2, $"{At("bed")} was {at}");
+        Assert.True((Camera.Position - At("bed")).X < -2, $"{Camera.Position} {At("bed")}");
+        _map.Input.Release(Key.S);
+
+        _runner.Stop(Level);
+        _map.Frame();
+        Assert.Null(Follow);
+        Assert.Equal(before, Camera);
+        Assert.False(_map.Map.Keys.IsDriving);
+    }
+
+    [Fact]
+    public void TheEditorHearsNothingButEscAndCommand()
+    {
+        Begin();
+        var (tool, revision) = (_map.Map.State.Tool, Level.Revision);
+        foreach (var key in (Key[])[Key.X, Key.G, Key.B, Key.Tab, Key.Delete, Key.H, Key.GraveAccent, Key.Right, Key.D1])
+        {
+            _map.Press(key);
+        }
+
+        Assert.Equal((tool, revision, false), (_map.Map.State.Tool, Level.Revision, _map.Map.Edit.IsOn));
+        Assert.Empty(_map.Map.State.Walks);
+        Assert.False(_map.Map.Transform.IsRunning);
+        var selected = _map.Session.Selection;
+
+        // With Cmd it is for the editor, and the level does not get the key either.
+        var moments = Level.Motion.KeyMoments.Count;
+        _map.Input.Press(Key.LeftControl);
+        _map.Frame();
+        _map.Input.Press(Key.A);
+        _map.Frame();
+        _map.Input.Release(Key.A, Key.LeftControl);
+        _map.Frame();
+        Assert.NotEqual(selected, _map.Session.Selection);
+        Assert.Equal(moments, Level.Motion.KeyMoments.Count);
+
+        // Esc gives the keys back and does nothing else.
+        selected = _map.Session.Selection;
+        _map.Press(Key.Escape);
+        Assert.True(Follow is { IsOver: true, TakesKeys: false });
+        Assert.Null(Level.Motion.Taken);
+        Assert.Equal(selected, _map.Session.Selection);
+        _map.Press(Key.Tab);
+        Assert.False(_map.Map.Keys.IsDriving);
+    }
+
+    [Fact]
+    public void WhoeverDrivesSeesNoHandles_AndHasThemAgainAfterEsc()
+    {
+        Begin();
+        Go(0.5);
+        Assert.NotEmpty(_map.Session.Selection.Objects);
+        Assert.Empty(Handles());
+        _map.Press(Key.Escape);
+        Assert.NotEmpty(_map.Session.Selection.Objects);
+        Assert.NotEmpty(Handles());
+
+        List<(Vector3, Vector3)> Handles()
+        {
+            var paper = new OthersTests.Paper(_map.Map.ViewOf(_view)!);
+            new SelectTool().Draw(_map.Map, paper);
+            return paper.InLevel;
+        }
+    }
+
+    [Fact]
+    public void AfterEsc_StopPutsTheViewBack_UnlessThePersonHasMovedIt()
+    {
+        var before = Camera;
+        Begin();
+        Go(1);
+        _map.Press(Key.Escape);
+        Assert.NotEqual(before, Camera);
+        _runner.Stop(Level);
+        _map.Frame();
+        Assert.Equal(before, Camera);
+
+        Begin();
+        Go(1);
+        _map.Press(Key.Escape);
+        var own = Camera with { Position = Camera.Position + Vector3.UnitY };
+        _map.Session.Cameras[_view] = own;
+        _runner.Stop(Level);
+        _map.Frame();
+        Assert.Equal(own, Camera);
+        Assert.Null(Follow);
+    }
+
+    [Fact]
+    public void WhatHasNoKeysCanBeFollowedToo_AndTheKeysStay()
+    {
+        _map.Session.Selection = LevelSelection.Of(Level.IdOf(Level.FindByName("crate").Single()));
+        _map.Press(Key.F, Key.LeftShift);
+        Assert.True(Follow is { TakesKeys: false, Before: null }); // It waits for the level.
+        var before = Camera;
+        Go(0.8);
+        Assert.Equal(At("crate").Y, Camera.Target.Y, 1.2f);
+        Assert.True(At("crate").Y < 5);
+        Assert.False(_map.Map.Keys.IsDriving);
+        Assert.Null(Level.Motion.Taken);
+        _runner.Stop(Level);
+        _map.Frame();
+        Assert.Equal(before, Camera);
+    }
+
+    [Fact]
+    public void AFlatViewGoesAlongSideways()
+    {
+        var top = _map.Of(LevelView.Top);
+        var before = _map.Session.Cameras[top];
+        _runner.RunTo(Level, 0.1);
+        _map.Map.State.GoAlong(Level, new MotionId(Level.IdOf(Level.FindByName("bed").Single())), top, true);
+        _map.Input.Press(Key.W);
+        Go(2);
+        var now = _map.Session.Cameras[top];
+        Assert.Equal(At("bed").X, now.Position.X - before.Position.X, 0.1f);
+        Assert.Equal(before.Zoom, now.Zoom);
+        _map.Input.Release(Key.W);
+    }
+
+    [Fact]
+    public void AWallIsNotBetweenTheCameraAndWhatItFollows()
+    {
+        _map.Do("""{"op": "create_box", "name": "wall", "min": [-3, 0, -10], "max": [-2.6, 8, 10]}""");
+        Begin();
+        // Somebody looks from behind, where the wall is.
+        _map.Session.Cameras[_view] = Camera with { Position = At("bed") + new Vector3(-6, 1.5f, 0), Target = At("bed") };
+        Go(0.5);
+        Assert.True(Camera.Position.X > -2.6f, $"{Camera.Position}");
+        _map.Input.Press(Key.W);
+        Go(3);
+        _map.Input.Release(Key.W);
+        Assert.True((Camera.Position - At("bed")).Length() > 4.5f, "It goes back when there is space.");
+    }
+
+    [Fact]
+    public void SomebodyWhoLooksAroundIsLeftInPeace()
+    {
+        Begin();
+        Go(1);
+        var distance = (Camera.Position - At("bed")).Length();
+        var pane = _map.Map.State.Panes[_view];
+        _map.Input.MouseLocation = pane.Position + pane.Size / 2;
+        _map.Frame();
+        _map.Input.Press(MouseButton.Right);
+        _map.Frame();
+        for (var i = 0; i < 10; i++)
+        {
+            _map.Input.MouseLocation += new Vector2(12, 0);
+            _map.Frame();
+        }
+
+        _map.Input.Release(MouseButton.Right);
+        _map.Frame();
+        var away = Vector3.Normalize(Camera.Position - At("bed"));
+        _map.Input.Press(Key.W);
+        Go(1);
+        _map.Input.Release(Key.W);
+        Assert.True(Vector3.Dot(away, Vector3.Normalize(Camera.Position - At("bed"))) > 0.97f);
+        Assert.Equal(distance, (Camera.Position - At("bed")).Length(), 0.6f);
+        _map.Wheel(-3);
+        Assert.True((Camera.Position - At("bed")).Length() > distance * 1.2f);
+        Assert.NotNull(Level.Motion.Taken);
+    }
+
+    [Fact]
+    public void WhoeverUsesAFingerDrivesToo()
+    {
+        var fingers = new VisitInput(_map.Map);
+        fingers.Follow(_map.Input, true);
+        _map.Input.Press(Key.B);
+        Assert.False(fingers.IsKeyHeld(Key.B)); // It would change the level.
+        _map.Input.Release(Key.B);
+        Begin();
+        _map.Input.Press(Key.B);
+        Assert.True(fingers.IsKeyHeld(Key.B));
+        _map.Input.Release(Key.B);
+    }
+
+    [Fact]
+    public void AnAgentThatTakesSomethingElseEndsIt_AndTheViewStillGoesAlong()
+    {
+        Begin();
+        Go(0.2);
+        _map.Map.Followed.Keys!.Take(Level, new MotionId(Level.IdOf(Level.FindByName("crate").Single())));
+        _map.Frame();
+        Assert.True(Follow is { TakesKeys: false, IsOver: false });
+        Assert.False(_map.Map.Keys.IsDriving);
+        Assert.Contains("Somebody else", _map.Map.Message.Text);
+    }
+}

@@ -24,6 +24,7 @@ internal sealed class MachineRun
     private readonly LevelDocument _document;
     private readonly LevelMotion _motion;
     private readonly IMatter? _matter;
+    private readonly IAirflow? _airflow;
     private MachinePlan _plan;
     private long _revision;
     private Dictionary<PlannedJoint, JointState> _motors = [];
@@ -57,10 +58,10 @@ internal sealed class MachineRun
         public readonly Dictionary<PlannedJoint, double> Rates = [];
     }
 
-    public MachineRun(LevelDocument document, IMatter? matter)
+    public MachineRun(LevelDocument document, IMatter? matter, IAirflow? airflow)
     {
-        (_document, _motion, _revision, _matter) = (document, document.Motion, document.Revision, matter);
-        _plan = MachinePlan.Read(document, matter);
+        (_document, _motion, _revision, _matter, _airflow) = (document, document.Motion, document.Revision, matter, airflow);
+        _plan = MachinePlan.Read(document, matter, airflow);
         _isLost = _motion.State != MotionState.Stopped && !TakeUp(_plan);
     }
 
@@ -83,7 +84,7 @@ internal sealed class MachineRun
         }
 
         _revision = _document.Revision;
-        var plan = MachinePlan.Read(_document, _matter);
+        var plan = MachinePlan.Read(_document, _matter, _airflow);
         if (_motion.State != MotionState.Stopped && plan.IsSameMachine(_plan) && TakeUp(plan))
         {
             // What a machine stands on may be another one now.
@@ -381,7 +382,7 @@ internal sealed class MachineRun
 
             Fill(machine.Mechanism, drives, next - missing);
             return drives;
-        });
+        }, _plan.Air?.At((next - 0.5) * LevelMotion.TimeStep) ?? default);
         return null;
     }
 
@@ -465,6 +466,13 @@ internal sealed class MachineRun
         }
 
         return null;
+    }
+
+    /// <inheritdoc cref="LinkAir.Forget" />
+    public void ForgetAir()
+    {
+        _forces?.ForgetAir();
+        _coasting?.ForgetAir();
     }
 
     private MachineForces? ForcesOf(Mechanism mechanism)

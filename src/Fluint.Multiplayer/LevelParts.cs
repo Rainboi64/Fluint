@@ -497,11 +497,18 @@ internal static class LevelParts
                 }
 
                 break;
+            case Air air:
+                RequireNear(air.Wind);
+                Require(air is { Density: > 0 and <= 1000, Gust: >= 0 and <= Air.FastestWind, Every: > 0 and <= 600 }, "The air has numbers that cannot be used.");
+                break;
             case Motor motor:
                 Require(float.IsFinite(motor.Speed), "The motor has no speed.");
                 break;
             case MotorPlace goal:
                 Require(float.IsFinite(goal.To), "The motor has no place to go to.");
+                break;
+            case JointKeys keys:
+                Require(keys.Items.Length <= JointKeys.Most && keys.Items.All(key => JointKey.IsFree(key.Key) && Enum.IsDefined(key.Key) && Enum.IsDefined(key.Does) && float.IsFinite(key.Value)), "The joint has keys that do not exist.");
                 break;
             case JointLimits limits:
                 Require(float.IsFinite(limits.Least) && float.IsFinite(limits.Most), "The joint has no limits.");

@@ -22,7 +22,7 @@ public sealed class MachineDetailsTests : IDisposable
 {
     private const string Details = "map.details";
 
-    private readonly WindowLab _lab = new(more: [typeof(JointDetails), typeof(MachinePanel)]);
+    private readonly WindowLab _lab = new(more: [typeof(JointDetails), typeof(AirDetails), typeof(MachinePanel)]);
 
     // An arm of 4 m and 4 tons that lies level and turns about its left end.
     public MachineDetailsTests()
@@ -57,6 +57,30 @@ public sealed class MachineDetailsTests : IDisposable
     }
 
     [Fact]
+    public void KeysAreGivenChangedAndTakenAwayInDetails()
+    {
+        var joint = Document.FindByName("shoulder").Single();
+        Press("keys.");
+        Assert.Equal(["W 5", "S -5"], Keys());
+        Set("key.value.0.", "12");
+        Set("key.1.", "Down");
+        Assert.Equal(["Down -5", "W 12"], Keys().Order(StringComparer.Ordinal));
+        Press("key.add.");
+        Assert.Equal(3, Keys().Count);
+        for (var i = 0; i < 3; i++)
+        {
+            Press("key.remove.0.");
+        }
+
+        Assert.False(Document.Registry.Has<JointKeys>(joint));
+
+        List<string> Keys()
+        {
+            return [.. Document.Registry.Get<JointKeys>(joint).Items.Select(key => $"{Layer.Input.KeyNames.Of(key.Key)} {key.Value}")];
+        }
+    }
+
+    [Fact]
     public void WhileItRuns_ItSaysWhatTheMotorGives()
     {
         Set("strongest.", "100000");
@@ -72,6 +96,29 @@ public sealed class MachineDetailsTests : IDisposable
         Assert.Contains("shoulder", TextOf("machine"));
         Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
         Near([reading.LoadInNewtons!.Value], @"The joint holds ([\d.]+) N", TextOf(Details));
+    }
+
+    [Fact]
+    public void WithNothingSelectedTheLevelCanGetAir()
+    {
+        Assert.DoesNotContain(Controls(Details), control => control.Id == "air");
+        _lab.Map.Session.Selection = LevelSelection.Empty;
+        _lab.Frame(2);
+        Assert.DoesNotContain(Controls(Details), control => control.Id!.StartsWith("air.", StringComparison.Ordinal));
+        Set("air", "true");
+        Assert.Equal(Air.Usual, Document.Air);
+        Set("air.density", "0.5");
+        Set("air.wind", "4");
+        Assert.True((Document.Air!.Value.Wind - new V3(4, 0, 0)).Length() < 1e-4, $"{Document.Air}");
+        // To the north, as on a map.
+        Set("air.to", "0");
+        Assert.True((Document.Air!.Value.Wind - new V3(0, 0, -4)).Length() < 1e-4, $"{Document.Air}");
+        Set("air.gust", "3");
+        Set("air.every", "9");
+        Assert.Equal((0.5f, 3f, 9f), (Document.Air!.Value.Density, Document.Air.Value.Gust, Document.Air.Value.Every));
+        Set("air", "false");
+        Assert.Null(Document.Air);
+        Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
     }
 
     [Fact]
@@ -150,9 +197,20 @@ public sealed class MachineDetailsTests : IDisposable
         return string.Join('\n', _lab.Panels.Read(panel).Controls.Select(control => $"{control.Label} {control.Value}"));
     }
 
-    private void Set(string start, string value)
+    private void Press(string start)
     {
         var id = Controls(Details).Single(control => control.Id!.StartsWith(start, StringComparison.Ordinal)).Id;
+        var answer = _lab.Ask("panel-press", new { panel = Details, control = id });
+        Assert.True(answer.Status == CommandStatus.Success, answer.Message);
+        _lab.Frame(2);
+    }
+
+    private void Set(string start, string value)
+    {
+        // The whole name when there is one ("air" next to "air.density"), or how it starts.
+        var controls = Controls(Details).ToArray();
+        var id = (controls.SingleOrDefault(control => control.Id == start)
+            ?? controls.Single(control => control.Id!.StartsWith(start, StringComparison.Ordinal))).Id;
         var answer = _lab.Ask("panel-set", new { panel = Details, control = id, value });
         Assert.True(answer.Status == CommandStatus.Success, answer.Message);
         _lab.Frame(2);

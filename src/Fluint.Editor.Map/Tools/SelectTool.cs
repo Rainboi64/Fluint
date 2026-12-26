@@ -200,7 +200,7 @@ public sealed class SelectTool : IMapTool
             return;
         }
 
-        if (context.SelectionBounds is not { } box)
+        if (BoundsFor(context) is not { } box)
         {
             return;
         }
@@ -266,6 +266,12 @@ public sealed class SelectTool : IMapTool
     // Hovering and clicking
     // ---------------------------------------------------------------------------------------------------------
 
+    // Where the handles are. Whoever drives the selection needs none.
+    private static LevelBounds? BoundsFor(IMapContext context)
+    {
+        return context.State.Follow is { Drives: true } follow && follow.Document == context.Document ? null : context.SelectionBounds;
+    }
+
     private void Hover(IMapContext context, InputFrame input)
     {
         (_hotHandle, _hotKnob, _hotPart) = (null, false, null);
@@ -274,7 +280,7 @@ public sealed class SelectTool : IMapTool
             return;
         }
 
-        if (context.SelectionBounds is { } box)
+        if (BoundsFor(context) is { } box)
         {
             if (context.View.IsFlat)
             {
