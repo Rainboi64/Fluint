@@ -59,7 +59,14 @@ public sealed class Marbles : ISampleSource
 The files are only read when somebody opens the sample, and the picture when the screen is shown. Instead of a level there can be a file `operations.json` with the operations of
 [`level-edit`](levels.md), from which the level is built.
 
-The four samples of Fluint are listed in `samples/start.json`, which the desktop and the page both read. Their pictures are in `samples/start`.
+The four samples of Fluint are projects in `samples/start`, and `samples/start.json` lists them for the desktop and the page. Everything in them was built with the operations of `level-edit`:
+
+| | shows |
+|---|---|
+| House with a garden | rooms, stairs, railings, furniture, images as materials, and one tree as a prefab, four times |
+| Bearing with a shaft | turned and rounded parts, holes, a bolt as a prefab, and [dimensions](measuring.md) |
+| Old street in the rain | three houses and a lantern as linked prefabs. The moss and the wet stones are [materials that are calculated](materials.md) |
+| Chess | turned pieces, each a prefab, and a board of four squares that [repeat](repeat.md) |
 
 **Something to build for new people.** With an `IFirstBuild` the screen has one more line at the bottom: "New here? …". A click opens an empty level and calls `Begin`. As long as no module
 brings one, there is no such line.

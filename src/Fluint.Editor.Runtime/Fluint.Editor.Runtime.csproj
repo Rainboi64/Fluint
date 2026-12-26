@@ -26,8 +26,8 @@
 
     <!-- What the start screen offers to play with. start.json says which files belong to each. -->
     <ItemGroup>
-        <Content Include="..\..\samples\start.json;..\..\samples\start\**\*;..\..\samples\machines\**\*;..\..\samples\world\**\*"
-                 LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="..\..\samples\start.json" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="..\..\samples\start\**\*" LinkBase="samples\start" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
 
 </Project>

@@ -1,0 +1,31 @@
+{"fluint_script":1,"about":"Stone where moss grows on whatever faces up. The setting Moss says how much, from none to a lot."}
+{"variable":"Moss","type":"number","default":0.5,"setting":true,"min":0,"max":1,"about":"How much of it there is."}
+{"variable":"Stone","type":"color","default":"#8d8a83","setting":true,"about":"The stone under it."}
+{"name":"bumps","box":"plus","from":{"a":"low","b":"on moss"},"at":[2200,0]}
+{"name":"chances","box":"plus","from":{"a":"more","b":"much"},"at":[1000,0]}
+{"name":"color","box":"mix","from":{"a":"dirt","b":"green","by":"moss"},"at":[1800,0]}
+{"name":"cushion","box":"times","set":{"b":0.02},"from":{"a":"moss"},"at":[1800,200]}
+{"name":"dirt","box":"mix","set":{"a":"#4d4a45"},"from":{"b":"stone","by":"dirty"},"at":[600,0]}
+{"name":"dirty","box":"mix","set":{"b":1},"from":{"a":"small patches","by":"grain"},"at":[400,0]}
+{"name":"grain","box":"noise","set":{"size":0.012},"from":{"at":"point.at"},"at":[200,0]}
+{"name":"green","box":"mix","set":{"a":"#2c3d12","b":"#7f9a34"},"from":{"by":"grain"},"at":[400,200]}
+{"name":"little spots","box":"times","set":{"b":0.25},"from":{"a":"small patches"},"at":[400,400]}
+{"name":"low","box":"plus","from":{"a":"cushion","b":"rough stone"},"at":[2000,0]}
+{"name":"more","box":"plus","from":{"a":"sum","b":"little spots"},"at":[800,0]}
+{"name":"moss","box":"limit","set":{"least":0,"most":1},"from":{"value":"steep"},"at":[1600,0]}
+{"name":"much","box":"get:Moss","at":[0,0]}
+{"name":"on moss","box":"times","from":{"a":"tufts","b":"moss"},"at":[1800,400]}
+{"name":"over","box":"minus","set":{"b":1.3},"from":{"a":"chances"},"at":[1200,0]}
+{"name":"patches","box":"noise","set":{"size":0.35},"from":{"at":"point.at"},"at":[200,200]}
+{"name":"point","box":"point","at":[0,200]}
+{"name":"rough stone","box":"times","set":{"b":0.004},"from":{"a":"small patches"},"at":[400,600]}
+{"name":"roughness","box":"mix","set":{"a":0.8,"b":1},"from":{"by":"moss"},"at":[1800,600]}
+{"name":"small patches","box":"noise","set":{"size":0.06},"from":{"at":"point.at"},"at":[200,400]}
+{"name":"spots","box":"times","set":{"b":0.8},"from":{"a":"patches"},"at":[400,800]}
+{"name":"steep","box":"times","set":{"b":7},"from":{"a":"over"},"at":[1400,0]}
+{"name":"stone","box":"get:Stone","at":[0,400]}
+{"name":"sum","box":"plus","from":{"a":"wet","b":"spots"},"at":[600,200]}
+{"name":"surface","box":"surface","from":{"bumps":"bumps","color":"color","roughness":"roughness"},"at":[2400,0]}
+{"name":"tufts","box":"times","set":{"b":0.006},"from":{"a":"grain"},"at":[400,1000]}
+{"name":"way","box":"parts-of-place","from":{"place":"point.facing"},"at":[200,600]}
+{"name":"wet","box":"times","set":{"b":0.55},"from":{"a":"way.up"},"at":[400,1200]}

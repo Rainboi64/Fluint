@@ -1041,7 +1041,9 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         }
 
         var opacity = look?.IsFaded == true ? 0.45f : Opacity;
-        Plate(list, at + new Vector2(6, 6), at + new Vector2(size.X - 6, size.X * TilePicture), look, opacity);
+        // A tile that is wider than asked for keeps its height, so its picture must end above the name.
+        var foot = MathF.Round(MathF.Min(size.X * TilePicture, size.Y - ImGui.GetFontSize() * 1.6f));
+        Plate(list, at + new Vector2(6, 6), at + new Vector2(size.X - 6, foot), look, opacity);
 
         if (look?.Mark is { } mark)
         {
@@ -1052,7 +1054,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         {
             // On the lower edge of the picture, with something behind it so that it can be read on any.
             var font = ImGui.GetFontSize() * RowText;
-            var bottom = at + new Vector2(6, size.X * TilePicture);
+            var bottom = at + new Vector2(6, foot);
             var text = Shorten(note, (size.X - 24) / RowText);
             list.AddRectFilled(bottom - new Vector2(0, font + 6), bottom + new Vector2(ImGui.CalcTextSize(text).X * RowText + 12, 0), Color(ThemeColor.Raised, 0.85f * opacity), theme[ThemeSize.FrameRounding].X);
             list.AddText(ImGui.GetFont(), font, new Vector2(bottom.X + 6, MathF.Round(bottom.Y - font - 3)), Color(ThemeColor.Muted, opacity), text);

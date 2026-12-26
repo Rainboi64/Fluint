@@ -13,7 +13,7 @@ Nothing is published. The page runs on your computer, and only there.
 | In the page | |
 |---|---|
 | **File → Open from this computer…**, or drop a file | a `.level` file, or the folder of a project as a `.zip` file. It is unpacked into the memory of the page and sent nowhere |
-| **File → Samples** | the projects in `samples`. <http://127.0.0.1:47400/?open=engine> begins with one of them, without the [start screen](start-screen.md) |
+| **File → Samples** | the projects in `samples`. <http://127.0.0.1:47400/?open=garden> begins with one of them, without the [start screen](start-screen.md) |
 | **File → Download** | the level as it is now, as a file for your computer. **Export** gives its files in the same way |
 | **Save** | writes into the project in the page, not onto your computer |
 

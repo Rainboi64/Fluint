@@ -1,8 +1,6 @@
 [
-  { "id": "engine", "title": "Engine with gears", "picture": "start/engine.jpg", "files": { "operations.json": "machines/engine.json" } },
-  { "id": "course", "title": "Cart you can drive", "picture": "start/course.jpg", "files": {
-    "operations.json": "machines/course.json", "scripts/drive.script": "machines/scripts/drive.script", "scripts/cart.script": "machines/scripts/cart.script",
-    "materials": "machines/materials" } },
-  { "id": "world", "title": "Village by the sea", "picture": "start/world.jpg", "files": { "": "world" } },
-  { "id": "cam-shaft", "title": "Cams and springs", "picture": "start/cam-shaft.jpg", "files": { "operations.json": "machines/cam-shaft.json" } }
+  { "id": "garden", "title": "House with a garden", "picture": "start/garden.jpg", "files": { "": "start/garden" } },
+  { "id": "bearing", "title": "Bearing with a shaft", "picture": "start/bearing.jpg", "files": { "": "start/bearing" } },
+  { "id": "street", "title": "Old street in the rain", "picture": "start/street.jpg", "files": { "": "start/street" } },
+  { "id": "chess", "title": "Chess", "picture": "start/chess.jpg", "files": { "": "start/chess" } }
 ]

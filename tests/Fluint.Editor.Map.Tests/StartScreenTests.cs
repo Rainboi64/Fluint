@@ -40,7 +40,7 @@ public sealed class StartScreenTests : IDisposable
     public void Dispose()
     {
         _lab.Dispose();
-        FirstCart.Begun = 0;
+        FirstPart.Begun = 0;
         Directory.Delete(_root, true);
     }
 
@@ -60,7 +60,7 @@ public sealed class StartScreenTests : IDisposable
     {
         var modules = new ModuleCollection();
         LevelFileStore.RegisterWith(modules, commandLine);
-        Assert.Equal(isShown, modules.GenerateModulePacket(null).GetSingleton<LevelWorkspace>().Start.IsOpen);
+        Assert.Equal(isShown, ((LevelWorkspace)modules.HostInstances[typeof(LevelWorkspace)]).Start.IsOpen);
     }
 
     [Fact]
@@ -182,7 +182,7 @@ public sealed class StartScreenTests : IDisposable
     public void ASampleOpensAsACopy()
     {
         Show();
-        Assert.Equal(["Blocks", "Ready", "Engine with gears", "Cart you can drive", "Village by the sea", "Cams and springs"], Start.Door.Samples.Select(entry => entry.Title));
+        Assert.Equal(["Blocks", "Ready", "House with a garden", "Bearing with a shaft", "Old street in the rain", "Chess"], Start.Door.Samples.Select(entry => entry.Title));
         Start.Do("sample.blocks");
         _lab.Frame(2);
         var folder = _lab.Workspace.ProjectFolder;
@@ -212,17 +212,17 @@ public sealed class StartScreenTests : IDisposable
     }
 
     [Theory]
-    [InlineData("course", 100, "cart", "drive")]
-    [InlineData("world", 3)]
-    [InlineData("cam-shaft", 15)]
-    public void ASampleOfFluintIsWhole(string id, int objects, params string[] scripts)
+    [InlineData("garden", 100)]
+    [InlineData("bearing", 9)]
+    [InlineData("street", 16)]
+    [InlineData("chess", 38)]
+    public void ASampleOfFluintIsWhole(string id, int objects)
     {
         Show();
         Start.Run($"sample.{id}");
         _lab.Frame(3);
         Assert.False(Start.IsOpen);
         Assert.True(Level.Objects().Count >= objects, $"{Level.Objects().Count} objects");
-        Assert.All(scripts, script => Assert.True(File.Exists(Path.Combine(_lab.Workspace.ProjectFolder, "scripts", script + ".script"))));
         Assert.False(Level.IsModified);
         Assert.DoesNotContain("missing", _lab.Ask("level-check", new { }).Message ?? "");
     }
@@ -299,7 +299,7 @@ public sealed class StartScreenTests : IDisposable
         Show();
         Assert.Contains(_lab.Panels.Read(StartPanel.PanelId).Controls, control => control.Id == StartScreen.Build);
         _lab.Panels.Press(StartPanel.PanelId, StartScreen.Build);
-        Assert.Equal(1, FirstCart.Begun);
+        Assert.Equal(1, FirstPart.Begun);
         Assert.False(Start.IsOpen);
 
         _lab.Dispose();
@@ -374,7 +374,7 @@ public sealed class StartScreenTests : IDisposable
 
     private WindowLab Open(string folder = "first")
     {
-        var lab = new WindowLab(states: _states, folder: Path.Combine(_root, folder), more: [typeof(TestSamples), typeof(FirstCart)]);
+        var lab = new WindowLab(states: _states, folder: Path.Combine(_root, folder), more: [typeof(TestSamples), typeof(FirstPart)]);
         ((FolderDoor)lab.Window.Start.Door).Copies = Path.Combine(_root, "copies");
         return lab;
     }
@@ -390,11 +390,11 @@ public sealed class StartScreenTests : IDisposable
         ];
     }
 
-    public sealed class FirstCart : IFirstBuild
+    public sealed class FirstPart : IFirstBuild
     {
         public static int Begun;
 
-        public string Title => "Build a cart that drives";
+        public string Title => "Build something small";
 
         public string Note => "five small steps, leave whenever you like";
 

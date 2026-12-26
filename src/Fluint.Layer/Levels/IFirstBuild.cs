@@ -13,7 +13,7 @@ namespace Fluint.Layer.Levels;
 [Initialization(InitializationMethod.Instanced)]
 public interface IFirstBuild : IModule
 {
-    /// <summary>What is built, as something to do: "Build a cart that drives".</summary>
+    /// <summary>What is built, as something to do: "Build a small table".</summary>
     string Title
     {
         get;

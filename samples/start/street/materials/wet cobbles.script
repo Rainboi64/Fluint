@@ -1,0 +1,53 @@
+{"fluint_script":1,"about":"Round paving stones after the rain, without an image. The setting Wet says how much water stands between them."}
+{"variable":"Color","type":"color","default":"#8b867c","setting":true,"about":"The stones."}
+{"variable":"Stone","type":"number","default":0.24,"setting":true,"min":0.05,"max":2,"about":"How large a stone is, in metres."}
+{"variable":"Wet","type":"number","default":0.5,"setting":true,"min":0,"max":1,"about":"How wet it is, from dry to a puddle everywhere."}
+{"name":"across","box":"plus","from":{"a":"east","b":"shift"},"at":[440,600]}
+{"name":"ax","box":"absolute","from":{"a":"from middle x"},"at":[660,600]}
+{"name":"ay","box":"absolute","from":{"a":"from middle y"},"at":[880,600]}
+{"name":"bumps","box":"times","from":{"a":"high","b":"is dry"},"at":[2640,200]}
+{"name":"c1","box":"times","set":{"b":3.7},"from":{"a":"column"},"at":[1320,200]}
+{"name":"color","box":"mix","set":{"b":"#14181b"},"from":{"a":"dry","by":"dark part"},"at":[2420,200]}
+{"name":"column","box":"round-down","from":{"a":"across"},"at":[660,0]}
+{"name":"dark part","box":"times","set":{"b":0.6},"from":{"a":"wet"},"at":[2420,0]}
+{"name":"dry","box":"mix","set":{"a":"#26231f"},"from":{"b":"stone","by":"in stone"},"at":[1980,0]}
+{"name":"east","box":"divided-by","from":{"a":"on.east","b":"size"},"at":[440,400]}
+{"name":"edge","box":"plus","from":{"a":"x4","b":"y4"},"at":[1100,200]}
+{"name":"edge2","box":"times","set":{"b":10.5},"from":{"a":"edge"},"at":[1100,400]}
+{"name":"from middle x","box":"minus","set":{"b":0.5},"from":{"a":"x"},"at":[660,400]}
+{"name":"from middle y","box":"minus","set":{"b":0.5},"from":{"a":"y"},"at":[880,400]}
+{"name":"grain","box":"noise","set":{"size":0.012},"from":{"at":"point.at"},"at":[1540,200]}
+{"name":"half row","box":"times","set":{"b":0.5},"from":{"a":"row"},"at":[440,0]}
+{"name":"height","box":"limit","set":{"least":0,"most":1},"from":{"value":"hill"},"at":[1320,0]}
+{"name":"high","box":"times","set":{"b":0.016},"from":{"a":"height"},"at":[2640,0]}
+{"name":"hill","box":"minus","set":{"a":1},"from":{"b":"edge2"},"at":[1100,600]}
+{"name":"how wet","box":"get:Wet","at":[220,0]}
+{"name":"in stone","box":"limit","set":{"least":0,"most":1},"from":{"value":"steep"},"at":[1760,600]}
+{"name":"is dry","box":"minus","set":{"a":1},"from":{"b":"wet"},"at":[2420,600]}
+{"name":"low","box":"times","set":{"b":-0.35},"from":{"a":"height"},"at":[1980,400]}
+{"name":"on","box":"parts-of-place","from":{"place":"point.on"},"at":[0,400]}
+{"name":"patches","box":"noise","set":{"size":1.3},"from":{"at":"point.at"},"at":[1980,200]}
+{"name":"point","box":"point","at":[0,200]}
+{"name":"r1","box":"times","set":{"b":5.3},"from":{"a":"row"},"at":[1320,400]}
+{"name":"roughness","box":"mix","set":{"a":0.75,"b":0.05},"from":{"by":"wet"},"at":[2420,400]}
+{"name":"row","box":"round-down","from":{"a":"up"},"at":[220,600]}
+{"name":"shift","box":"remainder","set":{"b":1},"from":{"a":"half row"},"at":[440,200]}
+{"name":"size","box":"get:Stone","at":[0,600]}
+{"name":"steep","box":"times","set":{"b":3},"from":{"a":"height"},"at":[1760,400]}
+{"name":"stone","box":"mix","set":{"b":"#2f2d2c"},"from":{"a":"stone color","by":"tone part"},"at":[1760,200]}
+{"name":"stone color","box":"get:Color","at":[220,200]}
+{"name":"stone place","box":"place","from":{"east":"c1","south":"r1"},"at":[1320,600]}
+{"name":"surface","box":"surface","from":{"bumps":"bumps","color":"color","roughness":"roughness"},"at":[2640,400]}
+{"name":"tone","box":"noise","set":{"size":1.1},"from":{"at":"stone place"},"at":[1540,0]}
+{"name":"tone part","box":"times","set":{"b":0.5},"from":{"a":"tones"},"at":[1540,600]}
+{"name":"tones","box":"plus","from":{"a":"tone","b":"grain"},"at":[1540,400]}
+{"name":"up","box":"divided-by","from":{"a":"on.up","b":"size"},"at":[220,400]}
+{"name":"w1","box":"plus","from":{"a":"patches","b":"how wet"},"at":[1980,600]}
+{"name":"w2","box":"plus","from":{"a":"w1","b":"low"},"at":[2200,0]}
+{"name":"w3","box":"minus","set":{"b":0.78},"from":{"a":"w2"},"at":[2200,200]}
+{"name":"w4","box":"times","set":{"b":5},"from":{"a":"w3"},"at":[2200,400]}
+{"name":"wet","box":"limit","set":{"least":0,"most":1},"from":{"value":"w4"},"at":[2200,600]}
+{"name":"x","box":"minus","from":{"a":"across","b":"column"},"at":[660,200]}
+{"name":"x4","box":"power","set":{"b":3.5},"from":{"a":"ax"},"at":[880,0]}
+{"name":"y","box":"minus","from":{"a":"up","b":"row"},"at":[880,200]}
+{"name":"y4","box":"power","set":{"b":3.5},"from":{"a":"ay"},"at":[1100,0]}
