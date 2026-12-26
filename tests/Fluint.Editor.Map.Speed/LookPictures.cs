@@ -21,7 +21,7 @@ internal static class LookPictures
 {
     private static readonly Vector2 Size = new(900, 600);
 
-    public static void Take(Lab lab, string folder, string? level, string? only, string? views, int pieces, string? cut = null, bool showsHidden = false, string? selected = null)
+    public static void Take(Lab lab, string folder, string? level, string? only, string? views, int pieces, string? cut = null, bool showsHidden = false, string? selected = null, string? eye = null)
     {
         lab.ShowsHidden = showsHidden;
         Directory.CreateDirectory(folder);
@@ -41,6 +41,12 @@ internal static class LookPictures
                 if (kind == LevelView.Perspective)
                 {
                     view = new MapView(kind, view.ZoomedAt(Size / 2, 0.62f), Size);
+                }
+
+                // "x y z x y z" is where the 3D camera is and what it looks at.
+                if (kind == LevelView.Perspective && eye?.Split(' ').Select(number => float.Parse(number, CultureInfo.InvariantCulture)).ToArray() is [var x, var y, var z, var a, var b, var c])
+                {
+                    view = new MapView(kind, new LevelCamera(new Vector3(x, y, z), new Vector3(a, b, c), 50), Size);
                 }
 
                 view = new MapView(kind, view.Camera, Size, section: section);
