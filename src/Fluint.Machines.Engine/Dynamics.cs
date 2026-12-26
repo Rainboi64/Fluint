@@ -1081,6 +1081,19 @@ internal sealed class Dynamics
         Array.Clear(Speeds);
     }
 
+    /// <summary>What the air does now to each of its links, only to show it.</summary>
+    public void AirOn(in AirFlow flow, MotionId what, ICollection<AirTouch> touches)
+    {
+        var links = _mechanism.Links;
+        for (var i = 0; i < links.Length && _air != null; i++)
+        {
+            if (_air.Shapes[i] is { } shape)
+            {
+                shape.TouchesOn(flow, links[i].Motion, _origin, SpeedAt(links[i], _origin), TurningOf(links[i]), what, touches);
+            }
+        }
+    }
+
     /// <inheritdoc cref="LinkAir.Forget" />
     public void ForgetAir()
     {

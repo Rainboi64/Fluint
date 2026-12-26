@@ -376,6 +376,13 @@ public sealed class MapState
         get;
     } = [];
 
+    /// <summary>What the views show of the air while the level runs.</summary>
+    public AirMarks Air
+    {
+        get;
+        set;
+    }
+
     /// <summary>How the others who work in the level are shown.</summary>
     public MapOthers Others
     {

@@ -95,6 +95,11 @@ public interface IMachines : IModule, IMover
     /// <remarks>In a large machine this takes long. Ask about a <see cref="LevelDocument.CopyToRead" /> on another thread then.</remarks>
     /// <exception cref="System.OperationCanceledException"><paramref name="stop" /> was cancelled.</exception>
     IReadOnlyList<PartOverlap> Overlaps(LevelDocument document, CancellationToken stop = default);
+
+    /// <summary>What the air does now to all that joints carry, for whoever shows it. Nothing while the level is stopped or has no air.</summary>
+    /// <param name="document">The level.</param>
+    /// <param name="touches">They are added here.</param>
+    void AirOn(LevelDocument document, ICollection<AirTouch> touches);
 }
 
 /// <summary>All machines of a level.</summary>

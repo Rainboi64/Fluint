@@ -121,6 +121,22 @@ public class CommandTests
     }
 
     [Fact]
+    public void AnAgentShowsTheAirToThePersonAtTheScreen()
+    {
+        using var host = Built();
+        var state = host.Workspace.Map;
+        Assert.Equal("Nothing of the air is shown.", Ask(host, "machine-air").Message);
+        Assert.Equal("Shown of the air: arrows, smoke. The level has no air, so there is nothing to see.", Ask(host, "machine-air", new { arrows = true, smoke = true }).Message);
+        host.Do("""{"op": "set_air"}""");
+        Assert.Equal("Shown of the air: colours, smoke. It can be seen while the level runs.", Ask(host, "machine-air", new { arrows = false, colours = true }).Message);
+        Assert.Equal(AirMarks.Colours | AirMarks.Smoke, state.Air);
+        Ask(host, "machine-run", new { @for = 0.1 });
+        Assert.Equal("Shown of the air: colours, smoke.", Ask(host, "machine-air").Message);
+        Ask(host, "machine-air", new { colours = false, smoke = false });
+        Assert.Equal(AirMarks.None, state.Air);
+    }
+
+    [Fact]
     public void AMachineIsBuiltRunAndRead()
     {
         using var host = Built();

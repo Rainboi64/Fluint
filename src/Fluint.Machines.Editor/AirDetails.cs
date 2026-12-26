@@ -52,6 +52,10 @@ public sealed class AirDetails(ILocalizationManager? texts = null) : ILevelDetai
             return;
         }
 
+        Show(ui, context.State, AirMarks.Arrows, "air.arrows", texts.Text("air.arrows", "Arrows"), texts.Text("air.arrows.hint", "While the level runs, an arrow at each place where the air pushes. Longer is harder. Orange ones only hold back."));
+        Show(ui, context.State, AirMarks.Colours, "air.colours", texts.Text("air.colours", "Colours"), texts.Text("air.colours.hint", "While the level runs, the faces are tinted: purple where the air pulls on them, orange where it presses."));
+        Show(ui, context.State, AirMarks.Smoke, "air.smoke", texts.Text("air.smoke", "Smoke lines"), texts.Text("air.smoke.hint", "While the level runs, smoke goes past what the air pushes most. It is an estimate from the pushes: the air itself is not calculated."));
+
         var (density, speed, gust, every) = (now.Density, new Vector2(now.Wind.X, now.Wind.Z).Length(), now.Gust, now.Every);
         // As on a map: 0 is north and 90 east.
         var to = speed > 0 ? MathF.Round(MathF.Atan2(now.Wind.X, -now.Wind.Z) * 180 / MathF.PI, 3) : 90;
@@ -74,6 +78,16 @@ public sealed class AirDetails(ILocalizationManager? texts = null) : ILevelDetai
         else if (now.Changes && ui.Number("air.every", ref every, 0.5f, 600, texts.Text("air.every", "A gust every"), texts.Text("air.every.hint", "The time from one gust to the next."), 0.1f, "s"))
         {
             Set(context, ("every", every));
+        }
+    }
+
+    // Not a part of the level: only how the person at the screen sees it.
+    private static void Show(IPanelUi ui, MapState state, AirMarks mark, string id, string label, string hint)
+    {
+        var isOn = (state.Air & mark) != 0;
+        if (ui.Checkbox(id, ref isOn, label, hint))
+        {
+            state.Air = isOn ? state.Air | mark : state.Air & ~mark;
         }
     }
 
