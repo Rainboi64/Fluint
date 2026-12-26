@@ -54,13 +54,19 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
     private (LevelDocument Document, MotionId What)? _holds;
     private Key[]? _pressed;
     private readonly List<Key> _held = [];
-    private static readonly Key[] Free = [.. Enum.GetValues<Key>().Distinct().Where(JointKey.IsFree)];
+    private static readonly Key[] Free = [.. Enum.GetValues<Key>().Distinct().Where(ILevelKeys.IsFree)];
 
     // What moves, where its middle is at rest, and how large it is.
     private Entity? _body;
     private Double3 _middle;
     private float _radius;
     private bool _isLone, _isFixed;
+
+    // What a script moves or has made has no way from rest. So it is counted from where it was when the view came.
+    private (int Number, Pose From)? _thing;
+
+    // What a script wants of the camera, as it was carried out last.
+    private MotionCamera? _wish;
 
     // The camera stands on a ball around the middle: at an angle that turns with the body, so high, and so far away.
     private Vector3 _point, _raw, _speed;
@@ -71,6 +77,13 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
 
     /// <summary>Presses the keys in the level, or null when no loaded module does.</summary>
     public ILevelKeys? Keys
+    {
+        get;
+        set;
+    }
+
+    /// <summary>Knows which keys do something, or null when no loaded module does.</summary>
+    public ILevelScripts? Scripts
     {
         get;
         set;
@@ -104,15 +117,16 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
         }
 
         var members = MachineMembers.Of(document, entity);
-        var hears = members.Joints.Any(document.Registry.Has<JointKeys>)
-                    || members.Parts.Any(part => PartChoice.Around(document, part).Concat(document.AllMembersOf(part)).Any(document.Registry.Has<ObjectScripts>));
-        var view = map.State.DirectionOf(map.State.ActiveView) == LevelView.Perspective ? map.State.ActiveView : map.State.FindView(LevelViews.NameOf(LevelView.Perspective)) ?? map.State.ActiveView;
-        map.State.GoAlong(document, new MotionId(document.IdOf(members.Parts[0])), view, hears);
+        var what = new MotionId(document.IdOf(members.Parts[0]));
+        map.State.GoAlong(document, what, SpaceView, Scripts?.KeysOf(document, what) != null);
         if (document.Motion.State == MotionState.Stopped)
         {
             map.Say(Text("later", "The view goes along with {0} as soon as the level plays.", document.NameOf(entity)));
         }
     }
+
+    // Where one sees something go: the 3D view that somebody works in, or else the first one.
+    private string SpaceView => map.State.DirectionOf(map.State.ActiveView) == LevelView.Perspective ? map.State.ActiveView : map.State.FindView(LevelViews.NameOf(LevelView.Perspective)) ?? map.State.ActiveView;
 
     /// <summary>First in every frame, after the level has moved: hands on the keys, and takes the camera along.</summary>
     /// <param name="input">Mouse and keyboard.</param>
@@ -123,6 +137,7 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
     internal bool Update(IInputManager input, bool hasKeyboard, bool isBusy, double time)
     {
         var isEscape = false;
+        Obey();
         if (map.State.Follow is { } follow && IsThere(follow))
         {
             if (!follow.IsOver && follow.Before == null && map.Document.Motion.State != MotionState.Stopped)
@@ -159,6 +174,24 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
         // Esc in the middle of a drag is for that.
         map.Keys.IsDriving = drives && hasKeyboard;
         return isEscape || (map.Keys.IsDriving && !map.Keys.IsPressed(input, MapKeys.Cancel, true));
+    }
+
+    // A script can take something over, and say what the camera goes along with.
+    private void Obey()
+    {
+        var (document, motion) = (map.Document, map.Document.Motion);
+        _wish = motion.Camera == null ? null : _wish;
+        if (Keys != null && motion.IsTakenByScript && motion.Taken is { } taken && _holds != (document, taken))
+        {
+            map.State.GoAlong(document, taken, Current?.View ?? SpaceView, true);
+            (_holds, _pressed) = ((document, taken), null);
+        }
+        else if (Current == null && motion.Camera is { } wish && wish != _wish)
+        {
+            // Whoever leaves it is left in peace, until the script wants something else.
+            _wish = wish;
+            map.State.GoAlong(document, wish.What, SpaceView, false);
+        }
     }
 
     // Whether there is still a reason to keep it. When the level has stopped, the view goes back.
@@ -208,6 +241,11 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
         if (_holds != (document, follow.What))
         {
             LetGo();
+        }
+        else if (motion.Taken == null)
+        {
+            Leave(follow); // Somebody has given it back, for example a script that lets them get out.
+            return false;
         }
 
         if (motion.Taken is { } other && other != follow.What && _holds != null)
@@ -270,7 +308,8 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
     {
         var camera = map.Session.Cameras.GetValueOrDefault(follow.View);
         var isFlat = map.State.DirectionOf(follow.View) != LevelView.Perspective;
-        var isNew = _of != (follow.Document, follow.What, follow.View);
+        var target = TargetOf(follow);
+        var isNew = _of != (follow.Document, target, follow.View);
         if (isNew && !Begin(follow))
         {
             return false;
@@ -284,7 +323,7 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
         var at = way.Moved(_middle).ToVector3();
         if (isNew)
         {
-            (_point, _raw, _speed, _of) = (at, at, Vector3.Zero, (follow.Document, follow.What, follow.View));
+            (_point, _raw, _speed, _of) = (at, at, Vector3.Zero, (follow.Document, target, follow.View));
         }
 
         if (isFlat)
@@ -307,6 +346,12 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
                 Look(camera);
             }
 
+            if (follow.Document.Motion.Camera is { } wish && wish != _wish)
+            {
+                Stand(wish);
+                (_from, _arrived) = (camera, 0);
+            }
+
             Move(at, turned, time);
         }
 
@@ -315,31 +360,47 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
         return true;
     }
 
+    // A script can want the camera to look at something else than what hears the keys.
+    private static MotionId TargetOf(MapFollow follow)
+    {
+        return follow.Document.Motion.Camera?.What ?? follow.What;
+    }
+
     // What moves of it, and how large it is. The largest part says where front is: a wheel of a car would spin.
     private bool Begin(MapFollow follow)
     {
-        var (document, motion) = (follow.Document, follow.Document.Motion);
+        var (document, motion, target) = (follow.Document, follow.Document.Motion, TargetOf(follow));
         map.Scene.Update(document);
-        (_body, _isLone, _isFixed) = (null, true, false);
-        IEnumerable<SceneObject> items = map.Scene.Things.Where(item => item.Mover == follow.What);
-        if (!follow.What.Object.IsNone)
+        (_body, _thing, _isLone, _isFixed) = (null, null, true, false);
+        IEnumerable<SceneObject> items;
+        if (target.Object.IsNone)
         {
-            if (!document.Registry.TryGetEntity(follow.What.Object, out var entity))
+            items = map.Scene.Things.Where(item => item.Mover == target);
+            if (motion.WayOf(target) == null)
+            {
+                items = Among((thing, _) => thing.Number == target.Thing);
+            }
+        }
+        else
+        {
+            if (!document.Registry.TryGetEntity(target.Object, out var entity))
             {
                 return false;
             }
 
             var members = MachineMembers.Of(document, entity);
             var parts = members.Parts.Select(motion.PartOf).OfType<MovingPart>().ToHashSet();
-            _isLone = members.Joints.Count == 0;
             _isFixed = members.Joints.Any(joint => document.Registry.TryGet<Joint>(joint, out var own) && own.Carries
                                                                                                      && (!document.Registry.TryGetEntity(own.On, out var on) || motion.PartOf(on) == null));
             var all = map.Scene.Objects.Where(item => item.HasGeometry && !item.IsHidden).Select(item => (Item: item, Part: motion.PartOf(item.Entity)))
                 .Where(one => one.Part != null && parts.Contains(one.Part)).ToList();
-            var largest = all.GroupBy(one => one.Part!).Select(group => (Part: group.Key, Box: BoxOf(group.Select(one => one.Item))!.Value)).OrderByDescending(one => one.Box.Size.X * one.Box.Size.Y * one.Box.Size.Z)
+            var largest = all.GroupBy(one => one.Part!).Select(group => (Part: group.Key, Box: BoxOf(group.Select(one => one.Item))!.Value)).OrderByDescending(one => VolumeOf(one.Box))
                 .ThenBy(one => one.Part.Id).Select(one => one.Part).FirstOrDefault();
+            // What goes where a script says points where the script turns it to.
+            _isLone = members.Joints.Count == 0 && largest?.GoesEvenly != true;
             _body = largest?.Objects[0] ?? entity;
-            items = largest == null ? map.Scene.Objects.Where(item => item.Entity == entity) : all.Select(one => one.Item);
+            var made = largest == null && motion.Things.Count > 0 ? Among((_, owner) => owner == entity) : [];
+            items = largest != null ? all.Select(one => one.Item) : made.Count > 0 ? made : map.Scene.Objects.Where(item => item.Entity == entity);
         }
 
         if (WayOf(follow) is not { } way)
@@ -352,6 +413,24 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
         _radius = Math.Max(box.Size.Length() / 2, 0.3f);
         return true;
 
+        // What a script has made, and the parts of a copy that move by themselves. The largest one leads.
+        List<SceneObject> Among(Func<StageThing, Entity?, bool> isMeant)
+        {
+            var found = motion.Things.Zip(map.Scene.Things).Where(pair => !pair.First.IsOnlyLook && isMeant(pair.First, pair.First.Owner)).ToList();
+            if (found.Count > 0)
+            {
+                var leader = found.OrderByDescending(pair => VolumeOf(pair.Second.DrawnBounds)).ThenBy(pair => pair.First.Number).First().First;
+                (_thing, _isLone) = ((leader.Number, leader.Pose), leader.IsLoose);
+            }
+
+            return [.. found.Select(pair => pair.Second)];
+        }
+
+        static float VolumeOf(LevelBounds box)
+        {
+            return box.Size.X * box.Size.Y * box.Size.Z;
+        }
+
         static LevelBounds? BoxOf(IEnumerable<SceneObject> items)
         {
             return items.Aggregate((LevelBounds?)null, (box, item) => LevelBounds.Union(box, item.DrawnBounds));
@@ -361,8 +440,13 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
     // What stands still in the level can be looked at too.
     private RigidMotion? WayOf(MapFollow follow)
     {
-        var motion = follow.Document.Motion;
-        return follow.What.Object.IsNone ? motion.WayOf(follow.What)
+        var (motion, target) = (follow.Document.Motion, TargetOf(follow));
+        if (_thing is var (number, from))
+        {
+            return motion.Things.FirstOrDefault(thing => thing.Number == number) is { } thing ? RigidMotion.Of(thing.Pose).After(RigidMotion.Of(from).Back()) : null;
+        }
+
+        return target.Object.IsNone ? motion.WayOf(target)
             : _body is { } body && follow.Document.Registry.IsAlive(body) ? motion.PartOf(body)?.Motion ?? RigidMotion.None : null;
     }
 
@@ -388,7 +472,20 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
         (_heading, _turned, _fastest, _behind, _sinceLook, _arrived, _from) = (turned, turned, 0, null, Peace, 0, camera);
         Around(camera.Position - _point);
         (_up, _distance) = (Math.Clamp(_up, 0.2f, 0.8f), Math.Clamp(_distance, _radius * 2.5f + 1, _radius * 5 + 2));
+        if (map.Document.Motion.Camera is { } wish)
+        {
+            Stand(wish);
+        }
+
         _shown = _distance;
+    }
+
+    // As a script says it.
+    private void Stand(MotionCamera wish)
+    {
+        _wish = wish;
+        _up = (float)Math.Clamp(Math.Atan2(wish.Height, wish.Distance), -1.5, 1.5);
+        _distance = Math.Clamp((float)Math.Sqrt(wish.Distance * wish.Distance + wish.Height * wish.Height), _radius * 0.6f + 0.2f, 1000);
     }
 
     private void Around(Vector3 offset)
@@ -421,7 +518,7 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
         _turned = turned;
         // What only falls and rolls has no front.
         var isSteady = !_isLone && Math.Abs(turn) < Spins * time;
-        _heading += Wrapped((isSteady ? turned : _heading) - _heading) * Part(time, TurnTime);
+        _heading += Wrapped((isSteady ? turned : _heading) - _heading) * Part(time, _wish is { } wish ? (float)wish.Soft : TurnTime);
         if (moved.Length() > 5 + _radius)
         {
             (_point, _speed) = (at, Vector3.Zero); // The time has jumped.
@@ -446,7 +543,7 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
 
         if (_behind is { } behind && _sinceLook >= Peace)
         {
-            _side += Wrapped(behind - _side) * Part(time, BehindTime);
+            _side += Wrapped(behind - _side) * Part(time, _wish is { } own ? (float)own.Soft : BehindTime);
         }
     }
 
@@ -507,7 +604,7 @@ public sealed class FollowMode(MapController map, ILocalizationManager? texts)
     {
         if ((_keysOf.What, _keysOf.Revision) != (follow.What, follow.Document.ContentRevision))
         {
-            var keys = Keys?.KeysOf(follow.Document, follow.What).Select(use => KeyNames.Of(use.Key.Key)).Distinct() ?? [];
+            var keys = (Scripts?.KeysOf(follow.Document, follow.What) ?? []).Select(KeyNames.Of);
             _keysOf = (follow.What, follow.Document.ContentRevision, string.Join(" ", keys));
         }
 

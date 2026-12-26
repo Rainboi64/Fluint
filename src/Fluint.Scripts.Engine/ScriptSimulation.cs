@@ -667,6 +667,16 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
                 Home?.Set(joint, what, number);
             }
 
+            foreach (var block in part.Takes)
+            {
+                Home?.TakeOver(block);
+            }
+
+            if (part.Camera is { } camera)
+            {
+                Home?.Follow(camera.Block, camera.Distance, camera.Height, camera.Soft);
+            }
+
             foreach (var signal in part.Signals)
             {
                 if (Home != null)
@@ -725,6 +735,16 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
 
         foreach (var part in parts)
         {
+            for (var i = 0; i < part.Takes.Count; i++)
+            {
+                part.Takes[i] = Known(part.Takes[i]);
+            }
+
+            if (part.Camera is { } camera)
+            {
+                part.Camera = camera with { Block = Known(camera.Block) };
+            }
+
             for (var i = 0; i < part.Signals.Count; i++)
             {
                 part.Signals[i] = part.Signals[i] with { To = Known(part.Signals[i].To), From = Known(part.Signals[i].From), About = Known(part.Signals[i].About) };

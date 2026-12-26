@@ -133,6 +133,12 @@ internal sealed partial class PlayStage : IPlayStage
         return _document.Registry.TryGetEntity(id, out var entity) ? _numbers.GetValueOrDefault(entity, -1) : -1;
     }
 
+    public MotionId MotionOf(int number)
+    {
+        var owner = number >= 0 && number < _origins.Count ? _origins[number]?.Owner : null;
+        return owner is { } entity && _document.Registry.IsAlive(entity) ? new MotionId(_document.IdOf(entity)) : MotionId.Of(_world.Find(number)?.FallsWith ?? number);
+    }
+
     public ImmutableArray<int> CopiesAround(int number)
     {
         var copies = new List<int>();

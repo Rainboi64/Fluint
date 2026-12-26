@@ -300,11 +300,7 @@ public sealed class LevelRunner(ModulePacket packet) : ILevelRunner
         motion.BeInStep(true);
         try
         {
-            if (HeldKeys.Carry(document, step, movers) is { } refused)
-            {
-                return After(step + 1, refused);
-            }
-
+            motion.NextKeys(step);
             foreach (var mover in movers)
             {
                 if (mover.Step(document, step + 1) is { } stuck)
