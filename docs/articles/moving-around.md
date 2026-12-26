@@ -50,13 +50,14 @@ Every view remembers whether you walk in it. In a shared level the others see wh
 
 ## Going along
 
-While a level plays, a 3D view can go along with something. Click a machine that has [keys](machines.md#driving-with-keys), and you drive it and the view follows. For anything else select it and press **Shift+F**, or use the menu **View**: a crate that falls, a planet that a script moves. Before Play it waits until the level plays.
+While a level plays, a 3D view can go along with something. Click something with a script that listens to [keys](machines.md#driving-with-keys), and you drive it and the view follows. For anything else select it and press **Shift+F**, or use the menu **View**: a crate that falls, a planet that a script moves. Before Play it waits until the level plays.
 
 - The camera stays behind what drives, also when it backs up. What only turns, such as a crane, is looked at from the same side.
 - Hold the right or the middle button, or use two fingers, to look around. The wheel comes closer. Two seconds after you have looked around, the camera comes behind again when the thing drives.
 - The camera does not go through what stands still. In front of a wall it comes closer, and goes back when there is space.
 - A flat view only moves sideways.
 - While you drive, the selection has no outline and no handles, so that they do not cover it.
+- A script can say how far away the camera is and how softly it turns, with `follow-with-camera`, and can take something over by itself. You can still look around.
 - **Esc** ends it. **Stop** puts the view back where it was before, unless you have moved it since Esc.
 
 ## For agents
