@@ -48,13 +48,27 @@ menus, the commander and the wheel. When a tool is at work, Esc gives that up fi
 
 Every view remembers whether you walk in it. In a shared level the others see where you are, as always.
 
+## Going along
+
+While a level plays, a 3D view can go along with something. Click a machine that has [keys](machines.md#driving-with-keys), and you drive it and the view follows. For anything else select it and press **Shift+F**, or use the menu **View**: a crate that falls, a planet that a script moves. Before Play it waits until the level plays.
+
+- The camera stays behind what drives, also when it backs up. What only turns, such as a crane, is looked at from the same side.
+- Hold the right or the middle button, or use two fingers, to look around. The wheel comes closer. Two seconds after you have looked around, the camera comes behind again when the thing drives.
+- The camera does not go through what stands still. In front of a wall it comes closer, and goes back when there is space.
+- A flat view only moves sideways.
+- **Esc** ends it. **Stop** puts the view back where it was before, unless you have moved it since Esc.
+
 ## For agents
+
+`map-follow <object> [--view]` lets a view of the person go along with something, and `map-follow` alone ends it.
 
 `map-walk [mode] [--view] [--eyes] [--step] [--jump]` does the same: `map-walk OnFoot`, `map-walk Off`. It also sets how large somebody on foot
 is, in metres: how high the eyes are (1.7), the highest step (0.45) and how high a jump goes (1.1). Fluint remembers these for the person. To
 begin at a place, move the camera there first with `map-camera`. `map` says for each view whether somebody walks in it.
 
 ## For modules
+
+`MapState.GoAlong` lets a view go along with something and says whether the keyboard belongs to it. `MapState.Follow` says what it is now.
 
 `MapState.Walks` has the views that are walked through, `Walker` the size, `WalkSpeed` and `FlySpeed` the speeds. A tool needs to know
 nothing about it: `Pointer` is where the cross is. A tool that takes the wheel still gets it.
