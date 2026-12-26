@@ -117,7 +117,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         };
         if (_amount == null)
         {
-            slices.AddRange(WheelWords.Direction(texts, _axis, axis => (_axis, _isHeldOn) = (_axis == axis ? null : axis, true)));
+            slices.AddRange(WheelWords.Direction(texts, _axis, axis => _axis = _axis == axis ? null : axis));
         }
         else if (_amount.Counts is { } counts)
         {
@@ -125,7 +125,6 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
             slices.AddRange(counts.WheelOf(context, WheelWords.CountId));
         }
 
-        _isHeldOn = true;
         return slices;
     }
 
@@ -316,6 +315,12 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         {
             context.Session.Selection = before;
         }
+    }
+
+    /// <summary>The hand was busy with something else, such as the wheel. What there is stays, and the mouse counts from where it comes back.</summary>
+    internal void GoOn()
+    {
+        _isHeldOn = IsRunning;
     }
 
     /// <summary>From here on the mouse adds to what is there now.</summary>

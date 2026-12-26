@@ -246,6 +246,8 @@ public sealed partial class MapController : IMapContext
         set;
     }
 
+    private bool _hasWaited;
+
     /// <summary>What the wheel offers over a view, or null when there is no wheel now. The editor's own come first.</summary>
     public WheelOffer? WheelOf(string view)
     {
@@ -916,12 +918,19 @@ public sealed partial class MapController : IMapContext
             (_captured, PointedView, HasPointer, Cursor, Hovered, HoveredElements, MenuView) = (null, null, false, null, StableId.None, [], null);
             Caught = null;
             OpenedAt ??= Pointer;
+            _hasWaited = true;
             // Whoever is waited for may begin something at the mouse, such as a move from the wheel.
             Pointer = State.Panes.TryGetValue(State.ActiveView, out var last) ? input.MouseLocation - last.Position : Pointer;
             return;
         }
 
         OpenedAt = null;
+        if (_hasWaited)
+        {
+            _hasWaited = false;
+            Transform.GoOn();
+        }
+
         var pointer = input.MouseLocation;
         var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right)
                                                                || input.IsMouseButtonHeld(MouseButton.Middle);

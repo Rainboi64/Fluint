@@ -159,7 +159,7 @@ public sealed class WheelTests : IDisposable
 
         _lab.Frame();
         Assert.False(Wheel.IsOpen);
-        Assert.Equal(("block", "create_room"), (Map.State.Tool, Map.State.Shape));
+        Assert.Equal(("block", "create_arch"), (Map.State.Tool, Map.State.Shape));
     }
 
     [Fact]

@@ -129,6 +129,7 @@ public class SliceTests
         Assert.Equal((BlockTool.ToolId, "create_box"), (map.Map.State.Tool, map.Map.State.Shape));
         Assert.Contains("cuts", map.Map.Message.Text);
         map.Map.State.Tool = "select";
+        map.Frame();
         Run(map, "Edit");
         Assert.True(map.Map.Edit.IsOn);
     }
