@@ -12,6 +12,8 @@ You need not write a whole question. `door?` finds the same.
 
 ## What you see
 
+![A door is cut into a wall, with the keys and a sentence below](images/show-me-how.png)
+
 - An **example** of its own. Your level is not touched: it is not even open for changes meanwhile, and comes back as you left it, with the same tool, the same selection and the same views.
 - A **plate** at the bottom, with the keys of the step, large, and one sentence. They are your keys: somebody who has changed them sees their own.
 - A **pointer** with the name of whoever shows it.
