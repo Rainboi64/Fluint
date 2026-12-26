@@ -115,6 +115,7 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
 
     public void Choose(string view, string look)
     {
+        map.State.ForgetLookOfLevel(view);
         if (map.State.Views.TryGetValue(view, out var before) && before.Look != look)
         {
             var now = before with { Look = look };

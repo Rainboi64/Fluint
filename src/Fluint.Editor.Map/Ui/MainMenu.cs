@@ -26,6 +26,8 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
     // What the ids of the tools begin with.
     internal const string Tool = "tool.", Panel = "panel.";
 
+    private readonly OpeningChoice _opening = new(map);
+
     /// <summary>The menus from left to right.</summary>
     public IReadOnlyList<(string Title, Func<IReadOnlyList<MapMenuEntry>> Entries)> All =>
     [
@@ -178,6 +180,7 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
             }
         }
 
+        all.Add(Entry("opening_view", Text("menu.opening_view", "The level opens with this view"), "", _opening.Toggle, _opening.IsPossible) with { IsChosen = _opening.IsThis });
         if (map.Actions.HasGuides)
         {
             all.AddRange(

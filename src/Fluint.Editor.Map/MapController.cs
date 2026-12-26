@@ -1252,6 +1252,7 @@ public sealed partial class MapController : IMapContext
 
         if (ReferenceEquals(current, _document))
         {
+            OpenWithItsView();
             return;
         }
 
@@ -1267,6 +1268,28 @@ public sealed partial class MapController : IMapContext
         if (Session.History.Transaction != null)
         {
             Editor.Rollback(Session);
+        }
+
+        OpenWithItsView();
+    }
+
+    // Once for each time that the level is opened, and as soon as there are views. What the person has noted for them is from another time.
+    private void OpenWithItsView()
+    {
+        State.Seen = Session;
+        if (Session.HasSeen || State.Views.Count == 0)
+        {
+            return;
+        }
+
+        Session.HasSeen = true;
+        if (Document.OpeningView is { } opening)
+        {
+            Session.Look = opening.Look;
+            foreach (var view in State.Views.Keys.Where(view => State.DirectionOf(view) == LevelView.Perspective))
+            {
+                Session.Cameras[view] = opening.Camera;
+            }
         }
     }
 

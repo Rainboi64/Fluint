@@ -35,7 +35,7 @@ public sealed class MapLook(ModulePacket packet, LevelWorkspace? workspace = nul
         {
             var look = looks.FirstOrDefault(look => string.Equals(look.Name, wanted, StringComparison.OrdinalIgnoreCase))
                        ?? throw new LevelEditException("unknown_look", $"There is no look \"{wanted}\".", $"There are {string.Join(", ", looks.Select(look => look.Name))}.");
-            Change(arguments.View, before => before with { Look = look.Name });
+            map.ForgetLookOfLevel(Change(arguments.View, before => before with { Look = look.Name }));
         }
 
         var views = map.Views.Where(view => arguments.View == null || view.Key == FindView(arguments.View))

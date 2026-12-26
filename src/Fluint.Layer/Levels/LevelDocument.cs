@@ -229,10 +229,11 @@ public sealed class LevelDocument
         return Everything().Where(entity => !IsSetting(entity)).ToList();
     }
 
-    /// <summary>Whether this is saved with the level but no object in it: the colour of a material, a shared value with its grid and its cells, or the air.</summary>
+    /// <summary>Whether this is saved with the level but no object in it: the colour of a material, a shared value with its grid and its cells, the air, or the view it opens with.</summary>
     public bool IsSetting(Entity entity)
     {
-        return Registry.Has<MaterialLook>(entity) || Registry.Has<SharedCells>(entity) || Registry.Has<SharedValue>(entity) || Registry.Has<SharedGrid>(entity) || Registry.Has<Air>(entity);
+        return Registry.Has<MaterialLook>(entity) || Registry.Has<SharedCells>(entity) || Registry.Has<SharedValue>(entity) || Registry.Has<SharedGrid>(entity) || Registry.Has<Air>(entity)
+               || Registry.Has<OpeningView>(entity);
     }
 
     /// <summary>The objects and what else is saved with the level, see <see cref="IsSetting" />.</summary>
@@ -266,6 +267,7 @@ public sealed class LevelDocument
             : Registry.TryGet<SharedGrid>(entity, out var grid) ? $"grid {grid.Name}"
             : Registry.TryGet<SharedCells>(entity, out var cells) ? $"cells of {cells.Value}"
             : Registry.Has<Air>(entity) ? "air"
+            : Registry.Has<OpeningView>(entity) ? "opening view"
             : IdOf(entity).ToString();
     }
 
@@ -296,18 +298,20 @@ public sealed class LevelDocument
     /// <summary>The entity that says what air the level has, or null when it has none.</summary>
     public Entity? AirEntry()
     {
-        var newest = default(Entity?);
-        foreach (var row in Registry.View<Air>())
-        {
-            // Two users can have made one at the same moment.
-            newest = newest is not { } known || IdOf(row.Entity).CompareTo(IdOf(known)) > 0 ? row.Entity : known;
-        }
-
-        return newest;
+        return NewestWith<Air>();
     }
 
     /// <summary>The air of the level, or null when it has none.</summary>
     public Air? Air => AirEntry() is { } entry && Registry.TryGet<Air>(entry, out var air) ? air : null;
+
+    /// <summary>The entity that says which view the level opens with, or null when nothing does.</summary>
+    public Entity? OpeningViewEntry()
+    {
+        return NewestWith<OpeningView>();
+    }
+
+    /// <summary>What the 3D view shows when the level is opened, or null when that is where the person was last.</summary>
+    public OpeningView? OpeningView => OpeningViewEntry() is { } entry && Registry.TryGet<OpeningView>(entry, out var view) ? view : null;
 
     /// <summary>The entity that says how a material looks, or null when nobody has set that.</summary>
     public Entity? MaterialEntry(string material)
@@ -532,5 +536,17 @@ public sealed class LevelDocument
     private LevelBounds? OwnBounds(Entity entity)
     {
         return Registry.Has<GroupMarker>(entity) ? Repeats.Of(entity)?.Bounds : BoundsOf(entity);
+    }
+
+    // Two users can have made one at the same moment.
+    private Entity? NewestWith<T>() where T : struct
+    {
+        var newest = default(Entity?);
+        foreach (var row in Registry.View<T>())
+        {
+            newest = newest is not { } known || IdOf(row.Entity).CompareTo(IdOf(known)) > 0 ? row.Entity : known;
+        }
+
+        return newest;
     }
 }

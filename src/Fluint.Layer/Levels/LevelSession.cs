@@ -168,6 +168,20 @@ public sealed class LevelSession
         get;
     } = [];
 
+    /// <summary>The look that its 3D views have because the level opens with it, see <see cref="OpeningView" />. Null as soon as the user has chosen one.</summary>
+    public string? Look
+    {
+        get;
+        set;
+    }
+
+    /// <summary>Whether the user has seen the level already, so that it is not opened with its own view once more.</summary>
+    public bool HasSeen
+    {
+        get;
+        set;
+    }
+
     public LevelHistory History
     {
         get;

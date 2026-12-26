@@ -224,9 +224,30 @@ public sealed class MapState
         get;
     } = [];
 
+    /// <summary>The session of the person in the level that the views show. Written by the editor.</summary>
+    public LevelSession? Seen
+    {
+        get;
+        set;
+    }
+
+    /// <summary>The person has chosen a look for a view, so the one that the level came with is over.</summary>
+    public void ForgetLookOfLevel(string view)
+    {
+        if (Seen != null && DirectionOf(view) == LevelView.Perspective)
+        {
+            Seen.Look = null;
+        }
+    }
+
     /// <summary>The name of the look that a view should have. A view shows the materials when there is no such look, or when it does not work.</summary>
     public string LookOf(string view)
     {
+        if (Seen?.Look is { } look && DirectionOf(view) == LevelView.Perspective)
+        {
+            return look;
+        }
+
         return Views.GetValueOrDefault(view)?.Look ?? ViewLooks.DefaultOf(DirectionOf(view));
     }
 
