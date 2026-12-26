@@ -1,0 +1,160 @@
+//
+// StartPanel.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Globalization;
+using Fluint.Editor.Map.Panels;
+using Fluint.Editor.Map.Ui;
+using Fluint.Layer.Commands;
+using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Localization;
+using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
+
+namespace Fluint.Editor.Map.Start;
+
+/// <summary>The start screen: begin something new, go on with what was open last, or play with a sample. See <see cref="StartScreen" />.</summary>
+public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) : MapPanel(packet, texts), IPanelOverlay
+{
+    public const string PanelId = "start";
+
+    /// <summary>How wide everything together is, the column at the left, and a sample at least.</summary>
+    private const float Width = 1020, Column = 250, Tile = 300;
+
+    public override string Id => PanelId;
+
+    public override string Title => Text("start.title", "Start screen");
+
+    public bool IsOpen => Window is { Start.IsOpen: true };
+
+    public OverlayPlace Place => new(OverlayEdge.Top, MapWindow.LineHeight + 1, Width) { Fills = true };
+
+    public void Open()
+    {
+        Window?.Start.Show();
+    }
+
+    public void Close()
+    {
+        Window?.Start.Hide();
+    }
+
+    internal override void Draw(IPanelUi ui, MapWindow window)
+    {
+        var start = window.Start;
+        string? wanted = null;
+        if (start.FirstBuild is { } build)
+        {
+            ui.Scroll("all", Both, () =>
+            {
+                ui.Heading(Text("start.first", "New here?"));
+                using (ui.Line())
+                {
+                    if (ui.Link(StartScreen.Build, build.Title, start.Chosen == StartScreen.Build ? ThemeColor.AccentHover : ThemeColor.Accent))
+                    {
+                        wanted = StartScreen.Build;
+                    }
+
+                    ui.Text(build.Note, ThemeColor.Muted);
+                }
+            });
+        }
+        else
+        {
+            Both();
+        }
+
+        if (wanted != null)
+        {
+            start.Do(wanted);
+        }
+
+        return;
+
+        void Both()
+        {
+            ui.Side("parts", Column, Samples, Mine, true);
+        }
+
+        void Mine()
+        {
+            ui.Heading("Fluint", true);
+            Row(StartScreen.New, Text("start.new", "New level"), Icons.Add, start.NameOf(MapKeys.StartNew));
+            using (ui.PersonOnly())
+            {
+                Row(StartScreen.Choose, Text("start.open", "Open..."), Icons.Group, start.NameOf(MapKeys.StartOpen));
+            }
+
+            if (start.Last.Count > 0)
+            {
+                ui.Heading(Text("start.last", "Last opened"));
+            }
+
+            foreach (var entry in start.Last)
+            {
+                Row(entry.Id, entry.Title, Icons.Block, Day(entry.Changed), entry);
+            }
+
+            if (start.Problem is { } problem)
+            {
+                ui.Text(problem, ThemeColor.Problem);
+            }
+        }
+
+        void Samples()
+        {
+            var samples = start.Door.Samples;
+            if (samples.Count == 0)
+            {
+                return;
+            }
+
+            ui.Heading(Text("start.samples", "Play with one of these"), true);
+            ui.List("samples", samples.Count, i =>
+            {
+                var sample = samples[i];
+                if (ui.Row(sample.Id, sample.Title, selected: start.Chosen == sample.Id, hint: Text("start.sample.hint", "Opens a copy, so nothing can be broken"),
+                        look: new RowLook(Icons.Block) { Picture = PictureOf(sample) }) is RowAction.Select or RowAction.Activate)
+                {
+                    wanted = sample.Id;
+                }
+            }, tile: Tile);
+        }
+
+        void Row(string id, string label, PanelIcon icon, string end, StartEntry? entry = null)
+        {
+            var look = new RowLook(icon, IsFaded: entry?.Problem != null) { End = end, IsRoomy = true, HasPicture = entry != null, Picture = entry == null ? null : PictureOf(entry) };
+            if (ui.Row(id, label, selected: start.Chosen == id, hint: entry?.Problem ?? entry?.Hint, look: look) is RowAction.Select or RowAction.Activate)
+            {
+                wanted = id;
+            }
+        }
+
+        // An agent reads words, and asking for a picture would only make somebody read it.
+        Layer.Graphics.API.TextureView? PictureOf(StartEntry entry)
+        {
+            return CommandContext.Current == null ? start.Door.PictureOf(entry) : null;
+        }
+    }
+
+    // As one would say it. The hour does not matter for finding something again.
+    private string Day(DateTime? time)
+    {
+        if (time is not { } at)
+        {
+            return "";
+        }
+
+        var day = DateTime.SpecifyKind(at, DateTimeKind.Utc).ToLocalTime().Date;
+        return (DateTime.Today - day).Days switch
+        {
+            <= 0 => Text("start.today", "today"),
+            1 => Text("start.yesterday", "yesterday"),
+            < 7 => Text($"start.day.{(int)day.DayOfWeek}", day.DayOfWeek.ToString()),
+            _ => day.ToString(day.Year == DateTime.Today.Year ? "d MMM" : "d MMM yyyy", CultureInfo.InvariantCulture)
+        };
+    }
+}

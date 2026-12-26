@@ -288,7 +288,8 @@ public interface IPanelUi
     /// <param name="width">How wide the narrow part is, in points.</param>
     /// <param name="main">Shows the main part.</param>
     /// <param name="side">Shows the narrow part.</param>
-    void Side(string id, float width, Action main, Action side);
+    /// <param name="first">Whether the narrow part comes first: at the left, or above.</param>
+    void Side(string id, float width, Action main, Action side, bool first = false);
 
     /// <summary>The person can pick up the control that was shown last, and take it to another one, also in another panel.</summary>
     /// <remarks>

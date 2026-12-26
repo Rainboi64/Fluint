@@ -250,6 +250,10 @@ public sealed class MapFilesTests : IDisposable
         {
         }
 
+        public void Begin(string name, IReadOnlyList<ProjectFile> files)
+        {
+        }
+
         public void Open(string id)
         {
         }

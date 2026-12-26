@@ -25,9 +25,6 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
     // A small file can claim to hold more than fits into the memory of a page.
     private const long Most = 512L * 1024 * 1024;
 
-    /// <summary>What the samples are: operations of the level editor that build a level.</summary>
-    private const string Operations = "operations.json";
-
     // Of a file, between two looks at the clock.
     private const int Piece = 65536;
 
@@ -119,6 +116,28 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
         return Prepare("", unpacked => Directory.CreateDirectory(Path.Combine(unpacked, title)).FullName);
     }
 
+    /// <summary>The same for files that somebody has already, such as a sample of a module.</summary>
+    public Func<LevelDocument> Prepare(string title, IReadOnlyList<ProjectFile> files)
+    {
+        return Prepare(title, unpacked =>
+        {
+            var root = Directory.CreateDirectory(Path.Combine(unpacked, title)).FullName;
+            foreach (var file in files)
+            {
+                var path = Path.GetFullPath(Path.Combine(root, file.Path));
+                if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                {
+                    throw new LevelEditException("outside", $"{file.Path} is not in the project.");
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllBytes(path, file.Content);
+            }
+
+            return root;
+        });
+    }
+
     /// <summary>Gives the project that is open another name.</summary>
     public void Rename(string title)
     {
@@ -153,7 +172,7 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
             var root = fill(unpacked);
             string[] found = [.. Directory.EnumerateFiles(root, "*" + LevelFiles.Extension, SearchOption.AllDirectories).Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
                 .Where(path => !path.StartsWith('.')).Order(StringComparer.OrdinalIgnoreCase)];
-            var operations = Path.Combine(root, Operations);
+            var operations = Path.Combine(root, LevelOperations.FileName);
             if (found.Length == 0 && !File.Exists(operations) && name != "" && name != Keeper.Name)
             {
                 throw new LevelEditException("no_level", $"There is no level in \"{name}\".", "The .zip file should have the folder of a project in it, with a .level file somewhere.");
@@ -161,7 +180,7 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
 
             workspace.ProjectFolder = root;
             var (levels, current) = Keeper.IsIn(root) ? Keeper.Restore(documents, root)
-                : ([found.Length > 0 ? documents.Open(found[0]) : File.Exists(operations) ? Build(File.ReadAllText(operations)) : documents.Create()], 0);
+                : ([found.Length > 0 ? documents.Open(found[0]) : File.Exists(operations) ? LevelOperations.Build(documents, editor, File.ReadAllText(operations)) : documents.Create()], 0);
             workspace.ProjectFolder = before;
             return () =>
             {
@@ -213,17 +232,6 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
         workspace.Documents.Clear();
         workspace.Documents.AddRange(levels);
         workspace.Current = levels[current];
-    }
-
-    private LevelDocument Build(string operations)
-    {
-        var level = documents.Create();
-        var session = level.OpenSession("page");
-        session.Grid = session.Grid with { Snap = false }; // The numbers are meant as they are.
-        var made = editor.ExecuteJson(session, operations);
-        level.CloseSession(session); // Or the person would see somebody else in their level.
-        level.SavedRevision = level.Revision; // Nobody has done anything yet that could be lost.
-        return made.Ok ? level : throw new LevelEditException("operations", $"{made.Error?.Message} {made.Error?.Hint}");
     }
 
     /// <summary>

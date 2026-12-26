@@ -50,7 +50,7 @@ public sealed record RowLook(PanelIcon? Icon = null, ThemeColor IconColor = Them
     RowButton? Button = null)
 {
     /// <summary>
-    ///     A picture from the graphics card instead of the icon, for a list of tiles. Its first row of pixels was given to the card
+    ///     A picture from the graphics card instead of the icon, for a list of tiles, or small in a row that is roomy. Its first row of pixels was given to the card
     ///     first, as with <see cref="ITextureFactory.CreateTexture(int, int)" />. It keeps its shape: a large one covers the whole
     ///     tile and is cut off at its edges, and a small or very long one can be seen as a whole.
     /// </summary>
@@ -95,7 +95,14 @@ public sealed record RowLook(PanelIcon? Icon = null, ThemeColor IconColor = Them
         init;
     } = [];
 
-    /// <summary>With more space above and below, for a short list from which one thing is chosen.</summary>
+    /// <summary>For a roomy row: whether it has a place for <see cref="Picture" />, also while that is not there yet. A tile always has one.</summary>
+    public bool HasPicture
+    {
+        get;
+        init;
+    }
+
+    /// <summary>With more space above and below, for a short list from which one thing is chosen. With <see cref="HasPicture" /> it is higher still.</summary>
     public bool IsRoomy
     {
         get;

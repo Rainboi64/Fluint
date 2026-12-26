@@ -105,7 +105,7 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
         return new Scope(() => { });
     }
 
-    public void Side(string id, float width, Action main, Action side)
+    public void Side(string id, float width, Action main, Action side, bool first = false)
     {
         main();
         side();

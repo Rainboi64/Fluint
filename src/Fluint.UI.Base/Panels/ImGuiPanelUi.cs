@@ -835,7 +835,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         Claim(id);
         Last = PanelControlKind.Row;
         _last = null;
-        var size = _tile ?? new Vector2(Place(), look?.IsRoomy == true ? MathF.Round(ImGui.GetFontSize() * 2) : RowHeight);
+        var size = _tile ?? new Vector2(Place(), look?.IsRoomy == true ? MathF.Round(ImGui.GetFontSize() * (look.HasPicture ? 3.2f : 2)) : RowHeight);
         if (!ImGui.IsRectVisible(size))
         {
             ImGui.Dummy(size);
@@ -922,7 +922,13 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         // There is nothing to fold away in a list to choose from, so it needs no room for arrows.
         var left = look?.IsRoomy == true && expanded == null ? x + 4 : x + arrow + theme[ThemeSize.ItemInnerSpacing].X;
         list.PushClipRect(at, new Vector2(right, at.Y + size.Y), true);
-        if (look?.Icon is { } icon)
+        if (look is { IsRoomy: true, HasPicture: true })
+        {
+            var high = size.Y - 8;
+            Plate(list, new Vector2(left, at.Y + 4), new Vector2(left + MathF.Round(high * 1.6f), at.Y + 4 + high), look, opacity);
+            left += MathF.Round(high * 1.6f) + 10;
+        }
+        else if (look?.Icon is { } icon)
         {
             PanelDrawing.Icon(list, icon, new Vector2(left + 7, middle), Color(selected ? ThemeColor.Accent : look.IconColor, opacity), 14);
             left += 20;
@@ -1341,7 +1347,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         });
     }
 
-    public void Side(string id, float width, Action main, Action side)
+    public void Side(string id, float width, Action main, Action side, bool first = false)
     {
         ClaimScroll(id);
         var space = ImGui.GetContentRegionAvail() - new Vector2(_inset, 0);
@@ -1352,13 +1358,19 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         _inset = 0;
         try
         {
-            Part("main", isBelow ? new Vector2(space.X, space.Y - high - Gap) : new Vector2(space.X - width - Gap, space.Y), ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse, main);
-            if (!isBelow)
+            Narrow(first);
+            if (first && !isBelow)
+            {
+                ImGui.SameLine(0, Gap * 3);
+            }
+
+            Part("main", isBelow ? new Vector2(space.X, space.Y - high - Gap) : new Vector2(space.X - width - Gap * (first ? 3 : 1), space.Y), ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse, main);
+            if (!first && !isBelow)
             {
                 ImGui.SameLine(0, Gap);
             }
 
-            Part("side", isBelow ? new Vector2(space.X, high) : new Vector2(width, space.Y), ImGuiWindowFlags.None, side);
+            Narrow(!first);
         }
         finally
         {
@@ -1366,6 +1378,14 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         }
 
         return;
+
+        void Narrow(bool when)
+        {
+            if (when)
+            {
+                Part("side", isBelow ? new Vector2(space.X, high) : new Vector2(width, space.Y), ImGuiWindowFlags.None, side);
+            }
+        }
 
         void Part(string name, Vector2 size, ImGuiWindowFlags flags, Action content)
         {

@@ -365,11 +365,11 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, F
         below();
     }
 
-    public void Side(string id, float width, Action main, Action side)
+    public void Side(string id, float width, Action main, Action side, bool first = false)
     {
         ClaimScroll(id);
-        main();
-        side();
+        (first ? side : main)();
+        (first ? main : side)();
     }
 
     public IDisposable Card(bool filled = false)

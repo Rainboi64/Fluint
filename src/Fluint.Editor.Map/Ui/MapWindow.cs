@@ -11,6 +11,7 @@ using System.IO;
 using System.Linq;
 using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Rendering;
+using Fluint.Editor.Map.Start;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Approvals;
 using Fluint.Layer.DependencyInjection;
@@ -45,7 +46,8 @@ namespace Fluint.Editor.Map.Ui;
 /// </remarks>
 public sealed class MapWindow : IDisposable
 {
-    private const float LineHeight = 30, TextSize = 14;
+    internal const float LineHeight = 30;
+    private const float TextSize = 14;
     private const int LongestName = 32;
 
     private const string StoredIn = "editor.map", WalkerKey = "walker";
@@ -92,7 +94,8 @@ public sealed class MapWindow : IDisposable
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
         IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null, IWheel? wheel = null,
-        IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null, ILevelKeys? keys = null, ILevelScripts? actors = null)
+        IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null, ILevelKeys? keys = null, ILevelScripts? actors = null, IImageReader? reader = null, IWindowCapture? capture = null, ILevelViewRenderer? renderer = null,
+        ILevelRunner? runner = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -141,6 +144,8 @@ public sealed class MapWindow : IDisposable
         };
         _fingers = new VisitInput(_controller);
         _storage = storage;
+        Start = StartScreen.For(packet, workspace, new SmallPictures(factory, background, reader), _files, _controller, texts, outside, shelf,
+            storage == null ? null : new RecentLevels(workspace, storage.State, capture, renderer, background), documents, editor, runner, _dialogs.Open);
         RecallWalker();
         workspace.Map.IsOpen = true;
         _note = workspace.Map.Note;
@@ -153,6 +158,14 @@ public sealed class MapWindow : IDisposable
     }
 
     internal MapController Controller => _controller;
+
+    internal MapFiles Files => _files;
+
+    /// <summary>What to work on, before anything is open.</summary>
+    internal StartScreen Start
+    {
+        get;
+    }
 
     internal MapRenderer Renderer => _renderer;
 
@@ -237,6 +250,7 @@ public sealed class MapWindow : IDisposable
 
     public void Dispose()
     {
+        Start.Dispose();
         _approval.Dispose();
         _files.Dispose();
         Placing.Cancel();
@@ -382,6 +396,7 @@ public sealed class MapWindow : IDisposable
 
         // Before the input is handed out, so that Cmd+S is not also "S".
         var io = ImGui.GetIO();
+        Start.Follow(!IsAsking && !_hadPopup);
         FollowKeys(window.InputManager, io);
         if (!io.WantTextInput && !IsAsking && !_controller.IsDragging && !_controller.IsWaiting)
         {
@@ -438,7 +453,12 @@ public sealed class MapWindow : IDisposable
     {
         var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right) || input.IsMouseButtonHeld(MouseButton.Middle);
         var isFree = !IsAsking && !isHeld && _wheel is not { IsOpen: true };
-        _panelKeys.Update(input, io.DeltaTime, isFree, io.WantTextInput);
+        if (Start.IsOpen && isFree && !_hadPopup && !io.WantTextInput)
+        {
+            Start.Update(input);
+        }
+
+        _panelKeys.Update(input, io.DeltaTime, isFree && !Start.IsOpen, io.WantTextInput);
         if (isFree && _controller.Keys.IsPressed(input, MapKeys.Commander))
         {
             _overlays?.Toggle(IPanelOverlays.Commander);
@@ -536,6 +556,12 @@ public sealed class MapWindow : IDisposable
         var at = ImGui.GetCursorScreenPos();
         var right = at.X + ImGui.GetContentRegionAvail().X;
         DrawMenu();
+        if (Start.IsOpen)
+        {
+            _approval.DrawButton(); // It has to be seen also there.
+            return;
+        }
+
         DrawName();
         DrawTool();
         _approval.DrawButton();

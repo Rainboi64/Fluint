@@ -1,0 +1,8 @@
+[
+  { "id": "engine", "title": "Engine with gears", "picture": "start/engine.png", "files": { "operations.json": "machines/engine.json" } },
+  { "id": "course", "title": "Cart you can drive", "picture": "start/course.png", "files": {
+    "operations.json": "machines/course.json", "scripts/drive.script": "machines/scripts/drive.script", "scripts/cart.script": "machines/scripts/cart.script",
+    "materials": "machines/materials" } },
+  { "id": "world", "title": "Village by the sea", "picture": "start/world.png", "files": { "": "world" } },
+  { "id": "cam-shaft", "title": "Cams and springs", "picture": "start/cam-shaft.png", "files": { "operations.json": "machines/cam-shaft.json" } }
+]

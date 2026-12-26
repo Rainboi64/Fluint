@@ -46,7 +46,8 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
         {
             Entry("new", "New", MapKeys.New, files.New),
             Entry("new_prefab", Text("file.new_prefab", "New prefab"), MapKeys.NewPrefab, files.NewPrefab),
-            Entry("open", "Open...", MapKeys.Open, dialogs.Open)
+            Entry("open", "Open...", MapKeys.Open, dialogs.Open),
+            Entry("start", Text("file.start", "Start screen"), "", () => workspace.Start.Show(workspace.Current))
         };
         if (files.Shelf != null && panels.Panels.FirstOrDefault(panel => panel.Id == IProjectShelf.Panel) is { } projects)
         {

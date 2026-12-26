@@ -1,0 +1,367 @@
+//
+// StartScreenTests.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System.Text;
+using Fluint.Editor.Map.Start;
+using Fluint.Layer.Commands;
+using Fluint.Layer.Input;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.UI.Panels;
+using Fluint.Layer.Windowing;
+using ImGuiNET;
+using Xunit;
+using Vector2 = System.Numerics.Vector2;
+
+namespace Fluint.Editor.Map.Tests;
+
+/// <summary>The start screen on a computer, in the whole window: what it offers, its keys, when it goes, and that nothing is lost.</summary>
+public sealed class StartScreenTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("fluint-start-").FullName;
+    private readonly AreaWindowTests.Kept _states = new();
+    private WindowLab _lab;
+
+    public StartScreenTests()
+    {
+        _lab = Open();
+    }
+
+    private StartScreen Start => _lab.Window.Start;
+
+    private LevelDocument Level => _lab.Workspace.Current!;
+
+    public void Dispose()
+    {
+        _lab.Dispose();
+        FirstCart.Begun = 0;
+        Directory.Delete(_root, true);
+    }
+
+    [Fact]
+    public void SomebodyWhoNamesAProjectGoesPastIt()
+    {
+        Assert.False(Start.IsOpen);
+        Assert.False(_lab.Panels.Panels.Single(panel => panel.Id == StartPanel.PanelId).Problem != null);
+    }
+
+    [Fact]
+    public void NStartsAnEmptyLevelAndEscDoesTheSame()
+    {
+        Show();
+        Assert.True(Start.IsOpen);
+        Assert.Equal(StartScreen.New, Start.Chosen);
+        _lab.Press(Key.N, ImGuiKey.N);
+        Assert.False(Start.IsOpen);
+        Assert.Empty(Level.Objects());
+
+        Show();
+        _lab.Press(Key.Escape, ImGuiKey.Escape);
+        Assert.False(Start.IsOpen);
+    }
+
+    [Fact]
+    public void TheKeysOfTheEditorDoNothingBehindIt()
+    {
+        Build();
+        Show();
+        var (revision, tool) = (Level.Revision, _lab.Map.ActiveTool);
+        _lab.Press(Key.B, ImGuiKey.B);
+        _lab.Press(Key.Delete, ImGuiKey.Delete);
+        _lab.Click(new Vector2(800, 850));
+        Assert.True(Start.IsOpen);
+        Assert.Equal((revision, tool), (Level.Revision, _lab.Map.ActiveTool));
+    }
+
+    [Fact]
+    public void EnterGoesOnWithTheLastOne()
+    {
+        SaveAs("tower");
+        Restart();
+        Show();
+        Assert.Equal(["tower"], Start.Last.Select(entry => entry.Title));
+        Assert.Equal(Start.Last[0].Id, Start.Chosen);
+        _lab.Press(Key.Enter, ImGuiKey.Enter);
+        Assert.False(Start.IsOpen);
+        Assert.Equal(LevelFiles.PathFor("tower"), Level.Path);
+        Assert.Single(Level.Objects());
+    }
+
+    [Fact]
+    public void ALevelOfAnotherFolderOpensWithItsFolder()
+    {
+        SaveAs("tower");
+        var first = _lab.Workspace.ProjectFolder;
+        Restart("second");
+        SaveAs("bridge");
+        Restart("third");
+        Show();
+        Assert.Equal(["bridge", "tower"], Start.Last.Select(entry => entry.Title));
+        Start.Do(Start.Last[1].Id);
+        _lab.Frame(2);
+        Assert.Equal((first, LevelFiles.PathFor("tower")), (_lab.Workspace.ProjectFolder, Level.Path));
+
+        // What is gone is not offered.
+        File.Delete(Path.Combine(first, LevelFiles.PathFor("tower")));
+        Restart("third");
+        Assert.Equal(["bridge"], Start.Last.Select(entry => entry.Title));
+    }
+
+    [Fact]
+    public void WhatIsNotSavedIsAskedAboutAndNotLost()
+    {
+        SaveAs("tower");
+        Restart("second");
+        Build();
+        Show();
+        var mine = Level;
+        Start.Do(Start.Last[0].Id);
+        _lab.Frame(2);
+        Assert.Same(mine, Level);
+        Assert.NotNull(_lab.Window.Files.Question);
+        _lab.Window.Files.Cancel();
+        Assert.Same(mine, Level);
+        Assert.True(mine.IsModified);
+
+        // A program gets an answer instead of a question on the screen.
+        var refused = _lab.Ask("start-open", new { name = "tower" });
+        Assert.Contains("not saved", refused.Message);
+        Assert.Same(mine, Level);
+
+        _lab.Window.Files.Cancel();
+        Start.Do(Start.Last[0].Id);
+        _lab.Window.Files.GoOn();
+        _lab.Frame(2);
+        Assert.False(Start.IsOpen);
+        Assert.Equal(LevelFiles.PathFor("tower"), Level.Path);
+    }
+
+    [Fact]
+    public void ASampleOpensAsACopy()
+    {
+        Show();
+        Assert.Equal(["Blocks", "Ready", "Engine with gears", "Cart you can drive", "Village by the sea", "Cams and springs"], Start.Door.Samples.Select(entry => entry.Title));
+        Start.Do("sample.blocks");
+        _lab.Frame(2);
+        var folder = _lab.Workspace.ProjectFolder;
+        Assert.False(Start.IsOpen);
+        Assert.Single(Level.Objects());
+        Assert.False(Level.IsModified);
+        Assert.Equal("Blocks", Path.GetFileName(folder));
+        Assert.True(File.Exists(Path.Combine(folder, "scripts", "note.script")));
+
+        // Nobody has changed it, so one copy is enough.
+        Show();
+        Start.Do(StartScreen.New);
+        Show();
+        Start.Do("sample.blocks");
+        _lab.Frame(2);
+        Assert.Equal(folder, _lab.Workspace.ProjectFolder);
+
+        // Changed and saved, it belongs to the person, and the next copy is another one.
+        Build();
+        File.SetLastWriteTimeUtc(Path.Combine(folder, ".sample"), DateTime.UtcNow.AddMinutes(-1));
+        Assert.True(_lab.Window.Files.Save());
+        Show();
+        Start.Do("sample.blocks");
+        _lab.Frame(2);
+        Assert.Equal("Blocks 2", Path.GetFileName(_lab.Workspace.ProjectFolder));
+        Assert.Single(Level.Objects());
+    }
+
+    [Theory]
+    [InlineData("course", 100, "cart", "drive")]
+    [InlineData("world", 3)]
+    [InlineData("cam-shaft", 15)]
+    public void ASampleOfFluintIsWhole(string id, int objects, params string[] scripts)
+    {
+        Show();
+        Start.Run($"sample.{id}");
+        _lab.Frame(3);
+        Assert.False(Start.IsOpen);
+        Assert.True(Level.Objects().Count >= objects, $"{Level.Objects().Count} objects");
+        Assert.All(scripts, script => Assert.True(File.Exists(Path.Combine(_lab.Workspace.ProjectFolder, "scripts", script + ".script"))));
+        Assert.False(Level.IsModified);
+        Assert.DoesNotContain("missing", _lab.Ask("level-check", new { }).Message ?? "");
+    }
+
+    [Fact]
+    public void ArrowsMoveThroughEverythingAndEnterTakesIt()
+    {
+        Show();
+        _lab.Press(Key.Right, ImGuiKey.RightArrow);
+        Assert.Equal("sample.blocks", Start.Chosen);
+        _lab.Press(Key.Right, ImGuiKey.RightArrow);
+        Assert.Equal("sample.ready", Start.Chosen);
+        for (var row = 0; row < 3; row++)
+        {
+            _lab.Press(Key.Down, ImGuiKey.DownArrow);
+        }
+
+        Assert.Equal(StartScreen.Build, Start.Chosen);
+        _lab.Press(Key.Up, ImGuiKey.UpArrow);
+        Assert.Equal(StartScreen.New, Start.Chosen);
+        _lab.Press(Key.Right, ImGuiKey.RightArrow);
+        _lab.Press(Key.Enter, ImGuiKey.Enter);
+        Assert.False(Start.IsOpen);
+        Assert.Single(Level.Objects());
+    }
+
+    [Fact]
+    public void AClickOnASampleOpensIt()
+    {
+        Show();
+        var hover = _lab.Find(700, 60, 800, () => ImGui.GetIO().WantCaptureMouse && _lab.Map.State.Panes.Count > 0 && ImGui.IsMouseHoveringRect(new Vector2(650, 150), new Vector2(750, 400), false));
+        _lab.Click(hover);
+        Assert.False(Start.IsOpen);
+        Assert.Single(Level.Objects());
+    }
+
+    [Fact]
+    public void ItGoesWhenAProgramOpensOrBuildsSomething()
+    {
+        Show();
+        Build();
+        _lab.Frame();
+        Assert.False(Start.IsOpen);
+
+        Show();
+        Assert.True(Start.IsOpen); // The work of the person is behind it.
+        _lab.Workspace.Current = _lab.Documents.Create();
+        _lab.Workspace.Documents.Add(_lab.Workspace.Current);
+        _lab.Frame();
+        Assert.False(Start.IsOpen);
+    }
+
+    [Fact]
+    public void WhoeverOpensALevelBeforeTheFirstPictureNeverSeesIt()
+    {
+        _lab.Workspace.Start.Show();
+        Build();
+        _lab.Frame();
+        Assert.False(Start.IsOpen);
+    }
+
+    [Fact]
+    public void ItSurvivesAnotherVersionOfTheEditor()
+    {
+        Build();
+        Show();
+        _lab.Reopen();
+        Assert.True(Start.IsOpen);
+    }
+
+    [Fact]
+    public void TheFirstBuildIsOnlyThereWithAModuleForIt()
+    {
+        Show();
+        Assert.Contains(_lab.Panels.Read(StartPanel.PanelId).Controls, control => control.Id == StartScreen.Build);
+        _lab.Panels.Press(StartPanel.PanelId, StartScreen.Build);
+        Assert.Equal(1, FirstCart.Begun);
+        Assert.False(Start.IsOpen);
+
+        _lab.Dispose();
+        _lab = new WindowLab(states: _states, folder: Path.Combine(_root, "alone"));
+        _lab.Workspace.Start.Show(Level);
+        _lab.Frame(2);
+        Assert.DoesNotContain(_lab.Panels.Read(StartPanel.PanelId).Controls, control => control.Id == StartScreen.Build);
+        Assert.Equal(4, Start.Door.Samples.Count);
+    }
+
+    [Fact]
+    public void AgentsSeeTheSameAndHaveCommands()
+    {
+        SaveAs("tower");
+        Restart("second");
+        Assert.True(_lab.Ask("start-show", new { }).Status == CommandStatus.Success);
+        _lab.Frame(2);
+        Assert.True(Start.IsOpen);
+        var list = _lab.Ask("start", new { }).Message;
+        Assert.Contains("tower", list);
+        Assert.Contains("Blocks", list);
+
+        // Which file of the computer is opened is for the person to choose.
+        Assert.True(_lab.Panels.Read(StartPanel.PanelId).Controls.Single(control => control.Id == StartScreen.Choose).IsPersonOnly);
+        Assert.True(_lab.Ask("start-open", new { name = "tower" }).Status == CommandStatus.Success);
+        _lab.Frame(2);
+        Assert.False(Start.IsOpen);
+        Assert.Equal(LevelFiles.PathFor("tower"), Level.Path);
+        Assert.False(_lab.Ask("start-open", new { name = "nowhere" }).Status == CommandStatus.Success);
+    }
+
+    [Fact]
+    public void ThePictureIsTheMiddleOfTheViewAndSmall()
+    {
+        // The left half of the window is red. The view is in the right one, which is green, and is twice as wide as the picture needs.
+        var pixels = new byte[1600 * 400 * 4];
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i / 4 % 1600 < 800 ? i : i + 1] = 200;
+        }
+
+        var picture = RecentLevels.Shrink(new WindowImage(1600, 400, pixels, new Layer.Mathematics.Vector2(2, 2)), new MapPane(new Layer.Mathematics.Vector2(400, 0), new Layer.Mathematics.Vector2(400, 200)));
+        Assert.Equal((320, 200), (picture.Width, picture.Height));
+        Assert.All(Enumerable.Range(0, 320 * 200), i => Assert.Equal((0, 200, 0, 255), (picture.Pixels[i * 4], picture.Pixels[i * 4 + 1], picture.Pixels[i * 4 + 2], picture.Pixels[i * 4 + 3])));
+    }
+
+    private void Show()
+    {
+        _lab.Workspace.Start.Show(Level);
+        _lab.Frame(3);
+        Assert.True(Start.IsOpen);
+    }
+
+    private void Build()
+    {
+        _lab.Map.Session.Selection = LevelSelection.Empty;
+        Assert.True(_lab.Ask("level-edit", new { operations = new[] { new { op = "create_box", min = new[] { 0, 0, 0 }, max = new[] { 1, 1, 1 } } } }) is var made && made.Status == CommandStatus.Success, made?.Message);
+    }
+
+    private void SaveAs(string name)
+    {
+        Build();
+        Assert.True(_lab.Window.Files.SaveAs(name));
+        _lab.Frame(2);
+    }
+
+    private void Restart(string folder = "first")
+    {
+        _lab.Dispose();
+        _lab = Open(folder);
+    }
+
+    private WindowLab Open(string folder = "first")
+    {
+        var lab = new WindowLab(states: _states, folder: Path.Combine(_root, folder), more: [typeof(TestSamples), typeof(FirstCart)]);
+        ((FolderDoor)lab.Window.Start.Door).Copies = Path.Combine(_root, "copies");
+        return lab;
+    }
+
+    public sealed class TestSamples : ISampleSource
+    {
+        private const string Box = """[{"op":"create_box","min":[0,0,0],"max":[1,1,1]}]""";
+
+        public IReadOnlyList<Sample> Samples { get; } =
+        [
+            new("ready", "Ready", () => [new ProjectFile(LevelOperations.FileName, Encoding.UTF8.GetBytes(Box))]) { Place = -1 },
+            new("blocks", "Blocks", () => [new ProjectFile(LevelOperations.FileName, Encoding.UTF8.GetBytes(Box)), new ProjectFile("scripts/note.script", "{}"u8.ToArray())]) { Place = -2 }
+        ];
+    }
+
+    public sealed class FirstCart : IFirstBuild
+    {
+        public static int Begun;
+
+        public string Title => "Build a cart that drives";
+
+        public string Note => "five small steps, leave whenever you like";
+
+        public void Begin()
+        {
+            Begun++;
+        }
+    }
+}
