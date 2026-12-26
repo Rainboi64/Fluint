@@ -46,7 +46,7 @@ export default async hands => {
     };
 
     await until('window.fluintFirstPicture', 90);
-    await until('window.fluintOpened', 60);
+    await step('the start screen', () => hands.frames(5));
 
     // A level that is empty, so that the first question is about nothing.
     await step('a level from the computer', () => opened(() => choose('empty.level', empty)));
@@ -97,7 +97,7 @@ export default async hands => {
 
     await step('it is kept', async () => { await until('window.fluintKept > 0', 20); await wait(2500); });
     const before = await level();
-    await step('back again after closing', () => hands.again().then(() => until('window.fluintOpened', 60)));
+    await step('back again after closing', async () => { await hands.again(); await until('window.fluintFirstPicture', 60); await opened(() => hands.key('Enter')); });
     sure(!hands.questions.includes('beforeunload'), 'the browser asks nothing when everything is kept');
     sure(await level() === before, 'everything is as it was');
 

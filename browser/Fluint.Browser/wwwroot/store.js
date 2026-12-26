@@ -97,8 +97,17 @@ async function list() {
     ]);
     tell(`shelf:${JSON.stringify({
         projects: projects.map(({ id, name, changed, size, isFolder }) => ({ id, name, changed, size, isFolder, isElsewhere: open.has(id) })),
-        room: estimate?.quota ? { used: estimate.usage, limit: estimate.quota, isSafe: isSafe === true } : null
+        room: estimate?.quota ? { used: estimate.usage, limit: estimate.quota, isSafe: isSafe === true } : null, last: before(projects)
     })}`);
+}
+/** The project that was open in this tab, or the one that was open last in any. */
+function before(projects) {
+    try {
+        const known = [sessionStorage.getItem('fluint.project'), localStorage.getItem('fluint.project')];
+        return known.find(id => projects.some(one => one.id === id)) ?? null;
+    } catch {
+        return null; // Then the newest is the first.
+    }
 }
 const quietly = act => act().catch(error => console.warn(`Fluint: ${error}`));
 function changed() {
@@ -390,10 +399,7 @@ export const pageStore = {
     showPicture: id => { quietly(() => showPicture(id)); }
 };
 
-/**
- * What to begin with: the project that was open here, then the one that was open last anywhere, then the newest one.
- * Gives { old } for what the first version of the page has kept, { id }, { id, handle, name } for a folder that the person has to allow again, or nothing.
- */
+/** Opens the store and lists what is in it. Gives what the first version of the page has kept, when that is still there. */
 export async function beginWith(told) {
     tell = told;
     try {
@@ -403,22 +409,11 @@ export async function beginWith(told) {
         console.warn(`Fluint: this browser keeps no projects. ${error}`);
         database = null;
         quietly(list);
-        return {};
+        return null;
     }
     setInterval(() => { for (const id of folders.keys()) inTurn(() => look(id)); }, Look);
+    const old = await finished((await begin('projects')).objectStore('projects').get('open'));
     await list();
-    const on = await begin(['list', 'projects', 'handles']);
-    const old = await finished(on.objectStore('projects').get('open'));
-    if (old) return { old };
-    const entries = (await finished((await begin('list')).objectStore('list').getAll())).sort((a, b) => b.changed - a.changed);
-    let wanted = [];
-    try { wanted = [sessionStorage.getItem('fluint.project'), localStorage.getItem('fluint.project')]; } catch { /* Then the newest. */ }
-    const entry = entries.find(one => one.id === wanted[0]) ?? entries.find(one => one.id === wanted[1]) ?? entries[0];
-    if (!entry) return {};
-    if (!await hold(entry.id)) return { elsewhere: entry.name };
-    if (entry.isFolder) {
-        const handle = await finished((await begin('handles')).objectStore('handles').get(entry.id));
-        if (await handle?.queryPermission?.({ mode: 'readwrite' }) !== 'granted') return { id: entry.id, name: entry.name, isAsking: true };
-    }
-    return { id: entry.id };
+    setTimeout(() => quietly(list), 1000); // After loading again, the page before may still have held its project.
+    return old;
 }
