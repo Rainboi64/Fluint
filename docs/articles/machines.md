@@ -186,7 +186,7 @@ What keys do is said in a [script](scripts.md#keys) on the machine, and nowhere 
 | Script | |
 |---|---|
 | `cart.script` | the blue cart of `course.json`: W and S drive, A and D steer, Space brakes |
-| `crane.script` | the crane of `crane.json`: A and D turn it, W and S move the trolley, Up and Down are the hoist, Space closes the jaws |
+| `crane.script` | the crane of `crane.json`: A and D turn it, W and S move the trolley, Up and Down are the hoist, Space opens the jaws |
 | `drive-with-keys.script` | any cart. Put it on what carries the cart and say in the settings what its joints are called, how fast it goes and how far it steers. You do not have to open it |
 
 ![The script of the cart: every step two axes of keys set the motors, Space brakes, and the camera follows](images/keys-cart-script.png)
