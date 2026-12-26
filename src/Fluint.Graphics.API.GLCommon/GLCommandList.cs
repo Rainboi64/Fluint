@@ -36,6 +36,9 @@ public sealed class GLCommandList : CommandRecorder
     private PrimitiveType _primitiveType;
     private RasterizerState _rasterizer;
 
+    // Both are counted from the top, OpenGL counts from the bottom. So where they are depends on how high the target is.
+    private (int X, int Y, int Width, int Height)? _scissor, _viewport;
+
     protected override void Replay(ReadOnlySpan<Command> commands)
     {
         if (_device.ChecksEveryPass)
@@ -51,6 +54,7 @@ public sealed class GLCommandList : CommandRecorder
         _pipeline = null;
         _primitiveType = PrimitiveType.Triangles;
         _rasterizer = null;
+        _scissor = _viewport = null;
 
         for (var i = 0; i < commands.Length; i++)
         {
@@ -100,11 +104,13 @@ public sealed class GLCommandList : CommandRecorder
                 break;
 
             case CommandType.SetViewport:
-                GL.Viewport(command.A, FlipY(command.B, command.D), command.C, command.D);
+                _viewport = (command.A, command.B, command.C, command.D);
+                ApplyViewport();
                 break;
 
             case CommandType.SetScissor:
-                GL.Scissor(command.A, FlipY(command.B, command.D), command.C, command.D);
+                _scissor = (command.A, command.B, command.C, command.D);
+                ApplyScissor();
                 break;
 
             case CommandType.SetPrimitiveTopology:
@@ -172,6 +178,8 @@ public sealed class GLCommandList : CommandRecorder
             case CommandType.SetRenderTargets:
                 _device.SetRenderTargets(Array.ConvertAll((BackendTextureView[])command.Target, view => (GLTextureView)view), (GLTextureView)command.Target2);
                 RestoreAfterClear();
+                ApplyViewport();
+                ApplyScissor();
                 break;
 
             case CommandType.ClearRenderTarget:
@@ -210,6 +218,22 @@ public sealed class GLCommandList : CommandRecorder
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(command), command.Type, null);
+        }
+    }
+
+    private void ApplyViewport()
+    {
+        if (_viewport is { } viewport)
+        {
+            GL.Viewport(viewport.X, FlipY(viewport.Y, viewport.Height), viewport.Width, viewport.Height);
+        }
+    }
+
+    private void ApplyScissor()
+    {
+        if (_scissor is { } scissor)
+        {
+            GL.Scissor(scissor.X, FlipY(scissor.Y, scissor.Height), scissor.Width, scissor.Height);
         }
     }
 

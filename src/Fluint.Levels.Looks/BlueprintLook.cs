@@ -67,7 +67,7 @@ public sealed class BlueprintLook : IViewLook
             Name = "edges", Into = [ink], Inputs = layers, Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.6f, WithSeams = true, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines,
             Shader = """
                      Sight front = sight(input0);
-                     float ink = cover((is_seam ? 0.7 : mix(1.0, 1.6, front.outline)) * frame_scale) * front.visible;
+                     float ink = cover((is_seam ? 0.7 : mix(1.0, 1.6, front.outline * (1.0 - 0.85 * front.narrow))) * frame_scale) * front.visible;
                      if (front.visible < 1.0) {
                          float behind = mix(0.09, 0.16, sight(input3).visible);
                          behind = mix(behind, 0.26, sight(input2).visible);

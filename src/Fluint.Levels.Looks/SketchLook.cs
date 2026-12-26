@@ -31,16 +31,21 @@ public sealed class SketchLook : IViewLook
         """
         #define strength values[0].x
 
-        // The nearest thing around a pixel. Next to an outline the empty side takes the same as the full one, so that both move together.
+        // The nearest thing around a pixel. Next to an outline the empty side takes the same as the full one, so that both move together. What is closer on
+        // the screen is asked first: beside the foot of a bar the bar counts, and not the floor in front of it.
         Surface around(vec2 at, out ivec2 nearest)
         {
             ivec2 last = ivec2(frame_size) - 1;
             nearest = ivec2(at);
             float depth = texelFetch(input0, nearest, 0).x;
-            for (int i = 0; i < 16; i++) {
-                // Eight as far away as a line that wavers can be from its place, and eight between, for what is narrower than that.
-                int one = i < 8 ? i + i / 4 : (i % 4) * 2 + 1;
-                vec2 away = (vec2(float(one % 3), float(one / 3)) - 1.0) * (i >= 12 ? 2.0 : i >= 8 ? 1.0 : one % 2 == 0 ? 2.5 : 3.5);
+            bool is_empty = depth <= 0.0;
+            // The last eight are as far away as a line that wavers can be from its place, the others are for what is narrower than that.
+            for (int i = values[0].y > 0.5 ? 8 : 0; i < 16; i++) {
+                if (is_empty && depth > 0.0 && (i == 4 || i == 8)) {
+                    break;
+                }
+                int one = i < 8 ? (i % 4) * 2 + 1 : i - 8 + (i - 8) / 4;
+                vec2 away = (vec2(float(one % 3), float(one / 3)) - 1.0) * (i < 4 ? 1.0 : i < 8 ? 2.0 : one % 2 == 0 ? 2.5 : 3.5);
                 ivec2 there = clamp(ivec2(at + away * frame_scale), ivec2(0), last);
                 float other = texelFetch(input0, there, 0).x;
                 if (other > 0.0 && (other < depth || depth <= 0.0)) {
@@ -68,10 +73,19 @@ public sealed class SketchLook : IViewLook
 
     public void Draw(IViewFrame frame)
     {
-        var (seen, colors, ink) = (frame.Target("seen", Format.R32G32B32A32Float), frame.SmoothTarget("colours"), frame.Target("ink"));
-        frame.DrawFaces(new FacePass { Name = "colours", Into = [colors], Shader = "out_color = vec4(color, 1.0);" });
-        frame.DrawFaces(new FacePass { Name = "surfaces", Into = [seen], Shader = "out_color = surface();" });
-        Vector4[] values = [new Vector4(Strength, 0, 0, 0)];
+        var (seen, colors, ink) = (frame.Target("seen", Format.R32G32B32A32Float), frame.IsCrowded ? frame.Target("colours") : frame.SmoothTarget("colours"), frame.Target("ink"));
+        if (frame.IsCrowded)
+        {
+            // Everything goes only once to the graphics card. The colours then have steps, but lines are over nearly all of them.
+            frame.DrawFaces(new FacePass { Name = "surfaces", Into = [seen, colors], Shader = "out_color = surface(); out_color1 = vec4(color, 1.0);" });
+        }
+        else
+        {
+            frame.DrawFaces(new FacePass { Name = "colours", Into = [colors], Shader = "out_color = vec4(color, 1.0);" });
+            frame.DrawFaces(new FacePass { Name = "surfaces", Into = [seen], Shader = "out_color = surface();" });
+        }
+
+        Vector4[] values = [new Vector4(Strength, frame.IsCrowded ? 1 : 0, 0, 0)];
         frame.DrawLines(new LinePass
         {
             Name = "edges", Into = [ink], Inputs = [seen], Test = LookDepth.Near, Blend = LookBlend.Most, Width = 1.8f, WithSeams = true, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines,
@@ -81,7 +95,7 @@ public sealed class SketchLook : IViewLook
                      float weight = is_seam ? 0.0 : seen.outline;
                      vec2 width = mix(vec2(0.8, 1.1), vec2(1.1, 1.8), values[0].x);
                      vec2 dark = mix(vec2(0.45, 0.7), vec2(0.7, 1.0), values[0].x);
-                     out_color = vec4(cover(mix(width.x, width.y, weight) * (is_seam ? 0.7 : 1.0) * frame_scale) * mix(dark.x, dark.y, weight) * (is_seam ? 0.55 : 1.0) * strength * seen.visible);
+                     out_color = vec4(cover(mix(width.x, width.y, weight * (1.0 - 0.85 * seen.narrow)) * (is_seam ? 0.7 : 1.0) * frame_scale) * mix(dark.x, dark.y, weight) * (is_seam ? 0.55 : 1.0) * strength * seen.visible);
                      """
         });
         frame.DrawScreen(new ScreenPass

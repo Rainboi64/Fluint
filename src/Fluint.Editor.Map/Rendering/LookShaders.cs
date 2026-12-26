@@ -653,6 +653,7 @@ internal static class LookShaders
         vec3 point;
         float whole;
         bool is_seam;
+        bool is_speck;
 
         void prepare_line()
         {
@@ -664,6 +665,7 @@ internal static class LookShaders
             depth = frame_flat ? mix(v_depths.x, v_depths.y, line_at) : 1.0 / mix(1.0 / v_depths.x, 1.0 / v_depths.y, line_at);
             whole = v_numbers.x;
             is_seam = v_numbers.y > 0.5;
+            is_speck = v_span.w > 0.5;
             point = world(on_line, depth);
         }
 

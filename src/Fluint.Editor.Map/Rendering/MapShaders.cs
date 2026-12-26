@@ -63,7 +63,7 @@ internal static class MapShaders
 
         VARYING(0) out vec4 v_color;
         VARYING(1) flat out vec4 v_line; // in pixels: a point of the line, and its direction
-        VARYING(2) flat out vec4 v_span; // from there to both ends, half of the width
+        VARYING(2) flat out vec4 v_span; // from there to both ends, half of the width, 1 for a speck
         #ifdef LOOK
         VARYING(3) flat out vec2 v_depths; // of both ends
         VARYING(4) flat out vec2 v_numbers; // what it belongs to, 1 for a seam
@@ -148,6 +148,7 @@ internal static class MapShaders
             float half_width = u_screen.z * width * (line_seam > 0.5 ? u_seam.y : 1.0) * 0.5;
             float fade = line_strength;
             vec2 depths = vec2(-from.z, -to.z);
+            float speck = 0.0;
             if (u_screen.w > 0.0) {
                 // A point behind the viewer has no place on the screen, so that part of the line is cut off.
                 float limit = -u_screen.w;
@@ -165,7 +166,14 @@ internal static class MapShaders
                 vec2 pulls = vec2(u_style.y);
                 #ifdef LOOK
                 if (u_style.z > 0.0 && line_whole > 0.0) {
-                    pulls = min(pulls, u_style.z / distances);
+                    pulls = min(vec2(0.05), u_style.z / distances);
+                    // The edges of the leaves of a forest are a few pixels long. The depth buffer is exact enough for what hides them, and the shader of the
+                    // look needs not look. So it wins only against the face that it is on.
+                    float pixel = 2.0 / (projection[1][1] * u_screen.y);
+                    if (length(to.xyz - from.xyz) < 6.0 * u_seam.z * pixel * min(distances.x, distances.y)) {
+                        speck = 1.0;
+                        pulls = vec2(1.5 * pixel) + 0.003 / distances;
+                    }
                 }
                 #endif
                 from.xyz *= 1.0 - pulls.x + u_style.w / distances.x;
@@ -210,7 +218,7 @@ internal static class MapShaders
             gl_Position = clip;
 
             v_line = vec4(point, along);
-            v_span = vec4(-middle, pixels - middle, half_width, 0.0);
+            v_span = vec4(-middle, pixels - middle, half_width, speck);
             #ifdef LOOK
             v_depths = depths;
             v_numbers = vec2(line_whole, line_seam);
@@ -347,7 +355,9 @@ internal static class MapShaders
             vec2 each = one / apart; // cells per pixel
             vec2 away = abs(fract(cells + 0.5) - 0.5) / each;
             vec2 t = clamp((max(width, 1.0) * 0.5 - away) / 1.3 + 0.5, 0.0, 1.0);
-            return t * t * (3.0 - 2.0 * t) * min(width, 1.0) * (1.0 - smoothstep(0.06, 0.28, each));
+            vec2 line = t * t * (3.0 - 2.0 * t) * min(width, 1.0);
+            vec2 even = min(width * each, vec2(0.12)); // As much as the lines cover on the whole, but no bright horizon.
+            return mix(line, even, smoothstep(0.03, 0.15, each)) * (1.0 - smoothstep(0.3, 1.2, each));
         }
 
         float both(vec2 lines)

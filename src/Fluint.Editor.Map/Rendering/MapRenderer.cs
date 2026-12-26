@@ -650,7 +650,7 @@ internal sealed class MapRenderer : IDisposable
         var (width, height) = target.Size;
         var size = new Vector2(width, height);
         var time = (float)(Stopwatch.GetElapsedTime(_start).TotalSeconds % 3600);
-        var frame = new ViewFrame(view, size, scale, false, time, Palette, isFinished, showsHidden);
+        var frame = new ViewFrame(view, size, scale, false, time, Palette, isFinished, showsHidden, _geometry.Things.Count > Crowd);
         Ask(frame);
         ViewFrame? closer = null;
         if (!isFinished && (_isEditing || !_inside.IsNone))
@@ -1262,10 +1262,10 @@ internal sealed class MapRenderer : IDisposable
             var own = constants;
             own.Screen.Z *= pass.Width;
             var isPulled = pass.Test is LookDepth.InFront or LookDepth.Solid;
-            // What is only nearly in front may be on a face that somebody looks along, so it gets a lot of room there. A tree has too many lines for that,
+            // What is only nearly in front may be on a face that somebody looks along, or right behind an edge, where a depth buffer would cut it off in steps. So it gets a lot of room. A tree has too many lines for that,
             // and no large faces.
             var isNear = pass.Test == LookDepth.Near;
-            own.Style = new Vector4(pass.Opacity, view.IsFlat ? 0 : isNear ? 0.05f : isPulled ? Pull : 0, isNear ? 0.35f : 0, !view.IsFlat ? 0 : isNear ? -24 * view.Camera.Zoom : isPulled ? -2 * view.Camera.Zoom : 0);
+            own.Style = new Vector4(pass.Opacity, view.IsFlat ? 0 : isNear ? 0.5f : isPulled ? Pull : 0, isNear ? 0.35f : 0, !view.IsFlat ? 0 : isNear ? -24 * view.Camera.Zoom : isPulled ? -2 * view.Camera.Zoom : 0);
             own.Short = ShortFor(pass.Fading, pass.Width);
             own.Seam = new Vector4(pass.WithSeams ? 1 : 0, 1, scale, pass.Test is LookDepth.Any or LookDepth.Near ? 0 : 1); // Its shader says how they look.
             begin(set.Hand);
@@ -1573,6 +1573,9 @@ internal sealed class MapRenderer : IDisposable
 
     // For what is smooth. More look hardly better, and four are what every graphics card can do.
     private const int Samples = 4;
+
+    // So many things are a crowd, see IViewFrame.IsCrowded.
+    private const int Crowd = 20_000;
 
     private static SwapChainDescriptor Describe(int width, int height, int samples = 1)
     {

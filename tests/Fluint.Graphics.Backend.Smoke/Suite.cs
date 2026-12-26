@@ -748,7 +748,7 @@ internal sealed class Suite
     {
         using var vertexShader = _factory.CreateShader(ShaderStage.Vertex, MapShaders.LineVertex, VertexType.Unknown, []);
         using var pixelShader = _factory.CreateShader(ShaderStage.Pixel, MapShaders.LinePixel, VertexType.Unknown, []);
-        using var blend = _factory.CreateBlendState(true, Blend.SourceAlpha, Blend.InverseSourceAlpha, BlendOperation.Add,
+        using var blend = _factory.CreateBlendState(true, Blend.One, Blend.InverseSourceAlpha, BlendOperation.Add,
             Blend.One, Blend.InverseSourceAlpha, BlendOperation.Add);
         using var rasterizer = _factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, false, false, false);
         using var pipeline = _factory.CreatePipeline(vertexShader, pixelShader, vertexShader.InputLayout, blend, null,

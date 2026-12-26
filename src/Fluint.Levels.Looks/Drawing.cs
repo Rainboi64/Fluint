@@ -27,6 +27,7 @@ internal static class Drawing
         struct Sight {
             float visible;
             float outline;
+            float narrow; // 1 where it belongs to something so narrow that both of its sides are outlines, or to the small end of that
         };
 
         // Two pixels beside each other, in the row or column of this pixel that goes across the line, so far from the line. What is between them changes
@@ -39,7 +40,7 @@ internal static class Drawing
             bool is_dot = v_span.y - v_span.x < 6.0 * frame_scale;
             float first = is_dot ? floor(at + 0.5) : floor(at);
             float one = metres(depth);
-            float slack = one * 0.8 + 0.0005 + abs(depth) * 0.00002;
+            float slack = one * 0.3 + 0.0005 + abs(depth) * 0.00002;
             vec2 result = vec2(0.0);
             for (int i = 0; i < (is_dot ? 1 : 2); i++) {
                 int there = int(first) + i;
@@ -50,22 +51,44 @@ internal static class Drawing
             return result;
         }
 
+        // How far the next thing is behind the line at some other place, as in Sight.outline.
+        float room_at(sampler2D seen, vec2 at)
+        {
+            Surface surface = surface_at(seen, ivec2(floor(at)));
+            return smoothstep(1.5, 14.0, dot(surface.normal, point - surface.point) / metres(depth) / frame_scale);
+        }
+
         // An edge right behind an outline is hidden at its own place, although one of its sides may look past the outline.
         Sight sight(sampler2D seen)
         {
+            if (is_speck) {
+                return Sight(1.0, 0.5, 0.0); // A leaf far away. Its sides would tell nothing that somebody sees.
+            }
             float visible = sight_at(seen, 0.0).x;
             if (visible <= 0.0) {
-                return Sight(0.0, 0.0);
+                return Sight(0.0, 0.0, 0.0);
             }
             vec2 left = sight_at(seen, 1.3);
             vec2 right = sight_at(seen, -1.3);
             float result = max(left.y, right.y);
-            if (result > 0.0 && v_span.y - v_span.x > 8.0 * frame_scale) {
-                // Something narrow has an outline on both sides, and two strong ones would be all that is left of it.
-                float narrow = min(max(left.y, sight_at(seen, 3.5 * frame_scale).y), max(right.y, sight_at(seen, -3.5 * frame_scale).y));
-                result *= 1.0 - 0.85 * narrow;
+            float narrow = 0.0;
+            if (result > 0.0) {
+                if (v_span.y - v_span.x > 10.0 * frame_scale) {
+                    // Where a bar meets a rail there is something beside the rail for a few pixels. So it is asked before that and after it.
+                    vec2 along = vec2(across.y, -across.x);
+                    float here = dot(on_line - v_line.xy, along);
+                    for (int i = 0; i < 2; i++) {
+                        vec2 at = v_line.xy + along * clamp(here + (i == 0 ? -6.0 : 6.0) * frame_scale, v_span.x + 2.0, v_span.y - 2.0);
+                        narrow = max(narrow, min(max(left.y, room_at(seen, at + across * 3.5 * frame_scale)), max(right.y, room_at(seen, at - across * 3.5 * frame_scale))));
+                    }
+                } else {
+                    // Short: the end of a bar, or a part of a circle. Beside the end of a bar nothing is on either side, also a little inside of it.
+                    vec2 along = vec2(across.y, -across.x);
+                    vec2 inside = across * (left.y < right.y ? 2.5 : -2.5) * frame_scale;
+                    narrow = min(room_at(seen, v_line.xy + along * (v_span.x - 2.5 * frame_scale) + inside), room_at(seen, v_line.xy + along * (v_span.y + 2.5 * frame_scale) + inside));
+                }
             }
-            return Sight(visible * max(left.x, right.x), result);
+            return Sight(visible * max(left.x, right.x), result, narrow);
         }
 
         """;
