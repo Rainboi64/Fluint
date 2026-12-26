@@ -22,6 +22,15 @@ namespace Fluint.Editor.Map.Tests;
 public sealed class FollowTests : IDisposable
 {
     private const LevelView Space = LevelView.Perspective;
+    private const string Drive = """
+        {"fluint_script":1}
+        {"name":"step","box":"every-step","then":"left"}
+        {"name":"gas","box":"key-axis","set":{"back":"S","forward":"W"}}
+        {"name":"turns","box":"times","from":{"a":"gas"},"set":{"b":-120}}
+        {"name":"left","box":"set-motor-speed","set":{"joint":"back-1"},"from":{"speed":"turns"},"then":"right"}
+        {"name":"right","box":"set-motor-speed","set":{"joint":"back-2"},"from":{"speed":"turns"}}
+        """;
+
     private readonly MapDriver _map;
     private readonly ILevelRunner _runner;
     private readonly string _view;
@@ -31,11 +40,12 @@ public sealed class FollowTests : IDisposable
     {
         var host = new Levels.Tests.TestHost(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
         var packet = host.Packet;
+        host.Project.Write("scripts/drive.script", System.Text.Encoding.UTF8.GetBytes(Drive));
         _runner = packet.GetSingleton<ILevelRunner>();
         _map = new MapDriver(host, [new SelectTool(), new BlockTool(), .. MachineToolTests.ToolsOf(host)]);
         IReadOnlyList<IMapOverlay> overlays = [new MachineOverlay(_runner, packet.GetSingleton<ILevelHand>(), scripts: packet.GetSingleton<ILevelScripts>())];
         _map.Map.Overlays = () => overlays;
-        _map.Map.Followed.Keys = packet.GetSingleton<ILevelKeys>();
+        (_map.Map.Followed.Keys, _map.Map.Followed.Scripts) = (packet.GetSingleton<ILevelKeys>(), packet.GetSingleton<ILevelScripts>());
         IReadOnlyList<ViewLookEntry> looks = ViewLooks.Among([.. packet.GetInstances(), new MaterialsLook()]);
         _map.Map.Looks = new LookChoice(_map.Map, () => looks);
         _map.Session.Grid = new LevelGrid(0.25f, false); // Otherwise the wheels are not round their axles.
@@ -51,8 +61,7 @@ public sealed class FollowTests : IDisposable
              {"op": "create_joint", "kind": "hinge", "name": "front-1", "part": "wheel-3", "on": "bed", "at": [0.7, 0.3, 0], "axis": [0, 0, 1]},
              {"op": "create_joint", "kind": "hinge", "name": "front-2", "part": "wheel-4", "on": "bed", "at": [0.7, 0.3, 0], "axis": [0, 0, 1]},
              {"op": "set_loose", "objects": ["bed"]},
-             {"op": "set_key", "joints": ["back-1", "back-2"], "key": "W", "speed": -120},
-             {"op": "set_key", "joints": ["back-1", "back-2"], "key": "S", "speed": 60},
+             {"op": "add_script", "objects": ["bed"], "script": "drive"},
              {"op": "create_box", "name": "crate", "min": [0, 6, 4], "max": [1, 7, 5]}, {"op": "set_loose", "objects": ["crate"]}]
             """);
         _map.Session.Selection = LevelSelection.Empty;
@@ -307,5 +316,88 @@ public sealed class FollowTests : IDisposable
         Assert.True(Follow is { TakesKeys: false, IsOver: false });
         Assert.False(_map.Map.Keys.IsDriving);
         Assert.Contains("Somebody else", _map.Map.Message.Text);
+    }
+
+    private void Script(string name, string on, string text)
+    {
+        _map.Host.Project.Write($"scripts/{name}.script", System.Text.Encoding.UTF8.GetBytes(text));
+        _map.Do($$"""{"op": "add_script", "objects": ["{{on}}"], "script": "{{name}}"}""");
+    }
+
+    [Fact]
+    public void AScriptTakesItOver_SaysWhereTheCameraIs_AndGivesItBack()
+    {
+        Script("game", "bed", """
+            {"fluint_script":1}
+            {"name":"start","box":"start","then":"take"}
+            {"name":"itself","box":"own-block"}
+            {"name":"take","box":"take-over","from":{"block":"itself"},"then":"camera"}
+            {"name":"camera","box":"follow-with-camera","from":{"block":"itself"},"set":{"distance":12,"height":5,"soft":0.1}}
+            {"name":"key","box":"key","set":{"key":"F"},"then":{"goes_down":"back"}}
+            {"name":"back","box":"give-back"}
+            """);
+        var before = Camera;
+        Go(1);
+        Assert.True(Follow is { TakesKeys: true, IsOver: false });
+        Assert.True(_map.Map.Keys.IsDriving);
+        Assert.Equal(13, (Camera.Position - At("bed")).Length(), 0.3f);
+        Assert.Equal(5, Camera.Position.Y - Camera.Target.Y, 0.3f);
+        _map.Input.Press(Key.W);
+        Go(3);
+        _map.Input.Release(Key.W);
+        Assert.True(At("bed").X > 2);
+        Assert.True((Camera.Position - At("bed")).X < -9, $"{Camera.Position - At("bed")}");
+
+        _map.Input.Press(Key.F);
+        Go(0.1);
+        _map.Input.Release(Key.F);
+        Go(0.1);
+        Assert.Null(Level.Motion.Taken);
+        Assert.False(_map.Map.Keys.IsDriving);
+        Assert.True(Follow is { IsOver: true });
+        _runner.Stop(Level);
+        _map.Frame();
+        Assert.Equal(before, Camera);
+    }
+
+    [Fact]
+    public void EscGivesBackWhatAScriptHasTakenOver_AndItIsNotTakenAgain()
+    {
+        Script("game", "bed", """
+            {"fluint_script":1}
+            {"name":"start","box":"start","then":"take"}
+            {"name":"itself","box":"own-block"}
+            {"name":"take","box":"take-over","from":{"block":"itself"},"then":"camera"}
+            {"name":"camera","box":"follow-with-camera","from":{"block":"itself"}}
+            """);
+        Go(0.5);
+        Assert.NotNull(Level.Motion.Taken);
+        _map.Press(Key.Escape);
+        Go(0.5);
+        Assert.Null(Level.Motion.Taken);
+        Assert.False(_map.Map.Keys.IsDriving);
+        Assert.True(Follow is { IsOver: true });
+    }
+
+    // What stands still can listen too, such as a switch or somebody who is moved by a script.
+    [Fact]
+    public void AClickTakesOverWhatNoHandCanMove()
+    {
+        _map.Do("""{"op": "create_box", "name": "switch", "min": [5, 0, 3], "max": [7, 3, 5]}""");
+        Script("listens", "switch", """
+            {"fluint_script":1}
+            {"variable":"Times","type":"whole"}
+            {"name":"key","box":"key","set":{"key":"E"},"then":{"goes_down":"count"}}
+            {"name":"count","box":"increase:Times"}
+            """);
+        _map.Session.Cameras[_view] = new LevelCamera(new Vector3(6, 6, 16), new Vector3(6, 1, 4), 60) { View = Space };
+        Go(0.1);
+        _runner.Play(Level);
+        _map.Click(Space, new Vector3(6, 2, 5));
+        _runner.Pause(Level);
+        Go(0.1);
+        Assert.Equal(Level.IdOf(Level.FindByName("switch").Single()), Level.Motion.Taken?.Object);
+        Assert.True(_map.Map.Keys.IsDriving);
+        Assert.Contains("E: drive", _map.Map.Followed.Hint);
     }
 }

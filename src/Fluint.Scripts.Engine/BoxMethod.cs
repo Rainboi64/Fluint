@@ -42,6 +42,14 @@ internal sealed class BoxMethod
         Gives = asEvent?.Gives is { } gives
             ? method.DeclaringType!.GetMethod(gives, BindingFlags.Public | BindingFlags.Static) ?? throw new ArgumentException($"{method.DeclaringType} has no method {gives}.")
             : null;
+        Way = asEvent?.Way is { } way
+            ? method.DeclaringType!.GetMethod(way, BindingFlags.Public | BindingFlags.Static) ?? throw new ArgumentException($"{method.DeclaringType} has no method {way}.")
+            : null;
+        if (asEvent != null && asEvent.Then.Length > 1 != (Way?.ReturnType == typeof(int)))
+        {
+            throw new ArgumentException($"{method.DeclaringType}.{method.Name} needs a method that says which way it goes, as a whole number.");
+        }
+
         Outputs = asEvent?.Each switch
         {
             ScriptEach.Cell => [new ScriptPin("cell", ScriptTypes.Cell.Name)],
@@ -50,7 +58,10 @@ internal sealed class BoxMethod
         };
         _main = asBox == null ? -1 : Array.FindIndex([.. Outputs], pin => pin.Name == asBox.Output);
         var acts = asEvent != null || asBox!.Acts;
-        Info = new ScriptBoxInfo(name, about, Inputs, Outputs, acts ? [""] : [], !acts, true) { IsEvent = asEvent != null, Title = asEvent?.Title ?? asBox?.Title, Module = method.DeclaringType!.Assembly.GetName().Name };
+        Info = new ScriptBoxInfo(name, about, Inputs, Outputs, asEvent?.Then ?? (acts ? [""] : []), !acts, true)
+        {
+            IsEvent = asEvent != null, Title = asEvent?.Title ?? asBox?.Title, Words = asEvent?.Words ?? asBox!.Words, Module = method.DeclaringType!.Assembly.GetName().Name
+        };
     }
 
     public MethodInfo Method
@@ -71,6 +82,12 @@ internal sealed class BoxMethod
 
     /// <summary>What gives the outputs of an event, or null.</summary>
     public MethodInfo? Gives
+    {
+        get;
+    }
+
+    /// <summary>What says which way an event goes, or null when there is only one.</summary>
+    public MethodInfo? Way
     {
         get;
     }
@@ -155,6 +172,7 @@ internal sealed class BoxMethod
             IsNeeded = !own && !parameter.HasDefaultValue,
             IsNoneWithoutWire = own && parameter.IsDefined(typeof(NoneWithoutWireAttribute)),
             CanBeNone = own && parameter.HasDefaultValue,
+            IsKey = parameter.IsDefined(typeof(KeyNameAttribute)),
             Default = !own && parameter.HasDefaultValue && !type.IsGenericMethodParameter ? DefaultOf(parameter) : null,
             Min = mark == null || double.IsNaN(mark.Min) ? null : mark.Min,
             Max = mark == null || double.IsNaN(mark.Max) ? null : mark.Max,

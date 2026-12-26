@@ -143,6 +143,8 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --film-ha
 
 `--near 100` shows all of the level, and 160, unless said, is nearer: percent. With `--follow bed` the view goes along with the object of that name.
 
+`--air arrows,colours,smoke` shows the air as the views of the editor do, one of them or more. Then it also says how long that took.
+
 With `--project` a folder that has the scripts, prefabs and materials, and with `--hold scripts/plant.script` a script that is held as a brush and goes round over the level.
 
 Somebody drives with the keyboard, and the camera goes along. The keys go through the editor as in a window, and the picture shows which ones the level hears. `--take` is the object that is taken over, `--keys` which key is held from which second to which. Without `--keys` it drives around the course of `samples/machines`, which is also a project with the materials and scripts. `--from` is where the camera is before, and what it looks at:

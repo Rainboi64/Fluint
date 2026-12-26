@@ -146,6 +146,15 @@ internal sealed class MachineForces
         all.AddRange(hands);
     }
 
+    /// <inheritdoc cref="Dynamics.AirOn" />
+    public void AirOn(Mechanism mechanism, in AirFlow flow, MotionId what, ICollection<AirTouch> touches)
+    {
+        if (_of.TryGetValue(mechanism, out var machine))
+        {
+            machine.AirOn(flow, what, touches);
+        }
+    }
+
     /// <inheritdoc cref="LinkAir.Forget" />
     public void ForgetAir()
     {

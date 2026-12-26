@@ -271,12 +271,15 @@ public sealed class LevelMotion
 
     // Which keys are held, from which step on. Those before _nextKeys have been carried out.
     private readonly List<KeyMoment> _keyMoments = [];
-    private readonly HashSet<Entity> _hearing = [];
     private int _nextKeys;
+    private MotionId? _taken;
 
     // The versions of all parts together, when they were shown last.
     private long _moved;
     private bool _isInStep;
+
+    /// <summary>Whether a step is being made now. Then nothing else can have changed the level, and everybody shows where things are after it.</summary>
+    public bool IsInStep => _isInStep;
 
     internal LevelMotion()
     {
@@ -416,8 +419,32 @@ public sealed class LevelMotion
     // Keys
     // ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>What somebody has taken over with the keyboard, or null. Only <see cref="ILevelKeys" /> changes it.</summary>
-    public MotionId? Taken => _keyMoments.Count == 0 ? null : KeysAfter(Step).What;
+    /// <summary>What is taken over with the keyboard, or null. <see cref="ILevelKeys" /> changes it from outside, and scripts change it with <see cref="TakeOver" />.</summary>
+    public MotionId? Taken
+    {
+        get
+        {
+            for (var i = _keyMoments.Count - 1; i >= _nextKeys; i--)
+            {
+                if (_keyMoments[i].Step <= Step && _keyMoments[i].Take is { } take)
+                {
+                    return take.What;
+                }
+            }
+
+            return _taken;
+        }
+    }
+
+    /// <summary>What is taken over in the step that is being made. What somebody does between two steps only counts from the next one on.</summary>
+    public MotionId? TakenInStep => _taken;
+
+    /// <summary>Whether a script has taken over what <see cref="Taken" /> says. Then the keyboard of the person at the screen comes along by itself.</summary>
+    public bool IsTakenByScript
+    {
+        get;
+        private set;
+    }
 
     /// <summary>The keys that are held in the step that is being made, or were in the last one.</summary>
     public ImmutableArray<Key> Keys
@@ -426,76 +453,107 @@ public sealed class LevelMotion
         private set;
     } = [];
 
-    /// <summary>What was held in this run and what is planned, in the order of the steps. The same moments in another run of the same level give the same result.</summary>
-    public IReadOnlyList<KeyMoment> KeyMoments => _keyMoments;
-
-    /// <summary>What the held keys do to joints at the moment. Only for whoever carries that out.</summary>
-    public Dictionary<(StableId Joint, KeyDoes Does), double> PressedJoints
+    /// <summary>Goes up when other keys are held, or something else is taken over. So whoever listens has nothing to do in all other steps.</summary>
+    public long KeysVersion
     {
         get;
-    } = [];
-
-    /// <summary>Whether a key is held for an object: it belongs to what is taken over. For scripts. Several threads may ask at once.</summary>
-    public bool IsKeyHeld(Entity entity, Key key)
-    {
-        return Keys.Length > 0 && Keys.Contains(key) && _hearing.Contains(entity);
+        private set;
     }
 
-    /// <summary>What is held after a step, as far as it is known now.</summary>
-    public KeyMoment KeysAfter(long step)
+    /// <summary>How the view should go along with something, or null when no script says it. It counts until something else is taken over.</summary>
+    public MotionCamera? Camera
     {
-        for (var i = _keyMoments.Count - 1; i >= 0; i--)
+        get;
+        set;
+    }
+
+    /// <summary>What was done from outside in this run and what is planned, in the order of the steps. The same moments in another run of the same level give the same result.</summary>
+    public IReadOnlyList<KeyMoment> KeyMoments => _keyMoments;
+
+    /// <summary>What is held after a step that has not been made yet, as far as it is known now.</summary>
+    public ImmutableArray<Key> KeysAfter(long step)
+    {
+        for (var i = _keyMoments.Count - 1; i >= _nextKeys; i--)
         {
             if (_keyMoments[i].Step <= step)
             {
-                return _keyMoments[i];
+                return _keyMoments[i].Keys;
             }
         }
 
-        return new KeyMoment(0, null, []);
+        return Keys;
+    }
+
+    /// <summary>From the next step on this is taken over, or with null given back. No key is held then, and nothing is planned. Only for the <see cref="ILevelKeys" />.</summary>
+    public void Take(MotionId? what)
+    {
+        Forget();
+        _keyMoments.Add(new KeyMoment(Step, new KeyTake(what), []));
     }
 
     /// <summary>From the next step on this is held, and nothing else is planned. Only for the <see cref="ILevelKeys" />.</summary>
-    public void Press(MotionId? what, ImmutableArray<Key> keys)
+    public void Press(ImmutableArray<Key> keys)
+    {
+        var take = _keyMoments.Find(moment => moment.Step == Step)?.Take;
+        Forget();
+        if (take != null || !KeysAfter(Step).AsSpan().SequenceEqual(keys.AsSpan()))
+        {
+            _keyMoments.Add(new KeyMoment(Step, take, keys));
+        }
+    }
+
+    // All that is for steps that have not been made yet.
+    private void Forget()
     {
         _keyMoments.RemoveAll(moment => moment.Step >= Step);
-        var before = KeysAfter(Step);
-        if (before.What != what || !before.Keys.AsSpan().SequenceEqual(keys.AsSpan()))
-        {
-            _keyMoments.Add(new KeyMoment(Step, what, keys));
-        }
-
-        _nextKeys = Math.Min(_nextKeys, _keyMoments.Count(moment => moment.Step < Step));
+        _nextKeys = Math.Min(_nextKeys, _keyMoments.Count);
     }
 
     /// <summary>Plans what is held after a step that has not been made yet, in place of what was planned for the same one. Only for the <see cref="ILevelKeys" />.</summary>
     public void Plan(KeyMoment moment)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(moment.Step, Step);
-        _keyMoments.RemoveAll(other => other.Step == moment.Step);
-        var at = _keyMoments.FindIndex(other => other.Step > moment.Step);
-        _keyMoments.Insert(at < 0 ? _keyMoments.Count : at, moment);
+        var at = _keyMoments.FindIndex(other => other.Step >= moment.Step);
+        if (at >= 0 && _keyMoments[at] is var old && old.Step == moment.Step)
+        {
+            _keyMoments[at] = moment with { Take = moment.Take ?? old.Take };
+        }
+        else
+        {
+            _keyMoments.Insert(at < 0 ? _keyMoments.Count : at, moment);
+        }
+
         _nextKeys = Math.Min(_nextKeys, _keyMoments.Count(other => other.Step < Step));
     }
 
     /// <summary>Goes on to the keys that count for the step after this one. Only for the <see cref="ILevelRunner" />.</summary>
-    /// <returns>Whether they are others than before.</returns>
-    public bool NextKeys(long step)
+    public void NextKeys(long step)
     {
-        var isNew = false;
         for (; _nextKeys < _keyMoments.Count && _keyMoments[_nextKeys].Step <= step; _nextKeys++)
         {
-            (Keys, isNew) = (_keyMoments[_nextKeys].Keys, true);
-        }
+            var moment = _keyMoments[_nextKeys];
+            if (moment.Take is { } take)
+            {
+                (_taken, IsTakenByScript, Camera) = (take.What, false, null);
+            }
 
-        return isNew;
+            Keys = moment.Keys;
+            KeysVersion++;
+        }
     }
 
-    /// <summary>Says which objects belong to what is taken over. Only for the <see cref="ILevelRunner" />.</summary>
-    public void Hear(IEnumerable<Entity> entities)
+    /// <summary>A script takes something over, or with null gives it back. Those who hear it do so in the next step. Only for the mover that runs scripts, in a step.</summary>
+    public void TakeOver(MotionId? what)
     {
-        _hearing.Clear();
-        _hearing.UnionWith(entities);
+        if (_taken == what)
+        {
+            return;
+        }
+
+        (_taken, IsTakenByScript, Camera) = (what, what != null, null);
+        // Whoever still holds a key when nobody hears it has to press it again.
+        Keys = what == null ? [] : Keys;
+        KeysVersion++;
     }
 
     /// <summary>What an object moves with, if a hand can move that, or null. What goes where a script says obeys nobody else.</summary>
@@ -539,8 +597,7 @@ public sealed class LevelMotion
         {
             if (thing.IsLoose && thing.FallsWith == what.Thing)
             {
-                var turn = thing.Pose.Rotation;
-                return new RigidMotion(turn.X, turn.Y, turn.Z, turn.W, thing.Pose.Position);
+                return RigidMotion.Of(thing.Pose);
             }
         }
 
@@ -681,9 +738,8 @@ public sealed class LevelMotion
         _throws.Clear();
         _throwsNext.Clear();
         _keyMoments.Clear();
-        _hearing.Clear();
-        PressedJoints.Clear();
         (Hand, Keys, _nextKeys, _isInStep) = (null, [], 0, false);
+        (_taken, IsTakenByScript, Camera) = (null, false, null);
         LooseThings = 0;
         (AreTouchesWanted, ArePlacesWanted) = (false, false);
     }

@@ -25,7 +25,7 @@ namespace Fluint.Layer.Levels.Map;
 ///         the time of the level goes on with every picture. It uses <see cref="LevelWorkspace.Map" /> as the editor does, so there is one of the two at a time.
 ///     </para>
 ///     <para>
-///         Dragging with the left button takes what moves, and elsewhere it circles around what is under the pointer. The other buttons, the wheel and the fingers do what they do in
+///         Dragging with the left button takes what moves, and elsewhere it turns the view around its middle. The other buttons, the wheel and the fingers do what they do in
 ///         the 3D view of the editor.
 ///     </para>
 ///     <para>Whoever asks for one owns it. Everything here belongs to the main thread.</para>

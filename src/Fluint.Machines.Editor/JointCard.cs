@@ -105,13 +105,7 @@ public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null
             lines.Add(new Line(LineKind.Note, "free", joint.Kind == JointKind.Hinge ? texts.Text("card.turns", "Turns freely") : texts.Text("card.slides", "Slides freely")));
         }
 
-        var hasKeys = document.Registry.TryGet<JointKeys>(entity, out var keys);
-        if (hasMotor || hasKeys)
-        {
-            lines.Add(new Line(LineKind.Number, "keys", texts.Text("card.keys", "Keys"), hasKeys ? UsualKeys.NamesOf(keys) : texts.Text("card.keys.none", "none")));
-        }
-
-        lines.Add(new Line(LineKind.Buttons, "buttons", motor.Speed != 0 || hasKeys ? texts.Text("card.way", "Other way") : way != null && spring == default ? texts.Text("card.spring", "Add a spring") : "", texts.Text("card.remove", "Remove")));
+        lines.Add(new Line(LineKind.Buttons, "buttons", motor.Speed != 0 ? texts.Text("card.way", "Other way") : way != null && spring == default ? texts.Text("card.spring", "Add a spring") : "", texts.Text("card.remove", "Remove")));
         return new Card(id, entity, joint.Kind, PlaceOf(document, view, entity, part, lines.Count), lines);
     }
 
@@ -231,18 +225,6 @@ public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null
             case "place" when context.Document.Registry.Has<Motor>(card.Joint):
                 context.ExecuteJson(LevelJson.Serialize(context.Document.Registry.Has<MotorPlace>(card.Joint) ? new { op = "set_motor", joint, endless = true }
                     : (object)new { op = "set_motor", joint, to = card.Kind == JointKind.Slider ? UsualWay : UsualAngle }));
-                break;
-            case "keys" when !context.Document.Registry.Has<JointKeys>(card.Joint):
-                context.ExecuteJson(UsualKeys.Give(context.Document, card.Joint), texts.Text("card.keys", "Keys"));
-                break;
-            case "way" when context.Document.Registry.TryGet<JointKeys>(card.Joint, out var keys):
-                var requests = UsualKeys.Turned(joint, keys).ToList();
-                if (context.Document.Registry.TryGet<Motor>(card.Joint, out var own) && own.Speed != 0)
-                {
-                    requests.Insert(0, context.Document.Registry.TryGet<MotorPlace>(card.Joint, out var to) ? new { op = "set_motor", joint, to = -to.To } : (object)new { op = "set_motor", joint, speed = -own.Speed });
-                }
-
-                context.ExecuteJson(LevelJson.Serialize(requests), texts.Text("card.way", "Other way"));
                 break;
             case "way" when context.Document.Registry.TryGet<MotorPlace>(card.Joint, out var goal):
                 context.ExecuteJson(LevelJson.Serialize(new { op = "set_motor", joint, to = -goal.To }));
@@ -447,11 +429,6 @@ public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null
         {
             painter.Label(card.From + new Vector2(Width / 2, card.Size.Y + 12), context.Document.Registry.Has<MotorPlace>(card.Joint)
                 ? texts.Text("card.place.scroll", "Scroll to change, click to go on and on") : texts.Text("card.place.hint", "Click to go to one place and stay"), ThemeColor.Text);
-        }
-        else if (hot == "keys")
-        {
-            painter.Label(card.From + new Vector2(Width / 2, card.Size.Y + 12), context.Document.Registry.Has<JointKeys>(card.Joint)
-                ? texts.Text("card.keys.set", "What each key does is in the Details") : texts.Text("card.keys.hint", "Click to move it with keys while the level plays"), ThemeColor.Text);
         }
         else if (hot is "speed" or "stiffness")
         {

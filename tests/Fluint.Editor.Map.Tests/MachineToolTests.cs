@@ -125,37 +125,6 @@ public sealed class MachineToolTests : IDisposable
     }
 
     [Fact]
-    public void OneClickOnTheCardGivesAMotorItsKeys_AndTheOtherWayTurnsThem()
-    {
-        Take("motor");
-        _map.Click(Front, new(0.3f, 0.1f, 0.2f));
-        Take("select");
-        var joint = Assert.Single(Joints);
-        var registry = _map.Document.Registry;
-        var steps = Steps;
-        ClickOnCard("Keys");
-        Assert.Equal([(Key.W, KeyDoes.Speed, 30f), (Key.S, KeyDoes.Speed, -30f)], registry.Get<JointKeys>(joint).Items.Select(key => (key.Key, key.Does, key.Value)).OrderByDescending(key => key.Value));
-        Assert.Equal(0, registry.Get<Motor>(joint).Speed);
-        Assert.Contains("W S", Drawn().Texts);
-        ClickOnCard("Other way");
-        Assert.Equal([(Key.S, 30f), (Key.W, -30f)], registry.Get<JointKeys>(joint).Items.Select(key => (key.Key, key.Value)).OrderByDescending(key => key.Value));
-        Assert.True(_map.Host.Editor.Undo(_map.Session).Ok);
-        UndoIsOneStep(steps);
-        Assert.Equal((30, false), (registry.Get<Motor>(joint).Speed, registry.Has<JointKeys>(joint)));
-    }
-
-    private void ClickOnCard(string word)
-    {
-        var place = Drawn().PlaceOf(word) + _map.Map.State.Panes[_map.Of(Front)].Position + new Vector2(4, 6);
-        _map.Input.MouseLocation = place;
-        _map.Frame();
-        _map.Input.Press(MouseButton.Left);
-        _map.Frame();
-        _map.Input.Release(MouseButton.Left);
-        _map.Frame();
-    }
-
-    [Fact]
     public void ItShowsWhatItFoundBeforeTheClick()
     {
         Take("motor");

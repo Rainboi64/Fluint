@@ -89,6 +89,13 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         RunOf(document).End();
     }
 
+    public void AirOn(LevelDocument document, ICollection<AirTouch> touches)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(touches);
+        RunOf(document).AirOn(touches);
+    }
+
     /// <inheritdoc />
     public IDisposable StopUsing(IReadOnlyCollection<IModule> leaving, TimeSpan patience)
     {
@@ -112,9 +119,9 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         var run = Present(document);
         var found = Find(document, run, joint);
         MachineRun.CheckSpeed(found, speed);
-        runner.Begin(document);
+        Ready(document);
         run.SetSpeed(found, speed);
-        Placed(document, run);
+        Told(document, run);
     }
 
     public void SetPlace(LevelDocument document, StableId joint, double? place)
@@ -122,9 +129,9 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         var run = Present(document);
         var found = Find(document, run, joint);
         MachineRun.CheckValue(found, place ?? 0);
-        runner.Begin(document);
+        Ready(document);
         run.SetPlace(found, place);
-        Placed(document, run);
+        Told(document, run);
     }
 
     public void SetFriction(LevelDocument document, StableId joint, double? friction)
@@ -132,9 +139,9 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         var run = Present(document);
         var found = Find(document, run, joint);
         MachineRun.CheckFriction(found, friction);
-        runner.Begin(document);
+        Ready(document);
         run.SetFriction(found, friction);
-        Placed(document, run);
+        Told(document, run);
     }
 
     public MoveResult Drive(LevelDocument document, StableId joint, double value)
@@ -172,6 +179,24 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
     {
         runner.Begin(document);
         runner.Pause(document);
+    }
+
+    // Scripts tell motors something many times in a second, in the middle of a step. There the level has begun long ago.
+    private void Ready(LevelDocument document)
+    {
+        if (!document.Motion.IsInStep)
+        {
+            runner.Begin(document);
+        }
+    }
+
+    // A motor that is told something has not moved anything yet, and a step shows what it does at its end.
+    private static void Told(LevelDocument document, MachineRun run)
+    {
+        if (!document.Motion.IsInStep)
+        {
+            Placed(document, run);
+        }
     }
 
     // No time has gone by, so nothing has a speed from it.
@@ -221,7 +246,11 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
     private MachineRun Present(LevelDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        runner.Update(document);
+        if (!document.Motion.IsInStep)
+        {
+            runner.Update(document);
+        }
+
         return RunOf(document);
     }
 

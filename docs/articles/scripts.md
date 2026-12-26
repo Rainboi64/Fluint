@@ -128,7 +128,7 @@ An input that has neither `set` nor `from` has its default. **Every setting of a
 | Event | |
 |---|---|
 | `start` | once |
-| `when`, `after`, `told`, `touched`, `held` | see [What happens to it](#what-happens-to-it) |
+| `when`, `after`, `told`, `touched`, `held`, `key`, `taken-over`, `given-back`, `every-step` | see [What happens to it](#what-happens-to-it) |
 | `beat` | on every beat, or with `every` after that many seconds. The first one is one beat after the start |
 | `every-cell-at-start`, `every-cell` | the same for every cell of the grid |
 | `every-block-at-start`, `every-block` | the same for every object of the level |
@@ -307,13 +307,30 @@ told  message: "open"                       in the script that listens
 | `told` | a script says something with `tell`, or somebody does with `script-tell` |
 | `touched` | something hits the object: which one, where, and how hard, in m/s. One of the two has to be [loose](#letting-things-fall). Both hear it, once for each hit; lying on something is none |
 | `held` | the script is held as a [brush](brush.md#a-script-as-a-brush) |
+| `every-step` | in every step of the level's clock, 120 times in a second |
+| `key`, `taken-over`, `given-back` | see [Keys](#keys) |
 | `after` | the end of a moment in which the script did something. It sees what is new |
 
 Events come from modules, as boxes do. `ScriptWhen` in `Fluint.Layer.Scripts` says which kinds there are, and a module sends news of its own kind with `ILevelScripts.Tell`.
 
-`is-key-held` tells whether somebody holds a key and has [taken over](machines.md#driving-with-keys) the object of the script, or the machine that it belongs to. `when` behind it tells when the key goes down, and with `not` between them when it goes up. A script only looks once in each beat, so give it a small one, such as 0.02.
-
 `joint` reads the angle and the speed of a joint, `set-motor-speed` sets the speed of its motor until Stop, `set-motor-place` lets the motor go to an angle or a place and hold it, and `set-joint-friction` brakes. All three can be said again and again: when nothing changes, nothing happens.
+
+### Keys
+
+What a key does is said in a script. It hears keys as long as somebody has [taken over](machines.md#driving-with-keys) its object, the machine that this belongs to, or something in its group.
+
+| Box | |
+|---|---|
+| `key` | an event with two white outputs: the key `goes_down`, or it `goes_up`. It happens in the very step in which the key does |
+| `key-axis` | two keys as one number: 1, -1, or 0 with none or both. `times` makes a speed or an angle of it |
+| `is-key-held` | whether a key is held now |
+| `taken-over`, `given-back` | events: somebody has clicked it, or has pressed Esc. Keys that are still held go up before `given-back` |
+| `take-over`, `give-back` | the script does it itself: at the start of the level, or when somebody gets into a car. Esc still gives it back |
+| `follow-with-camera` | how far behind and above the camera goes along, and how softly. It counts until something else is taken over. Without it the camera chooses by itself |
+
+To drive, use `every-step`, a `key-axis` for each pair of keys, and `set-motor-speed` or `set-motor-place`. For something that happens once, such as a brake or a jump, use `key`. The name of the key can be a setting: `get:Key` into the input `key`. The line at the top of the view shows the keys of the script, and it finds them by reading the script. A key that is only put together while the script runs works, but it is not in that line.
+
+In the list of boxes all of these are found by "key", "press", "input" or the name of a key, such as "W". Esc, and everything with Cmd or Ctrl, always belong to the editor.
 
 ### Doing something later
 

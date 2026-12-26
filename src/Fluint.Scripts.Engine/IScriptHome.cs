@@ -31,6 +31,9 @@ internal interface IScriptHome
     /// <summary>What a joint does now, or null. Several may ask at once.</summary>
     ScriptJoint? Joint(string name);
 
+    /// <summary>Whether a joint has a motor, without reading what it does. Null when there is no such joint. Several may ask at once.</summary>
+    bool? HasMotor(string name);
+
     /// <summary>Whether a key is held for its object. Several may ask at once.</summary>
     bool IsKeyHeld(Key key);
 
@@ -42,4 +45,10 @@ internal interface IScriptHome
 
     /// <summary>Passes something on to whom it is for. Called when the moment is carried out.</summary>
     void Tell(ScriptSignal signal);
+
+    /// <summary>Takes something over with the keyboard, or with none gives it back. Called when the moment is carried out.</summary>
+    void TakeOver(ScriptBlock block);
+
+    /// <summary>Lets the view go along with something. Called when the moment is carried out.</summary>
+    void Follow(ScriptBlock block, double distance, double height, double soft);
 }

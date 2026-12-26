@@ -12,6 +12,7 @@ using Fluint.Layer;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
+using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Machines;
@@ -118,6 +119,64 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
     {
         ArgumentNullException.ThrowIfNull(document);
         return UsedIn(document).Count > 0;
+    }
+
+    public IReadOnlyList<KeyListener> ListenersIn(LevelDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        // In nearly every level nothing listens, and hundreds of objects can have the same few scripts.
+        return !UsedIn(document).Any(path => Rules(path).Keys.Listens) ? []
+            : [.. document.Objects().SelectMany(entity => ScriptsOn(document, entity).Where(script => Rules(script.Path).Keys.Listens)
+                .Select(script => new KeyListener(document.IdOf(entity), document.NameOf(entity), script.Path, KeyUses.Sorted(Rules(script.Path).Keys.With(script.Settings)))))];
+    }
+
+    public IReadOnlyList<Key>? KeysOf(LevelDocument document, MotionId what)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        List<IEnumerable<Key>> found;
+        if (_runs.TryGetValue(document, out var run))
+        {
+            found = [.. run.ThatHear(what).Where(script => Rules(script.Path).Keys.Listens).Select(script => Rules(script.Path).Keys.With(script.Settings))];
+        }
+        else if (document.Registry.TryGetEntity(what.Object, out var entity) && ListenersIn(document) is { Count: > 0 } listeners)
+        {
+            var all = MachineMembers.Of(document, entity).All(document).Select(document.IdOf).ToHashSet();
+            found = [.. listeners.Where(listener => all.Contains(listener.Object)).Select(listener => listener.Keys)];
+        }
+        else
+        {
+            return null;
+        }
+
+        return found.Count == 0 ? null : KeyUses.Sorted(found.SelectMany(keys => keys));
+    }
+
+    /// <summary>The scripts of an object, and of a copy all that are in it, with the settings that count for them there.</summary>
+    private IEnumerable<(string Path, string Object, PropertyMap Settings)> ScriptsOn(LevelDocument document, Entity entity)
+    {
+        if (document.Registry.TryGet<ObjectScripts>(entity, out var scripts))
+        {
+            foreach (var script in scripts.Items)
+            {
+                yield return (script.Path, "", script.Settings);
+            }
+        }
+
+        if (!document.Registry.Has<PrefabLink>(entity) || document.ContentOf(entity)?.Source is not { } source)
+        {
+            yield break;
+        }
+
+        document.Registry.TryGet<CopySettings>(entity, out var own);
+        foreach (var part in source.Objects())
+        {
+            foreach (var (path, inside, settings) in ScriptsOn(source, part))
+            {
+                var full = inside.Length == 0 ? source.NameOf(part) : $"{source.NameOf(part)}/{inside}";
+                yield return (path, full, (Read(path)?.Variables ?? []).Where(variable => variable.IsSetting)
+                    .Aggregate(settings, (all, variable) => (own.Values[$"{full}/{variable.Name}"] ?? own.Values[variable.Name]) is { } value ? all.With(variable.Name, value) : all));
+            }
+        }
     }
 
     public IReadOnlyList<StageChange> ChangesIn(LevelDocument document)
@@ -241,11 +300,11 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
             {
                 var document = _scripts.Load(path);
                 var program = _scripts.Check(path, document, out var problems);
-                known = new Known(document, problems, program == null ? [] : [.. program.Events.Select(one => one.On).Where(on => on.Length > 0)]);
+                known = new Known(document, problems, program == null ? [] : [.. program.Events.Select(one => one.On).Where(on => on.Length > 0)], program == null ? KeyUses.None : KeyUses.Of(program));
             }
             catch (LevelEditException exception)
             {
-                known = new Known(null, [new ScriptProblem("", exception.Message, exception.Hint)], []);
+                known = new Known(null, [new ScriptProblem("", exception.Message, exception.Hint)], [], KeyUses.None);
             }
 
             _known.Scripts.Add(path, known);
@@ -254,7 +313,7 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
         return known;
     }
 
-    private sealed record Known(ScriptDocument? Document, IReadOnlyList<ScriptProblem> Problems, HashSet<string> Hears);
+    private sealed record Known(ScriptDocument? Document, IReadOnlyList<ScriptProblem> Problems, HashSet<string> Hears, KeyUses Keys);
 
     public void Tell(LevelDocument document, ScriptSignal signal, StableId? to = null)
     {

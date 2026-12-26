@@ -8,15 +8,14 @@
 
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using Fluint.Layer.Ecs;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 
 namespace Fluint.Layer.Machines;
 
 /// <summary>
-///     The keyboard in a level that runs. Somebody takes one thing over, and from then on the keys that they hold act on it: on the joints of its machine that have
-///     <see cref="JointKeys" />, and on scripts that ask for a key. It knows no window: a program presses keys in the same way as a person.
+///     The keyboard in a level that runs. Somebody takes one thing over, and from then on the scripts on it hear the keys that they hold. What a key does is only said in
+///     scripts. It knows no window: a program presses keys in the same way as a person.
 /// </summary>
 /// <remarks>
 ///     <para>Keys count for whole steps. What was held in which step is part of the run (<see cref="LevelMotion.KeyMoments" />), so the same keys in the same steps always give the same result,
@@ -38,7 +37,7 @@ public interface ILevelKeys : IModule
     /// <returns>Whether it is there.</returns>
     bool Take(LevelDocument document, MotionId what);
 
-    /// <summary>Gives it back. Its joints do what the level says again.</summary>
+    /// <summary>Gives it back.</summary>
     void LetGo(LevelDocument document);
 
     /// <summary>Says which keys are held from now on, and forgets what was planned. Can be said again and again; nothing happens when they are the same.</summary>
@@ -52,15 +51,26 @@ public interface ILevelKeys : IModule
     /// <exception cref="LevelEditException">Nothing is taken over.</exception>
     void Press(LevelDocument document, IReadOnlyCollection<Key> keys, double after, double seconds);
 
-    /// <summary>All keys that move joints of the machine of something, by joint and in the order of their lists.</summary>
-    IReadOnlyList<KeyUse> KeysOf(LevelDocument document, MotionId what);
+    /// <summary>Whether a level can have this key. Esc always gives the keyboard back, and what is pressed with Cmd or Ctrl belongs to the program.</summary>
+    static bool IsFree(Key key)
+    {
+        return key is not (Key.Unknown or Key.Escape or Key.LeftControl or Key.RightControl or Key.LeftSuper or Key.RightSuper);
+    }
 }
 
-/// <summary>One key of one joint.</summary>
-public readonly record struct KeyUse(Entity Joint, JointKind Kind, JointKey Key);
+/// <summary>Something is taken over from outside, or given back.</summary>
+/// <param name="What">What is taken over. Null when it is given back.</param>
+public readonly record struct KeyTake(MotionId? What);
 
-/// <summary>What is taken over and which keys are held, from one step on.</summary>
+/// <summary>What somebody outside of the level does with the keyboard, from one step on. What scripts take over is not in it, because they do the same again in the next run.</summary>
 /// <param name="Step">It counts for the steps after this one.</param>
-/// <param name="What">What is taken over, or null.</param>
+/// <param name="Take">What changes about what is taken over, or null when that stays as it is.</param>
 /// <param name="Keys">Those that are held, in the order of their numbers.</param>
-public sealed record KeyMoment(long Step, MotionId? What, ImmutableArray<Key> Keys);
+public sealed record KeyMoment(long Step, KeyTake? Take, ImmutableArray<Key> Keys);
+
+/// <summary>How a script wants the view of whoever drives to go along with something. It changes nothing in the level.</summary>
+/// <param name="What">What it goes along with.</param>
+/// <param name="Distance">How far behind it, in metres.</param>
+/// <param name="Height">How far above its middle, in metres.</param>
+/// <param name="Soft">How many seconds it takes to come behind it when it turns. 0 for at once.</param>
+public readonly record struct MotionCamera(MotionId What, double Distance, double Height, double Soft);

@@ -135,6 +135,13 @@ public sealed record PanelMenuItem(string Id, string Label, string Keys = "", bo
         init;
     }
 
+    /// <summary>Other words that the search of a long menu finds it with, with spaces between them.</summary>
+    public string Words
+    {
+        get;
+        init;
+    } = "";
+
     /// <summary>Whether it has a mark, because it is what is chosen now.</summary>
     public bool IsChosen
     {

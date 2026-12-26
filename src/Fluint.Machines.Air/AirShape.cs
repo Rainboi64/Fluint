@@ -5,6 +5,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
 
@@ -38,7 +39,9 @@ internal sealed record Sheet(Double3 U, Double3 V, double Width, double Height, 
 /// <param name="Area">Without what is covered.</param>
 /// <param name="First">How much more than evenly the push works here when the air comes from the end of <see cref="Sheet.U" />, its beginning, the end of <see cref="Sheet.V" /> and its beginning.</param>
 /// <param name="Open">For each of <see cref="Directions" /> how free the way there is, or null when nothing is near.</param>
-internal readonly record struct Place(int Sheet, Double3 At, Double3 Normal, Double3 Lies, Double3[]? Bent, double Area, (double EndU, double BeginU, double EndV, double BeginV) First, float[]? Open);
+/// <param name="Along">From its middle to its edge along <see cref="Sheet.U" />, only to show it.</param>
+/// <param name="Across">The same along <see cref="Sheet.V" />.</param>
+internal readonly record struct Place(int Sheet, Double3 At, Double3 Normal, Double3 Lies, Double3[]? Bent, double Area, (double EndU, double BeginU, double EndV, double BeginV) First, float[]? Open, Double3 Along, Double3 Across);
 
 /// <inheritdoc cref="IAirShape" />
 internal sealed class AirShape(Sheet[] sheets, Place[] places) : IAirShape
@@ -67,6 +70,17 @@ internal sealed class AirShape(Sheet[] sheets, Place[] places) : IAirShape
         }
 
         return new AirPush(motion.Turned(force * flow.Density), motion.Turned(torque * flow.Density));
+    }
+
+    public void TouchesOn(in AirFlow flow, in RigidMotion motion, Double3 about, Double3 speed, Double3 turning, MotionId what, ICollection<AirTouch> touches)
+    {
+        var back = new RigidMotion(-motion.X, -motion.Y, -motion.Z, motion.W, Double3.Zero);
+        var (center, own, turn) = (motion.Back(about), back.Turned(speed - flow.Wind), back.Turned(turning));
+        foreach (ref readonly var place in places.AsSpan())
+        {
+            var goes = own + Double3.Cross(turn, place.At - center);
+            touches.Add(new AirTouch(what, motion.Moved(place.At), motion.Turned(place.Normal), motion.Turned(place.Along), motion.Turned(place.Across), motion.Turned(PushAt(place, goes) * flow.Density), motion.Turned(-goes)));
+        }
     }
 
     public AirHold HoldOn(in AirFlow flow, in RigidMotion motion, Double3 about, Double3 speed, Double3 turning)

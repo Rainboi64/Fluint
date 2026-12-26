@@ -13,6 +13,7 @@ using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 using Fluint.Scripts.Tests;
 
 namespace Fluint.Editor.Map.Speed;
@@ -52,7 +53,7 @@ internal static class KeyFilm
         lab.Workspace.Current = lab.Document;
         var (runner, input) = (lab.Get<ILevelRunner>(), new ScriptedInput());
         var map = new MapController(lab.Workspace, lab.Get<ILevelEditor>(), lab.Get<ILevelDocuments>(), lab.Get<ISolidTriangulator>(), () => []);
-        map.Followed.Keys = lab.Get<ILevelKeys>();
+        (map.Followed.Keys, map.Followed.Scripts) = (lab.Get<ILevelKeys>(), lab.Get<ILevelScripts>());
         map.Update(input, 0, null, true);
         var view = map.State.FindView(LevelViews.NameOf(LevelView.Perspective))!;
         map.Session.Cameras[view] = Start(lab, from);
@@ -93,7 +94,7 @@ internal static class KeyFilm
             }
 
             var seen = new MapView(LevelView.Perspective, map.Session.Cameras[view], Size);
-            LookPictures.Save(lab, lab.Draw(seen, 1), Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"{i:0000}.png")), pixels => Mark(pixels, lab.Document.Motion.KeysAfter(lab.Document.Motion.Step).Keys));
+            LookPictures.Save(lab, lab.Draw(seen, 1), Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"{i:0000}.png")), pixels => Mark(pixels, lab.Document.Motion.KeysAfter(lab.Document.Motion.Step)));
         }
 
         Console.WriteLine($"{lab.Document.Motion.KeyMoments.Count} times other keys");

@@ -1235,13 +1235,14 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             ImGui.SetKeyboardFocusHere();
         }
 
+        const int NotFound = 5;
         var typed = memory.Search;
         ImGui.SetNextItemWidth(-1);
         var isEntered = ImGui.InputTextWithHint("##search", search, ref typed, LongestText, ImGuiInputTextFlags.EnterReturnsTrue);
         memory.Search = typed;
         var words = typed.Trim();
         IReadOnlyList<PanelMenuItem> found = words.Length == 0 ? items
-            : [.. items.Select(item => (item, rank: RankOf(item, words))).Where(pair => pair.rank < 3).OrderBy(pair => pair.rank).Select(pair => pair.item)];
+            : [.. items.Select(item => (item, rank: RankOf(item, words))).Where(pair => pair.rank < NotFound).OrderBy(pair => pair.rank).Select(pair => pair.item)];
         chosen = isEntered ? found.FirstOrDefault(item => item.IsEnabled)?.Id : null;
         if (isEntered)
         {
@@ -1252,9 +1253,13 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
         static int RankOf(PanelMenuItem item, string words)
         {
-            return item.Label.StartsWith(words, StringComparison.CurrentCultureIgnoreCase) ? 0
-                : item.Label.Contains(words, StringComparison.CurrentCultureIgnoreCase) ? 1
-                : item.Hint?.Contains(words, StringComparison.CurrentCultureIgnoreCase) == true ? 2 : 3;
+            var others = item.Words.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            // Somebody who types the whole of another word for it means it: "press", or "W" for a key.
+            return item.Label.Equals(words, StringComparison.CurrentCultureIgnoreCase) || others.Any(word => word.Equals(words, StringComparison.CurrentCultureIgnoreCase)) ? 0
+                : item.Label.StartsWith(words, StringComparison.CurrentCultureIgnoreCase) ? 1
+                : item.Label.Contains(words, StringComparison.CurrentCultureIgnoreCase) ? 2
+                : others.Any(word => word.StartsWith(words, StringComparison.CurrentCultureIgnoreCase)) ? 3
+                : item.Hint?.Contains(words, StringComparison.CurrentCultureIgnoreCase) == true ? 4 : NotFound;
         }
     }
 
