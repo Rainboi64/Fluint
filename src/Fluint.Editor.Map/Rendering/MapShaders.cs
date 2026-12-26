@@ -161,8 +161,15 @@ internal static class MapShaders
                 }
                 depths = vec2(-from.z, -to.z);
                 // A little closer to the viewer, on the same spot of the screen: a line on a face wins against it.
-                from.xyz *= 1.0 - u_style.y + u_style.w / length(from.xyz);
-                to.xyz *= 1.0 - u_style.y + u_style.w / length(to.xyz);
+                vec2 distances = vec2(length(from.xyz), length(to.xyz));
+                vec2 pulls = vec2(u_style.y);
+                #ifdef LOOK
+                if (u_style.z > 0.0 && line_whole > 0.0) {
+                    pulls = min(pulls, u_style.z / distances);
+                }
+                #endif
+                from.xyz *= 1.0 - pulls.x + u_style.w / distances.x;
+                to.xyz *= 1.0 - pulls.y + u_style.w / distances.y;
             } else {
                 from.z -= u_style.w;
                 to.z -= u_style.w;
@@ -196,7 +203,7 @@ internal static class MapShaders
             }
 
             // Room for the round ends and the soft border.
-            float reach = max(half_width, 0.5) + 1.5;
+            float reach = max(half_width, 0.5) + 0.75;
             vec2 at = point + along * (at_end > 0.5 ? pixels - middle + reach : -middle - reach) + across * side * reach;
             vec4 clip = at_end > 0.5 ? clip_to : clip_from;
             clip.xy = (at / u_screen.xy - 0.5) * vec2(2.0, 2.0 * UP) * clip.w;
@@ -223,7 +230,7 @@ internal static class MapShaders
             mat4 view;
             mat4 projection;
             vec4 u_screen; // width and height in pixels, line width in pixels, near plane (0 in a flat view)
-            vec4 u_style;  // opacity, how far to pull towards the viewer, nothing, how far to push away in metres
+            vec4 u_style;  // opacity, how far to pull towards the viewer, at most so many metres for what belongs to a tree or a copy (0: any), how far to push away in metres
             vec4 u_short;  // short lines fade: from this distance, fully at this one (0: never), gone at this many pixels, whole at this many
             vec4 u_seam;   // seams, see SolidShading: their strength (0: none) and width in parts of that of other lines, pixels per point; 1 when the depth buffer decides what is seen
             #ifdef CUT

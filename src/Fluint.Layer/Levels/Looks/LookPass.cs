@@ -43,7 +43,10 @@ public enum LookDepth
     Behind,
 
     /// <summary>Everything is drawn.</summary>
-    Any
+    Any,
+
+    /// <summary>Everything but what is well behind something. For a pass whose shader decides by itself what can be seen, so that it is not asked about all that is hidden anyway.</summary>
+    Near
 }
 
 /// <summary>Which faces of the level a pass draws.</summary>

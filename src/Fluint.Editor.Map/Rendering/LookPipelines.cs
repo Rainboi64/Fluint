@@ -275,7 +275,7 @@ internal sealed class LookPipelines(IGraphicsFactory factory, bool isCut = false
         return Shared(depth, () => depth switch
         {
             LookDepth.Solid => factory.CreateDepthStencilState(true, true, ComparisonFunction.LessEqual),
-            LookDepth.InFront => factory.CreateDepthStencilState(true, false, ComparisonFunction.LessEqual),
+            LookDepth.InFront or LookDepth.Near => factory.CreateDepthStencilState(true, false, ComparisonFunction.LessEqual),
             LookDepth.Behind => factory.CreateDepthStencilState(true, false, ComparisonFunction.Greater),
             _ => factory.CreateDepthStencilState(false, false, ComparisonFunction.Always)
         });

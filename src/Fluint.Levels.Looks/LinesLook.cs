@@ -36,7 +36,7 @@ public sealed class LinesLook : IViewLook
         if (seen.visible < 1.0) {
             float along = dot(on_line, vec2(-across.y, across.x)) / frame_scale;
             float dash = clamp((2.5 - abs(mod(along, 8.0) - 4.0)) * frame_scale + 0.5, 0.0, 1.0);
-            hidden = (1.0 - seen.visible) * cover((is_seam ? 0.6 : 0.8) * frame_scale) * dash * (is_seam ? 0.24 : 0.42) * mix(0.6, 1.0, nearness(depth)) * strength * (whole > 0.0 ? 1.0 - farness(depth) : 1.0);
+            hidden = (1.0 - seen.visible) * cover((is_seam ? 0.6 : 0.8) * frame_scale) * dash * (is_seam ? 0.24 : 0.42) * mix(0.6, 1.0, nearness(depth)) * strength * (1.0 - far);
         }
 
         """;
@@ -63,16 +63,22 @@ public sealed class LinesLook : IViewLook
         });
         frame.DrawLines(new LinePass
         {
-            Name = "edges", Into = [ink], Inputs = [seen, wholes], Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.8f, WithSeams = true, Fading = frame.IsInside ? null : new LineFading(4, 14),
+            Name = "edges", Into = [ink], Inputs = [seen, wholes], Test = frame.ShowsHidden ? LookDepth.Any : LookDepth.Near, Blend = LookBlend.Most, Width = 1.8f, WithSeams = true, Fading = frame.IsInside ? null : new LineFading(4, 14),
             Functions = Drawing.OfLines + Drawing.Nearness + Far,
-            Shader = "Sight seen = sight(input0);\n" + (frame.ShowsHidden ? Hidden : "const float hidden = 0.0;\n") + """
+            Shader = """
+                     // Inside of something that counts as a whole nearly nothing is left of a line, so there it is enough to know whether it is hidden.
+                     bool is_inside = false;
+                     float far = whole > 0.0 ? farness(depth) : 0.0;
+                     if (far > 0.0) {
+                         vec2 middle = on_line / 4.0;
+                         is_inside = texelFetch(input1, ivec2(middle + across * 1.5), 0).x == whole && texelFetch(input1, ivec2(middle - across * 1.5), 0).x == whole;
+                     }
+                     Sight seen = is_inside && far >= 1.0 ? Sight(sight_at(input0, 0.0).x, 0.0) : sight(input0);
+
+                     """ + (frame.ShowsHidden ? Hidden : "const float hidden = 0.0;\n") + """
                      float weight = is_seam ? 0.0 : seen.outline;
                      float ink = cover((is_seam ? 0.6 : mix(0.9, 1.7, weight)) * frame_scale) * (is_seam ? 0.42 : mix(0.6, 1.0, weight)) * mix(0.5, 1.0, nearness(depth)) * strength * seen.visible;
-                     if (whole > 0.0) {
-                         vec2 middle = on_line / 4.0;
-                         bool is_inside = texelFetch(input1, ivec2(middle + across * 1.5), 0).x == whole && texelFetch(input1, ivec2(middle - across * 1.5), 0).x == whole;
-                         ink *= mix(1.0, is_inside ? 0.12 : 0.4, farness(depth));
-                     }
+                     ink *= mix(1.0, is_inside ? 0.12 : 0.4, far);
                      out_color = max(vec4(mix(color, theme_text, 0.35 * weight) * ink, ink), vec4(mix(color, theme_text, 0.2) * hidden, hidden));
                      """
         });

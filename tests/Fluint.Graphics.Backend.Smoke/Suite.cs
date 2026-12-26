@@ -219,6 +219,7 @@ internal sealed class Suite
         Check("clearing depth lets a farther surface draw again", DepthClearReallyClears);
         Check("depth test can be switched off", DepthTestCanBeDisabled);
         Check("several samples: edges are smooth, drawing goes on after reading", SeveralSamples);
+        Check("a clear holds until somebody draws there, and forgetting the samples keeps the average", ClearsWaitAndSamplesAreForgotten);
         Check("texture: first data row is sampled at v = 0", TextureOrientation);
         Check("picture files are read with their colours, transparency and orientation", PictureFiles);
         Check("a damaged picture file gives the checkerboard", DamagedPictureFile);
@@ -599,6 +600,43 @@ internal sealed class Suite
         Expect(pixels, 50, 40, 0, 255, 0, 255, "behind");
         Expect(pixels, 32, 40, 128, 128, 0, 255, "one half each");
         Expect(pixels, 50, 16, 0, 128, 0, 255, "half covered from below");
+    }
+
+    private void ClearsWaitAndSamplesAreForgotten()
+    {
+        using var smooth = _factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, false, true, false);
+        using var test = _factory.CreateDepthStencilState(true, true, ComparisonFunction.Less);
+        using var scene = new FlatScene(_factory, _viewport, null, test, smooth);
+        using var near = _factory.CreateVertexBuffer(Quad(-1, -1, 1f / 64, 1, 0.25f));
+        using var target = _factory.CreateSwapchain(new SwapChainDescriptor(Size, Size, false, false, SwapEffect.Discard, samples: 4));
+        using var other = _factory.CreateSwapchain(new SwapChainDescriptor(Size, Size, false, false, SwapEffect.Discard));
+
+        // Twice: what was forgotten is cleared again in the second picture.
+        for (var i = 0; i < 2; i++)
+        {
+            var list = _factory.CreateCommandList();
+            list.Begin("Clears", scene.Pipeline);
+            list.SetRenderTarget(target.TextureView, target.DepthStencilView);
+            list.ClearRenderTarget(target.TextureView, new Color4(0, 0, 1, 1));
+            list.ClearDepthStencil(target.DepthStencilView, 1, 0);
+            list.SetRenderTarget(other.TextureView, other.DepthStencilView);
+            list.ClearRenderTarget(other.TextureView, new Color4(0, 1, 0, 1));
+            list.SetRenderTarget(target.TextureView, target.DepthStencilView);
+            list.SetConstantBuffer(scene.Constants, 0);
+            list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 1));
+            list.SetVertexBuffer(near);
+            list.Draw(6);
+            list.Forget(target.TextureView);
+            list.Forget(target.DepthStencilView);
+            list.End();
+            list.Submit();
+            EndFrame();
+            var pixels = Read(target);
+            Expect(pixels, 10, 32, 255, 0, 0, 255, "drawn over the clear");
+            Expect(pixels, 50, 32, 0, 0, 255, 255, "cleared before something else was drawn into");
+            Expect(pixels, 32, 32, 128, 0, 128, 255, "the average");
+            Expect(Read(other), 32, 32, 0, 255, 0, 255, "cleared and never drawn into");
+        }
     }
 
     private void TextureOrientation()

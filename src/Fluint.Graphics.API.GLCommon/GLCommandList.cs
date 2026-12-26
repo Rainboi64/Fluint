@@ -178,6 +178,9 @@ public sealed class GLCommandList : CommandRecorder
                 ClearColor(in command);
                 break;
 
+            case CommandType.Forget:
+                break; // OpenGL 3.3 cannot be told.
+
             case CommandType.ClearDepthStencil:
                 ClearDepth(in command);
                 break;

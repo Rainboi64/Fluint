@@ -261,6 +261,10 @@ public sealed class ExplicitCommandList : CommandRecorder
                 _device.ClearDepth((ExplicitTextureView)command.Target, command.X, (byte)command.A);
                 break;
 
+            case CommandType.Forget:
+                _device.Forget((ExplicitTextureView)command.Target);
+                break;
+
             case CommandType.Draw:
                 if (IsDrawable(command.A))
                 {

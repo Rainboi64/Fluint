@@ -936,8 +936,9 @@ internal sealed class MapRenderer : IDisposable
         bool Run(IReadOnlyList<LookStep> wanted, Part part)
         {
             var (hasGround, isSolid) = (false, false);
-            foreach (var step in wanted)
+            for (var i = 0; i < wanted.Count; i++)
             {
+                var step = wanted[i];
                 if (step.Pass is not (null or LinePass { Shader: null }) && ViewFrame.IsInPicture(step.Pass))
                 {
                     Ink();
@@ -969,6 +970,12 @@ internal sealed class MapRenderer : IDisposable
                     case { Pass: ScreenPass pass }:
                         Screen(pass);
                         break;
+                }
+
+                // Of a smooth target its average is enough for whoever reads it, as soon as nobody draws into it any more.
+                foreach (var into in (step.Pass?.Into ?? []).Cast<LookTarget>().Where(into => into.IsSmooth && !wanted.Skip(i + 1).Any(later => later.Pass?.Into.Contains(into) == true)))
+                {
+                    _commands.Forget(target.Of(_factory, into).Color!);
                 }
             }
 
@@ -1255,9 +1262,12 @@ internal sealed class MapRenderer : IDisposable
             var own = constants;
             own.Screen.Z *= pass.Width;
             var isPulled = pass.Test is LookDepth.InFront or LookDepth.Solid;
-            own.Style = new Vector4(pass.Opacity, isPulled && !view.IsFlat ? Pull : 0, 0, isPulled && view.IsFlat ? -2 * view.Camera.Zoom : 0);
+            // What is only nearly in front may be on a face that somebody looks along, so it gets a lot of room there. A tree has too many lines for that,
+            // and no large faces.
+            var isNear = pass.Test == LookDepth.Near;
+            own.Style = new Vector4(pass.Opacity, view.IsFlat ? 0 : isNear ? 0.05f : isPulled ? Pull : 0, isNear ? 0.35f : 0, !view.IsFlat ? 0 : isNear ? -24 * view.Camera.Zoom : isPulled ? -2 * view.Camera.Zoom : 0);
             own.Short = ShortFor(pass.Fading, pass.Width);
-            own.Seam = new Vector4(pass.WithSeams ? 1 : 0, 1, scale, pass.Test == LookDepth.Any ? 0 : 1); // Its shader says how they look.
+            own.Seam = new Vector4(pass.WithSeams ? 1 : 0, 1, scale, pass.Test is LookDepth.Any or LookDepth.Near ? 0 : 1); // Its shader says how they look.
             begin(set.Hand);
             _commands.SetConstantBuffer(_lineConstants, 0);
             _commands.UpdateConstantBuffer(_lineConstants, in own);
@@ -1375,7 +1385,9 @@ internal sealed class MapRenderer : IDisposable
         {
             if (waiting.Count > 0)
             {
-                Lay(DrawInk(), null, _laid);
+                var ink = DrawInk();
+                _commands.Forget(ink);
+                Lay(ink, null, _laid);
             }
         }
 
@@ -1385,10 +1397,18 @@ internal sealed class MapRenderer : IDisposable
             if (!isSmooth)
             {
                 Ink();
+                _commands.Forget(picture.DepthStencilView);
                 return;
             }
 
+            _commands.Forget(picture.TextureView);
             var ink = waiting.Count > 0 ? DrawInk() : null;
+            if (ink != null)
+            {
+                _commands.Forget(ink);
+            }
+
+            _commands.Forget(picture.DepthStencilView);
             Lay(picture.TextureView, ink, ink == null ? _copied : _joined, true);
         }
 
@@ -1556,7 +1576,7 @@ internal sealed class MapRenderer : IDisposable
 
     private static SwapChainDescriptor Describe(int width, int height, int samples = 1)
     {
-        return new SwapChainDescriptor(width, height, true, false, SwapEffect.Discard, samples: samples);
+        return new SwapChainDescriptor(width, height, true, false, SwapEffect.Discard, depthStencilFormat: Format.D32Float, samples: samples);
     }
 
     /// <summary>What a look draws: the level, or what the person is inside of.</summary>

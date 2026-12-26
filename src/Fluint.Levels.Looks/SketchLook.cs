@@ -37,10 +37,10 @@ public sealed class SketchLook : IViewLook
             ivec2 last = ivec2(frame_size) - 1;
             nearest = ivec2(at);
             float depth = texelFetch(input0, nearest, 0).x;
-            for (int i = 0; i < 12; i++) {
-                // Eight a little away, and four beside it, for what is so narrow that it is between those.
-                int one = i < 8 ? i + i / 4 : (i - 8) * 2 + 1;
-                vec2 away = (vec2(float(one % 3), float(one / 3)) - 1.0) * (i >= 8 ? 1.0 : one % 2 == 0 ? 1.8 : 2.5);
+            for (int i = 0; i < 16; i++) {
+                // Eight as far away as a line that wavers can be from its place, and eight between, for what is narrower than that.
+                int one = i < 8 ? i + i / 4 : (i % 4) * 2 + 1;
+                vec2 away = (vec2(float(one % 3), float(one / 3)) - 1.0) * (i >= 12 ? 2.0 : i >= 8 ? 1.0 : one % 2 == 0 ? 2.5 : 3.5);
                 ivec2 there = clamp(ivec2(at + away * frame_scale), ivec2(0), last);
                 float other = texelFetch(input0, there, 0).x;
                 if (other > 0.0 && (other < depth || depth <= 0.0)) {
@@ -74,7 +74,7 @@ public sealed class SketchLook : IViewLook
         Vector4[] values = [new Vector4(Strength, 0, 0, 0)];
         frame.DrawLines(new LinePass
         {
-            Name = "edges", Into = [ink], Inputs = [seen], Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.8f, WithSeams = true, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines,
+            Name = "edges", Into = [ink], Inputs = [seen], Test = LookDepth.Near, Blend = LookBlend.Most, Width = 1.8f, WithSeams = true, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines,
             Values = values,
             Shader = """
                      Sight seen = sight(input0);
@@ -96,6 +96,15 @@ public sealed class SketchLook : IViewLook
         {
             Name = "by hand", Inputs = [seen, colors, ink, dense], Blend = LookBlend.Mix, Functions = Hand + Drawing.Density, Values = values,
             Shader = """
+                     // Most of a view is the middle of a face. No line is near there, so nothing wavers.
+                     if (texture(input3, place).r <= 0.0) {
+                         vec4 even = texelFetch(input1, ivec2(pixel), 0);
+                         if (even.a <= 0.0) {
+                             discard;
+                         }
+                         out_color = vec4(mix(theme_pane, even.rgb / even.a, 0.85), even.a);
+                         return;
+                     }
                      ivec2 nearest;
                      Surface there = around(pixel, nearest);
                      if (there.depth >= nothing) {

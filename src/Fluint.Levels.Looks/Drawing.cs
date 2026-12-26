@@ -29,20 +29,23 @@ internal static class Drawing
             float outline;
         };
 
-        // Four pixels around a place, as in a soft picture. Faces are not exact, and a line on a face is not behind it.
-        vec2 sight_at(sampler2D seen, vec2 at)
+        // Two pixels beside each other, in the row or column of this pixel that goes across the line, so far from the line. What is between them changes
+        // evenly. Faces are not exact, and a line on a face is not behind it.
+        vec2 sight_at(sampler2D seen, float away)
         {
+            bool is_flat = abs(across.y) > abs(across.x);
+            float at = (is_flat ? on_line.y - across.x / across.y * (pixel.x - on_line.x) : on_line.x - across.y / across.x * (pixel.y - on_line.y)) + away * (is_flat ? sign(across.y) : sign(across.x)) - 0.5;
+            // Of a line that is only a dot there is nothing to see of what changes evenly along it, and a forest has very many of them.
+            bool is_dot = v_span.y - v_span.x < 6.0 * frame_scale;
+            float first = is_dot ? floor(at + 0.5) : floor(at);
             float one = metres(depth);
             float slack = one * 0.8 + 0.0005 + abs(depth) * 0.00002;
-            ivec2 corner = ivec2(floor(at - 0.5));
-            vec2 t = at - 0.5 - vec2(corner);
             vec2 result = vec2(0.0);
-            for (int i = 0; i < 4; i++) {
-                ivec2 away = ivec2(i % 2, i / 2);
-                Surface there = surface_at(seen, corner + away);
-                float gap = dot(there.normal, point - there.point);
-                float weight = (away.x == 1 ? t.x : 1.0 - t.x) * (away.y == 1 ? t.y : 1.0 - t.y);
-                result += weight * vec2(smoothstep(-2.0 * slack, -slack, gap), smoothstep(1.5, 14.0, gap / one / frame_scale));
+            for (int i = 0; i < (is_dot ? 1 : 2); i++) {
+                int there = int(first) + i;
+                Surface surface = surface_at(seen, is_flat ? ivec2(int(pixel.x), there) : ivec2(there, int(pixel.y)));
+                float gap = dot(surface.normal, point - surface.point);
+                result += (is_dot ? 1.0 : i == 1 ? at - first : 1.0 - at + first) * vec2(smoothstep(-2.0 * slack, -slack, gap), smoothstep(1.5, 14.0, gap / one / frame_scale));
             }
             return result;
         }
@@ -50,15 +53,19 @@ internal static class Drawing
         // An edge right behind an outline is hidden at its own place, although one of its sides may look past the outline.
         Sight sight(sampler2D seen)
         {
-            vec2 left = sight_at(seen, on_line + across * 1.3);
-            vec2 right = sight_at(seen, on_line - across * 1.3);
+            float visible = sight_at(seen, 0.0).x;
+            if (visible <= 0.0) {
+                return Sight(0.0, 0.0);
+            }
+            vec2 left = sight_at(seen, 1.3);
+            vec2 right = sight_at(seen, -1.3);
             float result = max(left.y, right.y);
-            if (result > 0.0) {
+            if (result > 0.0 && v_span.y - v_span.x > 8.0 * frame_scale) {
                 // Something narrow has an outline on both sides, and two strong ones would be all that is left of it.
-                float narrow = min(max(left.y, sight_at(seen, on_line + across * 3.5 * frame_scale).y), max(right.y, sight_at(seen, on_line - across * 3.5 * frame_scale).y));
+                float narrow = min(max(left.y, sight_at(seen, 3.5 * frame_scale).y), max(right.y, sight_at(seen, -3.5 * frame_scale).y));
                 result *= 1.0 - 0.85 * narrow;
             }
-            return Sight(sight_at(seen, on_line).x * max(left.x, right.x), result);
+            return Sight(visible * max(left.x, right.x), result);
         }
 
         """;
@@ -140,7 +147,7 @@ internal static class Drawing
                      for (int i = 0; i < 16; i++) {
                          sum += texture(input0, place + (vec2(i % 4, i / 4) - 1.5) * 2.0 / frame_size).a;
                      }
-                     out_color = vec4(sum / 16.0);
+                     out_color = vec4(sum > 0.0 ? max(sum / 16.0, 1.0 / 255.0) : 0.0); // Not 0 where there is anything.
                      """
         };
     }

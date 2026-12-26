@@ -5,6 +5,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
@@ -77,6 +78,10 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
     private Color4?[] _pendingColorClears = [null];
     private DepthClear? _pendingDepthClear;
     private ExplicitTextureView _depth;
+
+    // What was cleared and not drawn into yet, nor read. Drawing into it begins with the clear, which costs nothing then.
+    private readonly Dictionary<ExplicitTextureView, (Color4? Color, DepthClear? Depth)> _waitingClears = [];
+    private readonly HashSet<ExplicitTextureView> _forgotten = [];
 
     protected ExplicitDevice(ModulePacket packet) : base(packet)
     {
@@ -304,7 +309,7 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
             return;
         }
 
-        FinishPasses();
+        LeavePass();
 
         var samples = colors.Length > 0 ? colors[0].Samples : depth?.Samples ?? 1;
         if (Array.Exists(colors, color => color.Samples != samples) || (depth != null && depth.Samples != samples))
@@ -316,6 +321,34 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
         _depth = depth;
         _pendingColorClears = new Color4?[IsWindowTarget ? 1 : colors.Length];
         _pendingDepthClear = null;
+        for (var i = 0; i < colors.Length; i++)
+        {
+            if (_waitingClears.Remove(colors[i], out var clear))
+            {
+                _pendingColorClears[i] = clear.Color;
+            }
+        }
+
+        if (depth != null && _waitingClears.Remove(depth, out var depthClear))
+        {
+            _pendingDepthClear = depthClear.Depth;
+        }
+    }
+
+    internal void Forget(ExplicitTextureView view)
+    {
+        if (view != null && (view == _depth || Array.IndexOf(_colors, view) >= 0))
+        {
+            _forgotten.Add(view);
+        }
+    }
+
+    /// <summary>
+    ///     Whether nobody needs what is in this target when the pass has ended.
+    /// </summary>
+    protected bool IsForgotten(ExplicitTextureView view)
+    {
+        return _forgotten.Contains(view);
     }
 
     private bool IsWindowTarget => _colors.Length == 0 && _depth == null;
@@ -328,10 +361,8 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
 
         if (index < 0)
         {
-            // Not something the current pass draws into: a pass of its own that does nothing but start.
-            ClosePass();
-            BeginPass(new PassDescription([view], [color], null, null));
-            EndPass();
+            // Not something the current pass draws into.
+            _waitingClears[view] = (color, null);
             return;
         }
 
@@ -345,9 +376,7 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
 
         if (view != null && view != _depth)
         {
-            ClosePass();
-            BeginPass(new PassDescription([], [], view, new DepthClear(depth, stencil)));
-            EndPass();
+            _waitingClears[view] = (null, new DepthClear(depth, stencil));
             return;
         }
 
@@ -406,6 +435,42 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
             IsPassOpen = false;
             EndPass();
         }
+
+        _forgotten.Clear();
+    }
+
+    /// <summary>
+    ///     Ends the open pass. Clears that no draw followed wait until somebody needs what they clear.
+    /// </summary>
+    private void LeavePass()
+    {
+        if (IsWindowTarget)
+        {
+            if (!IsPassOpen && _pendingColorClears[0] != null)
+            {
+                OpenPass();
+            }
+        }
+        else if (!IsPassOpen)
+        {
+            for (var i = 0; i < _colors.Length; i++)
+            {
+                if (_pendingColorClears[i] is { } color)
+                {
+                    _waitingClears[_colors[i]] = (color, null);
+                }
+            }
+
+            if (_pendingDepthClear is { } depth)
+            {
+                _waitingClears[_depth] = (null, depth);
+            }
+
+            Array.Clear(_pendingColorClears);
+            _pendingDepthClear = null;
+        }
+
+        ClosePass();
     }
 
     /// <summary>
@@ -413,12 +478,21 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
     /// </summary>
     protected internal void FinishPasses()
     {
-        if (!IsPassOpen && (_pendingDepthClear != null || Array.Exists(_pendingColorClears, clear => clear != null)))
+        LeavePass();
+        while (_waitingClears.Count > 0)
         {
-            OpenPass();
+            ClearNow(_waitingClears.Keys.First());
         }
+    }
 
-        ClosePass();
+    // A pass that does nothing but start. None may be open.
+    private void ClearNow(ExplicitTextureView view)
+    {
+        if (_waitingClears.Remove(view, out var clear))
+        {
+            BeginPass(clear.Color is { } color ? new PassDescription([view], [color], null, null) : new PassDescription([], [], view, clear.Depth));
+            EndPass();
+        }
     }
 
     /// <summary>
@@ -428,12 +502,14 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
     {
         Array.Clear(_pendingColorClears);
         _pendingDepthClear = null;
+        _waitingClears.Clear();
         ClosePass();
     }
 
     protected internal override void ForgetView(BackendTextureView view)
     {
         base.ForgetView(view);
+        _waitingClears.Remove((ExplicitTextureView)view);
 
         if (_depth == view || Array.IndexOf(_colors, view) >= 0)
         {
@@ -479,6 +555,12 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
             {
                 throw new EngineApiException(BackendName,
                     $"pass '{state.PassName}': the texture in slot {slot} is also the render target");
+            }
+
+            if (_waitingClears.ContainsKey(view))
+            {
+                ClosePass();
+                ClearNow(view);
             }
 
             if (NeedsTransitionForSampling(view))

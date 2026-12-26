@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
@@ -37,6 +38,21 @@ internal sealed class MapPainter(ICanvas canvas, MapView view) : IMapPainter
     public void Line(Vector2 from, Vector2 to, CanvasColor color, float width = 1.5f)
     {
         canvas.Line(from, to, color, width);
+    }
+
+    public void Curve(Vector2 from, Vector2 towards, Vector2 comingFrom, Vector2 to, CanvasColor color, float width = 1.5f)
+    {
+        canvas.Curve(from, towards, comingFrom, to, color, width);
+    }
+
+    public void Circle(Vector2 center, float radius, CanvasColor color, float width = 1.5f)
+    {
+        canvas.Circle(center, radius, color, width);
+    }
+
+    public void Area(ReadOnlySpan<Vector2> corners, CanvasColor color)
+    {
+        canvas.Area(corners, color);
     }
 
     public void Rectangle(Vector2 from, Vector2 to, CanvasColor color, bool dashed = false)

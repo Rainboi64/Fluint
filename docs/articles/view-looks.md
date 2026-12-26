@@ -184,6 +184,7 @@ It is in the list as soon as its module is there. With `--hotswap` a module can 
 | `DrawLines` | all edges, as wide as you say |
 | `DrawScreen` | every pixel once, usually from what other passes have drawn |
 | `Target`, `DepthTarget` | pictures of its own for `Into`, `Inputs` and `Depth` |
+| `SmoothTarget` | the same with four samples in every pixel, for colours of faces with smooth edges. Whoever reads it gets the average. Numbers such as depths belong into a `Target`, because the average of two depths is a place where nothing is |
 | `DrawGround` | the grid on the ground, for a look that wants something over it |
 
 A shader is the inside of one GLSL function that sets `out_color`. What it can use, such as `color`, `normal`, `depth`, `light()` and
@@ -214,6 +215,8 @@ Rules:
 - **Take colours from the theme**: `theme_pane`, `theme_text` and so on, or `frame.ColorOf`.
 - **Draw the faces as seldom as you can.** Every `DrawFaces` and `DrawLines` goes through all that the view sees. Copies and living things
   stay cheap by themselves.
+- **Ask only about lines that may be seen.** A pass whose shader looks by itself whether a line is hidden takes `Test = LookDepth.Near`. Then the
+  graphics card leaves out what is well behind something. `LookDepth.Any` is for looks that show hidden lines.
 - **Give lines a `Fading`** when all edges are drawn. Lines that are short on the screen are then not even sent to the graphics card.
 - **Only read `frame.Time` if something moves.** A view whose picture stays the same is not drawn again, and one that asked for the time
   always is.
@@ -236,6 +239,26 @@ in another way:
 | peels off layer after layer until nothing is left | always four layers. An edge behind more than that is as faint as one behind four |
 | draws the edges of every layer | draws every edge once, and counts how many layers are in front of it |
 | moves the lookups by noise that belongs to the screen, so that the wavering stays where it is while the picture moves under it | the noise belongs to the points of the level. It is still when the camera is still, and goes along with the walls when it moves. Its waves are about equally long on the screen at any distance |
+
+### Smooth lines
+
+A line on a screen is easily a stair, or it flickers when the camera turns. These things keep it quiet:
+
+- **Every line is calculated, not filled in.** The shader knows both ends of the line on the screen. A pixel asks how far away the line is and takes as much of
+  it as it covers, with a soft border of 1.3 pixels. So a line is equally wide in every direction, has round ends, and joins the next one without a gap. After
+  Nicolas P. Rougier, *Shader-Based Antialiased, Dashed, Stroked Polylines* (JCGT 2013), and Matt DesLauriers, *Drawing Lines is Hard*. `cover(width)` does it for a look
+  of your own.
+- **What is thinner than a pixel is not drawn thinner but weaker.** It never breaks into dots.
+- **Where lines meet or lie on each other the strongest counts**, and they are not added. A corner has no knot, and the edge between two blocks that touch is one line. For this,
+  the lines of the editor (selection, handles in the level, outlines) are drawn into a picture of their own, which is then laid over the view.
+- **Whether a line is hidden changes softly.** It is asked at the place of the line and on both of its sides, and each time between two pixels.
+- **An outline is stronger than an inner edge**, and one goes over into the other. Something narrow, such as the bar of a railing, has two outlines beside each other. Those are weaker, so the
+  bar is not one thick stroke.
+- **The grid on the ground is one square.** Each of its pixels calculates how far the next lines are. Where they would come closer together than about four pixels they fade, so there is no pattern at the
+  horizon. After Ben Golus, *The Best Darn Grid Shader (Yet)* (2023).
+- **Faces have four samples in every pixel** in every look. The graphics card averages them. Metal, Vulkan, OpenGL and the page in the browser all can.
+- **What is drawn over the views** (handles, measures, joint marks, the wheel) has a soft border of one pixel, not one point, so it is as sharp as the text on a sharp screen. Circles have as many sides as
+  their size needs.
 
 A large level has more edges than the screen has pixels. Lines does three things about it: edges shorter than a few points are left out;
 of a tree or a copy that is far away the inside fades, and it gets a line around it instead; and where lines are still close together,

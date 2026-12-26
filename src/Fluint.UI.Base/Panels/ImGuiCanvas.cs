@@ -49,6 +49,7 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
     {
         if (IsNear(from) && IsNear(towards) && IsNear(comingFrom) && IsNear(to))
         {
+            Soften();
             list.AddBezierCubic(Place(from), Place(towards), Place(comingFrom), Place(to), Color(color), width);
         }
     }
@@ -69,7 +70,23 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
         {
             // ImGui adds half a point to a line, which would put it beside the handles and the picture of the level.
             var half = new Native(0.5f, 0.5f);
+            Soften();
             list.AddLine(Place(from) - half, Place(to) - half, Color(color), width);
+            // Round ends, so that two lines that meet have no notch between them. One that can be looked through would show them twice.
+            if (width * Scale.X >= 2.5f && color.Opacity >= 1)
+            {
+                list.AddCircleFilled(Place(from), width / 2, Color(color), SidesOf(width / 2));
+                list.AddCircleFilled(Place(to), width / 2, Color(color), SidesOf(width / 2));
+            }
+        }
+    }
+
+    public void Circle(Vector2 center, float radius, CanvasColor color, float width = 1.5f)
+    {
+        if (IsNear(center) && radius is > 0 and < 1e5f)
+        {
+            Soften();
+            list.AddCircle(Place(center), radius, Color(color), SidesOf(radius), width);
         }
     }
 
@@ -107,6 +124,7 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
 
     public void Triangle(Vector2 a, Vector2 b, Vector2 c, CanvasColor color)
     {
+        Soften();
         list.AddTriangleFilled(Place(a), Place(b), Place(c), Color(color));
     }
 
@@ -125,6 +143,7 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
             list.PathLineTo(Place(corners[twice >= 0 ? i : corners.Length - 1 - i]));
         }
 
+        Soften();
         list.PathFillConvex(Color(color));
     }
 
@@ -132,10 +151,11 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
     {
         var (at, radius) = (Place(center), isHot ? 6.5f : 4.5f);
         var (front, back) = (Color(isHot ? ThemeColor.Hovered : color), Color(ThemeColor.Backdrop, 0.9f));
+        Soften();
         if (round)
         {
-            list.AddCircleFilled(at, radius + 1.5f, back, 20);
-            list.AddCircleFilled(at, radius, front, 20);
+            list.AddCircleFilled(at, radius + 1.5f, back, SidesOf(radius + 1.5f));
+            list.AddCircleFilled(at, radius, front, SidesOf(radius));
             return;
         }
 
@@ -160,9 +180,10 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
     {
         // ImGui rounds a rectangle a point less than it could, so a small round thing would look square.
         var extent = to - from;
+        Soften();
         if (rounding > 0 && Math.Abs(extent.X - extent.Y) < 0.01f && rounding >= extent.X / 2 - 0.01f)
         {
-            list.AddCircleFilled(Place((from + to) / 2), extent.X / 2, Color(color, opacity));
+            list.AddCircleFilled(Place((from + to) / 2), extent.X / 2, Color(color, opacity), SidesOf(extent.X / 2));
             return;
         }
 
@@ -206,6 +227,18 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
     {
         var (top, bottom) = isUpsideDown() ? (1f, 0f) : (0f, 1f);
         list.AddImage(picture.Id, Place(from), Place(to), new Native(0, top), new Native(1, bottom));
+    }
+
+    // The soft border of what is drawn is one pixel wide and not one point, which on a sharp screen is two or three pixels and looks blurred.
+    private void Soften()
+    {
+        list._FringeScale = 1 / Math.Max(Scale.X, 1);
+    }
+
+    // So many that no side is further than a tenth of a pixel from the circle.
+    private int SidesOf(float radius)
+    {
+        return Math.Clamp((int)MathF.Ceiling(MathF.PI / MathF.Acos(1 - Math.Min(0.1f / Math.Max(radius * Scale.X, 0.2f), 0.5f))), 8, 256);
     }
 
     // Along the edge of the window: whole pixels, never two half ones.

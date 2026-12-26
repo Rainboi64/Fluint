@@ -26,13 +26,13 @@ internal sealed record LookTarget(string Name, Format? Format, float Part, bool 
     public static readonly LookTarget Picture = new("", null, 1);
 
     /// <summary>The depth buffer for what is not smooth in a view with a picture that is.</summary>
-    public static readonly LookTarget PlainDepth = new("depth of what is not smooth", Fluint.Layer.Graphics.API.Format.D24UnormS8UInt, 1);
+    public static readonly LookTarget PlainDepth = new("depth of what is not smooth", Fluint.Layer.Graphics.API.Format.D32Float, 1);
 
     /// <summary>What the lines of the editor are drawn into before they are laid over the picture.</summary>
     public static readonly LookTarget Ink = new("ink of the editor", Fluint.Layer.Graphics.API.Format.R8G8B8A8UNorm, 1);
 
     /// <summary>Whether only its depth is used.</summary>
-    public bool IsDepth => Format is Fluint.Layer.Graphics.API.Format.D24UnormS8UInt;
+    public bool IsDepth => Format is Fluint.Layer.Graphics.API.Format.D32Float;
 }
 
 /// <summary>Writes down what a look wants.</summary>
@@ -115,7 +115,7 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
     public ILookTarget DepthTarget(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return new LookTarget(name, Format.D24UnormS8UInt, 1);
+        return new LookTarget(name, Format.D32Float, 1);
     }
 
     public void Clear(ILookTarget target)
