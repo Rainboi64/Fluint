@@ -23,7 +23,8 @@ internal readonly record struct SmokePoint(Fluint.Layer.Mathematics.Vector3 At, 
 /// <remarks>
 ///     Each place with a push across the air has a swirl of the strength that belongs to that push (Kutta and Joukowski: push = thickness of the air x speed x swirl x width),
 ///     which goes on behind both of its ends, as behind the ends of a wing. Each place with a push along the air sends out as much as belongs to that (drag / (thickness x
-///     speed)), which is what the calm air behind it does from far away. Where air tears off there are swirls in reality, and here there are none.
+///     speed)), which is what the calm air behind it does from far away. Blades that turn about the wind do both on average over a turn. Where air tears off there are swirls
+///     in reality, and here there are none.
 /// </remarks>
 internal sealed class SmokeLines
 {
@@ -34,8 +35,11 @@ internal sealed class SmokeLines
     // More would take longer than a picture may. The strongest are enough.
     private const int MostPlaces = 48;
 
-    // What goes past so much faster or slower than the rest, in parts of that, turns by itself. The blades of a propeller are left out.
+    // What goes past so much faster or slower than the rest, in parts of that, turns by itself.
     private const float SameWay = 0.6f;
+
+    // Blades that turn in the wind are smeared over so many rings with so many places each. Otherwise the smoke would jump with every blade.
+    private const int Rings = 3, OnRing = 8;
 
     private readonly List<Swirl> _swirls = [];
 
@@ -100,15 +104,23 @@ internal sealed class SmokeLines
             (least, most) = (Vector3.Min(least, middle - half), Vector3.Max(most, middle + half));
         }
 
-        if (_swirls.Count == 0)
-        {
-            return;
-        }
-
         if (_swirls.Count > MostPlaces)
         {
             _swirls.Sort((a, b) => (b.Source + Math.Abs(b.Strength)).CompareTo(a.Source + Math.Abs(a.Strength)));
             _swirls.RemoveRange(MostPlaces, _swirls.Count - MostPlaces);
+        }
+
+        var (hub, radius) = AddTurning(touches, mean, along, density);
+        if (radius > 0)
+        {
+            var middle = new Vector3(Vector3.Dot(hub, along), Vector3.Dot(hub, up), Vector3.Dot(hub, side));
+            var half = new Vector3(0, radius, radius);
+            (least, most) = (Vector3.Min(least, middle - half), Vector3.Max(most, middle + half));
+        }
+
+        if (_swirls.Count == 0)
+        {
+            return;
         }
 
         var extent = most - least;
@@ -121,8 +133,30 @@ internal sealed class SmokeLines
             var z = float.Lerp(least.Z, most.Z, (i + 0.5f) / Beside);
             // Along what is there and not along the box around it: wings can go up to the outside.
             var (low, high) = HeightsAt(touches, mean, up, side, z, extent.Z / Beside, least.Y, most.Y);
+            var beside = z - Vector3.Dot(hub, side);
+            if (radius > Math.Abs(beside))
+            {
+                var (middle, far) = (Vector3.Dot(hub, up), MathF.Sqrt(radius * radius - beside * beside));
+                (low, high) = (Math.Min(low, middle - far), Math.Max(high, middle + far));
+            }
+
             Follow(PointAt(begin, high + gap, z), along);
             Follow(PointAt(begin, low - gap, z), along);
+        }
+
+        if (radius > 0)
+        {
+            // Through between the blades.
+            foreach (var part in (ReadOnlySpan<float>)[0.45f, 0.85f])
+            {
+                for (var i = 0; i < Around; i++)
+                {
+                    var (sin, cos) = MathF.SinCos(MathF.Tau * (i + part) / Around);
+                    Follow(PointAt(begin, Vector3.Dot(hub, up) + radius * part * sin, Vector3.Dot(hub, side) + radius * part * cos), along);
+                }
+            }
+
+            return;
         }
 
         // A bundle around each end, where the air goes from below to above.
@@ -177,6 +211,85 @@ internal sealed class SmokeLines
         {
             _swirls.Add(new Swirl(at - way * half, at + way * half, way, strength, source, core * core));
         }
+    }
+
+    // The blades of a propeller or of a windmill, which turn about the wind. Where they are and how far they reach, or nothing when there are none.
+    private (Vector3 Hub, float Radius) AddTurning(ReadOnlySpan<AirTouch> touches, Vector3 mean, Vector3 along, float density)
+    {
+        var (hub, area) = (Vector3.Zero, 0f);
+        foreach (ref readonly var touch in touches)
+        {
+            if (!Goes(touch, mean))
+            {
+                var size = SizeOf(touch);
+                (hub, area) = (hub + ToNumerics(touch.At) * size, area + size);
+            }
+        }
+
+        if (area <= 0)
+        {
+            return default;
+        }
+
+        hub /= area;
+        var (radius, round, all) = (0f, 0f, 0f);
+        foreach (ref readonly var touch in touches)
+        {
+            if (!Goes(touch, mean))
+            {
+                var (way, far) = AboutHub(touch, hub, along);
+                var (size, other) = (SizeOf(touch), ToNumerics(touch.Flow) - mean);
+                radius = Math.Max(radius, far + Reach(ToNumerics(touch.Along), ToNumerics(touch.Across), Vector3.Cross(way, along)));
+                (round, all) = (round + size * Vector3.Dot(other, way), all + size * other.Length());
+            }
+        }
+
+        // What tumbles has no hub that the wind goes through.
+        if (Math.Abs(round) < 0.8f * all)
+        {
+            return default;
+        }
+
+        Span<(float Back, float Round)> rings = stackalloc (float Back, float Round)[Rings];
+        foreach (ref readonly var touch in touches)
+        {
+            if (!Goes(touch, mean))
+            {
+                var (way, far) = AboutHub(touch, hub, along);
+                ref var ring = ref rings[Math.Clamp((int)(far / radius * Rings), 0, Rings - 1)];
+                var push = ToNumerics(touch.Push);
+                ring = (ring.Back + Vector3.Dot(push, along), ring.Round + Vector3.Dot(push, way));
+            }
+        }
+
+        var first = Across(along);
+        var second = Vector3.Cross(along, first);
+        var half = radius / Rings / 2;
+        for (var i = 0; i < Rings; i++)
+        {
+            var strong = 1 / (density * Speed * OnRing * 4 * MathF.PI);
+            for (var j = 0; j < OnRing; j++)
+            {
+                var (sin, cos) = MathF.SinCos(MathF.Tau * (j + 0.5f) / OnRing);
+                var outwards = first * cos + second * sin;
+                // Pushed around, so the air behind goes around the other way.
+                var way = Vector3.Cross(Vector3.Cross(along, outwards), along) * Math.Sign(rings[i].Round);
+                var at = hub + outwards * (half * (2 * i + 1));
+                _swirls.Add(new Swirl(at - way * half, at + way * half, way, Math.Abs(rings[i].Round) * strong / (2 * half), rings[i].Back * strong, half * half));
+            }
+        }
+
+        return (hub, radius);
+    }
+
+    // The way around the line through the hub, and how far out it is.
+    private static (Vector3 Way, float Far) AboutHub(in AirTouch touch, Vector3 hub, Vector3 along)
+    {
+        var from = ToNumerics(touch.At) - hub;
+        from -= along * Vector3.Dot(from, along);
+        var far = from.Length();
+        var outwards = far > 1e-6f ? from / far : Across(along);
+        return (Vector3.Cross(along, outwards), far);
     }
 
     private void Follow(Vector3 at, Vector3 along)

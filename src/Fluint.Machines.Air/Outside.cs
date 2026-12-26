@@ -414,8 +414,8 @@ internal sealed class Outside
         foreach (var cell in all.Where(cell => cell.Free > 0))
         {
             var normal = cell.Area.Normalized();
-            places.Add(new Place(number, cell.Middle, normal, cell.Lies, isPlate ? BentOf(cells, cell) : null, cell.Area.Length * cell.Free, firsts[cell], OpenOf(cell, normal),
-                group.U * ((cell.U.Max - cell.U.Min) / 2), group.V * ((cell.V.Max - cell.V.Min) / 2)));
+            var (along, over) = SidesOf(group, cell);
+            places.Add(new Place(number, cell.Middle, normal, cell.Lies, isPlate ? BentOf(cells, cell) : null, cell.Area.Length * cell.Free, firsts[cell], OpenOf(cell, normal), along, over));
         }
 
         // Air that follows something bent goes on where that ends. So how its end lies counts most for how hard it is pushed, although the push itself is near the beginning. (For a thin
@@ -490,6 +490,20 @@ internal sealed class Outside
 
         cell.Middle /= cell.Size;
         return cell;
+    }
+
+    // Half of both sides of the four corners that fit a field best. A wing that gets narrower or goes back has slanted ones.
+    private static (Double3 Along, Double3 Across) SidesOf(Group group, Cell cell)
+    {
+        var (wide, high) = (Math.Max(1e-12, cell.U.Max - cell.U.Min), Math.Max(1e-12, cell.V.Max - cell.V.Min));
+        var corners = cell.Parts.SelectMany(part => part).ToList();
+        var (a, b, c, d) = (Furthest(-1, -1), Furthest(1, -1), Furthest(1, 1), Furthest(-1, 1));
+        return ((b + c - a - d) / 4, (c + d - a - b) / 4);
+
+        Double3 Furthest(int u, int v)
+        {
+            return corners.MaxBy(corner => Double3.Dot(corner, group.U) / wide * u + Double3.Dot(corner, group.V) / high * v);
+        }
     }
 
     // What of a polygon has at most this value along a direction.
