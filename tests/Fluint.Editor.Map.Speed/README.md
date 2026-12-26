@@ -145,6 +145,13 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --film-ha
 
 With `--project` a folder that has the scripts, prefabs and materials, and with `--hold scripts/plant.script` a script that is held as a brush and goes round over the level.
 
+Somebody drives with the keyboard, and the camera goes along. The keys go through the editor as in a window, and the picture shows which ones the level hears. `--take` is the object that is taken over, `--keys` which key is held from which second to which. Without `--keys` it drives around the course of `samples/machines`, whose project needs its materials and scripts. `--from` is where the camera is before, and what it looks at:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --film-keys folder --project course --level samples/machines/course.json --take "my bed" --seconds 30
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --film-keys folder --level samples/machines/crane.json --take boom --seconds 18 --keys "Space@0-3,Down@0.8-2,Up@4.5-6.3" --from "11,7,12,2,2.5,0"
+```
+
 `--hold "clouds@14-28,asteroids@44-52"` holds several, each from one second to another, and each goes from the west to the east. This is the film of `samples/world`:
 
 ```bash
