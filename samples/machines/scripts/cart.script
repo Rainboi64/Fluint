@@ -1,18 +1,23 @@
 {"fluint_script":1,"about":"You drive this cart. Click it while the level plays: W and S drive, A and D steer, Space brakes. It is on what carries the cart, and moves the joints of the cart by their names."}
 {"name":"angle","box":"times","set":{"b":26},"from":{"a":"left or right"},"at":[500,190]}
-{"name":"brake left","box":"set-joint-friction","set":{"joint":"my front-axle-left","friction":300},"then":"brake right","at":[210,370]}
-{"name":"brake right","box":"set-joint-friction","set":{"joint":"my front-axle-right","friction":300},"at":[410,370]}
+{"name":"brake left","box":"set-property:joint_resistance.friction","set":{"to":300},"from":{"item":"my front-axle-left"},"at":[210,370],"then":"brake right"}
+{"name":"brake right","box":"set-property:joint_resistance.friction","set":{"to":300},"from":{"item":"my front-axle-right"},"at":[410,370]}
 {"name":"camera","box":"follow-with-camera","set":{"distance":6,"height":2},"at":[780,370]}
-{"name":"free left","box":"set-joint-friction","set":{"joint":"my front-axle-left","friction":0},"then":"free right","at":[210,490]}
-{"name":"free right","box":"set-joint-friction","set":{"joint":"my front-axle-right","friction":0},"at":[410,490]}
+{"name":"free left","box":"set-property:joint_resistance.friction","set":{"to":0},"from":{"item":"my front-axle-left"},"at":[210,490],"then":"free right"}
+{"name":"free right","box":"set-property:joint_resistance.friction","set":{"to":0},"from":{"item":"my front-axle-right"},"at":[410,490]}
 {"name":"gas","box":"key-axis","set":{"back":"S","forward":"W"},"at":[0,140]}
-{"name":"left motor","box":"set-motor-speed","set":{"joint":"my rear-axle-left"},"from":{"speed":"turns"},"then":"right motor","at":[310,40]}
+{"name":"left motor","box":"set-property:motor.speed","from":{"item":"my rear-axle-left","to":"turns"},"at":[310,40],"then":"right motor"}
 {"name":"left or right","box":"key-axis","set":{"back":"D","forward":"A"},"at":[330,190]}
-{"name":"right motor","box":"set-motor-speed","set":{"joint":"my rear-axle-right"},"from":{"speed":"turns"},"then":"steer","at":[530,40]}
-{"name":"space","box":"key","set":{"key":"Space"},"then":{"goes_down":"brake left","goes_up":"free left"},"at":[0,370]}
-{"name":"steer","box":"set-motor-place","set":{"joint":"my steering"},"from":{"place":"angle"},"at":[750,40]}
-{"name":"step","box":"every-step","then":"left motor","at":[0,40]}
-{"name":"taken","box":"taken-over","then":"camera","at":[660,370]}
+{"name":"my front-axle-left","box":"points-at","set":{"name":"my front-axle-left"},"at":[30,480]}
+{"name":"my front-axle-right","box":"points-at","set":{"name":"my front-axle-right"},"at":[230,480]}
+{"name":"my rear-axle-left","box":"points-at","set":{"name":"my rear-axle-left"},"at":[130,150]}
+{"name":"my rear-axle-right","box":"points-at","set":{"name":"my rear-axle-right"},"at":[350,150]}
+{"name":"my steering","box":"points-at","set":{"name":"my steering"},"at":[570,150]}
+{"name":"right motor","box":"set-property:motor.speed","from":{"item":"my rear-axle-right","to":"turns"},"at":[530,40],"then":"steer"}
+{"name":"space","box":"key","set":{"key":"Space"},"at":[0,370],"then":{"goes_down":"brake left","goes_up":"free left"}}
+{"name":"steer","box":"set-property:motor_place.to","from":{"item":"my steering","to":"angle"},"at":[750,40]}
+{"name":"step","box":"every-step","at":[0,40],"then":"left motor"}
+{"name":"taken","box":"taken-over","at":[660,370],"then":"camera"}
 {"name":"turns","box":"times","set":{"b":-170},"from":{"a":"gas"},"at":[160,140]}
 {"comment":"brake","text":"Brake while Space is held","at":[-20,330],"size":[630,270]}
 {"comment":"drive","text":"Drive and steer","at":[-20,0],"size":[970,290]}

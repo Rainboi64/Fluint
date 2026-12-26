@@ -1,18 +1,18 @@
-{"fluint_script":1,"about":"Makes its object a lamp when somebody says \"on\", and takes the light away again with \"off\". See lever.script.","beat":1}
+{"fluint_script":1,"about":"Makes its object a lamp when somebody says \"on\", and takes the light away again with \"off\". See lever.script."}
 {"variable":"Bright","type":"text","default":"white glass","setting":true,"about":"The material when it is on."}
 {"variable":"Dark","type":"text","default":"dark glass","setting":true,"about":"The material when it is off."}
 {"variable":"Line","type":"number","default":1,"setting":true,"about":"Which lever it belongs to."}
 {"name":"bright","box":"get:Bright","at":[330,130]}
 {"name":"dark","box":"get:Dark","at":[330,200]}
-{"name":"go off","box":"set-material","from":{"block":"itself","material":"dark"},"then":"stop shining","at":[620,260]}
-{"name":"go on","box":"set-material","from":{"block":"itself","material":"bright"},"then":"shine","at":[620,60]}
+{"name":"go off","box":"set-property:material","from":{"item":"itself","to":"dark"},"at":[620,260],"then":"stop shining"}
+{"name":"go on","box":"set-property:material","from":{"item":"itself","to":"bright"},"at":[620,60],"then":"shine"}
 {"name":"itself","box":"own-block","at":[330,60]}
 {"name":"line","box":"get:Line","at":[12,200]}
-{"name":"meant off","box":"if","from":{"is":"mine off"},"then":{"yes":"go off"},"at":[480,260]}
-{"name":"meant on","box":"if","from":{"is":"mine on"},"then":{"yes":"go on"},"at":[480,60]}
+{"name":"meant off","box":"if","from":{"is":"mine off"},"at":[480,260],"then":{"yes":"go off"}}
+{"name":"meant on","box":"if","from":{"is":"mine on"},"at":[480,60],"then":{"yes":"go on"}}
 {"name":"mine off","box":"equal","from":{"a":"off.number","b":"line"},"at":[180,260]}
 {"name":"mine on","box":"equal","from":{"a":"on.number","b":"line"},"at":[180,120]}
-{"name":"off","box":"told","set":{"message":"off"},"then":"meant off","at":[12,260]}
-{"name":"on","box":"told","set":{"message":"on"},"then":"meant on","at":[12,60]}
-{"name":"shine","box":"set-class","from":{"block":"itself"},"set":{"class":"light"},"at":[780,60]}
-{"name":"stop shining","box":"set-class","from":{"block":"itself"},"set":{"class":""},"at":[780,260]}
+{"name":"off","box":"told","set":{"message":"off"},"at":[12,260],"then":"meant off"}
+{"name":"on","box":"told","set":{"message":"on"},"at":[12,60],"then":"meant on"}
+{"name":"shine","box":"set-property:class","set":{"to":"light"},"from":{"item":"itself"},"at":[780,60]}
+{"name":"stop shining","box":"set-property:class","set":{"to":""},"from":{"item":"itself"},"at":[780,260]}

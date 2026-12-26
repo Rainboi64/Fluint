@@ -176,20 +176,4 @@ public sealed class OldBoxTests : IDisposable
             """;
         Assert.Equal(text, Encoding.UTF8.GetString(_host.Format.Write(_host.Read(text))).TrimEnd('\n'));
     }
-
-    // TEMP
-    [Fact]
-    public void Convert()
-    {
-        if (Environment.GetEnvironmentVariable("SP_CONVERT") is not { } files)
-        {
-            return;
-        }
-
-        foreach (var file in files.Split(':'))
-        {
-            var bytes = System.IO.File.ReadAllBytes(file);
-            System.IO.File.WriteAllBytes(file + ".new", _host.Format.Write(_host.Format.Read("scripts/a.script", bytes)));
-        }
-    }
 }

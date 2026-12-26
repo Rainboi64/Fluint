@@ -2,7 +2,7 @@
 {"variable":"Hot","type":"number","default":6,"setting":true,"min":0,"max":1000,"about":"How many seconds it glows."}
 {"variable":"Lies","type":"number","default":60,"setting":true,"min":0,"max":100000,"about":"How many seconds it lies there after that."}
 {"name":"cold","box":"told","set":{"message":"cold"},"at":[0,0],"then":"dark"}
-{"name":"dark","box":"set-material","set":{"material":"burnt rock"},"from":{"block":"itself"},"at":[158,0],"then":"much later"}
+{"name":"dark","box":"set-property:material","set":{"to":"burnt rock"},"from":{"item":"itself"},"at":[158,0],"then":"much later"}
 {"name":"gone","box":"remove-block","from":{"block":"itself"},"at":[162,224]}
 {"name":"hot","box":"get:Hot","at":[134,578]}
 {"name":"it is time","box":"told","set":{"message":"gone"},"at":[0,224],"then":"gone"}

@@ -19,7 +19,7 @@
 {"name":"cell","box":"cell-at","from":{"at":"itself"},"at":[262,94]}
 {"name":"door","box":"find-block","set":{"name":"door"},"at":[1766,1154]}
 {"name":"door flies","box":"push","from":{"along":"low","block":"door","strength":"hard","tumble":"some turns"},"at":[1766,994],"then":"west flies"}
-{"name":"each for itself","box":"set-loose","set":{"apart":true},"from":{"block":"itself"},"at":[1158,994],"then":"walls fly"}
+{"name":"each for itself","box":"set-property:loose.apart","set":{"to":true},"from":{"item":"itself"},"at":[1158,994],"then":"walls fly"}
 {"name":"east flies","box":"push","from":{"along":"to the right","block":"east gable","strength":"hard","tumble":"some turns"},"at":[2014,994],"then":"grows over"}
 {"name":"east gable","box":"find-block","set":{"name":"roof.gable-east"},"at":[2014,1154]}
 {"name":"falls apart","box":"set:Broken","set":{"to":true},"at":[894,994],"then":"no house any more"}
@@ -46,7 +46,7 @@
 {"name":"low","box":"turn","set":{"around":180,"tilt":-25},"from":{"from":"to the hit"},"at":[1518,1154]}
 {"name":"moved","box":"minus","from":{"a":"height","b":"before"},"at":[112,488]}
 {"name":"near enough","box":"if","from":{"is":"is near"},"at":[398,994],"then":{"yes":"hit there"}}
-{"name":"no house any more","box":"set-class","set":{"class":"ruin"},"from":{"block":"walls"},"at":[1024,994],"then":"each for itself"}
+{"name":"no house any more","box":"set-property:class","set":{"to":"ruin"},"from":{"item":"walls"},"at":[1024,994],"then":"each for itself"}
 {"name":"not too hard","box":"smaller-of","set":{"b":9},"from":{"a":"a part of it"},"at":[496,1560]}
 {"name":"part of the way","box":"divided-by","from":{"a":"way","b":"reach"},"at":[272,1088]}
 {"name":"reach","box":"times","set":{"b":3},"from":{"a":"something hit.number"},"at":[148,1168]}
