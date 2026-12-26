@@ -22,31 +22,43 @@ internal static class Drawing
     /// <summary>For the pixel shader of a line.</summary>
     public const string OfLines =
         """
-        // How far the edge is in front of what is seen on one side of it, in metres. Negative: that side hides it.
-        float before(sampler2D seen, float direction)
+        // What can be seen of an edge: how much of it, and how far behind it the next thing is, from 0 for a corner between two faces that both can be
+        // seen to 1 for a line with nothing near behind it. Both change slowly from pixel to pixel, so nothing flickers or breaks into dashes.
+        struct Sight {
+            float visible;
+            float outline;
+        };
+
+        // Four pixels around a place, as in a soft picture. Faces are not exact, and a line on a face is not behind it.
+        vec2 sight_at(sampler2D seen, vec2 at)
         {
-            Surface there = surface_at(seen, ivec2(floor(pixel + across * (direction * 1.3 - side))));
-            return dot(there.normal, point - there.point);
+            float one = metres(depth);
+            float slack = one * 0.8 + 0.0005 + abs(depth) * 0.00002;
+            ivec2 corner = ivec2(floor(at - 0.5));
+            vec2 t = at - 0.5 - vec2(corner);
+            vec2 result = vec2(0.0);
+            for (int i = 0; i < 4; i++) {
+                ivec2 away = ivec2(i % 2, i / 2);
+                Surface there = surface_at(seen, corner + away);
+                float gap = dot(there.normal, point - there.point);
+                float weight = (away.x == 1 ? t.x : 1.0 - t.x) * (away.y == 1 ? t.y : 1.0 - t.y);
+                result += weight * vec2(smoothstep(-2.0 * slack, -slack, gap), smoothstep(1.5, 14.0, gap / one / frame_scale));
+            }
+            return result;
         }
 
-        // Faces are not exact, and a line on a face is not behind it.
-        float slack()
+        // An edge right behind an outline is hidden at its own place, although one of its sides may look past the outline.
+        Sight sight(sampler2D seen)
         {
-            return metres(depth) * 0.3 + 0.0005 + abs(depth) * 0.00002;
-        }
-
-        // How far the edge is in front of what is on the side where more room is, and negative when it cannot be seen. An edge right behind an
-        // outline is hidden in its own pixel, although one of its sides may look past the outline.
-        float room(sampler2D seen)
-        {
-            float middle = before(seen, 0.0);
-            return middle < -slack() ? middle : max(before(seen, 1.0), before(seen, -1.0));
-        }
-
-        // 1 for a line with nothing near behind it, 0 for a corner between two faces that both can be seen.
-        float outline(float gap)
-        {
-            return smoothstep(2.0, 24.0, gap / metres(depth) / frame_scale);
+            vec2 left = sight_at(seen, on_line + across * 1.3);
+            vec2 right = sight_at(seen, on_line - across * 1.3);
+            float result = max(left.y, right.y);
+            if (result > 0.0) {
+                // Something narrow has an outline on both sides, and two strong ones would be all that is left of it.
+                float narrow = min(max(left.y, sight_at(seen, on_line + across * 3.5 * frame_scale).y), max(right.y, sight_at(seen, on_line - across * 3.5 * frame_scale).y));
+                result *= 1.0 - 0.85 * narrow;
+            }
+            return Sight(sight_at(seen, on_line).x * max(left.x, right.x), result);
         }
 
         """;
@@ -80,9 +92,14 @@ internal static class Drawing
             ivec2 here = ivec2(pixel);
             Surface own = surface_at(seen, here);
             float result = 0.0;
-            for (int i = 0; i < 4 && own.depth < nothing; i++) {
-                Surface other = surface_at(seen, here + ivec2(i == 0 ? 1 : i == 1 ? -1 : 0, i == 2 ? 1 : i == 3 ? -1 : 0));
-                if (other.depth >= nothing || (other.part == own.part && other.whole == own.whole) || dot(other.normal, own.normal) > 0.9999) {
+            for (int i = 0; i < 8 && own.depth < nothing; i++) {
+                ivec2 there = here + ivec2(i % 4 == 0 ? 1 : i % 4 == 1 ? -1 : 0, i % 4 == 2 ? 1 : i % 4 == 3 ? -1 : 0) * (1 + i / 4);
+                vec4 numbers = texelFetch(seen, clamp(there, ivec2(0), textureSize(seen, 0) - 1), 0);
+                if (numbers.x <= 0.0 || (numbers.z == own.part && numbers.w == own.whole)) {
+                    continue;
+                }
+                Surface other = surface_at(seen, there);
+                if (dot(other.normal, own.normal) > 0.9999) {
                     continue;
                 }
                 float between = even_depth(own, pixel) - even_depth(other, pixel);

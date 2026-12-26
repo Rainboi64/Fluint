@@ -18,6 +18,7 @@ public sealed class GLTextureView : BackendTextureView
     {
         Name = name;
         IsRenderbuffer = isRenderbuffer || samplesName != 0;
+        HasSamples = samplesName != 0; // The names of textures and renderbuffers are counted separately, so both can be the same.
         DrawnName = samplesName != 0 ? samplesName : name;
     }
 
@@ -40,7 +41,10 @@ public sealed class GLTextureView : BackendTextureView
     /// <summary>
     ///     Whether what is drawn into has to be averaged before somebody reads it.
     /// </summary>
-    public bool HasSamples => DrawnName != Name;
+    public bool HasSamples
+    {
+        get;
+    }
 
     /// <summary>
     ///     Whether <see cref="DrawnName" /> is a renderbuffer and no texture. A renderbuffer can be drawn into but never sampled; it is the cheap choice for a depth buffer nobody

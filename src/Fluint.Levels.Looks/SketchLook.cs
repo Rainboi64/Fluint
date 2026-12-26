@@ -32,17 +32,21 @@ public sealed class SketchLook : IViewLook
         #define strength values[0].x
 
         // The nearest thing around a pixel. Next to an outline the empty side takes the same as the full one, so that both move together.
-        Surface around(vec2 at)
+        Surface around(vec2 at, out ivec2 nearest)
         {
-            Surface result = surface_at(input0, ivec2(at));
+            ivec2 last = ivec2(frame_size) - 1;
+            nearest = ivec2(at);
+            float depth = texelFetch(input0, nearest, 0).x;
             for (int i = 0; i < 8; i++) {
-                float angle = float(i) * 0.785398;
-                Surface other = surface_at(input0, ivec2(at + vec2(cos(angle), sin(angle)) * frame_scale * 2.5));
-                if (other.depth < result.depth) {
-                    result = other;
+                vec2 away = vec2(float((i + i / 4) % 3), float((i + i / 4) / 3)) - 1.0;
+                ivec2 there = clamp(ivec2(at + away * (i % 2 == i / 4 ? 1.8 : 2.5) * frame_scale), ivec2(0), last);
+                float other = texelFetch(input0, there, 0).x;
+                if (other > 0.0 && (other < depth || depth <= 0.0)) {
+                    depth = other;
+                    nearest = there;
                 }
             }
-            return result;
+            return surface_at(input0, nearest);
         }
 
         vec3 waves(vec3 point, float length_in_metres)
@@ -62,22 +66,20 @@ public sealed class SketchLook : IViewLook
 
     public void Draw(IViewFrame frame)
     {
-        var (seen, colors, ink) = (frame.Target("seen", Format.R32G32B32A32Float), frame.Target("colours"), frame.Target("ink"));
-        frame.DrawFaces(new FacePass { Name = "surfaces", Into = [seen, colors], Shader = "out_color = surface(); out_color1 = vec4(color, 1.0);" });
+        var (seen, colors, ink) = (frame.Target("seen", Format.R32G32B32A32Float), frame.SmoothTarget("colours"), frame.Target("ink"));
+        frame.DrawFaces(new FacePass { Name = "colours", Into = [colors], Shader = "out_color = vec4(color, 1.0);" });
+        frame.DrawFaces(new FacePass { Name = "surfaces", Into = [seen], Shader = "out_color = surface();" });
         Vector4[] values = [new Vector4(Strength, 0, 0, 0)];
         frame.DrawLines(new LinePass
         {
             Name = "edges", Into = [ink], Inputs = [seen], Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.8f, WithSeams = true, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines,
             Values = values,
             Shader = """
-                     float gap = room(input0);
-                     if (gap < -slack()) {
-                         discard;
-                     }
-                     float weight = is_seam ? 0.0 : outline(gap);
+                     Sight seen = sight(input0);
+                     float weight = is_seam ? 0.0 : seen.outline;
                      vec2 width = mix(vec2(0.8, 1.1), vec2(1.1, 1.8), values[0].x);
                      vec2 dark = mix(vec2(0.45, 0.7), vec2(0.7, 1.0), values[0].x);
-                     out_color = vec4(cover(mix(width.x, width.y, weight) * (is_seam ? 0.7 : 1.0) * frame_scale) * mix(dark.x, dark.y, weight) * (is_seam ? 0.55 : 1.0) * strength);
+                     out_color = vec4(cover(mix(width.x, width.y, weight) * (is_seam ? 0.7 : 1.0) * frame_scale) * mix(dark.x, dark.y, weight) * (is_seam ? 0.55 : 1.0) * strength * seen.visible);
                      """
         });
         frame.DrawScreen(new ScreenPass
@@ -92,7 +94,8 @@ public sealed class SketchLook : IViewLook
         {
             Name = "by hand", Inputs = [seen, colors, ink, dense], Blend = LookBlend.Mix, Functions = Hand + Drawing.Density, Values = values,
             Shader = """
-                     Surface there = around(pixel);
+                     ivec2 nearest;
+                     Surface there = around(pixel, nearest);
                      if (there.depth >= nothing) {
                          discard;
                      }
@@ -108,11 +111,12 @@ public sealed class SketchLook : IViewLook
                      if (cover <= 0.0) {
                          discard;
                      }
-                     vec3 paint = mix(theme_pane, fill.rgb / max(fill.a, 0.001), 0.85);
-                     // On something dark the line is lighter than it, and beside the colours it is on the empty pane, which is dark too.
-                     float bright = dot(paint, vec3(0.3, 0.6, 0.1));
-                     vec3 pencil = mix(paint + 0.2, paint * mix(0.5, 0.3, strength), smoothstep(0.18, 0.34, bright));
-                     pencil = mix(mix(theme_wire, theme_text, 0.6), pencil, fill.a);
+                     // The colour of a line is that of what it belongs to, also where it is beside it. Otherwise it would change along the way.
+                     vec4 near = texelFetch(input1, nearest, 0);
+                     vec3 own = mix(theme_pane, near.a > 0.0 ? near.rgb / near.a : theme_wire, 0.85);
+                     vec3 paint = mix(own, mix(theme_pane, fill.rgb / max(fill.a, 0.001), 0.85), fill.a);
+                     float bright = dot(own, vec3(0.3, 0.6, 0.1));
+                     vec3 pencil = mix(own + 0.2, own * mix(0.5, 0.3, strength), smoothstep(0.18, 0.34, bright));
                      out_color = vec4(mix(paint, pencil, ink), cover);
                      """
         });

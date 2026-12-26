@@ -66,20 +66,15 @@ public sealed class BlueprintLook : IViewLook
         {
             Name = "edges", Into = [ink], Inputs = layers, Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.6f, WithSeams = true, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines,
             Shader = """
-                     float gap = room(input0);
-                     float ink = 1.0;
-                     float width = is_seam ? 0.7 : mix(1.0, 1.6, outline(gap));
-                     if (gap < -slack()) {
-                         width = is_seam ? 0.7 : 0.9;
-                         ink = 0.42;
-                         if (room(input1) < -slack()) {
-                             ink = 0.26;
-                             if (room(input2) < -slack()) {
-                                 ink = room(input3) < -slack() ? 0.09 : 0.16;
-                             }
-                         }
+                     Sight front = sight(input0);
+                     float ink = cover((is_seam ? 0.7 : mix(1.0, 1.6, front.outline)) * frame_scale) * front.visible;
+                     if (front.visible < 1.0) {
+                         float behind = mix(0.09, 0.16, sight(input3).visible);
+                         behind = mix(behind, 0.26, sight(input2).visible);
+                         behind = mix(behind, 0.42, sight(input1).visible);
+                         ink = max(ink, cover((is_seam ? 0.7 : 0.9) * frame_scale) * behind * (1.0 - front.visible));
                      }
-                     ink *= cover(width * frame_scale) * (is_seam ? 0.45 : 1.0) * strength;
+                     ink *= (is_seam ? 0.45 : 1.0) * strength;
                      out_color = vec4(ink);
                      """
         });
