@@ -256,9 +256,13 @@ internal sealed class SmokeLines
             if (!Goes(touch, mean))
             {
                 var (way, far) = AboutHub(touch, hub, along);
-                ref var ring = ref rings[Math.Clamp((int)(far / radius * Rings), 0, Rings - 1)];
                 var push = ToNumerics(touch.Push);
-                ring = (ring.Back + Vector3.Dot(push, along), ring.Round + Vector3.Dot(push, way));
+                var (back, around) = (Vector3.Dot(push, along), Vector3.Dot(push, way));
+                // Shared between the two rings beside it, or it would jump from one to the other.
+                var place = Math.Clamp(far / radius * Rings - 0.5f, 0, Rings - 1);
+                var (inner, part) = (Math.Min((int)place, Rings - 2), place - Math.Min((int)place, Rings - 2));
+                rings[inner] = (rings[inner].Back + back * (1 - part), rings[inner].Round + around * (1 - part));
+                rings[inner + 1] = (rings[inner + 1].Back + back * part, rings[inner + 1].Round + around * part);
             }
         }
 
