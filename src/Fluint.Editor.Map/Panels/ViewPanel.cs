@@ -229,26 +229,14 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
     // In a prefab the zero point is where a copy is placed: a ring around it, below what the tools draw.
     private static void DrawZero(ICanvas canvas, MapView view)
     {
-        const int sides = 20;
         const float radius = 6;
         if (!view.TryToScreen(Vector3.Zero, out var center))
         {
             return;
         }
 
-        for (var i = 0; i < sides; i++)
-        {
-            canvas.Line(On(i), On(i + 1), ThemeColor.Text, 1.4f);
-        }
-
+        canvas.Circle(center, radius, ThemeColor.Text, 1.4f);
         canvas.Fill(center - new Vector2(1.5f, 1.5f), center + new Vector2(1.5f, 1.5f), ThemeColor.Text, 1, 1.5f);
-        return;
-
-        Vector2 On(int side)
-        {
-            var angle = side * MathF.Tau / sides;
-            return center + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
-        }
     }
 
     // ---------------------------------------------------------------------------------------------------------

@@ -43,6 +43,14 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --white
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --tint <folder>
 ```
 
+Lines and edges, always from the same places in `levels/edges.json`: round things, a gear, a railing, the horizon and flat views. And a slow turn, a twentieth of a degree from picture to picture, in which one sees
+what flickers:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --edges folder --look sketch,lines,materials
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --turn folder --look sketch --frames 200
+```
+
 `--white` looks at a white block in the look Materials and says whether red, green and blue are the same on every side: Fluint's own light
 has no colour.
 

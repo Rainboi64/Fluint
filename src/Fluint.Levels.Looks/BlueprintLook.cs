@@ -65,22 +65,22 @@ public sealed class BlueprintLook : IViewLook
         var ink = frame.Target("ink");
         frame.DrawLines(new LinePass
         {
-            Name = "edges", Into = [ink], Inputs = layers, Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.6f, WithSeams = true, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines,
+            Name = "edges", Into = [ink], Inputs = layers, Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.6f, WithSeams = true, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines(frame),
             Shader = """
-                     float gap = room(input0);
-                     float ink = 1.0;
-                     float width = is_seam ? 0.7 : mix(1.0, 1.6, outline(gap));
-                     if (gap < -slack()) {
-                         width = is_seam ? 0.7 : 0.9;
-                         ink = 0.42;
-                         if (room(input1) < -slack()) {
-                             ink = 0.26;
-                             if (room(input2) < -slack()) {
-                                 ink = room(input3) < -slack() ? 0.09 : 0.16;
-                             }
+                     Sight front = sight(input0);
+                     float ink = cover((is_seam ? 0.7 : mix(1.0, 1.6, front.outline * (1.0 - 0.85 * front.narrow))) * frame_scale) * front.visible;
+                     if (front.visible < 1.0) {
+                         // Behind which layer it is. Most lines show in the second, and then nobody has to ask the others.
+                         float behind = 0.42;
+                         float second = sight_at(input1, 0.0).x;
+                         if (second < 1.0) {
+                             float third = sight_at(input2, 0.0).x;
+                             float deeper = third < 1.0 ? mix(0.09, 0.16, sight_at(input3, 0.0).x) : 0.0;
+                             behind = mix(mix(deeper, 0.26, third), 0.42, second);
                          }
+                         ink = max(ink, cover((is_seam ? 0.7 : 0.9) * frame_scale) * behind * (1.0 - front.visible));
                      }
-                     ink *= cover(width * frame_scale) * (is_seam ? 0.45 : 1.0) * strength;
+                     ink *= (is_seam ? 0.45 : 1.0) * strength;
                      out_color = vec4(ink);
                      """
         });

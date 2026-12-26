@@ -57,6 +57,8 @@ public sealed class MetalDevice : ExplicitDevice
     private MTLRenderCommandEncoder _encoder;
     private string _error;
     private bool _hasDepth;
+    private ExplicitTextureView[] _passColors = [];
+    private ExplicitTextureView _passDepth;
     private CAMetalLayer _layer;
     private MTLCommandQueue _queue;
     private double _gpuMilliseconds;
@@ -281,7 +283,7 @@ public sealed class MetalDevice : ExplicitDevice
         return new MetalTexture(this, description);
     }
 
-    public override IDepthBuffer CreateDepthBuffer(int width, int height, Format format)
+    public override IDepthBuffer CreateDepthBuffer(int width, int height, Format format, int samples = 1)
     {
         if (!TextureFormats.IsDepth(format))
         {
@@ -290,7 +292,7 @@ public sealed class MetalDevice : ExplicitDevice
 
         using var pool = ObjC.Pool();
         return new MetalTexture(this, new TextureDescription(width, height, format, Filter.Nearest,
-            TextureAddressMode.Clamp, false, TextureViewType.DepthStencil));
+            TextureAddressMode.Clamp, false, TextureViewType.DepthStencil, samples));
     }
 
     /// <summary>
@@ -387,8 +389,13 @@ public sealed class MetalDevice : ExplicitDevice
         for (var i = 0; i < pass.Colors.Length; i++)
         {
             var attachment = descriptor.ColorAttachments.Object((ulong)i);
-            attachment.Texture = ((MetalTextureView)pass.Colors[i]).Native;
-            attachment.StoreAction = MTLStoreAction.Store;
+            var view = (MetalTextureView)pass.Colors[i];
+            attachment.Texture = view.Drawn;
+            attachment.StoreAction = MTLStoreAction.Unknown; // Said at the end, see EndPass.
+            if (view.Samples > 1)
+            {
+                attachment.ResolveTexture = view.Native;
+            }
 
             if (pass.ColorClears[i] is { } color)
             {
@@ -405,23 +412,25 @@ public sealed class MetalDevice : ExplicitDevice
         }
 
         _hasDepth = pass.Depth != null;
+        _passColors = pass.Colors;
+        _passDepth = pass.Depth;
 
         if (pass.Depth is MetalTextureView depth)
         {
             var load = pass.DepthClear == null ? MTLLoadAction.Load : MTLLoadAction.Clear;
 
             var attachment = descriptor.DepthAttachment;
-            attachment.Texture = depth.Native;
+            attachment.Texture = depth.Drawn;
             attachment.LoadAction = load;
-            attachment.StoreAction = MTLStoreAction.Store;
+            attachment.StoreAction = MTLStoreAction.Unknown;
             attachment.ClearDepth = pass.DepthClear?.Depth ?? 1.0;
 
             if (TextureFormats.HasStencil(depth.Format))
             {
                 var stencil = descriptor.StencilAttachment;
-                stencil.Texture = depth.Native;
+                stencil.Texture = depth.Drawn;
                 stencil.LoadAction = load;
-                stencil.StoreAction = MTLStoreAction.Store;
+                stencil.StoreAction = MTLStoreAction.Unknown;
                 stencil.ClearStencil = pass.DepthClear?.Stencil ?? 0;
             }
         }
@@ -439,6 +448,23 @@ public sealed class MetalDevice : ExplicitDevice
 
     protected override void EndPass()
     {
+        for (var i = 0; i < _passColors.Length; i++)
+        {
+            var isKept = !IsForgotten(_passColors[i]);
+            _encoder.SetColorStoreAction(_passColors[i].Samples > 1 ? isKept ? MTLStoreAction.StoreAndMultisampleResolve : MTLStoreAction.MultisampleResolve
+                : isKept ? MTLStoreAction.Store : MTLStoreAction.DontCare, (ulong)i);
+        }
+
+        if (_passDepth != null)
+        {
+            var action = IsForgotten(_passDepth) ? MTLStoreAction.DontCare : MTLStoreAction.Store;
+            _encoder.SetDepthStoreAction(action);
+            if (TextureFormats.HasStencil(_passDepth.Format))
+            {
+                _encoder.SetStencilStoreAction(action);
+            }
+        }
+
         _encoder.EndEncoding();
         ObjC.Release(_encoder.NativePtr);
         _encoder = default;

@@ -125,7 +125,7 @@ public sealed class OthersTests : IDisposable
         Assert.Equal(0, Draw(LevelView.Top).Lines);
 
         _map.Box("theirs", V(1, 0, 1), V(2, 1, 2), agent);
-        Assert.Equal(24, Draw(LevelView.Perspective).Lines); // 12 edges, each wide and faint and once more thin.
+        Assert.Equal(12, Draw(LevelView.Perspective).Lines); // Its edges, each once.
         Later(OthersHere.Glow + 100);
         Assert.Equal(0, Draw(LevelView.Perspective).Lines);
     }
@@ -137,7 +137,7 @@ public sealed class OthersTests : IDisposable
         var boxes = Enumerable.Range(0, 200).Select(i => new { op = "create_box", name = $"b{i}", min = V(i, 0, 0), max = V(i + 0.5f, 1, 1) });
         Assert.True(_map.Host.Editor.ExecuteJson(agent, LevelJson.Serialize(boxes)).Ok);
         _map.Frame();
-        Assert.Equal(24, Draw(LevelView.Perspective).Lines);
+        Assert.Equal(12, Draw(LevelView.Perspective).Lines);
     }
 
     [Fact]
