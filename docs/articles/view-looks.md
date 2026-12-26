@@ -220,7 +220,7 @@ Rules:
   stay cheap by themselves.
 - **Ask only about lines that may be seen.** A pass whose shader looks by itself whether a line is hidden takes `Test = LookDepth.Near`. Then the
   graphics card leaves out what is well behind something. `LookDepth.Any` is for looks that show hidden lines.
-- **Do with one pass over the faces when `frame.IsCrowded`.** Then the level has more than 20,000 things. The colours of the faces have steps there, but lines are over nearly all of them.
+- **Do with one pass over the faces when `frame.IsCrowded`.** Then the level has more than 20,000 pieces. The colours of the faces have steps there, but lines are over nearly all of them.
 - **Give lines a `Fading`** when all edges are drawn. Lines that are short on the screen are then not even sent to the graphics card.
 - **Only read `frame.Time` if something moves.** A view whose picture stays the same is not drawn again, and one that asked for the time
   always is.
@@ -260,6 +260,7 @@ A line on a screen is easily a stair, or it flickers when the camera turns. Thes
   and in Sketch finer, so the bar is not one thick stroke. Whether something is narrow is asked a little before and after the place, so a rail stays even where a bar meets it.
 - **The grid on the ground is one square.** Each of its pixels calculates how far the next lines are. Where they come close together they go over into an even tone, and at the horizon that fades too. So there is no pattern. After Ben Golus, *The Best Darn Grid Shader (Yet)* (2023).
 - **Faces have four samples in every pixel** in every look. The graphics card averages them. Metal, Vulkan, OpenGL and the page in the browser all can.
+  Only in a crowd (see below) do Sketch and X-ray go without: in the one lines are over nearly all edges, in the other the faces are too faint to show one.
 - **What is drawn over the views** (handles, measures, joint marks, the wheel) has a soft border of one pixel, not one point, so it is as sharp as the text on a sharp screen. Circles have as many sides as
   their size needs.
 
@@ -267,8 +268,9 @@ A large level has more edges than the screen has pixels. Lines does three things
 of a tree or a copy that is far away the inside fades, and it gets a line around it instead; and where lines are still close together,
 each of them is weaker.
 
-The edges of leaves are only a few points long on the screen. For them the depth buffer decides what is hidden, and they are not asked whether they are outlines. Above 20,000 things all other
-lines ask at three places instead of up to ten. That is most of what a forest costs.
+The edges of leaves are only a few points long on the screen. For them the depth buffer decides what is hidden, and they are not asked whether they are outlines. Their ends are
+short instead of round, because round ends would be half of all that is drawn of them. A level of more than 20,000 pieces is a crowd, and a tree counts with
+each of its branches and leaves. There all other lines ask at three places instead of up to ten.
 
 ![Lines in a forest of a hundred thousand pieces, from above](images/looks/lines-forest.png)
 
@@ -277,19 +279,21 @@ Metal, at 3200 by 1800 points, with everything in view:
 
 | | House, 3D | Forest of 100,000 pieces, 3D | the forest from the front | the forest in four views |
 |---|---|---|---|---|
-| Render | 1.3 | 4.1 | 5.0 | 9.7 |
-| Sketch | 3.2 | 11.5 | 12.6 | 21.9 |
-| Lines | 2.8 | 12.3 | 12.8 | 27.9 |
-| Blueprint | 3.1 | 19.7 | 27.3 | 51.1 |
-| Colours | 0.2 | 5.0 | 6.0 | 10.3 |
-| Solid | 0.2 | 4.9 | 5.8 | 9.8 |
-| Wireframe | 0.3 | 6.3 | 8.1 | 28.2 |
-| X-ray | 0.4 | 5.4 | 8.1 | 11.6 |
+| Render | 1.0 | 6.4 | 6.5 | 16.9 |
+| Sketch | 3.1 | 12.5 | 13.5 | 18.4 |
+| Lines | 3.1 | 13.9 | 14.1 | 25.1 |
+| Blueprint | 3.0 | 17.0 | 27.0 | 39.8 |
+| Colours | 1.3 | 11.6 | 12.1 | 20.6 |
+| Solid | 1.3 | 11.1 | 11.8 | 19.2 |
+| Wireframe | 1.0 | 10.7 | 18.8 | 42.7 |
+| X-ray | 1.2 | 7.8 | 12.6 | 14.8 |
 
 Each of the four lamps with shadows adds about a quarter of a millisecond to Render on the whole screen. While a machine runs, their shadows are
 drawn anew for every picture: one engine with four lamps takes 4.3 instead of 1.5, fifty engines 13.5 instead of 5.8.
 
 While a view is not cut, cutting costs nothing. In a forest of 20,000 pieces, moving the plane takes the processor half a millisecond for each
 picture, and the graphics card is not busier than without a cut, because it draws less. `--times --cut` measures it.
+
+The smooth edges of the faces are the larger part of what Render, Colours and Solid take in a forest.
 
 A view in which nothing changes is not drawn again and costs nothing.
