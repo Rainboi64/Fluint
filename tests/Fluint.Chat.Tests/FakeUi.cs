@@ -198,7 +198,7 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
         throw new NotSupportedException();
     }
 
-    public void Offer(PanelDrag item)
+    public bool Offer(PanelDrag item, bool isQuiet = false)
     {
         throw new NotSupportedException();
     }

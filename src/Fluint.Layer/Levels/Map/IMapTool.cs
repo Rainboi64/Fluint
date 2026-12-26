@@ -113,6 +113,12 @@ public interface IMapTool : IModule
     bool TakesScroll(IMapContext context) => false;
 
     /// <summary>
+    ///     The one object that the mouse is moving right now, or null. A person can take it out of the view to a panel that wants it, such as a script. Then the
+    ///     tool gets <see cref="Cancel" />, so the object is where it was.
+    /// </summary>
+    StableId? Carried(IMapContext context) => null;
+
+    /// <summary>
     ///     Whether the view can be moved although a transaction is open: the tool shows something and waits for a click, with no
     ///     button held. The panel "Details" then shows its <see cref="IToolSettings" /> and lets a person change them.
     /// </summary>

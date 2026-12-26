@@ -43,7 +43,6 @@ internal sealed class ActorRun : IDisposable
     private readonly Dictionary<string, Rules> _rules = new(StringComparer.Ordinal);
     private readonly LevelDocument _document;
     private readonly ICellGridFactory _grids;
-    private readonly Dictionary<string, ScriptJoint?> _joints = new(StringComparer.Ordinal);
     private readonly Dictionary<int, JointNow?> _jointsAt = [];
     private readonly Lock _jointsGate = new();
     private readonly RunLimits _limits;
@@ -59,6 +58,9 @@ internal sealed class ActorRun : IDisposable
     private readonly Func<IPlayStage> _makeStage;
     private CancellationTokenSource _cancel = new();
     private long _files;
+    private readonly List<(int Item, string Name, object Value)> _gives = [];
+    private readonly Dictionary<(int Item, string Name), object> _settings = [];
+    private HashSet<string>? _wanted;
     private IReadOnlyList<HeightField> _grounds = [];
     private long _now;
     private long _revision;
@@ -125,8 +127,8 @@ internal sealed class ActorRun : IDisposable
 
         var own = script.Boxes.Where(box => box.Kind == "own-block").Select(box => (box.In, box.Name)).ToHashSet();
         var move = script.Boxes.FirstOrDefault(box => box.Kind == "move-block" && (box.From.FirstOrDefault(wire => wire.Input == "block") is not { } from ? box.Set["block"] == null : own.Contains((box.In, from.Box))));
-        return move != null && !script.Boxes.Any(box => box.Kind == "set-loose") && (new LooseMarks(who.Source).PieceOf(who.Entity) != null)
-            ? new ScriptProblem(move.Name, $"It moves {who.Name}, which is loose. What is loose falls and collides, and a script cannot move it as well.", "Take the mark away, or take hold of it with \"set-loose\" (loose off) before. \"push\" pushes what is loose.")
+        return move != null && !script.Boxes.Any(box => ScriptKinds.PropertyOf(box.Kind) is "loose" or "loose.apart") && (new LooseMarks(who.Source).PieceOf(who.Entity) != null)
+            ? new ScriptProblem(move.Name, $"It moves {who.Name}, which is loose. What is loose falls and collides, and a script cannot move it as well.", "Take the mark away, or take hold of it with \"set-property:loose\" (off) before. \"push\" pushes what is loose.")
             : null;
     }
 
@@ -243,16 +245,21 @@ internal sealed class ActorRun : IDisposable
         actor.Simulation = new ScriptSimulation(Stage.From(who?.Copies ?? [], path), grid == null ? null : _grids.Create(grid), SeededDice.Mix(SeededDice.Mix((ulong)index, path), who?.Name ?? ""), actor.Settings, _limits,
             _scheduler, HasCells(program) ? _limits.CoresFor(null) : 1, _cancel.Token) { Home = actor, Links = links };
         actor.Simulation.Use(program);
-        LookAtItems(actor);
+        KnowJoints(actor.Simulation, program);
         return actor;
     }
 
-    private static void LookAtItems(Actor actor)
+    // A joint is no thing that anybody bumps into, so it is only there for scripts that want something of it. Then its name finds it too.
+    private void KnowJoints(ScriptSimulation simulation, ScriptProgram program)
     {
-        if (actor.Simulation?.Missing is { } item)
+        if (!program.Script.Properties.Any(name => program.Script.FindProperty(name) is { Part.Length: > 0 }))
         {
-            var problem = ScriptFrame.MissingItem(item);
-            actor.Fault = new ScriptProblem(problem.Box, problem.Message, problem.Hint);
+            return;
+        }
+
+        foreach (var entity in _document.Objects().Where(_document.Registry.Has<Joint>).ToList())
+        {
+            simulation.World.Point(_document.IdOf(entity), _document.NameOf(entity));
         }
     }
 
@@ -291,6 +298,7 @@ internal sealed class ActorRun : IDisposable
         if (program != null)
         {
             _checked[path] = program.Script;
+            _wanted = null;
         }
 
         if (program != null && (program.Events.Count == 0 || program.Events.Any(one => one.Event.Grows.Length > 0)))
@@ -358,7 +366,6 @@ internal sealed class ActorRun : IDisposable
         {
             lock (_jointsGate)
             {
-                _joints.Clear();
                 _jointsAt.Clear();
             }
 
@@ -375,6 +382,7 @@ internal sealed class ActorRun : IDisposable
                 {
                     _grounds = _shared.Surfaces();
                     due.ForEach(actor => actor.Simulation!.Links?.Prepare());
+                    LookAtSettings();
                     Calculate(due);
                     if (due.Find(actor => actor.Fault != null) is { } failed)
                     {
@@ -393,11 +401,13 @@ internal sealed class ActorRun : IDisposable
                     }
 
                     _shared.Commit(LinksOf(due));
+                    CarryOutGives(false);
                     due = due.FindAll(actor => actor.Simulation!.HasMore);
                 } while (due.Count > 0);
 
                 _actors.RemoveAll(actor => actor.IsGone);
                 AddNew();
+                CarryOutGives(true);
                 if (_actors.Find(actor => actor.Error != null) is { } wrong)
                 {
                     return Say(wrong, wrong.Error!);
@@ -412,6 +422,54 @@ internal sealed class ActorRun : IDisposable
         {
             _cancel.CancelAfter(Timeout.InfiniteTimeSpan);
         }
+    }
+
+    // Only those that some script asks for, and nothing at all when none does.
+    private void LookAtSettings()
+    {
+        _wanted ??= [.. _checked.Values.SelectMany(script => script.Properties.Select(script.FindProperty)).Select(property => property?.Setting).OfType<string>()];
+        if (_wanted.Count == 0)
+        {
+            return;
+        }
+
+        _settings.Clear();
+        foreach (var actor in _actors)
+        {
+            foreach (var name in actor is { Who: not null, Simulation: not null } ? _wanted : [])
+            {
+                if (actor.Simulation!.SettingOf(name) is not { } value)
+                {
+                    continue;
+                }
+
+                // Of several with the same name, the first counts.
+                _settings.TryAdd((actor.Who!.Number, name), value);
+                foreach (var copy in actor.Who.Copies)
+                {
+                    _settings.TryAdd((copy, name), value);
+                }
+            }
+        }
+    }
+
+    /// <summary>In the order of the scripts, so the last one counts.</summary>
+    /// <param name="isLast">Whether scripts that were just made are there by now.</param>
+    private void CarryOutGives(bool isLast)
+    {
+        _gives.RemoveAll(give =>
+        {
+            var isDone = false;
+            foreach (var actor in _actors)
+            {
+                if (actor.Who is { } who && (who.Number == give.Item || who.Copies.Contains(give.Item)))
+                {
+                    isDone |= actor.Simulation?.Give(give.Name, give.Value) == true;
+                }
+            }
+
+            return isDone || isLast;
+        });
     }
 
     private static List<SharedLinks> LinksOf(List<Actor> actors)
@@ -605,19 +663,6 @@ internal sealed class ActorRun : IDisposable
         return block;
     }
 
-    private ScriptJoint? JointNamed(string name)
-    {
-        lock (_jointsGate)
-        {
-            if (!_joints.TryGetValue(name, out var known))
-            {
-                _joints.Add(name, known = IdOfJoint(name) is { } id && _machines is { } machines && machines.Read(_document, id) is var reading ? new ScriptJoint(reading.Value ?? 0, reading.Motor) : null);
-            }
-
-            return known;
-        }
-    }
-
     private JointNow? JointAt(int number)
     {
         lock (_jointsGate)
@@ -630,19 +675,6 @@ internal sealed class ActorRun : IDisposable
 
             return known;
         }
-    }
-
-    private StableId? IdOfJoint(string name)
-    {
-        foreach (var entity in _document.FindByName(name))
-        {
-            if (_document.Registry.Has<Joint>(entity))
-            {
-                return _document.IdOf(entity);
-            }
-        }
-
-        return null;
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -686,7 +718,10 @@ internal sealed class ActorRun : IDisposable
         foreach (var actor in _actors.Where(actor => actor.Fault == null))
         {
             actor.Simulation?.Point();
-            LookAtItems(actor);
+            if (actor.Simulation is { } simulation && RulesOf(actor.Path).Program is { } program)
+            {
+                KnowJoints(simulation, program);
+            }
         }
 
         // Those whose list or settings are others than before begin anew, and the rest goes on.
@@ -726,6 +761,7 @@ internal sealed class ActorRun : IDisposable
         }
 
         _checked.Clear();
+        _wanted = null;
         foreach (var (path, rules) in _rules.ToList())
         {
             _rules[path] = rules with { Program = null };
@@ -855,7 +891,7 @@ internal sealed class ActorRun : IDisposable
             set;
         }
 
-        public IReadOnlyList<ScriptProblem> Problems => Fault != null ? [Fault, .. run.RulesOf(path).Problems] : run.RulesOf(path).Problems;
+        public IReadOnlyList<ScriptProblem> Problems => [.. Fault != null ? [Fault] : Array.Empty<ScriptProblem>(), .. run.RulesOf(path).Problems, .. (Simulation?.Missing ?? []).Select(ScriptFrame.MissingItem).Select(gone => new ScriptProblem(gone.Box, gone.Message, gone.Hint, false))];
 
         /// <summary>Why it cannot run, or null.</summary>
         public ScriptProblem? Error => Fault ?? (run.RulesOf(path) is { Program: null } rules ? rules.Problems.FirstOrDefault(problem => problem.IsError) ?? new ScriptProblem("", "It cannot run.", null) : null);
@@ -874,14 +910,19 @@ internal sealed class ActorRun : IDisposable
 
         public ScriptBlock Self => who == null ? ScriptBlock.None : new ScriptBlock(who.Number);
 
-        public ScriptJoint? Joint(string name)
-        {
-            return run.JointNamed(name);
-        }
-
         public JointNow? Joint(ScriptBlock joint)
         {
             return run.JointAt(joint.Number);
+        }
+
+        public object? SettingOf(ScriptBlock item, string name)
+        {
+            return run._settings.GetValueOrDefault((item.Number, name));
+        }
+
+        public void Give(ScriptBlock item, string name, object value)
+        {
+            run._gives.Add((item.Number, name, value));
         }
 
         public bool IsKeyHeld(Key key)
@@ -901,27 +942,6 @@ internal sealed class ActorRun : IDisposable
             }
 
             return nearest;
-        }
-
-        public void Set(string joint, JointChange change, double number)
-        {
-            if (run.IdOfJoint(joint) is not { } id || run._machines is not { } machines)
-            {
-                return;
-            }
-
-            switch (change)
-            {
-                case JointChange.Speed:
-                    machines.SetSpeed(run._document, id, number);
-                    break;
-                case JointChange.Place:
-                    machines.SetPlace(run._document, id, number);
-                    break;
-                case JointChange.Friction:
-                    machines.SetFriction(run._document, id, number);
-                    break;
-            }
         }
 
         public void Tell(ScriptSignal signal)

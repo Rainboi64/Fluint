@@ -12,13 +12,14 @@ using System.Linq;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI.Nodes;
 
 namespace Fluint.Scripts.Editor;
 
 /// <summary>Everything that can be added to a script, and for a wire that is held only what it fits to.</summary>
-internal sealed class ScriptChoices(ILocalizationManager? texts, IScriptRunner runner)
+internal sealed class ScriptChoices(ILocalizationManager? texts, IScriptRunner runner, LevelWorkspace workspace, IItemProperties? properties)
 {
     private static readonly string Picture = ScriptOperations.All.First(operation => operation.Operation == ScriptOperation.Image).Name;
 
@@ -27,7 +28,8 @@ internal sealed class ScriptChoices(ILocalizationManager? texts, IScriptRunner r
         // A script is a material or something that happens, never both.
         var isSurface = ScriptSurfaces.IsSurface(drawing.Script);
         var hasEvents = drawing.Script.Boxes.Any(box => boxes.Any(info => info.IsEvent && info.Name == box.Kind));
-        var all = Variables(drawing.Script).Concat(Functions(drawing, function, boxes)).Concat(boxes.Where(box => !IsFunction(box) && (function.Length == 0 || (!box.IsEvent && !IsEnd(box))) && !(isSurface && box.IsEvent) && !(hasEvents && IsEnd(box))).Select(Named));
+        var all = Variables(drawing.Script).Concat(Functions(drawing, function, boxes)).Concat(boxes.Where(box => !IsFunction(box) && box.Name != ScriptKinds.Item && (function.Length == 0 || (!box.IsEvent && !IsEnd(box))) && !(isSurface && box.IsEvent) && !(hasEvents && IsEnd(box))).Select(Named));
+        all = all.Concat(Properties(isSurface ? null : PointedItems.OwnerOf(workspace, drawing.Path), true));
         if (pulled is not { } end)
         {
             return [.. all.Select(one => Choice(one, ""))];
@@ -48,6 +50,13 @@ internal sealed class ScriptChoices(ILocalizationManager? texts, IScriptRunner r
         if (type == null)
         {
             return [];
+        }
+
+        // Pulled out of something that is pointed at, what it has comes first: that is why somebody pulls there.
+        if (end.IsOutput && type == ScriptTypes.Block.Name)
+        {
+            var item = box.Kind == "own-block" ? PointedItems.OwnerOf(workspace, drawing.Path) : PointedItems.Of(workspace, box);
+            all = Properties(item, false).Concat(all.Where(one => ScriptKinds.PropertyOf(one.Info.Name) == null));
         }
 
         var found = all.Select(one => (one, Pin: end.IsOutput ? InputFor(one.Info, type) : OutputFor(one.Info, type))).Where(pair => pair.Pin != null).Select(pair => Choice(pair.one, pair.Pin!)).ToList();
@@ -90,7 +99,7 @@ internal sealed class ScriptChoices(ILocalizationManager? texts, IScriptRunner r
 
     private static ScriptChoice Choice(Found one, string pin)
     {
-        return new ScriptChoice(one.Info.Name, one.Title, one.Group, one.Info.About, pin);
+        return new ScriptChoice(one.Info.Name, one.Title, one.Group, one.Info.About, pin) { Problem = one.Problem };
     }
 
     private Found Named(ScriptBoxInfo box)
@@ -101,6 +110,29 @@ internal sealed class ScriptChoices(ILocalizationManager? texts, IScriptRunner r
             : !box.OnlyCalculates ? ScriptWords.Fetch(texts, "group.acts", "Do something")
             : box.NeedsDotNet ? ScriptWords.Fetch(texts, "group.finds", "Find something out") : ScriptWords.Fetch(texts, "group.maths", "Work something out");
         return new Found(box, ScriptWords.TitleOf(texts, box.Name, box.Title), group);
+    }
+
+    /// <summary>Get and set for each property.</summary>
+    /// <param name="item">Whose. Null when nobody knows what it will be, and then it can have all that there are.</param>
+    /// <param name="onlyKnown">Whether to give nothing in that case.</param>
+    private IEnumerable<Found> Properties(LevelItem? item, bool onlyKnown)
+    {
+        if (properties == null || (item == null && onlyKnown))
+        {
+            yield break;
+        }
+
+        foreach (var property in item == null ? properties.All : properties.Of(item))
+        {
+            var info = item == null ? property.Value : property.Of(item);
+            var group = property.Part.Length > 0 ? ScriptWords.Fetch(texts, $"part.{property.Part}", property.Part) : item?.Name is { Length: > 0 } name ? name : ScriptWords.Fetch(texts, "group.properties", "Properties");
+            var whose = new ScriptInput("item", ScriptTypes.Block.Name, "");
+            var about = string.IsNullOrEmpty(info.Unit) ? info.Description : $"{info.Description} ({info.Unit})";
+            yield return new Found(new ScriptBoxInfo(ScriptKinds.GetProperty + property.Name, about, [whose], [new ScriptPin("value", property.Type.Name)], [], true, false),
+                ScriptWords.Fetch(texts, "title.get", "Get {0}", ScriptWords.PropertyOf(texts, property.Name, true)), group);
+            yield return new Found(new ScriptBoxInfo(ScriptKinds.SetProperty + property.Name, about, [whose, new ScriptInput("to", property.Type.Name, info.Description) { IsNeeded = true }], [], [""], false, false),
+                ScriptWords.TitleOf(texts, ScriptKinds.SetProperty + property.Name), group) { Problem = property.WhyFixed };
+        }
     }
 
     private IEnumerable<Found> Variables(ScriptDocument script)
@@ -162,5 +194,13 @@ internal sealed class ScriptChoices(ILocalizationManager? texts, IScriptRunner r
         return box.Name.Contains(ScriptFiles.Extension, StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed record Found(ScriptBoxInfo Info, string Title, string Group);
+    private sealed record Found(ScriptBoxInfo Info, string Title, string Group)
+    {
+        /// <summary>Why it cannot be added, or null.</summary>
+        public string? Problem
+        {
+            get;
+            init;
+        }
+    }
 }

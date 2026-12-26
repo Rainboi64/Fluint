@@ -90,6 +90,12 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
         }
 
         ui.Canvas("view", 0, canvas => Draw(canvas, window, id), Text("view.description", "A view of the level. The command map-screenshot makes a picture of it."));
+        if (map.ActiveTool is { } tool && tool.Carried(map) is { } carried && map.Document.Registry.TryGetEntity(carried, out var entity)
+            && ui.Offer(new PanelDrag(PanelDrag.Item, carried.ToString(), map.Document.NameOf(entity)), true))
+        {
+            tool.Cancel(map);
+        }
+
         if (ui.Accept(drop => window.Placing.Ask(id, drop)) != null)
         {
             window.Placing.Drop();

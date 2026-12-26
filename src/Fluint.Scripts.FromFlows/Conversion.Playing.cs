@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.FromFlows;
@@ -200,21 +201,21 @@ internal sealed partial class Conversion
                 Pattern(part, box, thing);
                 return;
             case "find":
-                var about = part.Calculate($"about {box.Name}", "about-block", Which(thing, "block"));
                 var conditions = new List<Value>();
                 foreach (var part2 in new[] { "class", "material", "name", "group" })
                 {
                     var wanted = Text(box, part2);
                     if (!IsEmpty(wanted))
                     {
+                        var own = Get(part, $"{box.Name} {part2}", part2, Which(thing, "item"));
                         var isStart = wanted.Text?.EndsWith('*') == true;
-                        conditions.Add(isStart ? part.Calculated($"{part2} fits", "begins-with", ("text", Value.Of(about, part2)), ("with", Value.Of(wanted.Text![..^1])))
-                            : part.Calculated($"{part2} fits", "equal", ("a", Value.Of(about, part2)), ("b", wanted)));
+                        conditions.Add(isStart ? part.Calculated($"{part2} fits", "begins-with", ("text", own), ("with", Value.Of(wanted.Text![..^1])))
+                            : part.Calculated($"{part2} fits", "equal", ("a", own), ("b", wanted)));
                     }
                 }
 
-                var property = Text(box, "property");
-                var found = thing with { Number = IsEmpty(property) ? 0 : Value.Of(part.Calculate($"{box.Name} number", "property-of", [.. Which(thing, "block"), ("property", property)])) };
+                var property = Choice(box, "property", "");
+                var found = thing with { Number = property.Length == 0 ? 0 : Get(part, $"{box.Name} number", ItemCatalog.Own + property, Which(thing, "item")) };
                 if (conditions.Count == 0)
                 {
                     Send(part, box, "out", found);
@@ -249,6 +250,11 @@ internal sealed partial class Conversion
     }
 
     /// <summary>The wire that says which cell or object is meant. The own one needs none.</summary>
+    private static Value Get(Part part, string name, string property, params (string, Value)[] inputs)
+    {
+        return Value.Of(part.Calculate(name, ScriptKinds.GetProperty + property, inputs));
+    }
+
     private static (string, Value)[] Which(Thing thing, string input)
     {
         return thing.IsOwn ? [] : [(input, thing.It)];
@@ -364,7 +370,7 @@ internal sealed partial class Conversion
 
                 return true;
             case "property":
-                Send(part, box, "out", block with { Number = Value.Of(part.Calculate(box.Name, "property-of", [.. which, ("property", Text(box, "name")), ("otherwise", Number(box, "otherwise", 0))])) });
+                Send(part, box, "out", block with { Number = Get(part, box.Name, ItemCatalog.Own + Choice(box, "name", ""), [.. Which(block, "item"), ("otherwise", Number(box, "otherwise", 0))]) });
                 return true;
             case "move":
                 part.Act(box.Name, "move-block", [.. which, ("to", block.Place), ("needs_room", Value.OfTruth(IsSet(box, "needs_room")))]);
@@ -373,17 +379,17 @@ internal sealed partial class Conversion
                 part.Act(box.Name, "remove-block", which);
                 return true;
             case "change":
-                foreach (var (setting, kind) in new[] { ("material", "set-material"), ("class", "set-class") })
+                foreach (var setting in (string[])["material", "class"])
                 {
                     if (Text(box, setting) is var text && !IsEmpty(text))
                     {
-                        part.Act($"{box.Name} {setting}", kind, [.. which, (setting, text)]);
+                        part.Act($"{box.Name} {setting}", ScriptKinds.SetProperty + setting, [.. Which(block, "item"), ("to", text)]);
                     }
                 }
 
-                if (Text(box, "property") is var property && !IsEmpty(property))
+                if (Choice(box, "property", "") is { Length: > 0 } property)
                 {
-                    part.Act($"{box.Name} property", "set-property", [.. which, ("property", property), ("to", block.Number)]);
+                    part.Act($"{box.Name} property", ScriptKinds.SetProperty + ItemCatalog.Own + property, [.. Which(block, "item"), ("to", block.Number)]);
                 }
 
                 return true;
@@ -467,7 +473,7 @@ internal sealed partial class Conversion
         if (kind == ThingKind.Block)
         {
             // It may have been removed in the meantime.
-            part.Choose("is still there", Value.Of(part.Calculate("what it is", "about-block", ("block", thing.It)), "exists"), () => Send(part, box, "out", thing), () => { });
+            part.Choose("is still there", Get(part, "what it is", "exists", [("item", thing.It)]), () => Send(part, box, "out", thing), () => { });
         }
         else
         {

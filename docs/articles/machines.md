@@ -173,11 +173,11 @@ A motor can go to an angle or a place and stay there: "Goes to a place" in Detai
 - With a strongest force it slows down before it gets there and does not go past. When something is stronger it gives way, and comes back as soon as it can. That is what steers, lifts and grips.
 - Without one it goes there evenly, and nothing moves it away.
 - Beyond a limit it stays at that end. It never lets go.
-- While the level plays, a script (`set-motor-place`), a command (`machine-place`) or `IMachines.SetPlace` gives it another place.
+- While the level plays, a script (the property `motor_place.place`), a command (`machine-place`) or `IMachines.SetPlace` gives it another place.
 
 ### Brakes
 
-A brake is friction in a hinge or a slider that changes while the machine runs: `set-joint-friction` in a script, `machine-friction`, or `IMachines.SetFriction`. 0 lets go. With enough of it the wheel stops turning and slides, and then the ground brakes and not the hinge. A motor with speed 0 and a strongest force does the same for good.
+A brake is friction in a hinge or a slider that changes while the machine runs: the property `joint_resistance.friction` in a script, `machine-friction`, or `IMachines.SetFriction`. 0 lets go. With enough of it the wheel stops turning and slides, and then the ground brakes and not the hinge. A motor with speed 0 and a strongest force does the same for good.
 
 ### Driving with keys
 

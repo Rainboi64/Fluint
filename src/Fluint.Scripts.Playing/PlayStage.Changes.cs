@@ -87,9 +87,29 @@ internal sealed partial class PlayStage
             Place = isMoved ? place.ToWorld(atRest.Place.ToLocal(_document.PoseOf(entity))) : null,
             Material = isPainted && isBlock ? item.Material : null,
             Role = item.Class != atRest.Class || !item.Properties.Equals(atRest.Properties) ? new EntityClass(item.Class, item.Properties) : null,
+            Factor = FactorOf(item, atRest),
+            IsHidden = item.IsHidden != atRest.IsHidden ? item.IsHidden : null,
+            Parts = PartsOf(entity, item.Parts),
             IsOtherInside = inside is { IsOther: true } || (isPainted && !isBlock)
         };
         return change.CanKeep || change.IsOtherInside ? change : null;
+    }
+
+    private static Vector3? FactorOf(WorldObject item, WorldObject atRest)
+    {
+        if (item.OwnSize is not { } size)
+        {
+            return null;
+        }
+
+        var factor = new Vector3(By(size.X, atRest.Size.X), By(size.Y, atRest.Size.Y), By(size.Z, atRest.Size.Z));
+        return factor == Vector3.One ? null : factor;
+    }
+
+    // A script can have set something to what it was anyway.
+    private IReadOnlyList<(Type, object?)> PartsOf(Entity entity, ItemParts parts)
+    {
+        return ReferenceEquals(parts, ItemParts.None) ? [] : [.. parts.All.Where(part => !Equals(part.Value, ComponentTypes.TryGetName(part.Type, out var name) ? _document.Registry.GetComponents(entity).FirstOrDefault(own => own.TypeName == name).Value : null))];
     }
 
     // What a copy that fell apart consists of now. The parts of it that nobody has let go are among them, because the copy is no longer there to hold them.
@@ -118,7 +138,7 @@ internal sealed partial class PlayStage
             var own = _known.TryGetValue(item.Prefab, out var content) ? World.ClassOf(content) : null;
             return inside is { IsEmpty: true } ? null : new StageChange(item.Name, null)
             {
-                Place = inside?.Place ?? item.Place, Prefab = item.Prefab, By = by, FallsWith = item.FallsWith, IsGone = inside is { IsBroken: true }, IsOtherInside = inside is { IsOther: true } || item.Material.Length > 0,
+                Place = inside?.Place ?? item.Place, Prefab = item.Prefab, Factor = _origins[item.Number] is { AtRest: var atRest } ? FactorOf(item, atRest) : null, By = by, FallsWith = item.FallsWith, IsGone = inside is { IsBroken: true }, IsOtherInside = inside is { IsOther: true } || item.Material.Length > 0,
                 Role = item.Class != (own?.ClassName ?? "") || !item.Properties.Equals(own?.Properties ?? PropertyMap.Empty) ? new EntityClass(item.Class, item.Properties) : null
             };
         }

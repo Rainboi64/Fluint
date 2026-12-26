@@ -471,7 +471,7 @@ internal sealed partial class World
                     Compare(run, request, decision, places, i);
                     break;
                 default:
-                    var key = (request.Block, request.Kind, request.Kind is WorldRequestKind.Property or WorldRequestKind.Value ? request.Text : "");
+                    var key = (request.Block, request.Kind, request.Kind == WorldRequestKind.Value ? request.Text : "");
                     var candidate = new Candidate(WeightOf(seed, request), i, request);
                     if (!best.TryGetValue(key, out var other) || candidate.IsBefore(other))
                     {
@@ -688,7 +688,7 @@ internal sealed partial class World
         var weight = SeededDice.Mix(SeededDice.Mix(seed, (ulong)request.Block), (ulong)request.Kind);
         weight = AddTo(weight, request.Pose);
         weight = request.Turn is { } turn ? AddTo(weight, turn) : weight;
-        weight = SeededDice.Mix(SeededDice.Mix(weight, request.Text), BitConverter.DoubleToUInt64Bits(request.Number));
+        weight = SeededDice.Mix(weight, request.Text);
         weight = request.Property is { } property ? SeededDice.Mix(weight, property.Write(request.Value)) : weight;
         if (request.Kind == WorldRequestKind.Place)
         {
@@ -815,7 +815,7 @@ internal sealed partial class World
     {
         public bool IsAbout(in WorldRequest other)
         {
-            return Request.Kind == other.Kind && (Request.Kind is not (WorldRequestKind.Property or WorldRequestKind.Value) || Request.Text == other.Text);
+            return Request.Kind == other.Kind && (Request.Kind != WorldRequestKind.Value || Request.Text == other.Text);
         }
     }
 
@@ -871,11 +871,8 @@ internal sealed partial class World
             {
                 WorldRequestKind.Remove => null,
                 WorldRequestKind.Move => Moved(item, request),
-                WorldRequestKind.Material => item with { Material = request.Text },
-                WorldRequestKind.Class => item with { Class = request.Text },
-                WorldRequestKind.Loose or WorldRequestKind.Push => item,
                 WorldRequestKind.Value => With(item, request.Property!.Change(item, request.Value)),
-                _ => item with { Class = item.Class.Length == 0 ? "thing" : item.Class, Properties = item.Properties.WithNumber(request.Text, request.Number) }
+                _ => item
             };
         }
 

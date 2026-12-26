@@ -16,6 +16,7 @@ using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Playing;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Levels.Operations;
@@ -226,6 +227,11 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
 
     private static void Change(IEditContext context, Entity entity, StageChange change)
     {
+        if (change.Factor is { } factor)
+        {
+            ItemWriter.Grow(context, entity, factor);
+        }
+
         if (change.Place is { } place)
         {
             var before = context.Document.PoseOf(entity);
@@ -244,6 +250,16 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
         else if (change.Role != null)
         {
             context.Remove<EntityClass>(entity);
+        }
+
+        if (change.IsHidden is { } isHidden)
+        {
+            ItemWriter.Write(context, entity, new ItemChange.Hide(isHidden));
+        }
+
+        foreach (var (type, value) in change.Parts)
+        {
+            context.SetPart(entity, type, value);
         }
     }
 
@@ -281,7 +297,7 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
             context.Set(entity, place);
             if (change.Prefab.Length > 0)
             {
-                context.Set(entity, new PrefabLink(change.Prefab));
+                context.Set(entity, new PrefabLink(change.Prefab).WithFactor(change.Factor ?? Vector3.One));
             }
             else if (change.Piece is { Solid: { } solid } piece)
             {

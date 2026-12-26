@@ -66,6 +66,10 @@ public interface IItem
 /// <summary>Something in a level, or in the document of a prefab, as it is there.</summary>
 public sealed class LevelItem(LevelDocument document, Entity entity) : IItem
 {
+    public LevelDocument Document => document;
+
+    public Entity Entity => entity;
+
     private LevelBounds? Bounds => document.Registry.Has<Pose>(entity) ? document.BoundsOf(entity) : null;
 
     public string Name => document.NameOf(entity);

@@ -365,9 +365,6 @@ public enum WorldRequestKind
 {
     Move,
     Remove,
-    Material,
-    Class,
-    Property,
     Place,
 
     /// <summary>What a box shows now: what it made earlier and is not in the list disappears, the same ones stay, new ones are made.</summary>
@@ -389,12 +386,11 @@ public enum WorldRequestKind
 /// <param name="Block">Which object, for all but <see cref="WorldRequestKind.Place" /> and <see cref="WorldRequestKind.Show" />.</param>
 /// <param name="Pose">Where to move it.</param>
 /// <param name="NeedsRoom">Only when nothing is there.</param>
-/// <param name="Text">The material, the class, or the name of the property.</param>
-/// <param name="Number">The property.</param>
+/// <param name="Text">The name of the property.</param>
 /// <param name="Shape">What to place.</param>
 /// <param name="Shapes">What to show.</param>
 public readonly record struct WorldRequest(WorldRequestKind Kind, string Box, int Block = 0, UprightPose Pose = default, bool NeedsRoom = false,
-    string Text = "", double Number = 0, WorldShape Shape = default, IReadOnlyList<WorldShape>? Shapes = null)
+    string Text = "", WorldShape Shape = default, IReadOnlyList<WorldShape>? Shapes = null)
 {
     /// <summary>For a move that can also tilt: how it is turned in the end. Null keeps the tilt and only looks at the direction.</summary>
     public Quaternion? Turn

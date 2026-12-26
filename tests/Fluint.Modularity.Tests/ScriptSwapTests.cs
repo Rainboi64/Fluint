@@ -59,6 +59,7 @@ public class ScriptSwapTests
 
             services.AddModule(typeof(LevelEditor));
             services.AddModule(typeof(LevelQueries));
+            services.AddModule(typeof(ItemProperties));
             services.AddModule(typeof(SolidTriangulator));
         });
         GrowingSwapTests.Load(lab, "Fluint.Scripts.Playing");
@@ -225,7 +226,7 @@ public class ScriptSwapTests
             {"name":"start","box":"start","then":"table"}
             {"name":"table","box":"make-block","set":{"at":[0,0,0],"long":1,"thick":4},"then":"stone"}
             {"name":"stone","box":"make-block","set":{"at":[0,10,0],"long":1,"thick":1},"then":"loose"}
-            {"name":"loose","box":"set-loose","from":{"block":"stone.block"}}
+            {"name":"loose","box":"set-property:loose","from":{"item":"stone.block"},"set":{"to":true}}
             """));
         var level = new LevelDocument();
         var post = level.Registry.Create();

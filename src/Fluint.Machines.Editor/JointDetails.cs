@@ -14,6 +14,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Properties;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.Values;
@@ -53,12 +54,12 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
 
         if (document.Registry.TryGet<GearPair>(entity, out var gears))
         {
-            Values(ui, context, "set_joint", id, gears, null);
+            Values(ui, context, "set_joint", entity, gears);
         }
 
         if (document.Registry.TryGet<Cable>(entity, out var cable))
         {
-            Values(ui, context, "set_joint", id, cable, null);
+            Values(ui, context, "set_joint", entity, cable);
         }
     }
 
@@ -104,14 +105,7 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
 
         if (has)
         {
-            Values(ui, context, "set_motor", id, motor, name => (name, kind) switch
-            {
-                ("strongest", JointKind.Hinge) => "N·m",
-                ("strongest", _) => "N",
-                ("lets_go", JointKind.Hinge) => "rpm",
-                (_, JointKind.Hinge) => "rpm",
-                _ => "m/s"
-            });
+            Values(ui, context, "set_motor", entity, motor);
             DrawPlace(ui, context, entity, kind, id);
         }
     }
@@ -127,7 +121,7 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
 
         if (has)
         {
-            Values(ui, context, "set_motor", id, place, _ => kind == JointKind.Hinge ? "°" : "m");
+            Values(ui, context, "set_motor", entity, place);
         }
     }
 
@@ -249,13 +243,7 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
     {
         if (context.Document.Registry.TryGet<JointResistance>(entity, out var resistance) || now is { FeelsWeight: true })
         {
-            Values(ui, context, "set_joint", id, resistance, name => (name, kind) switch
-            {
-                ("friction", JointKind.Hinge) => "N·m",
-                ("friction", _) => "N",
-                (_, JointKind.Hinge) => "N·m/rpm",
-                _ => "N·s/m"
-            });
+            Values(ui, context, "set_joint", entity, resistance);
         }
     }
 
@@ -271,13 +259,7 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
         if (has)
         {
             ui.Text(texts.Text("spring.weight", "The whole machine feels its weight"), ThemeColor.Muted);
-            Values(ui, context, "set_joint", id, spring, name => (name, kind) switch
-            {
-                ("stiffness", JointKind.Hinge) => "N·m/°",
-                ("stiffness", _) => "N/m",
-                (_, JointKind.Hinge) => "°",
-                _ => "m"
-            });
+            Values(ui, context, "set_joint", entity, spring);
         }
     }
 
@@ -306,18 +288,19 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
 
         if (has)
         {
-            Values(ui, context, "set_joint", id, limits, _ => kind == JointKind.Hinge ? "°" : "m");
+            Values(ui, context, "set_joint", entity, limits);
         }
     }
 
     /// <summary>The values of a component. The operations call them like the component does.</summary>
-    private void Values(IPanelUi ui, IMapContext context, string operation, string id, object component, Func<string, string>? unitOf)
+    private void Values(IPanelUi ui, IMapContext context, string operation, Entity entity, object component)
     {
-        var described = DescribedValues.Of(component.GetType());
+        var (described, part) = (DescribedValues.Of(component.GetType()), component as IItemPart);
+        var (item, id) = (new LevelItem(context.Document, entity), context.Document.IdOf(entity).ToString());
         foreach (var info in described.Values)
         {
             var json = described.Get(component, info.Name);
-            if (!ui.Value($"{info.Name}.{id}", unitOf == null ? info : info with { Unit = unitOf(info.Name) }, ref json) || json == null)
+            if (!ui.Value($"{info.Name}.{id}", part?.Describe(info, item) ?? info, ref json) || json == null)
             {
                 continue;
             }

@@ -121,12 +121,14 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
         var mark = others.TryGetValue(item.Id, out var user) ? new RowMark(ThemeColor.Other, Text("objects.other", "Selected by {0}", user))
             : ProblemOf(map, item) is { } problem ? new RowMark(ThemeColor.Problem, problem) : null;
         bool? isOpen = members > 0 ? _expanded.Contains(item.Id) || !_filter.IsEmpty : null;
-        return ui.Row($"object.{item.Id}", item.Name, depth, selected.Contains(item.Id), isOpen,
+        var action = ui.Row($"object.{item.Id}", item.Name, depth, selected.Contains(item.Id), isOpen,
             look: new RowLook(Icons.Of(item.Kind, item.Class), item.Class == null ? ThemeColor.Muted : ThemeColor.Entity, item.IsHidden, mark, eye(item))
             {
                 End = members > 0 ? members.ToString(CultureInfo.InvariantCulture) : null,
                 Swatch = item is { HasGeometry: true, Class: null, Materials: [{ Length: > 0 } material, ..] } ? _colors.Of(map, material) : null
             });
+        ui.Offer(new PanelDrag(PanelDrag.Item, item.Id.ToString(), item.Name));
+        return action;
     }
 
     // Why a copy is a placeholder.

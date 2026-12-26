@@ -79,36 +79,6 @@ public sealed class Blocks : IScriptBoxes
         script.Change.Remove(block);
     }
 
-    [ScriptBox("set-material", "Gives a block another material.", Acts = true)]
-    public static void SetMaterial(IScript script, ScriptBlock block, [Value("What it is made of then.")] string material)
-    {
-        script.Change.SetMaterial(block, material);
-    }
-
-    [ScriptBox("set-class", "Gives an object another class.", Acts = true)]
-    public static void SetClass(IScript script, ScriptBlock block, [Value("Such as \"light\".")] string @class)
-    {
-        script.Change.SetClass(block, @class);
-    }
-
-    [ScriptBox("set-property", "Sets a property of an object.", Acts = true)]
-    public static void SetProperty(IScript script, ScriptBlock block, [Value("Its name.")] string property, [Value("What it is then.")] double to)
-    {
-        script.Change.SetProperty(block, property, to);
-    }
-
-    [ScriptBox("property-of", "A number that an object carries.")]
-    public static double PropertyOf(IScript script, ScriptBlock block, [Value("Its name.")] string property, [Value("What it is when the object has no such property.")] double otherwise = 0)
-    {
-        return script.Find(block)?.Properties[property] is { } text && double.TryParse(text.Trim('"'), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) ? number : otherwise;
-    }
-
-    [ScriptBox("about-block", "What there is to know about an object. When it is gone, all of it is empty.")]
-    public static (bool Exists, string Name, string Material, string Class, string Group) About(IScript script, ScriptBlock block)
-    {
-        return script.Find(block) is { } found ? (true, found.Name, found.Material, found.Class, found.Group) : (false, "", "", "", "");
-    }
-
     [ScriptBox("is-something-at", "Whether an object is at a place.")]
     public static bool IsSomethingAt(IScript script, [Value("Where to look.")] Pose at, [Value("How far around it, in metres.", Min = 0.001, Unit = "m")] double within = 0.05, ScriptBlock except = default,
         [Value(OfClass)] string @class = "", [Value(Others)] bool others = false)

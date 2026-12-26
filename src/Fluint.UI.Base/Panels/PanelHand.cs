@@ -30,6 +30,7 @@ internal sealed class PanelHand
     private string? _keyboard;
     private int _keptIn = -10;
     private DropAnswer? _shown;
+    private PanelDrag? _offered;
 
     // The field with the keyboard and when it said so; what had it before an overlay; and the field that gets it back.
     private (string Panel, string Control, int Frame) _typing = ("", "", -10);
@@ -38,6 +39,13 @@ internal sealed class PanelHand
     private bool _isAsked;
 
     public PanelDrag? Item
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>What a control has offered quietly one frame ago, see <see cref="IPanelUi.Offer" />.</summary>
+    public PanelDrag? Quiet
     {
         get;
         private set;
@@ -137,6 +145,7 @@ internal sealed class PanelHand
 
         _frame = ImGui.GetFrameCount();
         (_shown, _answer) = (_answer, null);
+        (Quiet, _offered) = (_offered, null); // Who takes it may be drawn before who offers it.
         if (IsClicked)
         {
             _keyboard = null; // The panel that was meant takes it again in this frame.
@@ -161,12 +170,28 @@ internal sealed class PanelHand
     }
 
     /// <summary>The mouse was pressed on a control that offers this, and is still down.</summary>
-    public void Offer(PanelDrag item)
+    /// <returns>Whether it is in the hand now.</returns>
+    public bool Offer(PanelDrag item, bool isQuiet)
     {
         if (!IsBusy && ImGui.IsMouseDragging(ImGuiMouseButton.Left, LeastWay))
         {
-            Item = item;
+            if (isQuiet)
+            {
+                _offered = item;
+            }
+            else
+            {
+                Item = item;
+            }
         }
+
+        return Item == item;
+    }
+
+    /// <summary>The mouse is over a control that takes what was offered quietly.</summary>
+    public void PickUp()
+    {
+        Item ??= Quiet;
     }
 
     public void Answer(DropAnswer answer)

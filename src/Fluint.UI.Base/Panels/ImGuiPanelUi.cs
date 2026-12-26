@@ -1106,19 +1106,18 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         }
     }
 
-    public void Offer(PanelDrag item)
+    public bool Offer(PanelDrag item, bool isQuiet = false)
     {
         CheckOffer(item);
-        if (IsEnabled && _last is { IsHeld: true })
-        {
-            hand.Offer(item);
-        }
+        return IsEnabled && _last is { IsHeld: true } && hand.Offer(item, isQuiet);
     }
 
     public PanelDrop? Accept(Func<PanelDrop, DropAnswer?> ask)
     {
         CheckAccept(ask);
-        if (hand.Item is not { } item || hand.IsAnswered || !IsEnabled || _last is not { } last || !ImGui.IsMouseHoveringRect(last.From, last.To)
+        // While a view moves something all other panels are off, and only this one can say that it takes it.
+        var isQuiet = hand.Item == null && hand.Quiet != null;
+        if ((hand.Item ?? hand.Quiet) is not { } item || hand.IsAnswered || !(IsEnabled || isQuiet) || _last is not { } last || !ImGui.IsMouseHoveringRect(last.From, last.To)
             || !ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.NoPopupHierarchy | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem))
         {
             return null;
@@ -1129,6 +1128,16 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         var kind = Last;
         if (ask(drop) is not { } answer)
         {
+            return null;
+        }
+
+        if (isQuiet)
+        {
+            if (!answer.IsRefused)
+            {
+                hand.PickUp();
+            }
+
             return null;
         }
 

@@ -86,6 +86,13 @@ public sealed record CheckedScript
         init;
     } = [];
 
+    /// <summary>The names of the properties that its boxes get and set.</summary>
+    public ImmutableArray<string> Properties
+    {
+        get;
+        init;
+    } = [];
+
     /// <summary>Finds a property by its name. It belongs to a module, like the methods in here.</summary>
     public Func<string, ItemProperty?> FindProperty
     {

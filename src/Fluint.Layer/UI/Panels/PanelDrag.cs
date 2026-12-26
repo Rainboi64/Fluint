@@ -18,6 +18,9 @@ public sealed record PanelDrag(string Kind, string Value, string Label)
 {
     /// <summary>The <see cref="Kind" /> of a file or folder of the project. The value is its path.</summary>
     public const string File = "file";
+
+    /// <summary>The <see cref="Kind" /> of an object of the level that is open. The value is its id.</summary>
+    public const string Item = "item";
 }
 
 /// <summary>Something is over a control, or was let go there.</summary>

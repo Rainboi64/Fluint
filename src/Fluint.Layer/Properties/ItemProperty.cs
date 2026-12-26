@@ -61,6 +61,14 @@ public sealed class ItemProperty
         init;
     }
 
+    /// <summary>For a setting of a script that the item has: its name. Null for everything else.</summary>
+    /// <remarks>While the level plays, every script has its own value of it, and whoever runs them knows it.</remarks>
+    public string? Setting
+    {
+        get;
+        init;
+    }
+
     /// <summary>The type that a script has for it.</summary>
     public ScriptType Type => Value.Kind switch
     {

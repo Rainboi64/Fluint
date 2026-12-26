@@ -10,7 +10,9 @@ using System.Linq;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Properties;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Levels.Queries;
 
@@ -18,7 +20,7 @@ namespace Fluint.Levels.Queries;
 public sealed class ItemProperties(ModulePacket packet) : IItemProperties
 {
     // It empties itself when modules are replaced, so nothing here keeps an old one.
-    private readonly InstancedView<Forms> _forms = packet.ViewInstances(modules => new Forms([.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms).DistinctBy(form => form.ClassName, StringComparer.Ordinal)]));
+    private readonly InstancedView<Forms> _forms = packet.ViewInstances(modules => new Forms([.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms).DistinctBy(form => form.ClassName, StringComparer.Ordinal)], modules.OfType<ILevelScripts>().FirstOrDefault()));
 
     public IReadOnlyList<ItemProperty> All => Now().All;
 
@@ -26,13 +28,24 @@ public sealed class ItemProperties(ModulePacket packet) : IItemProperties
     {
         ArgumentNullException.ThrowIfNull(item);
         var form = item.Class.Length == 0 ? null : Array.Find(_forms.Value.All, form => form.ClassName == item.Class);
-        return Now().All.Where(property => property.Fits(item)).Concat(ItemCatalog.OfItself(item, form)).ToArray();
+        return Now().All.Where(property => property.Fits(item))
+            .Concat(ItemCatalog.OfItself(item, form)).Concat(ItemCatalog.OfSettings(SettingsOf(item))).ToArray();
     }
 
     public ItemProperty? Find(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return Now().ByName.GetValueOrDefault(name) ?? ItemCatalog.OfItself(name);
+        return Now().ByName.GetValueOrDefault(name) ?? ItemCatalog.OfItself(name) ?? ItemCatalog.OfSetting(name);
+    }
+
+    private IReadOnlyList<ActorSetting> SettingsOf(IItem item)
+    {
+        return _forms.Value.Scripts is not { } scripts ? [] : item switch
+        {
+            LevelItem at => scripts.SettingsOf(at.Document, at.Entity),
+            WorldObject { Source: { } source } => scripts.SettingsOf(source.Document, source.Entity),
+            _ => []
+        };
     }
 
     private Known Now()
@@ -47,8 +60,10 @@ public sealed class ItemProperties(ModulePacket packet) : IItemProperties
         return known;
     }
 
-    private sealed class Forms(EntityForm[] all)
+    private sealed class Forms(EntityForm[] all, ILevelScripts? scripts)
     {
+        public ILevelScripts? Scripts => scripts;
+
         public EntityForm[] All => all;
 
         // Several scripts can be checked at once. What is replaced here is never changed.

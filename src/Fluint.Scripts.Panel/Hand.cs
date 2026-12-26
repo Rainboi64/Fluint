@@ -12,6 +12,7 @@ using System.Linq;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI.Nodes;
 using Fluint.Layer.UI.Panels;
@@ -19,7 +20,7 @@ using Fluint.Layer.UI.Panels;
 namespace Fluint.Scripts.Panel;
 
 /// <summary>Turns what somebody does in the drawing into changes of the script, and has the menus that open there.</summary>
-internal sealed class Hand(Board board, Offers offers, ILocalizationManager? texts)
+internal sealed class Hand(Board board, Offers offers, Items items, ILocalizationManager? texts)
 {
     /// <summary>What a variable of the list is while it is dragged.</summary>
     public const string Variable = "script.variable";
@@ -197,6 +198,11 @@ internal sealed class Hand(Board board, Offers offers, ILocalizationManager? tex
             }
         }
 
+        if (items.Menu(ui) is { } item)
+        {
+            Point(item, null);
+        }
+
         if (ui.Menu("variable", opens == Menu.Variable, () => _dropped == null ? [] : [.. Ways(drawing, _dropped)]) is { } way && _dropped is { } dropped)
         {
             Add((way == Read ? ScriptKinds.Get : way == Write ? ScriptKinds.Set : ScriptKinds.Increase) + dropped, null);
@@ -216,7 +222,7 @@ internal sealed class Hand(Board board, Offers offers, ILocalizationManager? tex
         var group = "";
         foreach (var choice in board.Editor.Choices(drawing, board.Function, pulled).Where(choice => _only?.Invoke(choice) != false))
         {
-            items.Add(new PanelMenuItem(choice.Kind, choice.Title, choice.Group, true, group.Length > 0 && group != choice.Group) { Hint = choice.About.Length > 0 ? choice.About : null });
+            items.Add(new PanelMenuItem(choice.Kind, choice.Title, choice.Group, choice.Problem == null, group.Length > 0 && group != choice.Group) { Hint = choice.Problem ?? (choice.About.Length > 0 ? choice.About : null) });
             group = choice.Group;
         }
 
@@ -239,6 +245,9 @@ internal sealed class Hand(Board board, Offers offers, ILocalizationManager? tex
         if (ui.Accept(held => held.Item.Kind switch
             {
                 Variable => new DropAnswer(texts.Text("drop.variable", "Get or set {0} here", held.Item.Value), board.Drawing?.Damage != null),
+                PanelDrag.Item => ScriptSurfaces.IsSurface(board.Drawing!.Script) ? new DropAnswer(texts.Text("drop.item.surface", "A material is no script that points at something."), true)
+                    : items.Find(held.Item.Value) == null ? new DropAnswer(texts.Text("drop.item.gone", "It is not in the level that is open."), true)
+                    : new DropAnswer(texts.Text("drop.item", "Use {0} here", held.Item.Label), board.Drawing?.Damage != null),
                 Function => new DropAnswer(texts.Text("drop.function", "Call {0} here", held.Item.Value), board.Drawing?.Damage != null),
                 _ => null
             }) is not { } drop)
@@ -247,7 +256,11 @@ internal sealed class Hand(Board board, Offers offers, ILocalizationManager? tex
         }
 
         _at = drop.Position is { } position ? board.Seen.ToDrawing(position) : null;
-        if (drop.Item.Kind == Function)
+        if (drop.Item.Kind == PanelDrag.Item)
+        {
+            Point(drop.Item.Value, _at);
+        }
+        else if (drop.Item.Kind == Function)
         {
             Add(ScriptKinds.Call + drop.Item.Value, null);
         }
@@ -258,6 +271,22 @@ internal sealed class Hand(Board board, Offers offers, ILocalizationManager? tex
         else
         {
             (_opens, _dropped) = (Menu.Variable, drop.Item.Value);
+        }
+    }
+
+    /// <summary>Adds a box that points at something of the level.</summary>
+    private void Point(string value, Vector2? at)
+    {
+        if (board.Drawing is not { } drawing || items.Find(value) is not { } found)
+        {
+            return;
+        }
+
+        var called = new string([.. found.Document.NameOf(found.Entity).Where(letter => char.IsLetterOrDigit(letter) || letter is ' ' or '-' or '_')]).Trim();
+        var name = ScriptNames.Free(drawing.Script, board.Function, called.Length is 0 or > 90 ? "item" : called);
+        if (board.Do(new AddScriptBox(ScriptKinds.Item, name, at is { } place ? new Vector2(MathF.Round(place.X / 2) * 2, MathF.Round(place.Y / 2) * 2) : null, PointedItems.InputsFor(found.Document, found.Entity), board.Function)))
+        {
+            board.Select(name);
         }
     }
 

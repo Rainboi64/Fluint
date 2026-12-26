@@ -303,7 +303,7 @@ told  message: "open"                       in the script that listens
 |---|---|
 | `start` | when the level begins to play, and in a copy that is made while it plays, right after that |
 | `beat` | again and again |
-| `when` | something becomes true that was not: somebody comes near (`is-something-at` with a `class`), a joint has turned far enough (`joint`), a variable is large enough |
+| `when` | something becomes true that was not: somebody comes near (`is-something-at` with a `class`), a joint has turned far enough (`joint.at`), a variable is large enough |
 | `told` | a script says something with `tell`, or somebody does with `script-tell` |
 | `touched` | something hits the object: which one, where, and how hard, in m/s. One of the two has to be [loose](#letting-things-fall). Both hear it, once for each hit; lying on something is none |
 | `held` | the script is held as a [brush](brush.md#a-script-as-a-brush) |
@@ -313,7 +313,23 @@ Events come from modules, as boxes do. `ScriptWhen` in `Fluint.Layer.Scripts` sa
 
 `is-key-held` tells whether somebody holds a key and has [taken over](machines.md#driving-with-keys) the object of the script, or the machine that it belongs to. `when` behind it tells when the key goes down, and with `not` between them when it goes up. A script only looks once in each beat, so give it a small one, such as 0.02.
 
-`joint` reads the angle and the speed of a joint, `set-motor-speed` sets the speed of its motor until Stop, `set-motor-place` lets the motor go to an angle or a place and hold it, and `set-joint-friction` brakes. All three can be said again and again: when nothing changes, nothing happens.
+### Getting and setting what something has
+
+Drag an object, a joint or a group from the list of objects into the drawing, or choose it with "+ Item" at the right. It becomes a box of its own: the script points at it. Pull a wire from it into the empty, and the list offers to get or set each [property](properties.md) that this thing has: the speed of a motor, the brightness of a light, its material, its size, its place.
+
+```json
+{"name":"hinge","box":"item","set":{"id":"6c1e03a5f7b29d48-4","name":"hinge"}}
+{"name":"open","box":"get-property:joint.at","from":{"item":"hinge"}}
+{"name":"shine","box":"set-property:light.intensity","from":{"item":"lamp","to":"open"}}
+```
+
+- **It is kept by its id**, so another name for it breaks nothing. The name is only for reading, and counts where nothing has the id.
+- **In a copy of a prefab it is the thing of that copy.** Every copy of a door has a lamp of its own.
+- **When it is gone**, the script says so and goes on. Reading gives `otherwise`, and setting does nothing. "Point at something else" in the Details repairs it, and the wires stay.
+- Without a wire at `item`, both mean the object that the script is on. Any box that gives an object can lead there: what was touched, what was just made, what `find-block` found.
+- It can be said again and again. When nothing changes, nothing happens. When two scripts set the same, the later one counts.
+
+Scripts from before are read as what they mean now, and saved that way with the next change.
 
 ### Doing something later
 
@@ -333,9 +349,10 @@ What is [loose](loose-things.md#together-with-scripts) falls and collides. What 
 
 | Box | |
 |---|---|
-| `set-loose` | lets a thing fall from now on. With `apart`, each piece of a group or a copy falls for itself. With `loose` off it takes hold of it again |
+| `set-property:loose` | lets a thing fall from now on. Off, it takes hold of it again |
+| `set-property:loose.apart` | the same, and each piece of a group or a copy falls for itself |
 | `push` | makes it faster in the direction in which a place looks. `strength` is how much faster, in m/s, whatever it weighs. `tumble` turns it |
-| `speed-of` | how fast it is, where to, how fast it turns, and whether it is loose and rests |
+| `get-property:going.speed` | how fast it is. `going.along` says where to, `going.turning` how fast it turns, and `going.rests` whether it lies still |
 
 A copy whose prefab has the mark is loose as soon as `place-prefab` has made it.
 
@@ -345,7 +362,7 @@ A house that falls apart when it is hit hard:
 
 ```json
 {"name":"hit","box":"touched","set":{"hard":7},"then":"apart"}
-{"name":"apart","box":"set-loose","set":{"apart":true},"then":"up"}
+{"name":"apart","box":"set-property:loose.apart","set":{"to":true},"then":"up"}
 {"name":"up","box":"push","from":{"along":"steep"},"set":{"strength":4,"tumble":0.5}}
 {"name":"steep","box":"turn","from":{"from":"itself"},"set":{"tilt":-70}}
 {"name":"itself","box":"own-block"}

@@ -57,6 +57,7 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
     private byte[]?[] _marks = [];
     private long _nowBefore;
     private int _partsUsed;
+    private readonly HashSet<string> _given = new(StringComparer.Ordinal);
     private int[] _items = [];
     private ScriptProgram? _program;
     private Slot?[] _slots = [];
@@ -230,8 +231,52 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
         _items = _program is { Script.Items: { Length: > 0 } items } ? [.. items.Select(item => world.Point(item.Id, item.Name))] : [];
     }
 
-    /// <summary>The first thing it points at that is not there, or null.</summary>
-    public CheckedItem? Missing => Array.IndexOf(_items, -1) is >= 0 and var at ? _program!.Script.Items[at] : null;
+    /// <summary>What it points at and is not there.</summary>
+    public IEnumerable<CheckedItem> Missing => _program is { } program ? program.Script.Items.Where((_, i) => i < _items.Length && _items[i] < 0) : [];
+
+    /// <summary>What a setting is now, or null when it has none of this name.</summary>
+    public object? SettingOf(string name)
+    {
+        return Find(name) is >= 0 and var i ? _slots[i]!.Boxed : null;
+    }
+
+    /// <summary>Another script or somebody else sets it, within its limits.</summary>
+    /// <returns>Whether it has a setting that can be this.</returns>
+    public bool Give(string name, object value)
+    {
+        if (Find(name) is not (>= 0 and var i))
+        {
+            return false;
+        }
+
+        var variable = _program!.Script.Variables[i];
+        object? fitting = value switch
+        {
+            double number when variable.Type.IsNumber => ScriptMath.Within(number, variable.Min ?? double.NegativeInfinity, variable.Max ?? double.PositiveInfinity) is var within && variable.Type == ScriptTypes.Whole ? (object)ScriptMath.ToWhole(within) : within,
+            _ => value.GetType() == variable.Type.Clr ? value : null
+        };
+        if (fitting == null)
+        {
+            return false;
+        }
+
+        _slots[i]!.Boxed = fitting;
+        _given.Add(name);
+        return true;
+    }
+
+    private int Find(string name)
+    {
+        for (var i = 0; i < _slots.Length && _program != null; i++)
+        {
+            if (_slots[i] != null && _program.Script.Variables[i] is { IsSetting: true } variable && variable.Name == name)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
 
     public int ItemAt(int index)
     {
@@ -247,7 +292,7 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
         }
 
         _kept = program.Script.Variables.Select((variable, i) => (variable, i)).Where(pair => _slots[pair.i] != null && !pair.variable.IsShared)
-            .ToDictionary(pair => pair.variable.Name, pair => new Kept(pair.variable.Type, _slots[pair.i]!.Boxed, pair.variable.IsSet), StringComparer.Ordinal);
+            .ToDictionary(pair => pair.variable.Name, pair => new Kept(pair.variable.Type, _slots[pair.i]!.Boxed, pair.variable.IsSet || _given.Contains(pair.variable.Name)), StringComparer.Ordinal);
     }
 
     private object FirstValueOf(CheckedVariable variable)
@@ -678,11 +723,6 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
         Know(parts);
         foreach (var part in parts)
         {
-            foreach (var (joint, what, number) in part.Joints)
-            {
-                Home?.Set(joint, what, number);
-            }
-
             foreach (var signal in part.Signals)
             {
                 if (Home != null)
@@ -694,6 +734,11 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
                     Tell(signal);
                 }
             }
+        }
+
+        foreach (var (item, name, value) in parts.SelectMany(part => part.Gives))
+        {
+            Home?.Give(item, name, value);
         }
 
         foreach (var (key, isShown) in shown)
@@ -744,6 +789,11 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
             for (var i = 0; i < part.Signals.Count; i++)
             {
                 part.Signals[i] = part.Signals[i] with { To = Known(part.Signals[i].To), From = Known(part.Signals[i].From), About = Known(part.Signals[i].About) };
+            }
+
+            for (var i = 0; i < part.Gives.Count; i++)
+            {
+                part.Gives[i] = part.Gives[i] with { Item = Known(part.Gives[i].Item) };
             }
         }
 

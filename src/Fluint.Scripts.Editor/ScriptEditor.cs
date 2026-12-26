@@ -15,6 +15,7 @@ using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Playing;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI.Nodes;
 using Fluint.Layer.VirtualFileSystem;
@@ -23,7 +24,7 @@ namespace Fluint.Scripts.Editor;
 
 /// <summary>Reads and changes the files of scripts, and keeps their histories in <see cref="LevelWorkspace.Scripts" />.</summary>
 public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, IScriptFormat format, IScriptRunner runner, IRunPlayer? player = null, IVirtualFileSystem? project = null,
-    ILocalizationManager? texts = null, ILogger? logger = null) : IScriptEditor
+    ILocalizationManager? texts = null, ILogger? logger = null, IItemProperties? properties = null) : IScriptEditor
 {
     private const int MostSteps = 200;
     private readonly ScriptGraphs _graphs = new(texts);
@@ -174,7 +175,7 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
     {
         ArgumentNullException.ThrowIfNull(drawing);
         ArgumentNullException.ThrowIfNull(function);
-        return new ScriptChoices(texts, runner).Of(drawing, function, Boxes, pulled);
+        return new ScriptChoices(texts, runner, workspace, properties).Of(drawing, function, Boxes, pulled);
     }
 
     /// <summary>What is known about a script, after a look at its file.</summary>

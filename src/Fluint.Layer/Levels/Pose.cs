@@ -65,6 +65,15 @@ public readonly record struct Pose(Vector3 Position, Quaternion Rotation)
         return new Quaternion(direction.X, direction.Y, direction.Z, (float)cos);
     }
 
+    /// <summary>How something is turned that looks along a way, as upright as that allows.</summary>
+    /// <param name="way">In any length but 0.</param>
+    /// <param name="otherwise">How it is turned when it looks straight up or down, where nothing says which side is which.</param>
+    public static Quaternion RotationAlong(Double3 way, Quaternion otherwise)
+    {
+        var side = Double3.Cross(way, new Double3(0, 1, 0));
+        return side.LengthSquared <= 1e-12 * way.LengthSquared ? otherwise : RotationFromAxes(Double3.Cross(side, way), side);
+    }
+
     /// <summary>
     ///     The rotation that puts the own Y axis into the direction <paramref name="up" /> and the own X axis as near to
     ///     <paramref name="east" /> as that allows. Calculated without angles, so it is the same on every computer.

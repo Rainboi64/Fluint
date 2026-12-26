@@ -71,7 +71,7 @@ public sealed class ScriptFormat : IScriptFormat
             }
         }
 
-        return script with { Variables = [.. variables], Functions = [.. functions], Boxes = [.. boxes], Notes = [.. notes] };
+        return OldBoxes.Turn(script with { Variables = [.. variables], Functions = [.. functions], Boxes = [.. boxes], Notes = [.. notes] });
     }
 
     public byte[] Write(ScriptDocument script)

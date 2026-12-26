@@ -61,9 +61,6 @@ internal static class NewBlocks
         {
             WorldRequestKind.Remove => new WorldRequest(WorldRequestKind.Remove, change.Box, -1),
             WorldRequestKind.Move => making with { Shape = shape with { Pose = change.Pose, Turn = change.Turn is { X: 0, Z: 0 } ? null : change.Turn, NeedsRoom = shape.NeedsRoom || change.NeedsRoom } },
-            WorldRequestKind.Material => making with { Shape = shape with { Material = change.Text } },
-            WorldRequestKind.Class => making with { Shape = shape with { Class = change.Text } },
-            WorldRequestKind.Property => making with { Shape = shape with { Class = shape.Class.Length == 0 ? "thing" : shape.Class, Properties = shape.Properties.WithNumber(change.Text, change.Number) } },
             WorldRequestKind.Value => making with { Shape = With(shape, change) },
             WorldRequestKind.Loose => making with { Shape = shape with { Loose = change.Loose } },
             WorldRequestKind.Push => making with { Shape = shape with { Push = shape.Push + change.Push } },

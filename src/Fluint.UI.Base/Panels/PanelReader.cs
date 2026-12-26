@@ -377,10 +377,15 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, F
         return new Scope(() => { });
     }
 
-    public void Offer(PanelDrag item)
+    public bool Offer(PanelDrag item, bool isQuiet = false)
     {
         CheckOffer(item);
-        _controls[_last] = _controls[_last] with { Offers = item };
+        if (!isQuiet)
+        {
+            _controls[_last] = _controls[_last] with { Offers = item };
+        }
+
+        return false;
     }
 
     public PanelDrop? Accept(Func<PanelDrop, DropAnswer?> ask)

@@ -273,6 +273,10 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
         {
             Function(script, kind[ScriptKinds.Call.Length..]);
         }
+        else if (ScriptKinds.PropertyOf(kind) is { Length: > 0 })
+        {
+            // Which properties there are changes with the modules, so the check says it at the box.
+        }
         else if (kind is ScriptKinds.Function or ScriptKinds.Return)
         {
             if (function.Length == 0)

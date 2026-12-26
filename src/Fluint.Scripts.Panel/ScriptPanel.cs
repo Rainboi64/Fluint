@@ -35,6 +35,7 @@ public sealed class ScriptPanel : IEditorPanel
 
     private readonly Board _board;
     private readonly Hand _hand;
+    private readonly Items _items;
     private readonly Parts _parts;
     private readonly IVirtualFileSystem? _project;
     private readonly Run _run;
@@ -50,7 +51,8 @@ public sealed class ScriptPanel : IEditorPanel
         (_project, _texts) = (project, texts);
         _board = new Board(workspace, editor);
         var offers = new Offers(_board, texts);
-        _hand = new Hand(_board, offers, texts);
+        _items = new Items(_board, texts);
+        _hand = new Hand(_board, offers, _items, texts);
         _wheel = new WheelOffers(_board, _hand, offers, texts);
         _parts = new Parts(_board, texts);
         _run = new Run(_board, runner, player, growth, levels, objects, clock, texts);
@@ -91,12 +93,16 @@ public sealed class ScriptPanel : IEditorPanel
         DrawMessages(ui, drawing);
         ui.Side("parts", PartsWidth, () =>
         {
-            _hand.Do(ui.Nodes("drawing", _board.Editor.Graph(drawing, _board.Function), _board.Seen, _watch.Look()));
+            _hand.Do(ui.Nodes("drawing", _items.Named(_board.Editor.Graph(drawing, _board.Function)), _board.Seen, _watch.Look()));
             if (_board.Drawing != null)
             {
                 _hand.Accept(ui);
             }
-        }, () => _parts.Draw(ui));
+        }, () =>
+        {
+            _parts.Draw(ui);
+            _items.Draw(ui);
+        });
         _hand.Draw(ui);
     }
 

@@ -23,7 +23,15 @@ public readonly record struct JointNow(
 public readonly record struct GoingNow(
     [property: Value("How fast it goes, in any direction.", Unit = "m/s")] double Speed,
     [property: Value("How fast it turns, about any axis.", Unit = "rpm")] double Turning,
-    [property: Value("It is loose and lies still until something touches it.")] bool Rests);
+    [property: Value("It is loose and lies still until something touches it.")] bool Rests)
+{
+    /// <summary>In which direction it goes, and how fast.</summary>
+    public Mathematics.Vector3 Way
+    {
+        get;
+        init;
+    }
+}
 
 /// <summary>An item of a level that plays, with what is only measured.</summary>
 /// <param name="item">As it is now.</param>
@@ -49,7 +57,7 @@ public sealed class MeasuredItem(WorldObject item, Func<JointNow?>? joint) : IIt
     public bool TryGet<T>(out T part) where T : struct
     {
         object? found = typeof(T) == typeof(JointNow) ? joint?.Invoke()
-            : typeof(T) == typeof(GoingNow) ? new GoingNow(item.Speed.Length(), item.Turning.Length() * 60 / Math.Tau, item.IsAsleep)
+            : typeof(T) == typeof(GoingNow) ? new GoingNow(item.Speed.Length(), item.Turning.Length() * 60 / Math.Tau, item.IsAsleep) { Way = item.Speed }
             : null;
         if (found is T own)
         {

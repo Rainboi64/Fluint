@@ -272,9 +272,6 @@ public interface IScript
     /// <param name="otherwise">What to give when the object is gone or does not have it.</param>
     T Get<T>(ScriptBlock item, string property, T otherwise);
 
-    /// <summary>What a joint of the level does now, or null when there is none of that name.</summary>
-    ScriptJoint? Joint(string name);
-
     /// <summary>Whether somebody has taken over what the script is on and holds a key, by its name as in <see cref="Input.KeyNames" />. See <see cref="Machines.ILevelKeys" />.</summary>
     /// <exception cref="ScriptException">There is no such key.</exception>
     bool IsKeyHeld(string key);
@@ -300,12 +297,6 @@ public interface IScriptChanges
     /// <param name="value">What it should be. A number outside of its range becomes the nearest one in it.</param>
     void Set<T>(ScriptBlock item, string property, T value);
 
-    void SetMaterial(ScriptBlock block, string material);
-
-    void SetClass(ScriptBlock block, string className);
-
-    void SetProperty(ScriptBlock block, string property, double value);
-
     /// <summary>A new object of the level, or a piece of a living thing.</summary>
     /// <param name="shape">What to make.</param>
     /// <param name="name">For a piece: its name. See <see cref="IScriptBoxes" />.</param>
@@ -314,27 +305,6 @@ public interface IScriptChanges
 
     /// <summary>Says something to others. It arrives in the next moment.</summary>
     void Tell(ScriptSignal signal);
-
-    /// <summary>Gives the motor of a joint another speed, as long as the level plays.</summary>
-    /// <param name="joint">The name of the joint.</param>
-    /// <param name="speed">Turns in a minute for a hinge, metres in a second for a slider.</param>
-    void SetSpeed(string joint, double speed);
-
-    /// <summary>Lets the motor of a joint go to a place and hold it, as long as the level plays.</summary>
-    /// <param name="joint">The name of the joint.</param>
-    /// <param name="place">Degrees for a hinge, metres for a slider, counted from where it is at rest.</param>
-    void SetPlace(string joint, double place);
-
-    /// <summary>Gives a joint another friction, as a brake does, as long as the level plays.</summary>
-    /// <param name="joint">The name of the joint.</param>
-    /// <param name="friction">N·m for a hinge, N for a slider. 0 for none.</param>
-    void SetFriction(string joint, double friction);
-
-    /// <summary>Lets something fall and collide from now on, or no longer. Only while a level plays.</summary>
-    /// <param name="block">An object, a group or a copy.</param>
-    /// <param name="isLoose">Whether it is loose. One that no longer is stays where it is then.</param>
-    /// <param name="apart">Whether each piece of a group or a copy falls for itself.</param>
-    void SetLoose(ScriptBlock block, bool isLoose, bool apart = false);
 
     /// <summary>Pushes something loose. What is not loose does not notice. Several pushes add up.</summary>
     /// <param name="block">An object, or a group or a copy, and then each piece of it.</param>
@@ -346,9 +316,6 @@ public interface IScriptChanges
     void Show(ScriptShape shape);
 }
 
-/// <param name="Value">How far it has turned, in degrees, or moved, in metres.</param>
-/// <param name="Speed">Of its motor: turns in a minute, or metres in a second. Null without a motor.</param>
-public readonly record struct ScriptJoint(double Value, double? Speed);
 
 /// <param name="Place">The middle of it, and how it is turned.</param>
 /// <param name="Size">In metres.</param>

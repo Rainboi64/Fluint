@@ -29,6 +29,7 @@ public sealed class ScriptDetails : ISelectionDetails
 {
     private readonly Board _board;
     private readonly Hand _hand;
+    private readonly Items _items;
     private readonly Offers _offers;
     private readonly ILocalizationManager? _texts;
 
@@ -37,7 +38,8 @@ public sealed class ScriptDetails : ISelectionDetails
         _texts = texts;
         _board = new Board(workspace, editor);
         _offers = new Offers(_board, texts);
-        _hand = new Hand(_board, _offers, texts);
+        _items = new Items(_board, texts);
+        _hand = new Hand(_board, _offers, _items, texts);
     }
 
     public string Source => Board.Source;
@@ -105,6 +107,12 @@ public sealed class ScriptDetails : ISelectionDetails
 
     private void DrawBox(IPanelUi ui, ScriptDrawing drawing, ScriptBox box)
     {
+        if (box.Kind == ScriptKinds.Item)
+        {
+            _items.DrawDetails(ui, drawing, box);
+            return;
+        }
+
         var pins = drawing.Reading.PinsOf(box);
         ui.Heading(ScriptWords.TitleOf(_texts, box.Kind, pins?.Title), true);
         var about = pins is { About.Length: > 0 } ? pins.About : ScriptWords.AboutOf(_texts, drawing.Script, box.Kind);

@@ -161,4 +161,12 @@ public sealed record ScriptBoxPins(IReadOnlyList<ScriptInput> Inputs, IReadOnlyL
 /// <param name="Group">What it belongs to, for the screen.</param>
 /// <param name="About">What it does.</param>
 /// <param name="Pin">Where the pulled wire goes, as the end of a wire for <see cref="ConnectScript" />: empty for a white one without a name.</param>
-public sealed record ScriptChoice(string Kind, string Title, string Group, string About, string Pin = "");
+public sealed record ScriptChoice(string Kind, string Title, string Group, string About, string Pin = "")
+{
+    /// <summary>Why it cannot be added, as a sentence, or null. It is listed all the same, so that nobody has to look for it.</summary>
+    public string? Problem
+    {
+        get;
+        init;
+    }
+}

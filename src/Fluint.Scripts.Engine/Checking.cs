@@ -28,6 +28,7 @@ namespace Fluint.Scripts.Engine;
 internal sealed class Checking(Dictionary<string, BoxMethod> methods, string path, ScriptDocument script, Func<string, ScriptDocument> load, RunLimits limits, IItemProperties? properties)
 {
     private readonly List<CheckedItem> _items = [];
+    private readonly SortedSet<string> _properties = new(StringComparer.Ordinal);
     private readonly List<BuiltFunction> _functions = [];
     private readonly List<ScriptProblem> _problems = [];
     private readonly HashSet<(string, string)> _said = [];
@@ -102,7 +103,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         {
             NeedsObject = _needsObject, Path = path, Beat = script.Beat, Grid = script.Grid is { } grid ? grid with { Layers = LayersOf(_variables) } : null, GridName = script.GridName, Variables = [.. _variables], Functions = functions,
             Events = [.. events.OrderBy(one => one.Name, StringComparer.Ordinal)], Surface = surface,
-            Items = [.. _items], FindProperty = name => properties?.Find(name)
+            Items = [.. _items], Properties = [.. _properties], FindProperty = name => properties?.Find(name)
         };
     }
 
@@ -591,6 +592,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             return;
         }
 
+        _properties.Add(name);
         if (isSet && property.WhyFixed is { } why)
         {
             Say(box.Label, $"A script cannot set \"{name}\". {why}", $"\"{ScriptKinds.GetProperty}{name}\" reads it.");

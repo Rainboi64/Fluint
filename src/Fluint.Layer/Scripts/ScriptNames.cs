@@ -19,7 +19,7 @@ public static class ScriptNames
     {
         ArgumentNullException.ThrowIfNull(kind);
         var name = kind[(kind.LastIndexOf(':') + 1)..];
-        var plain = new string([.. name.Replace('-', ' ').Where(letter => char.IsLetterOrDigit(letter) || letter is ' ' or '_')]).Trim();
+        var plain = new string([.. name.Replace('-', ' ').Replace('.', ' ').Replace('_', ' ').Where(letter => char.IsLetterOrDigit(letter) || letter is ' ' or '_')]).Trim();
         return Free(script, function, plain.Length == 0 ? "box" : plain);
     }
 

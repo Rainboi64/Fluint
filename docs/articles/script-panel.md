@@ -12,6 +12,7 @@ There is no saving. Every change is in the file at once, and a script that runs 
 | Add a box | `Space`, a double click or a right click on free ground, then type a part of its name. Or hold `Q` for the [wheel](wheel.md) |
 | Connect | drag from one pin to another. Let go on free ground, and only the boxes that fit are offered; the one you choose is connected |
 | Move a wire | drag its end at the input to another place, or off it to take the wire away |
+| Point at something | drag it from the list of objects into the drawing, or choose it with "+ Item" at the right. A wire pulled from it offers [what it has](properties.md) |
 | Type a value | click it on the pin. A pin with a wire has none |
 | Select | click, Shift+click, or drag a rectangle. A wire can be selected too |
 | Go inside a function | double click, or `Tab`. The path at the top leads out again, and so does `Tab` with nothing selected |

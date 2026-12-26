@@ -12,6 +12,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI.Nodes;
 using Fluint.Layer.Values;
@@ -107,7 +108,9 @@ internal sealed class ScriptGraphs(ILocalizationManager? texts)
         // Of a box that nobody knows, what the file says about it is shown, so that nothing seems to be lost.
         var pins = known ?? new ScriptBoxPins([.. box.Set.Select(set => set.Key).Concat(box.From.Select(wire => wire.Input)).Distinct().Select(name => new ScriptInput(name, ScriptInput.Any, ""))],
             [.. used.Select(wire => wire.Output).Distinct().Select(name => new ScriptPin(name, ScriptInput.Any))], [.. box.Then.Select(step => step.Output)], true);
-        var isGet = box.Kind.StartsWith(ScriptKinds.Get, StringComparison.Ordinal);
+        // Something that is pointed at says what it is, and what it is kept by is of no use to anybody who looks.
+        var isItem = box.Kind == ScriptKinds.Item;
+        var isGet = isItem || box.Kind.StartsWith(ScriptKinds.Get, StringComparison.Ordinal);
         var wired = box.From.Select(wire => wire.Input).ToHashSet(StringComparer.Ordinal);
         var inputs = ImmutableArray.CreateBuilder<NodePin>();
         if (pins.Acts)
@@ -116,7 +119,7 @@ internal sealed class ScriptGraphs(ILocalizationManager? texts)
         }
 
         var free = pins.Inputs.FirstOrDefault(input => IsLeftOut(input) && box.Set[input.Name] == null && !wired.Contains(input.Name))?.Name;
-        foreach (var input in pins.Inputs)
+        foreach (var input in isItem ? [] : pins.Inputs)
         {
             var json = box.Set[input.Name];
             var isTouched = json != null || wired.Contains(input.Name);
@@ -131,7 +134,7 @@ internal sealed class ScriptGraphs(ILocalizationManager? texts)
         }
 
         var hasInside = box.Kind.StartsWith(ScriptKinds.Call, StringComparison.Ordinal) || ScriptFiles.IsFunctionElsewhere(box.Kind, out _, out _);
-        var title = ScriptWords.TitleOf(texts, box.Kind, pins.Title);
+        var title = isItem && PointedItems.NameIn(box) is { Length: > 0 } pointed ? pointed : ScriptWords.TitleOf(texts, box.Kind, pins.Title);
         return new NodeBox(box.Name, box.Kind == ScriptKinds.Function ? box.In : title, box.Position)
         {
             Look = isGet ? NodeLook.Pill : pins.Begins || hasInside ? NodeLook.Start : pins.Acts || known == null ? NodeLook.Plain : NodeLook.Quiet, Inputs = inputs.ToImmutable(), Outputs = Outputs(pins, isGet),

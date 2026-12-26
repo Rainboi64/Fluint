@@ -6,8 +6,11 @@
 
 #nullable enable
 
+using System;
+using System.Collections.Generic;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Playing;
 
@@ -58,6 +61,27 @@ public sealed record StageChange(string Name, Entity? Of)
         init;
     }
 
+    /// <summary>How much larger it is than the level says, along its own axes. Null when that is as before.</summary>
+    public Vector3? Factor
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether it is hidden now. Null when that is as before.</summary>
+    public bool? IsHidden
+    {
+        get;
+        init;
+    }
+
+    /// <summary>The components that are other than the level says, such as a motor that got another speed. Without a value it does not have it any more.</summary>
+    public IReadOnlyList<(Type Type, object? Value)> Parts
+    {
+        get;
+        init;
+    } = [];
+
     /// <summary>For something new: who made it, as said to <see cref="IPlayStage.From" />.</summary>
     public string By
     {
@@ -99,5 +123,5 @@ public sealed record StageChange(string Name, Entity? Of)
     } = "";
 
     /// <summary>Whether a level can say what is different about it.</summary>
-    public bool CanKeep => IsGone || Of == null || Place != null || Material != null || Role != null;
+    public bool CanKeep => IsGone || Of == null || Place != null || Material != null || Role != null || Factor != null || IsHidden != null || Parts.Count > 0;
 }

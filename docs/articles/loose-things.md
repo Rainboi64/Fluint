@@ -60,7 +60,7 @@ What [scripts](scripts.md#letting-things-fall) make and move is there for loose 
 | | Who says where it is | How a script acts on it |
 |---|---|---|
 | not loose | the script | `move-block`. It pushes what is loose, and nothing pushes it back |
-| loose | gravity and what it hits | `push`, or `set-loose` with loose off, which takes hold of it |
+| loose | gravity and what it hits | `push`, or `set-property:loose` with false, which takes hold of it |
 
 `move-block` on something loose stops the time with a message that says so. When a script would move its own object and that is marked loose, `script-objects` and `level-check` say it before anybody plays.
 

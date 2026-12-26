@@ -38,8 +38,8 @@ internal sealed class ScriptPart
         get;
     } = [];
 
-    /// <summary>What joints should do from now on.</summary>
-    public List<(string Joint, JointChange Change, double Number)> Joints
+    /// <summary>What the settings of other scripts should be.</summary>
+    public List<(ScriptBlock Item, string Name, object Value)> Gives
     {
         get;
     } = [];
@@ -94,7 +94,7 @@ internal sealed class ScriptPart
         Shows.Clear();
         Pieces.Clear();
         Signals.Clear();
-        Joints.Clear();
+        Gives.Clear();
         CellAdds.Clear();
         Shared.Clear();
         _latest.Clear();
@@ -113,7 +113,7 @@ internal sealed class ScriptPart
             return;
         }
 
-        var key = (run, request.Block, request.Kind, request.Kind is WorldRequestKind.Property or WorldRequestKind.Value ? request.Text : "");
+        var key = (run, request.Block, request.Kind, request.Kind == WorldRequestKind.Value ? request.Text : "");
         if (_latest.TryGetValue(key, out var index))
         {
             Requests[index] = request;
@@ -390,7 +390,8 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
     public ScriptBlock ItemAt(int index)
     {
         var number = _run.ItemAt(index);
-        return number >= 0 ? new ScriptBlock(number) : throw MissingItem(_program.Script.Items[index] with { Box = Label });
+        // On an object the rest of the script goes on, and whoever looks at it sees what is missing.
+        return number >= 0 ? new ScriptBlock(number) : _run.Home != null ? ScriptBlock.None : throw MissingItem(_program.Script.Items[index] with { Box = Label });
     }
 
     /// <summary>What to say when nothing is there any more that a script points at.</summary>
@@ -408,6 +409,16 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
 
         var known = PropertyOf(property);
         var home = _run.Home;
+        if (known.Setting is { } setting && home != null)
+        {
+            return home.SettingOf(item, setting) switch
+            {
+                T same => same,
+                int whole when typeof(T) == typeof(double) => (T)(object)(double)whole,
+                _ => otherwise
+            };
+        }
+
         return known.Read(known.IsMeasured ? new MeasuredItem(found, home == null ? null : () => home.Joint(item)) : found) is { } value ? value.As<T>() : otherwise;
     }
 
@@ -431,6 +442,18 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
             throw Mistake(problem, null);
         }
 
+        if (known.Setting is { } setting)
+        {
+            CheckPlays($"set \"{property}\"");
+            if (!item.IsNone)
+            {
+                CheckCount(Part.Gives.Count, _run.Limits.WaitingThings);
+                Part.Gives.Add((item, setting, value!));
+            }
+
+            return;
+        }
+
         wanted = known.Within(wanted);
         if (NewBlocks.PlaceOf(item) != null)
         {
@@ -443,7 +466,7 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
             return;
         }
 
-        var change = !known.Fits(found) || (found is { IsOnlyPointedAt: true, In: not null } && known.Part.Length > 0) ? null : known.Change(found, wanted);
+        var change = found is { IsOnlyPointedAt: true, In: not null } && known.Part.Length > 0 ? null : known.Change(found, wanted);
         switch (change)
         {
             case null:
@@ -452,7 +475,8 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
                 Change.Move(item, put.Place);
                 break;
             case ItemChange.Have have when have.Type == typeof(Loose):
-                Change.SetLoose(item, have.Value != null, have.Value is Loose { Apart: true });
+                CheckPlays("make something loose");
+                Ask(item, number => new WorldRequest(WorldRequestKind.Loose, Label, number) { Loose = new WorldLoose(have.Value != null, have.Value is Loose { Apart: true }) });
                 break;
             default:
                 if (change is ItemChange.Have or ItemChange.Hide or ItemChange.Grow)
@@ -463,11 +487,6 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
                 Ask(item, number => new WorldRequest(WorldRequestKind.Value, Label, number, Text: property) { Property = known, Value = wanted });
                 break;
         }
-    }
-
-    public ScriptJoint? Joint(string name)
-    {
-        return _run.Home?.Joint(name);
     }
 
     public bool IsKeyHeld(string key)
@@ -503,26 +522,6 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         Ask(block, number => new WorldRequest(WorldRequestKind.Remove, Label, number));
     }
 
-    void IScriptChanges.SetMaterial(ScriptBlock block, string material)
-    {
-        Ask(block, number => new WorldRequest(WorldRequestKind.Material, Label, number, Text: material));
-    }
-
-    void IScriptChanges.SetClass(ScriptBlock block, string className)
-    {
-        Ask(block, number => new WorldRequest(WorldRequestKind.Class, Label, number, Text: className));
-    }
-
-    void IScriptChanges.SetProperty(ScriptBlock block, string property, double value)
-    {
-        if (string.IsNullOrWhiteSpace(property) || !double.IsFinite(value))
-        {
-            throw Mistake($"The property \"{property}\" cannot be {value.ToString(CultureInfo.InvariantCulture)}.", "It needs a name and a finite number.");
-        }
-
-        Ask(block, number => new WorldRequest(WorldRequestKind.Property, Label, number, Text: property, Number: value));
-    }
-
     ScriptBlock IScriptChanges.Make(ScriptShape shape, PieceName name)
     {
         CheckShape(shape);
@@ -555,52 +554,6 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         CheckGrows();
         CheckCount(Part.Signals.Count, _run.Limits.WaitingThings);
         Part.Signals.Add(signal.From.IsNone ? signal with { From = OwnObject } : signal);
-    }
-
-    void IScriptChanges.SetSpeed(string joint, double speed)
-    {
-        SetJoint(joint, JointChange.Speed, speed);
-    }
-
-    void IScriptChanges.SetPlace(string joint, double place)
-    {
-        SetJoint(joint, JointChange.Place, place);
-    }
-
-    void IScriptChanges.SetFriction(string joint, double friction)
-    {
-        SetJoint(joint, JointChange.Friction, friction);
-    }
-
-    private void SetJoint(string joint, JointChange change, double number)
-    {
-        if (_run.Home == null)
-        {
-            throw Mistake("Only a script on an object can change what a joint does, because joints only move while the level plays.", "Put the script on an object with the operation add_script of level-edit.");
-        }
-
-        if (!double.IsFinite(number) || (change == JointChange.Friction && number < 0))
-        {
-            throw Mistake(change == JointChange.Friction ? "A friction needs a number that is 0 or more." : change == JointChange.Place ? "A place needs a finite number." : "A speed needs a finite number.", null);
-        }
-
-        if (_run.Home.Joint(joint) is not { } known)
-        {
-            throw Mistake($"There is no joint \"{joint}\".", "It needs the name of a joint of the level.");
-        }
-
-        if (change != JointChange.Friction && known.Speed == null)
-        {
-            throw Mistake($"There is no joint \"{joint}\" with a motor.", "It needs the name of a joint of the level, and that joint a motor.");
-        }
-
-        Part.Joints.Add((joint, change, number));
-    }
-
-    void IScriptChanges.SetLoose(ScriptBlock block, bool isLoose, bool apart)
-    {
-        CheckPlays("make something loose");
-        Ask(block, number => new WorldRequest(WorldRequestKind.Loose, Label, number) { Loose = new WorldLoose(isLoose, isLoose && apart) });
     }
 
     void IScriptChanges.Push(ScriptBlock block, Vector3 speed, Vector3 turning)

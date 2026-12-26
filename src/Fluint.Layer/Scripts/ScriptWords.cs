@@ -10,6 +10,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Values;
 
 namespace Fluint.Layer.Scripts;
@@ -30,11 +31,34 @@ public static class ScriptWords
                 : kind.StartsWith(ScriptKinds.Set, StringComparison.Ordinal) ? Fetch(texts, "title.set", "Set {0}", variable) : Fetch(texts, "title.increase", "Increase {0}", variable);
         }
 
+        if (ScriptKinds.PropertyOf(kind) is { } property)
+        {
+            return kind.StartsWith(ScriptKinds.GetProperty, StringComparison.Ordinal) ? PropertyOf(texts, property, false) : Fetch(texts, "title.set", "Set {0}", PropertyOf(texts, property, true));
+        }
+
         return kind.StartsWith(ScriptKinds.Call, StringComparison.Ordinal) ? kind[ScriptKinds.Call.Length..]
             : ScriptFiles.IsFunctionElsewhere(kind, out _, out var function) ? function
             : kind == ScriptKinds.Return ? Fetch(texts, "title.return", "Give back")
             : kind == ScriptKinds.Function ? Fetch(texts, "title.function", "Function")
             : Fetch(texts, $"box.{kind}", english ?? ValueInfo.InWords(kind.Replace('-', ' ')));
+    }
+
+    /// <summary>What a property is called: <c>motor.speed</c> is "Motor speed", and a value that something has for itself has its own name.</summary>
+    /// <param name="texts">The translations.</param>
+    /// <param name="name">The name of the property.</param>
+    /// <param name="isInside">Whether it stands in the middle of a sentence.</param>
+    public static string PropertyOf(ILocalizationManager? texts, string name, bool isInside = false)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (name.StartsWith(ItemCatalog.Own, StringComparison.Ordinal))
+        {
+            var end = name.LastIndexOf(':');
+            return end < 0 ? name[ItemCatalog.Own.Length..] : name[ItemCatalog.Own.Length..end];
+        }
+
+        var english = ValueInfo.InWords(name.Replace('.', ' ').Replace('_', ' '));
+        var text = Fetch(texts, $"property.{name}", english);
+        return isInside && text == english ? char.ToLowerInvariant(text[0]) + text[1..] : text;
     }
 
     /// <summary>What is written beside a pin.</summary>

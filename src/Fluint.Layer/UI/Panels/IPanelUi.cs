@@ -293,13 +293,19 @@ public interface IPanelUi
     /// <summary>The person can pick up the control that was shown last, and take it to another one, also in another panel.</summary>
     /// <remarks>
     ///     <para>
-    ///         For a <see cref="Row" /> or a <see cref="Button" />. A press that became a drag is no click any more. Fluint draws what is at
+    ///         For a <see cref="Row" />, a <see cref="Button" /> or a <see cref="Canvas" />. A press that became a drag is no click any more. Fluint draws what is at
     ///         the mouse, and Esc puts it back.
     ///     </para>
     ///     <para>An agent sees what a control offers, and takes it to another one with <c>panel-drop</c>.</para>
     /// </remarks>
+    /// <param name="item">What it is.</param>
+    /// <param name="isQuiet">
+    ///     The mouse is dragging the control for something else too, as a view does when it moves an object. Then nothing is picked up until the mouse is
+    ///     over a control that takes it.
+    /// </param>
+    /// <returns>Whether the person has it in the hand now.</returns>
     /// <example><c>ui.Row(id, name); ui.Offer(new PanelDrag(PanelDrag.File, path, name));</c></example>
-    void Offer(PanelDrag item);
+    bool Offer(PanelDrag item, bool isQuiet = false);
 
     /// <summary>The control that was shown last takes what is dropped on it: a <see cref="Row" />, <see cref="Button" />, <see cref="Canvas" /> or <see cref="List" />.</summary>
     /// <remarks>

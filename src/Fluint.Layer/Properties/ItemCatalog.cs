@@ -15,6 +15,7 @@ using System.Reflection;
 using System.Text.Json;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
@@ -28,12 +29,16 @@ public static class ItemCatalog
     /// <summary>In front of the name of a value that an object has for itself, and that no class describes.</summary>
     public const string Own = "own.";
 
+    /// <summary>In front of the name of a setting that a script on the object has.</summary>
+    public const string Setting = "setting.";
+
     private const string Prefix = "fluint.";
     private static readonly string[] Kinds = ["number", "truth", "text", "color"];
 
     /// <summary>What every thing has.</summary>
     public static IEnumerable<ItemProperty> Common()
     {
+        yield return Basic("exists", "Whether it is there at all. It no longer is when a script has taken it away.", ValueKind.Truth, _ => PropertyValue.Of(true));
         yield return Basic("name", "What it is called.", ValueKind.Text, item => PropertyValue.Of(item.Name));
         yield return Basic("place", "Where the middle of it is, and how it is turned.", ValueKind.Place, item => PropertyValue.Of(item.Place), (_, value) => new ItemChange.Put(value.Place));
         yield return Basic("visible", "Whether it is there. What is hidden also collides with nothing.", ValueKind.Truth, item => PropertyValue.Of(!item.IsHidden), (_, value) => new ItemChange.Hide(!value.IsTrue));
@@ -48,6 +53,8 @@ public static class ItemCatalog
             yield return property;
         }
 
+        yield return Basic("going.along", "Its place, turned to where it goes.", ValueKind.Place, item => item.TryGet<GoingNow>(out var now)
+            ? PropertyValue.Of(now.Way == Vector3.Zero ? item.Place : item.Place with { Rotation = Pose.RotationAlong((Double3)now.Way, item.Place.Rotation) }) : null, fits: HasSize, part: "Movement");
         yield return Basic("group", "The group it is in, or empty.", ValueKind.Text, item => PropertyValue.Of(item.Group));
     }
 
@@ -94,22 +101,66 @@ public static class ItemCatalog
     /// <returns>Null when that is no such name.</returns>
     public static ItemProperty? OfItself(string name)
     {
+        return KindIn(Own, name) is not var (key, kind) ? null : new ItemProperty(name, "Its own values", new ValueInfo(key, ValueInfo.InWords(key), "A value that it has for itself.", kind, null), HasRole, item => item.Properties[key] is { } json ? Read(kind, json) : null,
+            (item, value) => new ItemChange.Act(item.Class.Length == 0 ? "thing" : item.Class, item.Properties.With(key, Write(kind, value))));
+    }
+
+    /// <summary>A setting of a script on an object, or in a copy of a prefab, by its name: <c>setting.Open</c> for a number, and with the kind behind it for another one: <c>setting.Locked:truth</c>.</summary>
+    /// <returns>Null when that is no such name.</returns>
+    public static ItemProperty? OfSetting(string name)
+    {
         ArgumentNullException.ThrowIfNull(name);
-        if (!name.StartsWith(Own, StringComparison.Ordinal))
+        return KindIn(Setting, name) is var (key, kind) ? SettingOf(name, new ValueInfo(key, key, "A setting of a script that it has.", kind, null), null, null) : null;
+    }
+
+    /// <summary>The settings that the scripts of an item have.</summary>
+    /// <param name="settings">What <see cref="ILevelScripts.SettingsOf" /> says of it.</param>
+    public static IEnumerable<ItemProperty> OfSettings(IReadOnlyList<ActorSetting> settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        foreach (var same in settings.GroupBy(setting => setting.Variable.Name, StringComparer.Ordinal))
+        {
+            if (ScriptSettings.Describe(same.First().Variable) is not { } info)
+            {
+                continue;
+            }
+
+            var word = info.Kind switch { ValueKind.Truth => ":truth", ValueKind.Text => ":text", ValueKind.Color => ":color", _ => "" };
+            yield return SettingOf(Setting + same.Key + word, info with { IsOptional = false }, same.First().Value ?? info.Default, [.. same.Where(setting => setting.Object.Length == 0).Select(setting => setting.Number)]);
+        }
+    }
+
+    // Without the numbers of the scripts that have it, those are meant that say something about it already.
+    private static ItemProperty SettingOf(string name, ValueInfo info, string? now, int[]? numbers)
+    {
+        return new ItemProperty(name, "Settings of its scripts", info, item => item.TryGet<ObjectScripts>(out _) || item.TryGet<PrefabLink>(out _),
+            item => (now ?? (item.TryGet<CopySettings>(out var own) ? own.Values[info.Name] : null) ?? (item.TryGet<ObjectScripts>(out var scripts) ? scripts.Items.Select(script => script.Settings[info.Name]).FirstOrDefault(json => json != null) : null)) is { } json
+                ? Read(info.Kind, json) : null,
+            (item, value) =>
+            {
+                var json = Write(info.Kind, value);
+                if (item.TryGet<PrefabLink>(out _))
+                {
+                    item.TryGet<CopySettings>(out var own);
+                    return new ItemChange.Have(typeof(CopySettings), new CopySettings(own.Values.With(info.Name, json)));
+                }
+
+                return !item.TryGet<ObjectScripts>(out var scripts) ? null
+                    : new ItemChange.Have(typeof(ObjectScripts), new ObjectScripts([.. scripts.Items.Select((script, i) => numbers?.Contains(i) ?? script.Settings[info.Name] != null ? script with { Settings = script.Settings.With(info.Name, json) } : script)]));
+            }) { Setting = info.Name };
+    }
+
+    private static (string Key, ValueKind Kind)? KindIn(string start, string name)
+    {
+        if (!name.StartsWith(start, StringComparison.Ordinal))
         {
             return null;
         }
 
         var end = name.LastIndexOf(':');
-        var (key, word) = end < 0 ? (name[Own.Length..], "number") : (name[Own.Length..end], name[(end + 1)..]);
-        if (string.IsNullOrWhiteSpace(key) || !Kinds.Contains(word))
-        {
-            return null;
-        }
-
-        var kind = word switch { "truth" => ValueKind.Truth, "text" => ValueKind.Text, "color" => ValueKind.Color, _ => ValueKind.Number };
-        return new ItemProperty(name, "Its own values", new ValueInfo(key, ValueInfo.InWords(key), "A value that it has for itself.", kind, null), HasRole, item => item.Properties[key] is { } json ? Read(kind, json) : null,
-            (item, value) => new ItemChange.Act(item.Class.Length == 0 ? "thing" : item.Class, item.Properties.With(key, Write(kind, value))));
+        var (key, word) = end < 0 ? (name[start.Length..], "number") : (name[start.Length..end], name[(end + 1)..]);
+        return string.IsNullOrWhiteSpace(key) || !Kinds.Contains(word) ? null
+            : (key, word switch { "truth" => ValueKind.Truth, "text" => ValueKind.Text, "color" => ValueKind.Color, _ => ValueKind.Number });
     }
 
     /// <summary>The values that an item has for itself, and that its class does not describe.</summary>
@@ -142,9 +193,9 @@ public static class ItemCatalog
         return item.Size != Vector3.Zero;
     }
 
-    private static ItemProperty Basic(string name, string about, ValueKind kind, Func<IItem, PropertyValue?> read, Func<IItem, PropertyValue, ItemChange?>? change = null, Func<IItem, bool>? fits = null)
+    private static ItemProperty Basic(string name, string about, ValueKind kind, Func<IItem, PropertyValue?> read, Func<IItem, PropertyValue, ItemChange?>? change = null, Func<IItem, bool>? fits = null, string part = "")
     {
-        return new ItemProperty(name, "", new ValueInfo(name, ValueInfo.InWords(name), about, kind, null), fits ?? (_ => true), read, change)
+        return new ItemProperty(name, part, new ValueInfo(name, ValueInfo.InWords(name[(name.IndexOf('.') + 1)..]), about, kind, null), fits ?? (_ => true), read, change)
         {
             WhyFixed = change == null ? "It only tells what is so in the level." : null
         };
@@ -270,7 +321,7 @@ public static class ItemCatalog
     {
         if (kind is ValueKind.Number or ValueKind.WholeNumber)
         {
-            return double.TryParse(json, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) ? PropertyValue.Of(number) : null;
+            return double.TryParse(json.Trim('"'), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) ? PropertyValue.Of(number) : null;
         }
 
         return kind switch

@@ -113,6 +113,42 @@ public sealed class PanelDragTests
         Assert.Single(_dropped);
     }
 
+    // A view moves something with the same drag, so it only is in the hand once somebody wants it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WhatIsOfferedQuietly_IsPickedUpWhereItIsTaken(bool isWanted)
+    {
+        _answer = isWanted ? _answer : null;
+        var (view, isHeld) = (Vector2.Zero, false);
+        using var lab = new PanelLab(ui =>
+        {
+            ui.Canvas("from", 60, canvas => view = new Vector2(canvas.Position.X, canvas.Position.Y));
+            isHeld = ui.Offer(Brick, true);
+        }, ui =>
+        {
+            using (ui.Disabled(!isHeld)) // As the panels are while a view moves something.
+            {
+                ui.Canvas("view", 200, canvas => _canvas = new Vector2(canvas.Position.X, canvas.Position.Y));
+                if (ui.Accept(_ => _answer) is { } dropped)
+                {
+                    _dropped.Add(dropped);
+                }
+            }
+        });
+        Frames(lab);
+        Move(lab, view + new Vector2(20, 20));
+        Button(lab, true);
+        Move(lab, view + new Vector2(50, 30));
+        Assert.Null(lab.Host.Dragged);
+        Move(lab, _canvas + new Vector2(30, 40));
+        Frames(lab);
+        Assert.Equal(isWanted, lab.Host.Dragged != null);
+        Assert.Equal(isWanted, isHeld);
+        Button(lab, false);
+        Assert.Equal(isWanted ? 1 : 0, _dropped.Count);
+    }
+
     [Fact]
     public void LettingGoOverTheRowItselfIsNoClick()
     {

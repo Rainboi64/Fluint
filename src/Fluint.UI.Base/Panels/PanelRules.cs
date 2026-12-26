@@ -149,9 +149,9 @@ internal abstract class PanelRules(string panel, ILocalizationManager language, 
     protected void CheckOffer(PanelDrag item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (Last is not (PanelControlKind.Row or PanelControlKind.Button))
+        if (Last is not (PanelControlKind.Row or PanelControlKind.Button or PanelControlKind.Canvas))
         {
-            throw new PanelException($"In the panel \"{panel}\", Offer does not follow a row or a button.");
+            throw new PanelException($"In the panel \"{panel}\", Offer does not follow a row, a button or a canvas.");
         }
     }
 

@@ -245,6 +245,11 @@ public sealed class SelectTool : IMapTool
         return _drag is Drag.Move or Drag.Rotate;
     }
 
+    public StableId? Carried(IMapContext context)
+    {
+        return _drag == Drag.Move && _part == null && _startSelection.Objects is [var only] ? only : null;
+    }
+
     public void Cancel(IMapContext context)
     {
         if (context.Session.History.Transaction != null && _drag is Drag.Move or Drag.Resize or Drag.Rotate)

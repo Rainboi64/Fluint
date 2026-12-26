@@ -51,7 +51,7 @@ public sealed class Places : IScriptBoxes
     [ScriptBox("look-at", "A place that is turned so that it looks at another one, as upright as that allows.", Output = "place")]
     public static Pose LookAt([Value("What is turned.")] Pose @from, [Value("Where it looks.")] Pose to)
     {
-        return @from.Position == to.Position ? @from : @from with { Rotation = Looking((Double3)to.Position - @from.Position, @from.Rotation) };
+        return @from.Position == to.Position ? @from : @from with { Rotation = Pose.RotationAlong((Double3)to.Position - @from.Position, @from.Rotation) };
     }
 
     [ScriptBox("box-around", "The upright box around places: the middle of its underside, and how large it is.")]
@@ -226,13 +226,6 @@ public sealed class Places : IScriptBoxes
 
     /// <param name="way">Where to look.</param>
     /// <param name="otherwise">How it is turned when it looks straight up or down, where nothing is upright.</param>
-    private static Quaternion Looking(Double3 way, Quaternion otherwise)
-    {
-        var up = new Double3(0, 1, 0);
-        var side = Double3.Cross(way, up);
-        return side.LengthSquared <= 1e-12 * way.LengthSquared ? otherwise : Pose.RotationFromAxes(Double3.Cross(side, way), side);
-    }
-
     private static Quaternion Lying(Pose place, Double3 away)
     {
         var up = place.DirectionToWorld(new Double3(0, 1, 0));
