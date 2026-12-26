@@ -31,7 +31,7 @@ public sealed class LooseTests : IDisposable
         _world.Settle();
         _world.AssertSame();
         Assert.True(_world.Level.Registry.TryGet<JointKeys>(_world.Level.FindByName("turn").Single(), out var keys));
-        Assert.Equal([new JointKey(Key.W, KeyDoes.Speed, 60), new JointKey(Key.Space, KeyDoes.Friction, 5)], keys.Items);
+        Assert.Equal([new JointKey(Key.W, KeyDoes.Speed, 60), new JointKey(Key.Space, KeyDoes.Friction, 5)], keys.Items.AsEnumerable());
         Assert.True(_world.Editor.Undo(ann.Session).Ok);
         _world.Settle();
         _world.AssertSame();
