@@ -114,4 +114,40 @@ public sealed class CourseTests(ITestOutputHelper output) : IDisposable
         output.WriteLine($"At most {most:0.00} m aside, over the bumps the bed is at most {highest:0.000} m high.");
         Assert.InRange(highest, 0.5, 0.8);
     }
+
+    [Fact]
+    public void ItsBrakesHoldItBack()
+    {
+        // Behind the hill all markers say 1 m/s, and it comes with about 5. Once with the brakes of the script, once without.
+        var (with, without) = (Brake("150"), Brake("0"));
+        output.WriteLine($"It goes on for {with:0.00} m with brakes and for {without:0.00} m without.");
+        Assert.True(with < without * 0.8);
+
+        double Brake(string hard)
+        {
+            using var host = new CourseTests(output);
+            host.Open(1);
+            var script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "machines", "drive.script"));
+            var changed = script.Replace("""{"name":"hard","box":"times","set":{"b":150}""", $$$"""{"name":"hard","box":"times","set":{"b":{{{hard}}}}""", StringComparison.Ordinal);
+            Assert.Equal(hard == "150", changed == script);
+            host._host.Write("scripts/drive.script", changed);
+            for (var marker = 9; marker <= 14; marker++)
+            {
+                host._host.Do($$$"""{"op":"set_entity","objects":["marker {{{marker}}}"],"class":"trigger_marker","set":{"speed":1}}""");
+            }
+
+            var (time, from) = (0.0, double.NaN);
+            while (double.IsNaN(from) || host.Bed.Speed.Length > 1.5)
+            {
+                time += 0.025;
+                Assert.True(time < 20);
+                host.Clock.RunTo(host.Level, time);
+                // From here on it goes to marker 9.
+                from = double.IsNaN(from) && host.Bed.Middle.X > 7.4 ? host.Bed.Middle.X : from;
+            }
+
+            output.WriteLine($"{time:0.00} s: from {from:0.00} to {host.Bed.Middle.X:0.00} m");
+            return host.Bed.Middle.X - from;
+        }
+    }
 }
