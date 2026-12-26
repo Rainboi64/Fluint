@@ -118,7 +118,8 @@ internal sealed class VisitInput(MapController map) : IInputManager
 
     private bool Counts(Key key)
     {
-        return Chord.IsModifier(key) || (!_raw.IsCommandHeld()
+        // Those that somebody drives with are not for the view.
+        return Chord.IsModifier(key) || map.Keys.IsDriving || (!_raw.IsCommandHeld()
                                          && (_always.Contains(key) || (_moving.Contains(key) && (map.Walk.IsOn(map.State.ActiveView) || _raw.IsMouseButtonHeld(MouseButton.Right)))));
     }
 

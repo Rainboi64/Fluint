@@ -11,6 +11,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Playing;
@@ -386,6 +387,11 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
     public ScriptJoint? Joint(string name)
     {
         return _run.Home?.Joint(name);
+    }
+
+    public bool IsKeyHeld(string key)
+    {
+        return KeyNames.TryParse(key, out var known) ? _run.Home?.IsKeyHeld(known) == true : throw Mistake($"There is no key \"{key}\".", "For example W, Space, Up or 1.");
     }
 
     public ScriptList<ScriptBlock> BlocksIn(LevelBounds bounds, ScriptBlock except = default)

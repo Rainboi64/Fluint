@@ -11,6 +11,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using Fluint.Layer.Ecs;
+using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
@@ -843,6 +844,11 @@ internal sealed class ActorRun : IDisposable
         public ScriptJoint? Joint(string name)
         {
             return run.JointNamed(name);
+        }
+
+        public bool IsKeyHeld(Key key)
+        {
+            return who?.Owner is { } owner && run._document.Motion.IsKeyHeld(owner, key);
         }
 
         public SurfacePoint? On(Vector3 point, Vector3 along)

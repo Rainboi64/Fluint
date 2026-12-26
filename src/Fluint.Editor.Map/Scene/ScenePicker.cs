@@ -61,6 +61,29 @@ public static class ScenePicker
         return AtSpatial(Visible(scene).Where(item => !item.IsMark), ray, null) is [var first, ..] ? first : null;
     }
 
+    /// <summary>How far one sees from a point in some directions before something is in the way that stands still, at most a length.</summary>
+    public static float Clear(MapScene scene, ReadOnlySpan<MapRay> rays, float most, Func<SceneObject, bool> isStill)
+    {
+        var clear = most;
+        foreach (var item in Visible(scene))
+        {
+            if (item.IsMark)
+            {
+                continue;
+            }
+
+            foreach (var ray in rays)
+            {
+                if (MeetsBox(ray, item.DrawnBounds.Min, item.DrawnBounds.Max) && isStill(item) && HitOn(item, ray, false) is var (_, distance) && distance < clear)
+                {
+                    clear = distance;
+                }
+            }
+        }
+
+        return clear;
+    }
+
     /// <summary>What a hand can take under a point. See <see cref="IMapContext.PickMover" />.</summary>
     public static MapHit? Mover(MapScene scene, MapView view, Vector2 point)
     {

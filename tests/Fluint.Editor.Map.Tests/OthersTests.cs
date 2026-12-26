@@ -445,8 +445,13 @@ public sealed class OthersTests : IDisposable
         /// <summary>The texts that begin at a point, and where that is.</summary>
         public List<(string Text, Vector2 At)> Words { get; } = [];
 
+        private readonly Dictionary<string, Vector2> _places = [];
+
+        public Vector2 PlaceOf(string text) => _places[text];
+
         public void Text(Vector2 at, string text, CanvasColor color, float size = 13)
         {
+            _places[text] = at;
             Texts.Add(text);
             Words.Add((text, at));
         }

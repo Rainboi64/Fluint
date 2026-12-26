@@ -28,6 +28,12 @@ public sealed class Talk : IScriptBoxes
         return script.Joint(name) is { } joint ? (true, joint.Value, joint.Speed ?? 0) : (false, 0, 0);
     }
 
+    [ScriptBox("is-key-held", "Whether somebody holds a key and has taken over what the script is on: its object, or the machine that this belongs to. Together with \"when\" it tells when a key goes down or up.")]
+    public static bool IsKeyHeld(IScript script, [Value("Such as W, Space, Up or 1. Not Esc.")] string key = "Space")
+    {
+        return script.IsKeyHeld(key);
+    }
+
     [ScriptBox("set-motor-speed", "Gives the motor of a joint another speed, as long as the level plays.", Acts = true)]
     public static void SetSpeed(IScript script, [Value("The name of the joint.")] string joint, [Value("Turns in a minute for a hinge, metres in a second for a slider.")] double speed)
     {
