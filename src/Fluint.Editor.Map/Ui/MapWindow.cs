@@ -27,6 +27,7 @@ using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.Storage;
+using Fluint.Layer.Threading;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.VirtualFileSystem;
@@ -89,11 +90,11 @@ public sealed class MapWindow : IDisposable
 
     public MapWindow(ModulePacket packet, IGraphicsFactory factory, LevelWorkspace workspace,
         ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, IMaterialPalette materials,
-        IPanelLayout layout, IPanelHost panels, IVirtualFileSystem? project = null, ILevelExport? export = null,
+        IPanelLayout layout, IPanelHost panels, IBackground background, IVirtualFileSystem? project = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
         IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null, IWheel? wheel = null,
-        IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, ILevelKeys? keys = null, ILevelScripts? actors = null)
+        IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null, ILevelKeys? keys = null, ILevelScripts? actors = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -110,7 +111,7 @@ public sealed class MapWindow : IDisposable
         var forms = packet.ViewInstances<IReadOnlyList<EntityForm>>(modules => [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms)]);
         _controller.FormOf = name => forms.Value.FirstOrDefault(form => form.ClassName == name);
         _controller.Others.Theme = _theme.Values;
-        _files = new MapFiles(workspace, documents, project, export, _controller.Say, texts, outside);
+        _files = new MapFiles(workspace, documents, project, export, background, _controller.Say, texts, outside, shelf);
         (_layout, _panels, _layoutChange) = (layout, panels, layout.LastChange);
         (_library, _materialChange) = (library, library?.LastChange);
         _dialogs = new Dialogs(_controller, _files, layout, _theme, texts);
@@ -260,6 +261,7 @@ public sealed class MapWindow : IDisposable
         }
 
         _approval.Dispose();
+        _files.Dispose();
         Placing.Cancel();
         _controller.Close();
         _renderer.Dispose();
@@ -425,13 +427,14 @@ public sealed class MapWindow : IDisposable
             !_approval.IsWaiting, _views.Space());
         DrawWheel(window.InputManager, io);
 
+        _files.FollowExports();
         if (!IsAsking)
         {
             _files.FollowOutside();
         }
 
         // Closing the window with unsaved changes first asks here.
-        window.AsksBeforeClosing = _workspace.Documents.Any(document => document.IsModified);
+        window.AsksBeforeClosing = _files.HasUnsaved;
         if (window.IsCloseRequested)
         {
             window.IsCloseRequested = false;

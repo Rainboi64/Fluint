@@ -12,6 +12,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI.Panels;
+using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Editor.Map.Ui;
 
@@ -39,6 +40,11 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
             Entry("new_prefab", Text("file.new_prefab", "New prefab"), MapKeys.NewPrefab, files.NewPrefab),
             Entry("open", "Open...", MapKeys.Open, dialogs.Open)
         };
+        if (files.Shelf != null && panels.Panels.FirstOrDefault(panel => panel.Id == IProjectShelf.Panel) is { } projects)
+        {
+            all.Add(Entry("projects", Text("file.projects", "Projects..."), "", () => attempt(() => layout.Open(projects.Id, MapWindow.Person)), startsGroup: true));
+        }
+
         if (files.Outside is { } outside)
         {
             all.Add(Entry("open_outside", Text("file.open_outside", "Open from this computer..."), "", outside.AskForFile));
@@ -72,6 +78,11 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
         if (files.Outside != null)
         {
             all.Add(Entry("download", Text("file.download", "Download"), MapKeys.Download, files.Download));
+        }
+
+        if (files.Shelf is { } shelf)
+        {
+            all.Add(Entry("download_project", Text("file.download_project", "Download the project"), "", shelf.Give));
         }
 
         return all;

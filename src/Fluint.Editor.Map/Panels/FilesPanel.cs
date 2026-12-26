@@ -19,6 +19,7 @@ using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
+using Fluint.Layer.Threading;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.VirtualFileSystem;
@@ -52,14 +53,14 @@ public sealed class FilesPanel : MapPanel, IDisposable
     private string _search = "";
     private string? _selected;
 
-    public FilesPanel(ModulePacket packet, ILocalizationManager texts, IVirtualFileSystem? project = null, ICommandRunner? commands = null,
+    public FilesPanel(ModulePacket packet, ILocalizationManager texts, IBackground background, IVirtualFileSystem? project = null, ICommandRunner? commands = null,
         IImageReader? images = null, ILevelDocuments? documents = null, IPrefabs? prefabs = null, ISolidTriangulator? triangulator = null,
         IMaterialPalette? palette = null, IScriptFormat? scripts = null) : base(packet, texts)
     {
         (_project, _commands) = (project, commands);
         _openers = packet.ViewInstances<IReadOnlyList<IFileOpener>>(modules => [.. modules.OfType<IFileOpener>()]);
-        _files = project == null ? null : new FilesLookup(project);
-        _thumbnails = new Thumbnails(images);
+        _files = project == null ? null : new FilesLookup(project, background);
+        _thumbnails = new Thumbnails(images, background);
         _levels = documents == null || triangulator == null ? null : new LevelPictures(documents, prefabs, triangulator);
         _scripts = project == null || scripts == null ? null : new ScriptPictures(scripts, project);
         _colors = new MaterialColors(palette);

@@ -11,6 +11,7 @@ using System.Collections.Immutable;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Layer.Levels;
 
@@ -29,6 +30,13 @@ public interface ILevelExport : IModule
     /// <param name="options">Null means the defaults.</param>
     /// <exception cref="LevelEditException">There is no such format, or the level cannot be expressed in it.</exception>
     LevelExportResult Export(LevelDocument document, string format, LevelExportOptions? options = null);
+
+    /// <summary>The same in small pieces, for <see cref="IBackground" />. The files are the same to the last bit.</summary>
+    /// <param name="document">A <see cref="LevelDocument.CopyToRead" />, because it is read until the last piece is done.</param>
+    /// <param name="format">As in <see cref="Export" />.</param>
+    /// <param name="options">Null means the defaults.</param>
+    /// <exception cref="LevelEditException">There is no such format. What cannot be expressed in it comes out with one of the pieces.</exception>
+    Steps<LevelExportResult> Begin(LevelDocument document, string format, LevelExportOptions? options = null);
 
     /// <summary>The level in the neutral form that exporters receive.</summary>
     ExportScene BuildScene(LevelDocument document, LevelExportOptions? options = null);

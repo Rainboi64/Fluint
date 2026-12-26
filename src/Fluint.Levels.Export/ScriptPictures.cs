@@ -6,12 +6,14 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Levels.Export;
 
@@ -47,34 +49,82 @@ internal sealed class ScriptPictures(IMaterialScripts scripts)
         return !hasWays ? 1 : normal.Y > 0.7f ? 0 : normal.Y < -0.7f ? 2 : 1;
     }
 
-    /// <returns>Null when the script does not work.</returns>
-    public ScriptPicture? Draw(string material, int way)
+    /// <param name="script">The script of the material.</param>
+    /// <param name="material">Its name.</param>
+    /// <param name="way">Which of <see cref="Ways" />.</param>
+    /// <param name="inPieces">Otherwise all rows at the same time, on as many threads as there are.</param>
+    public Steps<ScriptPicture> Draw(MaterialScript script, string material, int way, bool inPieces)
     {
-        if (scripts.Load(material) is not { } script)
+        return new Steps<ScriptPicture>(Pieces(script, material, way, inPieces));
+    }
+
+    private IEnumerable<ScriptPicture?> Pieces(MaterialScript script, string material, int way, bool inPieces)
+    {
+        var looks = new ScriptLook[Pixels * Pixels];
+        foreach (var _ in Rows(inPieces, row => Fill(material, Ways[way].Facing, row, looks.AsSpan(row * Pixels, Pixels))))
         {
-            return null;
+            yield return null;
         }
 
-        var looks = new ScriptLook[Pixels * Pixels];
-        Parallel.For(0, Pixels, row => Fill(material, Ways[way].Facing, row, looks.AsSpan(row * Pixels, Pixels)));
+        // Added up in the order of the pixels, so that the last bit does not depend on the pieces.
+        var (roughness, metalness, glow, transparency) = (0.0, 0.0, 0.0, 0.0);
+        var isUneven = false;
+        var pace = new Pace();
+        for (var row = 0; row < Pixels; row++)
+        {
+            foreach (var look in looks.AsSpan(row * Pixels, Pixels))
+            {
+                (roughness, metalness, glow, transparency) = (roughness + look.Roughness, metalness + look.Metalness, glow + look.Glow, transparency + look.Transparency);
+                isUneven |= Math.Abs(look.Roughness - looks[0].Roughness) > 0.002 || Math.Abs(look.Metalness - looks[0].Metalness) > 0.002;
+            }
+
+            if (pace.IsOver)
+            {
+                yield return null;
+                pace.Begin();
+            }
+        }
+
         var average = script.Average with
         {
-            Roughness = (float)looks.Average(look => look.Roughness), Metalness = (float)looks.Average(look => look.Metalness), Glow = (float)looks.Average(look => look.Glow),
-            Transparency = script.Shader.IsSeeThrough ? (float)looks.Average(look => look.Transparency) : 0
+            Roughness = (float)(roughness / looks.Length), Metalness = (float)(metalness / looks.Length), Glow = (float)(glow / looks.Length),
+            Transparency = script.Shader.IsSeeThrough ? (float)(transparency / looks.Length) : 0
         };
-        var isUneven = Differs(look => look.Roughness) || Differs(look => look.Metalness);
-        return new ScriptPicture(Picture(at =>
+
+        var pictures = new LevelImage?[3];
+        var colors = new (bool IsNeeded, Func<int, (byte, byte, byte)> At)[]
+        {
+            (true, at =>
             {
                 var (r, g, b) = looks[at].Color.ToMaterialColor();
                 return (r, g, b);
-            }), isUneven ? Picture(at => (255, Byte(looks[at].Roughness), Byte(looks[at].Metalness))) : null, script.Shader.HasBumps ? Picture(Normal) : null,
-            average);
-
-        bool Differs(Func<ScriptLook, double> value)
+            }), (isUneven, at => (255, Byte(looks[at].Roughness), Byte(looks[at].Metalness))), (script.Shader.HasBumps, Normal)
+        };
+        for (var i = 0; i < colors.Length; i++)
         {
-            var first = value(looks[0]);
-            return looks.Any(look => Math.Abs(value(look) - first) > 0.002);
+            if (!colors[i].IsNeeded)
+            {
+                continue;
+            }
+
+            var pixels = new byte[Pixels * Pixels * 4];
+            var colorAt = colors[i].At;
+            foreach (var _ in Rows(inPieces, row =>
+                     {
+                         for (var at = row * Pixels; at < (row + 1) * Pixels; at++)
+                         {
+                             (pixels[at * 4], pixels[at * 4 + 1], pixels[at * 4 + 2]) = colorAt(at);
+                             pixels[at * 4 + 3] = 255;
+                         }
+                     }))
+            {
+                yield return null;
+            }
+
+            pictures[i] = new LevelImage(Pixels, Pixels, pixels, []);
         }
+
+        yield return new ScriptPicture(pictures[0]!, pictures[1], pictures[2], average);
 
         // Up is up in the picture, as in the pictures of bumps that materials have.
         (byte, byte, byte) Normal(int at)
@@ -90,6 +140,22 @@ internal sealed class ScriptPictures(IMaterialScripts scripts)
         double Height(int x, int y)
         {
             return looks[(y + Pixels) % Pixels * Pixels + (x + Pixels) % Pixels].Bumps;
+        }
+    }
+
+    // Every row of a picture. In pieces as many of them at a time as a few milliseconds allow, which a slow script and a slow computer make few.
+    private static IEnumerable<int> Rows(bool inPieces, Action<int> row)
+    {
+        var count = inPieces ? 1 : Pixels;
+        for (var from = 0; from < Pixels;)
+        {
+            var to = Math.Min(from + count, Pixels);
+            var began = Stopwatch.GetTimestamp();
+            Parallel.For(from, to, row);
+            var took = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+            count = took < 3 ? count * 2 : took > 6 ? Math.Max(count / 2, 1) : count;
+            from = to;
+            yield return to;
         }
     }
 
@@ -159,20 +225,6 @@ internal sealed class ScriptPictures(IMaterialScripts scripts)
             return scripts.Calculate(material, points, looks) ? looks : [];
         }).ToList();
         return all.Skip(1).Any(looks => !looks.SequenceEqual(all[0]));
-    }
-
-    private static LevelImage Picture(Func<int, (byte, byte, byte)> colorAt)
-    {
-        var pixels = new byte[Pixels * Pixels * 4];
-        Parallel.For(0, Pixels, row =>
-        {
-            for (var at = row * Pixels; at < (row + 1) * Pixels; at++)
-            {
-                (pixels[at * 4], pixels[at * 4 + 1], pixels[at * 4 + 2]) = colorAt(at);
-                pixels[at * 4 + 3] = 255;
-            }
-        });
-        return new LevelImage(Pixels, Pixels, pixels, []);
     }
 
     private static byte Byte(double value)
