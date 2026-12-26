@@ -101,6 +101,16 @@ public sealed class CommanderTests : IDisposable
         Assert.Equal(2, Map.Document.Objects().Count);
     }
 
+    [Theory]
+    [InlineData("engine")]
+    [InlineData("qqqq")]
+    [InlineData("tower")]
+    public void NoSourceFails_WhateverIsTyped(string words)
+    {
+        Box("tower", new V3(0, 0, 0), new V3(1, 5, 1));
+        Assert.Empty(Finder.FindNow(words).Problems);
+    }
+
     [Fact]
     public void WithSeveralThatFit_AllCanBeSelected_AndOneMoreCanBeAdded()
     {

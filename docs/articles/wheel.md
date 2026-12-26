@@ -35,9 +35,9 @@ The middle says what the wheel is for. The first of these that fits is taken:
 | | Nothing | Objects | Corners, edges | Faces |
 |---|---|---|---|---|
 | up | Block `B` | Move `G` | Move `G` | Move `G` |
-| up right | Room `R` | Turn `R` | Turn `R` | Turn `R` |
+| up right | Room `R`; behind it Arch and Stairs | Turn `R` | Turn `R` | Turn `R` |
 | right | Cylinder `C` | Resize `S` | Resize `S` | Resize `S` |
-| down right | Stairs, and other shapes | Copy `D`; behind it Mirror, [Repeat](repeat.md) and Group | | Pull out `E` |
+| down right | [Measure](measuring.md) `D`; behind it Guide | Copy `D`; behind it Mirror, [Repeat](repeat.md) and Group | | Pull out `E` |
 | down | Brush `P` | Material `A` | | Material `A` |
 | down left | Light `I` | Cut `C`; behind it [Combine](combine.md) and Round | Round `O` | Fit image `F` |
 | left | [Machine](machines.md) `J` | Machine `J` | | Inset `I` |
