@@ -73,6 +73,13 @@ public interface IWindowProvider : IModule
         set;
     }
 
+    /// <summary>The text that was copied last, here or in another program. Empty when it is something else.</summary>
+    public string Clipboard
+    {
+        get;
+        set;
+    }
+
     public void SetMouseLocation(Vector2 location);
     public void Adopt(IWindow window);
 

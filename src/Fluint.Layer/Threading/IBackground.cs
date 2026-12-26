@@ -20,6 +20,9 @@ namespace Fluint.Layer.Threading;
 [Initialization(InitializationMethod.Singleton)]
 public interface IBackground : IModule
 {
+    /// <summary>Whether there are other threads at all. What cannot do without one of its own says so to the person, instead of starting it.</summary>
+    bool HasThreads => true;
+
     /// <summary>Begins something, and returns at once. It can be called from everywhere.</summary>
     /// <param name="name">What it is, for whoever looks at the threads of the program.</param>
     /// <param name="step">Does one piece of the work and says whether there is more. Never called twice at the same time.</param>

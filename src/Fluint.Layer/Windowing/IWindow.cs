@@ -75,6 +75,15 @@ public interface IWindow : IModule
         set;
     }
 
+    /// <inheritdoc cref="IWindowProvider.Clipboard" />
+    public string Clipboard
+    {
+        get => "";
+        set
+        {
+        }
+    }
+
     /// <summary>
     ///     While true, closing the window by its button or the system's quit command only sets
     ///     <see cref="IsCloseRequested" />. Whoever sets this shows a question ("Save changes?") and then calls

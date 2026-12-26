@@ -20,7 +20,7 @@ namespace Fluint.Editor.Map;
 ///     has said what should happen to the changes.
 /// </remarks>
 public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents, IVirtualFileSystem? project, ILevelExport? export,
-    Action<string, bool> say, ILocalizationManager? texts = null)
+    Action<string, bool> say, ILocalizationManager? texts = null, IOutsideFiles? outside = null)
 {
     // Asked for on every frame while a dialog is open, so they are only looked up again when the project has changed.
     private ((string? Path, LevelDocument? Level, long Revision) For, bool Result) _exists;
@@ -68,6 +68,30 @@ public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents
         }
 
         return _list.Levels;
+    }
+
+    /// <summary>For files that are not in the project, or null where a person reaches the project itself.</summary>
+    public IOutsideFiles? Outside => outside;
+
+    /// <summary>Opens what has arrived from outside, after the question about unsaved changes. Call it once per frame while nothing else is asked.</summary>
+    public void FollowOutside()
+    {
+        if (outside?.TakeArrived() is { } open)
+        {
+            LeaveAll(open);
+        }
+    }
+
+    /// <summary>Gives the person the current level as a file, as it is now. Whether it is saved in the project is another matter.</summary>
+    public void Download()
+    {
+        Try(() =>
+        {
+            var level = workspace.Current!;
+            var name = level.Path == null ? NameOf(level) + (level.IsPrefab ? LevelFiles.PrefabExtension : LevelFiles.Extension) : Path.GetFileName(LevelFiles.SavePathOf(level) ?? level.Path);
+            outside!.Give(name, documents.ToBytes(level));
+            say(Text("files.downloaded", "{0} is in your downloads.", name), false);
+        });
     }
 
     public void New()
@@ -221,6 +245,7 @@ public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents
             foreach (var file in result.Files)
             {
                 Project.Write($"exports/{file.Name}", file.Content);
+                outside?.Give(Path.GetFileName(file.Name), file.Content);
             }
 
             main = $"exports/{result.Files[0].Name}";

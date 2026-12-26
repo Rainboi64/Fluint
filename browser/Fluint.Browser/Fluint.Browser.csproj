@@ -23,18 +23,26 @@
         <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
     </PropertyGroup>
 
+    <!-- What Fluint keeps for the next time is read and written by looking through its classes, which needs what nobody calls by name. -->
+    <ItemGroup>
+        <TrimmerRootAssembly Include="System.Collections.Immutable"/>
+    </ItemGroup>
+
     <Import Project="..\WebGL.props"/>
+    <Import Project="..\cimgui\cimgui.props"/>
 
     <!-- The same DLLs as on the desktop, apart from the last two. -->
     <Import Project="..\Modules.props"/>
     <ItemGroup>
         <ProjectReference Include="..\Fluint.Graphics.API.WebGL\Fluint.Graphics.API.WebGL.csproj"/>
         <ProjectReference Include="..\Fluint.Windowing.Browser\Fluint.Windowing.Browser.csproj"/>
+        <!-- Shows the editor in the window, the same as in the program for the desktop. -->
+        <Compile Include="..\..\src\Fluint.Editor.Runtime\ScreenHost.cs" Link="ScreenHost.cs"/>
         <AssemblyMetadata Include="Fluint.Graphics.API.Common;Fluint.Graphics.API.WebGL;Fluint.Windowing.Browser" Value="Module"/>
     </ItemGroup>
 
     <!--
-        What Fluint reads from files of its own: the shaders. A page has no files at first, so they travel in one archive that the program unpacks
+        What Fluint reads from files of its own: the shaders and the fonts. A page has no files at first, so they travel in one archive that the program unpacks
         into memory before it begins. The projects to look at come later, one at a time: see pack.py.
     -->
     <Target Name="PackFiles" AfterTargets="Publish">
@@ -43,9 +51,11 @@
         </PropertyGroup>
         <ItemGroup>
             <ShaderFile Include="..\..\src\Fluint.Graphics.API.Common\shaders\*.glsl"/>
+            <FontFile Include="..\..\src\Fluint.UI.Base\fonts\*.ttf"/>
         </ItemGroup>
         <RemoveDir Directories="$(FilesFolder)"/>
         <Copy SourceFiles="@(ShaderFile)" DestinationFolder="$(FilesFolder)shaders"/>
+        <Copy SourceFiles="@(FontFile)" DestinationFolder="$(FilesFolder)fonts"/>
         <ZipDirectory SourceDirectory="$(FilesFolder)" DestinationFile="$(PublishDir)wwwroot\files.zip" Overwrite="true"/>
     </Target>
 

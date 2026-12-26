@@ -7,7 +7,7 @@ let request = 0;
 const times = { push: time => window.fluintTimes?.push(time) };
 
 // The numbers of PageEvent and Key in C#.
-const Move = 1, ButtonDown = 2, ButtonUp = 3, KeyDown = 4, KeyUp = 5, Wheel = 6, Slide = 7, Pinch = 8, LetGoOfAll = 9, Kind = 10;
+const Move = 1, ButtonDown = 2, ButtonUp = 3, KeyDown = 4, KeyUp = 5, Wheel = 6, Slide = 7, Pinch = 8, LetGoOfAll = 9, Kind = 10, Text = 11;
 const Escape = 256;
 const keys = {
     Space: 32, Quote: 39, Comma: 44, Minus: 45, Period: 46, Slash: 47, Semicolon: 59, Equal: 61, BracketLeft: 91, Backslash: 92, BracketRight: 93, Backquote: 96, IntlBackslash: 96,
@@ -15,7 +15,9 @@ const keys = {
     ShiftLeft: 340, ControlLeft: 341, AltLeft: 342, MetaLeft: 343, ShiftRight: 344, ControlRight: 345, AltRight: 346, MetaRight: 347
 };
 for (let i = 0; i < 26; i++) keys[`Key${String.fromCharCode(65 + i)}`] = 65 + i;
-for (let i = 0; i < 10; i++) keys[`Digit${i}`] = 48 + i;
+for (let i = 0; i < 10; i++) { keys[`Digit${i}`] = 48 + i; keys[`Numpad${i}`] = 320 + i; }
+for (let i = 1; i < 13; i++) keys[`F${i}`] = 289 + i;
+Object.assign(keys, { NumpadDecimal: 330, NumpadDivide: 331, NumpadMultiply: 332, NumpadSubtract: 333, NumpadAdd: 334, NumpadEnter: 335, NumpadEqual: 336, CapsLock: 280 });
 
 let events = [];
 const tell = (what, a = 0, b = 0, c = 0, d = 0) => { events.push(what, a, b, c, d); };
@@ -50,7 +52,12 @@ canvas.addEventListener('pointerdown', event => {
     if (event.pointerType === 'touch') {
         event.preventDefault(); // Or the browser would also tell what a mouse would have done. For a mouse, it would keep quiet about its buttons.
         fingers.set(event.pointerId, place(event));
-        canvas.setPointerCapture(event.pointerId);
+        if (isLocked()) {
+            wasLocked = false; // The person goes on with the finger. That is not Esc.
+            document.exitPointerLock();
+        } else {
+            canvas.setPointerCapture(event.pointerId);
+        }
         if (fingers.size === 1) {
             moveTo(place(event), true);
             tell(ButtonDown, 0);
@@ -132,19 +139,49 @@ canvas.addEventListener('wheel', event => {
 // Keys
 // ---------------------------------------------------------------------------------------------------------------------
 
-const isWriting = event => event.target.closest?.('input, select, textarea, button') != null;
+// What the browser keeps for itself with Cmd or Ctrl, or what people expect of it: load again, address, tabs, windows, hide, quit, zoom.
+// V is here because the browser tells what is pasted only when it may do it.
+const browsersOwn = new Set(['KeyR', 'KeyL', 'KeyW', 'KeyT', 'KeyN', 'KeyQ', 'KeyH', 'KeyM', 'KeyV', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Tab']);
+const isWriting = event => event.target !== letters && event.target.closest?.('input, select, textarea, button') != null;
+
+// While somebody types, a field that nobody sees has the keyboard. Only for a field the browser puts letters together, such as ´ and e.
+const letters = document.getElementById('letters');
+letters.addEventListener('compositionend', event => {
+    for (const letter of event.data) tell(Text, letter.codePointAt(0));
+    letters.value = '';
+});
+letters.addEventListener('input', event => { if (!event.isComposing) letters.value = ''; });
+export function typeText(isTyping) {
+    if (isTyping) letters.focus({ preventScroll: true }); else if (document.activeElement === letters) canvas.focus();
+}
+
+let clipboard = '';
+// It comes right after the keys were pressed, so before Fluint asks.
+window.addEventListener('paste', event => {
+    clipboard = event.clipboardData?.getData('text/plain') ?? '';
+    event.preventDefault();
+});
+const down = new Set();
 window.addEventListener('keydown', event => {
-    const key = keys[event.code];
-    if (key === undefined || isWriting(event)) return;
-    if (!event.metaKey && !event.ctrlKey) event.preventDefault(); // Everything with Cmd or Ctrl belongs to the browser.
-    if (!event.repeat) tell(KeyDown, key);
+    const key = keys[event.code], command = event.metaKey || event.ctrlKey;
+    if (isWriting(event) || event.isComposing || event.key === 'Dead' || event.key === 'Process') return;
+    const typed = [...event.key];
+    const isTyped = typed.length === 1 && (!command || event.getModifierState('AltGraph'));
+    if (key !== undefined && !(command && browsersOwn.has(event.code)) && !['F5', 'F11', 'F12'].includes(event.code)) event.preventDefault();
+    if (key !== undefined && !event.repeat) {
+        // While Cmd is down, a Mac does not tell when other keys come up. So the second Z of two is the first thing one hears of it.
+        if (down.has(key)) tell(KeyUp, key);
+        down.add(key);
+        tell(KeyDown, key);
+    }
+    if (isTyped) tell(Text, typed[0].codePointAt(0));
     hold();
 });
 window.addEventListener('keyup', event => {
-    // While Cmd is down, a Mac does not tell when other keys come up.
-    if (event.key === 'Meta') tell(LetGoOfAll); else if (keys[event.code] !== undefined) tell(KeyUp, keys[event.code]);
+    const key = keys[event.code];
+    if (event.key === 'Meta') { down.clear(); tell(LetGoOfAll); } else if (key !== undefined) { down.delete(key); tell(KeyUp, key); }
 });
-window.addEventListener('blur', () => { fingers.clear(); tell(LetGoOfAll); });
+window.addEventListener('blur', () => { fingers.clear(); down.clear(); tell(LetGoOfAll); });
 
 // A browser gives the pointer only when the person has just done something, and not again right after Esc. So it is asked for again.
 function hold() {
@@ -159,6 +196,9 @@ document.addEventListener('pointerlockchange', () => {
     document.body.classList.toggle('held', wasLocked);
 });
 
+let asksBeforeLeaving = false;
+window.addEventListener('beforeunload', event => { if (asksBeforeLeaving) event.preventDefault(); });
+
 export const pageWindow = {
     width: () => canvas.clientWidth,
     height: () => canvas.clientHeight,
@@ -172,6 +212,13 @@ export const pageWindow = {
         events = [];
         return taken;
     },
+    askBeforeLeaving: asks => { asksBeforeLeaving = asks; },
+    copy: text => {
+        clipboard = text;
+        // Refused when the person did nothing just now. Inside of Fluint it is there anyway.
+        navigator.clipboard?.writeText(text).catch(() => { });
+    },
+    pasted: () => clipboard,
     holdPointer: isHeld => {
         isHeldWanted = isHeld;
         document.body.classList.toggle('wants', isHeld);
@@ -186,10 +233,7 @@ export const pageWindow = {
                 times.push(performance.now() - began);
             } catch (error) {
                 cancelAnimationFrame(request);
-                const note = document.getElementById('note');
-                note.textContent = `Fluint has stopped, because something went wrong. Load the page again to go on.\n${error}`;
-                note.hidden = false;
-                throw error;
+                throw error; // main.js tells the person.
             }
         };
         request = requestAnimationFrame(next);

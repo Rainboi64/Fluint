@@ -340,7 +340,7 @@ public sealed class WindowTests : IDisposable
         Assert.Equal(["crate-1"], Selected());
         Assert.True(IsAnyOpen());
 
-        const int makePrefab = 11;
+        const int makePrefab = 14;
         Choose(at, makePrefab, 4);
         Assert.True(_lab.Window.IsAsking);
         _lab.Press(Key.Enter, ImGuiKey.Enter);

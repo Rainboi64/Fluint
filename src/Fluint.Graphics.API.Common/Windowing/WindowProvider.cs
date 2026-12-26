@@ -131,6 +131,12 @@ public class WindowProvider : GameWindow, IWindowProvider
         set => ClientSize = OpenTKConversions.ToOpenTK(value);
     }
 
+    public string Clipboard
+    {
+        get => ClipboardString ?? "";
+        set => ClipboardString = value;
+    }
+
     public Layer.Mathematics.Vector2i WindowLocation
     {
         get => OpenTKConversions.ToFluint(ClientLocation);

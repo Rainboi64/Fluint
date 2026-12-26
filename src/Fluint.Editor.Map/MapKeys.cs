@@ -38,7 +38,7 @@ namespace Fluint.Editor.Map;
 public sealed class MapKeys
 {
     public const string New = "map.file.new", Open = "map.file.open", Save = "map.file.save", SaveAs = "map.file.save_as",
-        Export = "map.file.export", NewPrefab = "map.file.new_prefab", SaveAsPrefab = "map.file.save_as_prefab", Back = "map.file.back";
+        Export = "map.file.export", NewPrefab = "map.file.new_prefab", SaveAsPrefab = "map.file.save_as_prefab", Back = "map.file.back", Download = "map.file.download";
 
     /// <summary>Opens the box to search and run everything, or closes it.</summary>
     public const string Commander = "map.commander";
@@ -58,7 +58,7 @@ public sealed class MapKeys
     public const string MakePrefab = "map.make_prefab", OpenPrefab = "map.open_prefab", DetachCopy = "map.detach_copy",
         MakePlain = "map.make_plain";
 
-    public const string Undo = "map.undo", Redo = "map.redo", Duplicate = "map.duplicate", Delete = "map.delete",
+    public const string Undo = "map.undo", Redo = "map.redo", Cut = "map.cut", Copy = "map.copy", Paste = "map.paste", Duplicate = "map.duplicate", Delete = "map.delete",
         SelectAll = "map.select_all", SelectNothing = "map.select_nothing", Group = "map.group", Ungroup = "map.ungroup",
         Hide = "map.hide", ShowAll = "map.show_all";
 
@@ -117,10 +117,11 @@ public sealed class MapKeys
         (Script, [Key.LeftControl, Key.D4], []), (Chat, [Key.LeftControl, Key.D5], []), (OnlyViews, [Key.LeftControl, Key.D0], []),
         (NextWorkspace, [Key.LeftControl, Key.D9], []),
         // No keys, but a person can give them some.
-        (NewPrefab, [], []), (SaveAsPrefab, [], []), (Back, [], []), (MakePrefab, [], []), (OpenPrefab, [], []), (DetachCopy, [], []),
+        (NewPrefab, [], []), (SaveAsPrefab, [], []), (Back, [], []), (Download, [], []), (MakePrefab, [], []), (OpenPrefab, [], []), (DetachCopy, [], []),
         (MakePlain, [], []), (SnapObjects, [], []), (Guides, [], []), (DeleteGuides, [], []), (Dimensions, [], []),
         (Combine, [Key.LeftControl, Key.J], []), (Join, [], []), (Overlap, [], []), (Subtract, [], []),
         (Undo, [Key.LeftControl, Key.Z], []), (Redo, [Key.LeftControl, Key.LeftShift, Key.Z], [Key.LeftControl, Key.Y]),
+        (Cut, [Key.LeftControl, Key.X], []), (Copy, [Key.LeftControl, Key.C], []), (Paste, [Key.LeftControl, Key.V], []),
         (Duplicate, [Key.LeftControl, Key.D], [Key.LeftShift, Key.D]), (Delete, [Key.Delete], [Key.X]),
         (SelectAll, [Key.LeftControl, Key.A], []), (SelectNothing, [Key.Escape], []),
         (Group, [Key.LeftControl, Key.G], []), (Ungroup, [Key.LeftControl, Key.LeftShift, Key.G], []),
@@ -170,7 +171,7 @@ public sealed class MapKeys
     }
 
     /// <summary>What the key that most shortcuts begin with is called on this computer.</summary>
-    public static string Command => OperatingSystem.IsMacOS() ? "Cmd" : "Ctrl";
+    public static string Command => CommandKey.Name;
 
     /// <summary>The keys that a tool should use: those of the editor it runs in.</summary>
     public static MapKeys Of(IMapContext context)

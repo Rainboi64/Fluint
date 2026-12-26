@@ -56,6 +56,13 @@ public interface ILevelDocuments : IModule
     /// <exception cref="LevelEditException">As <see cref="Save" />, or it cannot be a prefab, see <see cref="IPrefabs.CheckUsable" />.</exception>
     void SaveCopy(LevelDocument document, string path, bool overwrite = false);
 
+    /// <summary>What <see cref="Save" /> would write now, for somebody who takes it elsewhere than into the project. Nothing is changed or remembered.</summary>
+    byte[] ToBytes(LevelDocument document);
+
+    /// <summary>Reads what <see cref="ToBytes" /> has given. The document is not in a file yet.</summary>
+    /// <exception cref="LevelEditException">It is something else, or is damaged.</exception>
+    LevelDocument FromBytes(byte[] content);
+
     /// <summary>
     ///     Whether the document's file was changed, moved or deleted by something else since it was opened or saved, for
     ///     example by a Git checkout. False for a document without a file. It reads the file.

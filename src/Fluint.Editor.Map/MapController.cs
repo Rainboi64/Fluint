@@ -314,6 +314,20 @@ public sealed partial class MapController : IMapContext
         get;
     }
 
+    /// <summary>Reads the text on the clipboard. Without it, as in a program without a window, nothing can be pasted.</summary>
+    public Func<string>? ReadClipboard
+    {
+        get;
+        set;
+    }
+
+    /// <summary>Puts text on the clipboard.</summary>
+    public Action<string>? WriteClipboard
+    {
+        get;
+        set;
+    }
+
     public ILevelDocuments Documents
     {
         get;

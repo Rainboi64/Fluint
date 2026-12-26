@@ -5,10 +5,12 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net.Http;
 using Fluint.Browser;
+using Fluint.Input.Base;
 using Fluint.Layer;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.Graphics.API;
@@ -16,8 +18,11 @@ using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Playing;
 using Fluint.Layer.Runtime;
+using Fluint.Layer.Storage;
 using Fluint.Layer.Threading;
+using Fluint.Layer.VirtualFileSystem;
 using Fluint.Layer.Windowing;
+using Fluint.Runtime;
 using Fluint.Windowing.Browser;
 
 // The same way in as on the desktop: the modules are wired by the container and get a window. Only the loop belongs to the page, so
@@ -30,12 +35,14 @@ using (var client = new HttpClient())
 }
 
 Console.WriteLine($"Fluint: files in memory after {Stopwatch.GetElapsedTime(began).TotalMilliseconds:0} ms, in {AppContext.BaseDirectory}");
+CommandKey.IsMac = Page.IsMac();
 var workspace = new LevelWorkspace("/projects/none");
 var manager = new InstanceManager(new StartupManifest(args, "", ""),
-    modules => modules.SetActive("Fluint.Graphics.API.Common.UI.ImGuiPuppetJob", false), // There are no panels in a page yet.
-    services =>
+    configureServices: services =>
     {
         services.AddInstance(workspace);
+        services.AddInstance<IApplicationStorage>(new PageStorage(new PageStates(Page.Recall("state"), text => Page.Keep("state", text))));
+        services.AddInstance<IOutsideFiles>(new OutsideFiles());
         services.Prefer(typeof(IWindowProvider).FullName!, typeof(BrowserWindowProvider).FullName!);
         services.Prefer(typeof(IInputManager).FullName!, typeof(PageInput).FullName!);
         services.Prefer(typeof(IGestureManager).FullName!, typeof(PageGestures).FullName!);
@@ -49,9 +56,26 @@ var packet = manager.Instances[id].Packet;
 var limits = packet.GetSingleton<IConfigurationManager>().Get<RunLimits>();
 (limits.SecondsToGrow, limits.SecondsToTry, limits.SecondsPerTick) = (limits.SecondsToGrow * 20, limits.SecondsToTry * 20, limits.SecondsPerTick * 20);
 
-var provider = packet.CreateScoped<IWindowProvider>();
-var window = packet.CreateScoped<IWindow>();
-provider.Adopt(window);
-window.Puppet<Player>();
-provider.Start();
+// The browser opens a window of its own with Cmd+N and does not ask anybody.
+packet.GetSingleton<IConfigurationManager>().Add(new InputBindingsConfiguration(new Dictionary<string, List<Binding>>
+{
+    ["default"] = [new Binding { Tag = "map.file.new", MainCombination = [Key.LeftAlt, Key.N], SecondaryCombination = [] }]
+}));
+
+try
+{
+    var provider = packet.CreateScoped<IWindowProvider>();
+    var window = packet.CreateScoped<IWindow>();
+    provider.Adopt(window);
+    window.Puppet<Host>();
+    ScreenHost.Show(packet, args, window);
+    provider.Start();
+}
+catch (Exception exception)
+{
+    // The browser says nothing of its own about what goes wrong in here.
+    Console.Error.WriteLine(exception);
+    throw;
+}
+
 Console.WriteLine($"Fluint: modules and window ready after {Stopwatch.GetElapsedTime(began).TotalMilliseconds:0} ms, backend {manager.GraphicsBackend}");
