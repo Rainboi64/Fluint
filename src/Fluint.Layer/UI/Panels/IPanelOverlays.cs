@@ -27,6 +27,15 @@ public interface IPanelOverlays : IModule
         get;
     }
 
+    /// <summary>
+    ///     How far the overlays without the keyboard, such as a message, reach up from the lower border of the window now, in points. Who opens something for a moment
+    ///     leaves that much room.
+    /// </summary>
+    float Below
+    {
+        get;
+    }
+
     /// <summary>Whether a loaded module has this overlay.</summary>
     bool Has(string overlay);
 

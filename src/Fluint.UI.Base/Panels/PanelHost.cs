@@ -147,7 +147,7 @@ public sealed class PanelHost : IPanelHost
         var first = WheelKeys?.WheelKey is { Length: > 0 } name ? new[] { name } : [];
         foreach (var (slice, letters) in content.Ways())
         {
-            string[] way = [.. first, .. letters.Select(KeyNames.Of)];
+            string[] way = [.. first, .. letters.Select(KeyNames.OnKeyboard)];
             var at = slice.Action == null ? -1 : all.FindIndex(action => action.Binding == slice.Action && action.OnWheel.Count == 0);
             if (at >= 0)
             {

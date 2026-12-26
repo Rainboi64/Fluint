@@ -81,7 +81,7 @@ internal sealed class WindowLab : IDisposable
         }
 
         foreach (var type in typeof(MapWindow).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type))
-                     .Append(typeof(PanelHost)).Append(typeof(PanelLayout)).Append(typeof(ImageReader)).Append(typeof(PanelOverlays)).Append(typeof(Wheel)).Concat(more).Append(typeof(DrawingOpener)).Append(typeof(ChatStandIn))
+                     .Append(typeof(PanelHost)).Append(typeof(PanelLayout)).Append(typeof(ImageReader)).Append(typeof(PanelOverlays)).Append(typeof(Wheel)).Append(typeof(KeyMap)).Concat(more).Append(typeof(DrawingOpener)).Append(typeof(ChatStandIn))
                      .Concat(typeof(PanelLayout).Assembly.GetTypes().Where(type => !type.IsAbstract && type.Name.EndsWith("Command") && type.Namespace == typeof(PanelLayout).Namespace))
                      .Concat(commander ? typeof(Finder).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type)) : []))
         {

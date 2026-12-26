@@ -217,7 +217,7 @@ public sealed class ViewCorner(MapController map, LookChoice looks, ViewSwitch v
             canvas.Fill(from, to, isHot ? ThemeColor.Hover : ThemeColor.Field, 0.95f, 2);
             var key = from + new Vector2(Padding - 2, 3);
             canvas.Fill(key, key + new Vector2(KeyWidth, Height - 6), ThemeColor.Pressed, 1, 2);
-            var letter = choice.Letter == Key.Unknown ? "" : KeyNames.Of(choice.Letter);
+            var letter = choice.Letter == Key.Unknown ? "" : KeyNames.OnKeyboard(choice.Letter);
             canvas.Text(key + new Vector2((KeyWidth - canvas.WidthOf(letter, KeySize)) / 2, 1), letter, ThemeColor.Muted, KeySize);
             canvas.Text(from + new Vector2(Padding + KeyWidth + 5, 3), choice.Title, choice.IsSet == true ? ThemeColor.Accent : isHot ? ThemeColor.Text : ThemeColor.Muted);
         }

@@ -288,10 +288,15 @@ public sealed partial class MapController : IMapContext
         return With(title, all, view);
     }
 
-    // Which way the view looks, and how, has nothing to do with what fits now. So it is always there.
+    // Which way the view looks, and how, has nothing to do with what fits now, and neither have the keys. So they are always there.
     private WheelOffer? With(string title, List<WheelSlice> all, string view, string? problem = null)
     {
         all.AddRange(Switch?.Slices(view, problem) ?? []);
+        if (ShowKeys is { } show)
+        {
+            all.Add(new WheelSlice("keys", Texts.Text("wheel.keys", "Keys"), Key.Slash, show) { IsAside = true, Place = WheelPlace.Down, Action = MapKeys.KeyMap });
+        }
+
         return all.Count == 0 ? null : new WheelOffer(title, all);
     }
 
@@ -463,6 +468,13 @@ public sealed partial class MapController : IMapContext
 
     /// <summary>Lets what is under the mouse fill the space of all views, or brings them all back. Set by the window, which knows what is there.</summary>
     public Action? Fill
+    {
+        get;
+        set;
+    }
+
+    /// <summary>Shows what every key does now, or no more. Set by the window, and null when no module can draw that.</summary>
+    public Action? ShowKeys
     {
         get;
         set;

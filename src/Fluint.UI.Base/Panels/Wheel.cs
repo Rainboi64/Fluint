@@ -49,7 +49,8 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
     /// <param name="Panel">Whose wheel it is.</param>
     /// <param name="Pressed">Where the mouse was.</param>
     /// <param name="Age">How long it has been open, in seconds.</param>
-    private sealed record Opened(string Panel, Vector2 Pressed, float Age)
+    /// <param name="Below">What was at the lower border when it opened. It does not jump when a message there goes.</param>
+    private sealed record Opened(string Panel, Vector2 Pressed, float Age, float Below)
     {
         /// <summary>Where the mouse was when a letter was typed last. Until it goes on from there, only letters count.</summary>
         public Vector2 Still
@@ -92,7 +93,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
     {
         ArgumentNullException.ThrowIfNull(panel);
         var key = host.WheelKeys?.WheelKey is { Length: > 0 } name ? new[] { name } : [];
-        return [.. host.WheelOf(panel).Ways().Select(way => new WheelWay(way.Slice, [.. key, .. way.Letters.Select(KeyNames.Of)]))];
+        return [.. host.WheelOf(panel).Ways().Select(way => new WheelWay(way.Slice, [.. key, .. way.Letters.Select(KeyNames.OnKeyboard)]))];
     }
 
     public void Draw(WheelFrame frame)
@@ -105,7 +106,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
         }
         else if (frame is { IsPressed: true, IsGivenUp: false, Panel: { } panel })
         {
-            _open = new Opened(panel, pointer, 0);
+            _open = new Opened(panel, pointer, 0, frame.Below);
         }
 
         if (_open is { } open)
@@ -133,7 +134,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
             return;
         }
 
-        var middle = WheelShape.Fit(now.Pressed, Native(frame.Position), Native(frame.Size), content.First.Any(slice => content.BehindOf(slice.Id).Count > 0) ? WheelShape.FanOuter : WheelShape.Outer, content.Aside.Count > 0);
+        var middle = WheelShape.Fit(now.Pressed, Native(frame.Position), Room(frame, now), content.First.Any(slice => content.BehindOf(slice.Id).Count > 0) ? WheelShape.FanOuter : WheelShape.Outer, content.Aside.Count > 0);
         now = now with { HasMoved = now.HasMoved || Vector2.Distance(pointer, now.Still) >= WheelShape.Shake };
         (now, var chosen) = Pointed(content, now, now.Age < Flick ? pointer - now.Pressed : pointer - middle);
         var isLetGo = !now.Stays && !frame.IsHeld;
@@ -162,7 +163,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
     private Opened? Typed(WheelContent content, Opened open, WheelFrame frame, Vector2 pointer)
     {
         var own = host.WheelKeys?.WheelKey;
-        List<Key> letters = [.. frame.Letters.Where(letter => KeyNames.Of(letter) != own)];
+        List<Key> letters = [.. frame.Letters.Where(letter => KeyNames.OnKeyboard(letter) != own)];
         while (letters.Count > 0)
         {
             var ring = open.Behind is { } id && content.BehindOf(id) is { Count: > 0 } behind ? behind : content.First;
@@ -315,7 +316,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
         // What cannot be done says why, below the wheel or above it at the lower border.
         if ((chosen?.Problem ?? Hint(open)) is { } text)
         {
-            Explain(pen, content.Aside.Count > 0 ? WheelShape.AsideAt + WheelShape.AsideHeight / 2 : behind.Count > 0 ? WheelShape.FanOuter : WheelShape.Outer, behind.Count > 0 ? WheelShape.FanOuter : WheelShape.Outer, text, chosen?.Problem != null ? ThemeColor.Text : ThemeColor.Muted, Native(frame.Position), Native(frame.Size));
+            Explain(pen, content.Aside.Count > 0 ? WheelShape.AsideAt + WheelShape.AsideHeight / 2 : behind.Count > 0 ? WheelShape.FanOuter : WheelShape.Outer, behind.Count > 0 ? WheelShape.FanOuter : WheelShape.Outer, text, chosen?.Problem != null ? ThemeColor.Text : ThemeColor.Muted, Native(frame.Position), Room(frame, open));
         }
     }
 
@@ -393,6 +394,11 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
         }
     }
 
+    private static Vector2 Room(WheelFrame frame, Opened open)
+    {
+        return new Vector2(frame.Size.X, frame.Size.Y - open.Below);
+    }
+
     private static Vector2 Native(Layer.Mathematics.Vector2 point)
     {
         return new Vector2(point.X, point.Y);
@@ -443,7 +449,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
         {
             var at = On(angle, radius);
             var isOff = slice.Problem != null;
-            var key = slice.Letter == Key.Unknown ? "" : KeyNames.Of(slice.Letter);
+            var key = slice.Letter == Key.Unknown ? "" : KeyNames.OnKeyboard(slice.Letter);
             var color = isAway || isOff ? ThemeColor.Faint : isChosen ? ThemeColor.Hovered : slice.IsSet == true ? ThemeColor.Accent : ThemeColor.Text;
             Text(at - new Vector2(0, key.Length > 0 ? 8 : 0), slice.Title, color, NameSize, width);
             if (key.Length == 0)
@@ -466,7 +472,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
             var box = at - new Vector2(half.X - 5 - KeyWidth / 2, 0);
             var size = new Vector2(KeyWidth, KeyHeight) / 2;
             list.AddRectFilled(box - size, box + size, Color(isChosen ? ThemeColor.Accent : ThemeColor.Pressed), Math.Min(values[ThemeSize.FrameRounding].X, 3));
-            Text(box, slice.Letter == Key.Unknown ? "" : KeyNames.Of(slice.Letter), isChosen ? ThemeColor.Backdrop : ThemeColor.Muted, KeySize, KeyWidth);
+            Text(box, slice.Letter == Key.Unknown ? "" : KeyNames.OnKeyboard(slice.Letter), isChosen ? ThemeColor.Backdrop : ThemeColor.Muted, KeySize, KeyWidth);
             Text(at + new Vector2(KeyWidth / 2 + 2, 0), slice.Title, isChosen ? ThemeColor.Hovered : ThemeColor.Muted, NameSize, half.X * 2 - KeyWidth - 14);
         }
 

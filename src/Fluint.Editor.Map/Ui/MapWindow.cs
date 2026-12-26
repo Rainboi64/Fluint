@@ -63,6 +63,7 @@ public sealed class MapWindow : IDisposable
     private readonly IMaterials? _library;
     private readonly MainMenu _menus;
     private readonly IPanelOverlays? _overlays;
+    private readonly IKeyMap? _keyMap;
     private readonly PanelKeys _panelKeys;
     private readonly IPanelHost _panels;
     private readonly MapRenderer _renderer;
@@ -94,7 +95,7 @@ public sealed class MapWindow : IDisposable
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
         IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null, IWheel? wheel = null,
-        IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null, ILevelKeys? keys = null, ILevelScripts? actors = null)
+        IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null, ILevelKeys? keys = null, ILevelScripts? actors = null, IKeyMap? keyMap = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -125,7 +126,8 @@ public sealed class MapWindow : IDisposable
         _views = new OpenViews(_controller, layout);
         _controller.Remembered = _views.CameraOf;
         Menu = new MapMenu(_controller, texts, _dialogs.MakePrefab);
-        (_overlays, _wheel) = (overlays, wheel);
+        (_overlays, _wheel, _keyMap) = (overlays, wheel, keyMap);
+        _controller.ShowKeys = keyMap == null ? null : keyMap.Toggle;
         _panels.WheelKeys = _controller.Keys;
         var slices = packet.ViewInstances<IReadOnlyList<IMapSlices>>(modules => [.. modules.OfType<IMapSlices>()]);
         _controller.Slices = () => slices.Value;
@@ -426,6 +428,7 @@ public sealed class MapWindow : IDisposable
         _overlays?.Draw(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y), IsAsking,
             !_approval.IsWaiting, _views.Space());
         DrawWheel(window.InputManager, io);
+        DrawKeyMap(window.InputManager, io);
 
         _files.FollowExports();
         if (!IsAsking)
@@ -470,18 +473,24 @@ public sealed class MapWindow : IDisposable
 
         // Also on the frame on which it closes, so that the click or the key that closed it does nothing else.
         _controller.IsWaiting = _overlays is { HasKeyboard: true } || _wheel is { IsOpen: true };
+        // Looking at the keys never gives up what somebody is in the middle of. All other keys do what they always do.
+        if (_keyMap is { IsOpen: true } && !_controller.IsWaiting && input.IsKeyJustPressed(Key.Escape))
+        {
+            _keyMap.Close();
+            _controller.IsWaiting = true;
+        }
     }
 
     // Last, when the editor knows where the mouse is and everything below is drawn. Whoever has the keyboard has the wheel, like all other keys.
     private void DrawWheel(IInputManager input, ImGuiIOPtr io)
     {
-        var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right) || input.IsMouseButtonHeld(MouseButton.Middle);
         var isOpen = _wheel is { IsOpen: true };
-        var isFree = !isHeld && !io.WantTextInput && !_controller.IsWaiting && _panels.Dragged == null && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
+        var isFree = IsFree(input, io);
         var screen = ImGui.GetMainViewport();
         _wheel?.Draw(new WheelFrame(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y), input.MouseLocation)
         {
             Panel = _panels.Keyboard ?? _under,
+            Below = _overlays?.Below ?? 0,
             IsPressed = (isFree || isOpen) && _controller.Keys.IsPressed(input, MapKeys.Wheel, isOpen),
             IsHeld = _controller.Keys.IsHeld(input, MapKeys.Wheel),
             Letters = isFree || isOpen ? LettersIn(input) : [],
@@ -494,6 +503,38 @@ public sealed class MapWindow : IDisposable
             _controller.Keys.KeepLetters();
         }
     }
+
+    // Whether a key can open something over the window.
+    private bool IsFree(IInputManager input, ImGuiIOPtr io)
+    {
+        var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right) || input.IsMouseButtonHeld(MouseButton.Middle);
+        return !isHeld && !io.WantTextInput && !_controller.IsWaiting && _panels.Dragged == null && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
+    }
+
+    // After the wheel, so that a slice of it can open this.
+    private void DrawKeyMap(IInputManager input, ImGuiIOPtr io)
+    {
+        if (_keyMap == null)
+        {
+            return;
+        }
+
+        var isOpen = _keyMap.IsOpen;
+        var screen = ImGui.GetMainViewport();
+        _keyMap.Draw(new KeyMapFrame(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y),
+            _panels.Keyboard ?? MapViews.PanelOf(_controller.State.ActiveView))
+        {
+            IsPressed = (isOpen || IsFree(input, io)) && _controller.Keys.IsPressed(input, MapKeys.KeyMap, isOpen),
+            IsHeld = _controller.Keys.IsHeld(input, MapKeys.KeyMap),
+            Modifiers = (input.IsCommandHeld() ? KeyModifiers.Command : 0) | (input.IsAltHeld() ? KeyModifiers.Alt : 0) | (input.IsShiftHeld() ? KeyModifiers.Shift : 0),
+            IsOtherPressed = isOpen && Array.Exists(AllKeys, input.IsKeyJustPressed),
+            IsGivenUp = IsAsking || _overlays is { HasKeyboard: true },
+            Below = _overlays?.Below ?? 0
+        });
+    }
+
+    // Those that are pressed, and not held for others.
+    private static readonly Key[] AllKeys = [.. Enum.GetValues<Key>().Distinct().Where(key => key != Key.Unknown && KeyMapContent.ModifierOf(key) == KeyModifiers.None)];
 
     // With Cmd, Ctrl or Alt a key means something else.
     private static IReadOnlyList<Key> LettersIn(IInputManager input)
@@ -514,6 +555,7 @@ public sealed class MapWindow : IDisposable
             Add(key);
         }
 
+        Add(Key.Slash);
         return letters ?? (IReadOnlyList<Key>)[];
 
         void Add(Key key)
@@ -595,6 +637,7 @@ public sealed class MapWindow : IDisposable
         var at = ImGui.GetCursorScreenPos();
         var right = at.X + ImGui.GetContentRegionAvail().X;
         DrawMenu();
+        DrawKeysButton();
         DrawName();
         DrawTool();
         _approval.DrawButton();
@@ -644,6 +687,34 @@ public sealed class MapWindow : IDisposable
         }
 
         ImGui.PopStyleVar(2);
+        ImGui.SameLine(0, 8);
+    }
+
+    // As quiet as the menu, for somebody who does not know the key yet.
+    private void DrawKeysButton()
+    {
+        if (_keyMap == null)
+        {
+            return;
+        }
+
+        ImGui.SameLine(0, 0);
+        const float width = 28;
+        var at = ImGui.GetCursorScreenPos();
+        if (ImGui.InvisibleButton("keys", new Vector2(width, 22)))
+        {
+            _keyMap.Toggle();
+        }
+
+        var isHot = ImGui.IsItemHovered() || _keyMap.IsOpen;
+        Theme.Tooltip(_controller.Keys.Describe(Text("line.keys", "What every key does now"), MapKeys.KeyMap));
+        var list = ImGui.GetWindowDrawList();
+        if (isHot)
+        {
+            list.AddRectFilled(at, at + new Vector2(width, 22), Theme.Color(Palette.Hover), Theme.Rounding);
+        }
+
+        Theme.Icon(list, Icons.Keys, at + new Vector2(width / 2, 11), Theme.Color(isHot ? Palette.Text : Palette.Muted), 16);
         ImGui.SameLine(0, 8);
     }
 

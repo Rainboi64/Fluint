@@ -68,6 +68,13 @@ public sealed record WheelFrame(Vector2 Position, Vector2 Size, Vector2 Pointer)
         init;
     }
 
+    /// <summary>What at the lower border of the window has to stay readable when it opens, in points.</summary>
+    public float Below
+    {
+        get;
+        init;
+    }
+
     /// <summary>Whether its key went down in this frame, and nobody else needs that key, such as a text field.</summary>
     public bool IsPressed
     {

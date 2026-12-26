@@ -1423,7 +1423,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         }
 
         // A menu is closed by the same Esc, and a field has the keyboard for itself.
-        var hasKeyboard = IsEnabled && hand.Keyboard == _panel && !hand.IsOnWheel && !io.WantTextInput && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
+        var hasKeyboard = IsEnabled && hand.Keyboard == _panel && !hand.IsDeaf && !io.WantTextInput && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
         return new CanvasInput
         {
             Pressed = pressed, Held = held, Released = released, IsDoubleClick = isDouble,

@@ -47,6 +47,12 @@ public sealed class PanelOverlays : IPanelOverlays
 
     public bool HasKeyboard => _box != null || _overlays.Value.Any(overlay => IsOpen(overlay) && PlaceOf(overlay).TakesKeyboard);
 
+    public float Below
+    {
+        get;
+        private set;
+    }
+
     private PanelHand? Hand => (_host as PanelHost)?.Hand;
 
     public bool Has(string overlay)
@@ -82,9 +88,13 @@ public sealed class PanelOverlays : IPanelOverlays
         var (lines, linesSpace) = free is var (at, room) ? (new Vector2(at.X, at.Y), new Vector2(room.X, room.Y)) : (corner, space);
         var open = _overlays.Value.Where(IsOpen).Select(overlay => (Overlay: overlay, Place: PlaceOf(overlay))).ToList();
         _taken.Clear();
+        Below = 0;
         foreach (var (overlay, place) in open.Where(entry => !entry.Place.TakesKeyboard))
         {
-            DrawLine(overlay, place, lines, linesSpace, isHeld, fades);
+            if (DrawLine(overlay, place, lines, linesSpace, isHeld, fades) is { } top && place.Edge == OverlayEdge.Bottom)
+            {
+                Below = MathF.Max(Below, corner.Y + space.Y - top);
+            }
         }
 
         foreach (var id in _news.Keys.Except(open.Select(entry => entry.Overlay.Id)).ToList())
@@ -169,7 +179,8 @@ public sealed class PanelOverlays : IPanelOverlays
         Hand?.GiveBack();
     }
 
-    private void DrawLine(IPanelOverlay overlay, OverlayPlace place, Vector2 corner, Vector2 size, bool isHeld, bool fades)
+    /// <returns>Where its upper border is, or null when it is gone.</returns>
+    private float? DrawLine(IPanelOverlay overlay, OverlayPlace place, Vector2 corner, Vector2 size, bool isHeld, bool fades)
     {
         var (news, age) = _news.GetValueOrDefault(overlay.Id, (place.News, 0));
         age = news == place.News ? age : 0;
@@ -178,7 +189,7 @@ public sealed class PanelOverlays : IPanelOverlays
         {
             _news.Remove(overlay.Id);
             Try(overlay, overlay.Close);
-            return;
+            return null;
         }
 
         // Several at the same edge stand one behind the other, the first nearest to it.
@@ -200,6 +211,7 @@ public sealed class PanelOverlays : IPanelOverlays
                                         | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.AlwaysAutoResize
                                         | (place.LetsThrough ? ImGuiWindowFlags.NoMouseInputs : ImGuiWindowFlags.None));
         _taken[place.Edge] = taken + ImGui.GetWindowHeight() + 8;
+        var top = ImGui.GetWindowPos().Y;
         ImGui.PopStyleColor();
         ImGui.PopStyleVar(3);
         if (!ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup))
@@ -230,6 +242,7 @@ public sealed class PanelOverlays : IPanelOverlays
         ImGui.End();
         ImGui.PopStyleVar();
         _news[overlay.Id] = (place.News, isWatched ? 0 : age + ImGui.GetIO().DeltaTime);
+        return top;
     }
 
     private static void SetPlace(OverlayPlace place, Vector2 corner, Vector2 size)
