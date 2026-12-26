@@ -22,7 +22,7 @@ public sealed class MachineDetailsTests : IDisposable
 {
     private const string Details = "map.details";
 
-    private readonly WindowLab _lab = new(more: [typeof(JointDetails), typeof(MachinePanel)]);
+    private readonly WindowLab _lab = new(more: [typeof(JointDetails), typeof(AirDetails), typeof(MachinePanel)]);
 
     // An arm of 4 m and 4 tons that lies level and turns about its left end.
     public MachineDetailsTests()
@@ -72,6 +72,29 @@ public sealed class MachineDetailsTests : IDisposable
         Assert.Contains("shoulder", TextOf("machine"));
         Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
         Near([reading.LoadInNewtons!.Value], @"The joint holds ([\d.]+) N", TextOf(Details));
+    }
+
+    [Fact]
+    public void WithNothingSelectedTheLevelCanGetAir()
+    {
+        Assert.DoesNotContain(Controls(Details), control => control.Id == "air");
+        _lab.Map.Session.Selection = LevelSelection.Empty;
+        _lab.Frame(2);
+        Assert.DoesNotContain(Controls(Details), control => control.Id!.StartsWith("air.", StringComparison.Ordinal));
+        Set("air", "true");
+        Assert.Equal(Air.Usual, Document.Air);
+        Set("air.density", "0.5");
+        Set("air.wind", "4");
+        Assert.True((Document.Air!.Value.Wind - new V3(4, 0, 0)).Length() < 1e-4, $"{Document.Air}");
+        // To the north, as on a map.
+        Set("air.to", "0");
+        Assert.True((Document.Air!.Value.Wind - new V3(0, 0, -4)).Length() < 1e-4, $"{Document.Air}");
+        Set("air.gust", "3");
+        Set("air.every", "9");
+        Assert.Equal((0.5f, 3f, 9f), (Document.Air!.Value.Density, Document.Air.Value.Gust, Document.Air.Value.Every));
+        Set("air", "false");
+        Assert.Null(Document.Air);
+        Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
     }
 
     [Fact]
@@ -152,7 +175,10 @@ public sealed class MachineDetailsTests : IDisposable
 
     private void Set(string start, string value)
     {
-        var id = Controls(Details).Single(control => control.Id!.StartsWith(start, StringComparison.Ordinal)).Id;
+        // The whole name when there is one ("air" next to "air.density"), or how it starts.
+        var controls = Controls(Details).ToArray();
+        var id = (controls.SingleOrDefault(control => control.Id == start)
+            ?? controls.Single(control => control.Id!.StartsWith(start, StringComparison.Ordinal))).Id;
         var answer = _lab.Ask("panel-set", new { panel = Details, control = id, value });
         Assert.True(answer.Status == CommandStatus.Success, answer.Message);
         _lab.Frame(2);
