@@ -37,11 +37,15 @@ internal sealed class Outside
     // What has more faces than this is seen as the box around it.
     private const int MostFaces = 3000;
 
+    // What is a smaller part of all of the surface than this is only looked at in one place.
+    private const double Small = 0.01;
+
     // As far away as this many times its size, a block shelters nothing any more. As near as its size it shelters all.
     private const double Reaches = 5;
 
     private readonly List<Block> _blocks = [];
     private readonly List<Face> _faces = [];
+    private double _area;
 
     private sealed class Face
     {
@@ -175,6 +179,7 @@ internal sealed class Outside
         var (sheets, places) = (new List<Sheet>(), new List<Place>());
         if (_faces.Count > 0)
         {
+            _area = _faces.Sum(face => face.Size);
             FindPatches();
             var groups = FindGroups();
             var size = SizeOf();
@@ -372,6 +377,7 @@ internal sealed class Outside
         var roundness = Math.Clamp((0.7 - single) / 0.2, 0, 1);
         var thickness = Behind(PolygonMath.Center(group.Faces[0].Corners), group.Normal).Thickness;
         var isPlate = roundness < 1 && PressureRule.IsThin(thickness / Math.Min(group.Width, group.Height)) > 0;
+        var isFlat = group.Faces.TrueForAll(face => Double3.Dot(face.Normal, group.Normal) > 1 - 1e-6);
         var (across, down) = (CountOf(group.Width, group.Height), CountOf(group.Height, group.Width));
         var cells = new Cell?[across, down];
         for (var i = 0; i < across; i++)
@@ -439,7 +445,8 @@ internal sealed class Outside
 
         int CountOf(double length, double other)
         {
-            return isPlate ? length >= other ? Math.Clamp((int)Math.Ceiling(length / other), 4, 6) : 4
+            return group.Area < Small * _area ? 1
+                : isPlate ? length >= other ? Math.Clamp((int)Math.Ceiling(length / other), 4, 6) : isFlat && length < size * 0.1 ? 2 : 4
                 : roundness >= 1 ? length < size * 0.5 ? 1 : 3
                 : length < size * 0.1 ? 1 : length < size * 0.7 ? 2 : 3;
         }
