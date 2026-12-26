@@ -14,7 +14,7 @@ Everything that fits what you are doing now is on **Q**. There are two ways to u
 | move past the edge | opens what is behind a slice. Come back, and it closes |
 | let go in the middle | nothing |
 
-`Q J M` puts a motor on what is under the mouse, `Q D M` mirrors the selection, `Q V T` looks at it from above. Typed quickly it is done before
+`Q B` takes the Block tool, `Q D M` mirrors the selection, `Q V T` looks at it from above. Typed quickly it is done before
 anything is drawn. A small line at the edge of a slice says that there is more behind it. What is used most is straight on, so a long flick finds it.
 
 Every slice shows its letter. If the letter does the same without the wheel, it has the colour of the theme: next time you do not need the Q.
@@ -27,9 +27,7 @@ The middle says what the wheel is for. The first of these that fits is taken:
 |---|---|
 | **A tool is in the hand** | what the tool can do now: its shapes, sizes and ways, Done, and Put away |
 | **[Edit mode](edit-mode.md)** | what can be done with the picked corners, edges or faces |
-| **The level plays** | Pause or Go on, Keep, Stop, Start over |
-| **A joint is selected** | what fits that joint: motor, speed, stiffness, what it sits on. See [Machines](machines.md) |
-| **Something else is selected** | the edits for whole objects |
+| **Something is selected** | the edits for whole objects |
 | **Nothing is selected** | what can be made |
 
 | | Nothing | Objects | Corners, edges | Faces |
@@ -40,7 +38,7 @@ The middle says what the wheel is for. The first of these that fits is taken:
 | down right | [Measure](measuring.md) `D`; behind it Guide | Copy `D`; behind it Mirror, [Repeat](repeat.md) and Group | | Pull out `E` |
 | down | Brush `P` | Material `A` | | Material `A` |
 | down left | Light `I` | Cut `C`; behind it [Combine](combine.md) and Round | Round `O` | Fit image `F` |
-| left | [Machine](machines.md) `J` | Machine `J` | | Inset `I` |
+| left | | Round edges `O`, for one block | | Inset `I` |
 | up left | [Walk](moving-around.md#walking) `W` | Edit `E` | | Delete `X` |
 
 The same thing is always in the same place and has the same letter, so the hand can learn it. A place with nothing that fits stays empty; nothing else moves there.
@@ -64,8 +62,8 @@ Two small plates below the ring are there in every context. They are about the v
 Every letter can be changed like the other keys. In the settings of the keys it is called `wheel.` and then the id of the slice, which `panel-wheel` tells. They are written there the
 first time a slice was on the wheel. The key of the wheel itself is `map.wheel`.
 
-The letters belong to the wheel only while it is open. While the right mouse button is down, Q flies down as before, while you type it writes a Q, and while
-you [drive](moving-around.md) something the wheel stays away.
+The letters belong to the wheel only while it is open. While the right mouse button is down, Q flies down as before, and
+while you type it writes a Q.
 
 [Cmd+K](commander.md) finds the same things by name and shows their keys beside them.
 
@@ -88,7 +86,7 @@ public IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
 
 - A slice has either a `Place` on the ring, or the id of the slice that it is `Behind`. That can be one of another module.
 - A slice that others are behind and that has a `Run` itself stands in the middle of them as well, with the same letter. `IsUsual` puts another one straight on.
-- No two letters alike in one ring. `V`, `L`, `Z` and `J` are taken there: the view, its look, Put away and the machines. `WheelChoices` makes slices for numbers and
+- No two letters alike in one ring. `V`, `L` and `Z` are taken there: the view, its look and Put away. `WheelChoices` makes slices for numbers and
   for names that nobody has given a letter.
 - `Action` is the name of the key binding that does the same. The wheel, the search and everybody else show its keys then.
 - `Problem` says why it does not work now. The slice keeps its place, and choosing it says this.
@@ -103,17 +101,16 @@ A module adds slices with `IMapSlices`. The module scan finds it, and without th
 ```csharp
 public sealed class Weigh : IMapSlices
 {
-    public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheel wheel)
+    public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheelKind kind)
     {
-        return wheel.Kind == MapWheelKind.Objects
+        return kind == MapWheelKind.Objects
             ? [new WheelSlice("weigh", "Weigh", Key.W, () => Begin(context)) { Behind = "copy" }]
             : [];
     }
 }
 ```
 
-`wheel.Kind` is which of the contexts above it is. A module whose things are something of their own, like the joints of a machine, answers `TitleOf` when one of them is selected, and the wheel is
-for that. `IMapContext.OpenedAt` is where the mouse was when the wheel was opened. When two want the same place, the editor's own comes first, then the others in the order of their class names.
+`kind` is which of the contexts above it is. When two want the same place, the editor's own comes first, then the others in the order of their class names.
 
 ## For a panel
 

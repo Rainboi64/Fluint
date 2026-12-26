@@ -13,7 +13,7 @@ Four of them have a job:
 
 - **Sketch** is for building in 3D: flat colours, quiet lines and no light.
 - **Lines** is for the flat views.
-- **Blueprint** is for [machines](machines.md): one sees through the parts, and the marks of joints are large, bright and easy to click.
+- **Blueprint** is for parts that go together: one sees through them, as in a technical drawing.
 - **Render** is the finished picture. See [below](#the-finished-picture).
 
 | | |
@@ -50,7 +50,7 @@ faces are closed. Each material has a hatching of its own, eight in all, and a l
 Where nothing else is said the plane goes through the middle of the selection, or of the level, and what is between it and you is cut away.
 
 The cut belongs to the view like its look: it is kept with the layout, undone with it, not in the level, and nobody else sees it. It works in
-every look and while the level plays. What moves is cut anew in every picture. What only touches the plane from the side that is cut away is gone.
+every look. What is moved is cut anew in every picture. What only touches the plane from the side that is cut away is gone.
 
 ![The same in Render](images/looks/cut-render.png)
 
@@ -89,9 +89,9 @@ by `is_seam`.
 
 ## The finished picture
 
-In **Render** there is only the level: no grid, axes, handles, outlines, edges, sizes or cursors of others, no marks of lights and joints, and
-no areas that only the game knows about (`trigger`). Doors and other things with a class have their own materials there. The name of the view and
-the buttons that let a [machine](machines.md) run come when the mouse is near them.
+In **Render** there is only the level: no grid, axes, handles, outlines, edges, sizes or cursors of others, no marks of lights, and
+no areas that only the game knows about (`trigger`). Doors and other things with a class have their own materials there. The name of the view
+comes when the mouse is near it.
 
 The mouse only moves the camera there. A click or a key that would change something does nothing, and the line at the bottom says once where one can
 work: "Render only shows. L goes to Sketch." A drag that began in another view goes on.
@@ -128,7 +128,7 @@ What it does not do:
 - Shadows are pictures of 2048 by 2048 points: one for the whole level, and a finer one for 48 by 48 metres around where a 3D view looks
   when the level is larger than 60 metres. Far away in a very large level they are coarse. A lamp has six pictures of 512 by 512.
 
-Shadows are drawn again only when the level, a machine in it, a light or the place of the finer picture has changed, not when the camera moves a
+Shadows are drawn again only when the level, a light or the place of the finer picture has changed, not when the camera moves a
 little.
 
 ## Writing your own
@@ -207,16 +207,15 @@ not a matter of the look: the passes get the level as it is left. `frame.ShowsHi
 `Letter = Key.H` in `ViewLook` is the key after `Q L`. No two looks can have the same, and `L` is the way back to the look before. Without one, a look gets a
 letter of its name that is free.
 
-A look says two more things about itself in `ViewLook`. With `IsFinished = true` its views are finished pictures like Render. With
-`HasClearMarks = true` the marks of joints stand out in them like in Blueprint. Whatever a module draws over the views with `IMapOverlay` is
-absent in finished pictures by itself, except with `IsForFinished`; `IMapContext.IsFinished` and `HasClearMarks` tell which view is which.
+With `IsFinished = true` in `ViewLook` the views of a look are finished pictures like Render. Whatever a module draws over the views with `IMapOverlay` is
+absent in finished pictures by itself; `IMapContext.IsFinished` tells which view is which.
 
 Rules:
 
 - **Remember nothing about a view.** Several views can have the same look, and a new version of the module can replace it at any time.
 - **Take colours from the theme**: `theme_pane`, `theme_text` and so on, or `frame.ColorOf`.
-- **Draw the faces as seldom as you can.** Every `DrawFaces` and `DrawLines` goes through all that the view sees. Copies and living things
-  stay cheap by themselves.
+- **Draw the faces as seldom as you can.** Every `DrawFaces` and `DrawLines` goes through all that the view sees. Copies stay
+  cheap by themselves.
 - **Give lines a `Fading`** when all edges are drawn. Lines that are short on the screen are then not even sent to the graphics card.
 - **Only read `frame.Time` if something moves.** A view whose picture stays the same is not drawn again, and one that asked for the time
   always is.
@@ -260,8 +259,7 @@ Metal, at 3200 by 1800 points, with everything in view:
 | Wireframe | 0.3 | 6.3 | 8.1 | 28.2 |
 | X-ray | 0.4 | 5.4 | 8.1 | 11.6 |
 
-Each of the four lamps with shadows adds about a quarter of a millisecond to Render on the whole screen. While a machine runs, their shadows are
-drawn anew for every picture: one engine with four lamps takes 4.3 instead of 1.5, fifty engines 13.5 instead of 5.8.
+Each of the four lamps with shadows adds about a quarter of a millisecond to Render on the whole screen.
 
 While a view is not cut, cutting costs nothing. In a forest of 20,000 pieces, moving the plane takes the processor half a millisecond for each
 picture, and the graphics card is not busier than without a cut, because it draws less. `--times --cut` measures it.

@@ -41,10 +41,6 @@ A repeat can be in a group, in a [prefab](prefabs.md) and in another repeat. It 
 | | |
 |---|---|
 | Lamps | each of them shines |
-| [Loose things](loose-things.md) | each falls by itself. When the first has several loose things in it, each of the others falls in one piece |
-| [Scripts](scripts.md) | a script on the repeat moves all of it. A script on the first moves the first only |
-| [Joints](machines.md) | a joint can hold the whole repeat |
-| "Keep it like this" | when they no longer lie as the numbers say, they become ordinary objects |
 | [Dimensions](measuring.md) | on the first they hold on to its corners. On another one they hold on to that place of that one, and go where the numbers put it |
 | Export | the file has all of them |
 

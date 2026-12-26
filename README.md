@@ -9,6 +9,8 @@
 
 ## What is Fluint
 
+Fluint is a program to design levels and parts: buildings, landscapes, and things made of exact blocks.
+
 This project was born out of the frustrations of the cumbersome, non-intuitive, level design process that modern 3D tools provide. our mission with this project is to build a utility that's aimed at making the level design process as efficient and mindless as possible, we want to provide powerful yet fluent tools for the designer.
 
 ## The Fluint paradigm
@@ -46,15 +48,13 @@ Currently these modules include :
 * [``Fluint.SDK.Base``](.) is a module that provides a toolset to make the debugging and module creation process for developers and third-parties easier.
 * [``Fluint.SDK.Commands.Base``](.) is a module that contains the built-in console commands (the ones typed at the ``λ`` prompt).
 * [``Fluint.Mcp.Base``](.) is an optional module that offers the commands to AI agents as tools, through a Model Context Protocol server on this computer only. It is off unless started with ``--mcp``.
-* [``Fluint.Levels.*``](docs/articles/levels.md) are the modules of the level core: editing, operations, queries, export, pictures and commands for levels. [Prefabs](docs/articles/prefabs.md) and [materials](docs/articles/materials.md) are part of it, and so are the [looks](docs/articles/view-looks.md) of the views.
+* [``Fluint.Levels.*``](docs/articles/levels.md) are the modules of the level core: editing, operations, queries, export, pictures and commands for levels. [Prefabs](docs/articles/prefabs.md) and [materials](docs/articles/materials.md) are part of it, and so are the [ground](docs/articles/ground.md), [the brush](docs/articles/brush.md) and the [looks](docs/articles/view-looks.md) of the views.
 * [``Fluint.Chat``](docs/articles/chat.md) lets a person write to an AI agent that builds in the level. ``Fluint.Chat.Claude`` is the agent for Claude, ``Fluint.Chat.Connected`` lets an agent answer that you run yourself, ``Fluint.Chat.ClaudeCode`` runs the Claude Code that you have installed, and ``Fluint.Chat.Panel`` the panel.
 * [``Fluint.Commander``](docs/articles/commander.md) is the box that finds everything, runs every command and asks the AI agent.
 * [``Fluint.Secrets``](docs/articles/chat.md#keys) keeps API keys in the keychain of the system.
 * [``Fluint.Multiplayer``](docs/articles/multiplayer.md) lets people build a level together, for now between programs on one computer.
 * [``Fluint.Networking.Loopback``](docs/articles/networking.md) carries messages between programs on one computer.
-* [``Fluint.Scripts.*``](docs/articles/scripts.md) are the modules for scripts, the language of Fluint for automata, simulations, living things and materials: a compiler, what plays them on a level, boxes, commands, and the [panel](docs/articles/script-panel.md) to draw them in. Scripts of a level can [share values](docs/articles/shared-values.md), and a surface can be made from them.
-* [``Fluint.Machines.*``](docs/articles/machines.md) are the modules for levels that run: an exact engine for joints, gears, cables and cams, [loose things](docs/articles/loose-things.md) that fall and collide, [air](docs/articles/air.md) that they feel by their shape, operations, commands, and what the map editor shows of them.
-* [``Fluint.Growing``](docs/articles/living-things.md) grows objects such as trees from a script and keeps them alive. [The brush](docs/articles/brush.md) paints with them.
+* [``Fluint.Scripts.*``](docs/articles/scripts.md) are the modules for scripts, the language in which one draws materials: a compiler, shaders, boxes, commands, and the [panel](docs/articles/script-panel.md) to draw them in.
 * [``Fluint.VirtualFileSystem.Base``](docs/articles/project-files.md) is the module through which everything reads and writes the files of a project.
 * [``Fluint.Tasks.Base``](.) is a module for creating scheduled tasks that run at Fluint's runtime.
 * [``Fluint.Graphics.Base``](.) is a module with a canvas of pixels, and the frame rate in the window title.

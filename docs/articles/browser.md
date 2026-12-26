@@ -1,7 +1,7 @@
 # Fluint in a browser
 
-Fluint can be a page. It is the whole editor: the same panels, tools, wheel and looks as on the desktop. One draws a block, puts a motor on
-a wheel, presses Play and undoes it all.
+Fluint can be a page. It is the whole editor: the same panels, tools, wheel and looks as on the desktop. One draws a block, pulls
+its edges, paints it and undoes it all.
 
 ![The editor in a page](images/browser/editor.png)
 
@@ -13,7 +13,7 @@ Nothing is published. The page runs on your computer, and only there.
 | In the page | |
 |---|---|
 | **File → Open from this computer…**, or drop a file | a `.level` file, or the folder of a project as a `.zip` file. It is unpacked into the memory of the page and sent nowhere |
-| **File → Samples** | the projects in `samples`. <http://127.0.0.1:47400/?open=engine> begins with one of them |
+| **File → Samples** | the projects in `samples`. <http://127.0.0.1:47400/?open=world> begins with one of them |
 | **File → Download** | the level as it is now, as a file for your computer. **Export** gives its files in the same way |
 | **Save** | writes into the project in the page, not onto your computer |
 
@@ -66,7 +66,7 @@ So **Paste** in the menu brings what was copied in this page last.
 
 ### On a screen for fingers
 
-Fingers look and play. One finger turns the view, or takes something that moves while the level plays. Two fingers move and zoom. On foot there are four keys on
+Fingers look. One finger turns the view. Two fingers move and zoom. On foot there are four keys on
 the screen. For drawing and moving, use a mouse or a touchpad.
 
 ## Try it
@@ -88,20 +88,18 @@ browser/run.sh --aot      # takes about eleven minutes to build. What calculates
 | In `browser` | |
 |---|---|
 | `Fluint.Browser` | the page: what `Fluint.Editor.Runtime` is on the desktop |
-| `Fluint.Browser.Desktop` | lets a level run without pictures as the page does, to compare times and places |
 | `Fluint.Windowing.Browser` | a module: the canvas as a window, mouse, keys and fingers, and work in slices |
 | `Fluint.Projects` | a module: the panel with the projects, and their commands |
 | `cimgui` | Dear ImGui as source, unchanged, in the version that the desktop has compiled. Only the page builds it |
 | `Fluint.Graphics.API.WebGL` | a module: the WebGL2 backend |
 | `Fluint.Browser.Smoke` | the [checks of the backends](https://github.com/Rainboi64/Fluint/tree/master/tests/Fluint.Graphics.Backend.Smoke), on the graphics card of a page |
-| `Fluint.Browser.Facts` | tries what a page can do: threads, modules from bytes, Roslyn, BepuPhysics, Dear ImGui. `Desktop` is the same for the desktop, to compare times |
+| `Fluint.Browser.Facts` | tries what a page can do: threads, modules from bytes, Roslyn, Dear ImGui. `Desktop` is the same for the desktop, to compare times |
 | `Modules.props` | which modules the page has |
 | `pack.py` | packs everything in `samples` for the page, each as a project in a `.zip` file |
 | `look.mjs` | looks at a page with a Chrome of its own, without a window: pictures, films, the console, and hands for mouse, keys and fingers |
 | `try.mjs` | tries the editor with those hands: files, the clipboard, closing and coming back, sharp screens, fingers |
 | `projects.mjs`, `folder.mjs` | try projects: closing in the middle, two tabs, a full store, a zip and back, and a folder that another program changes |
 | `steps.txt`, `steps.py` | what somebody does in the editor. `try.mjs` plays it in the page and `steps.py` on the desktop, and the levels have to be the same |
-| `compare.py` | compares the places of two runs, to the last bit |
 
 The parts that are usual .NET have tests in `tests/Fluint.Browser.Tests`, which need no workload.
 
@@ -110,7 +108,7 @@ The parts that are usual .NET have tests in `tests/Fluint.Browser.Tests`, which 
 **The loop belongs to the page.** On the desktop `IWindowProvider.Start` returns when the window was closed. In a page it returns at once, and
 the page calls for every frame. Nothing may wait: while .NET waits, the page stands still.
 
-**Work beside the picture.** On the desktop other threads calculate what grows and what images and scripts of materials are, while the window
+**Work beside the picture.** On the desktop other threads read images and work out scripts of materials, while the window
 goes on drawing. A page has one thread. So all of this goes through one contract, `IBackground` in `Fluint.Layer/Threading`: whoever has much to do gives
 it a function that does one small step and says whether there is more.
 
@@ -119,8 +117,7 @@ it a function that does one small step and says whether there is more.
 | Desktop | `Background` in `Fluint.Jobs.Base`: threads, as before |
 | Page | `Slices` in `Fluint.Windowing.Browser`: after every picture, for as long as is left of 13 ms and at least for 3 ms, one step of everything in turn. Whoever waits for a result does the work themselves |
 
-The modules do not know which one it is, and the result is the same. `ILevelRunner` never had threads: a level runs for at most 8 ms per picture, on the desktop too. When a step takes longer than
-its time, the level goes slower and does the same.
+The modules do not know which one it is, and the result is the same.
 
 **Modules.** Their code is part of the page, because only there it can be compiled ahead and call native functions. There is no folder with DLLs. The program
 finds the names in its own attributes and hands the assemblies to `InstanceManager` with `builtIn`. From then on they are like modules that were found in
@@ -145,8 +142,8 @@ levels that are not saved as `.kept/…`. `store.js` writes them into IndexedDB 
 browser (`navigator.locks`) belongs to the tab that has the project open. A project in the memory of the page is a folder as on the desktop, and all of Fluint reads files as always.
 
 **Slow work with files** goes in small steps too, on the desktop and here: `Steps<T>` in `Fluint.Layer/Threading` is work that stops now and then to let others go on. An export, the
-small pictures of the Files panel, searching and looking for changes use it. The files of an export are the same to the last bit. Two things still take their time in one piece: the command `level-export`, because a command answers at
-once, and `machine-check` for bodies that are inside of each other.
+small pictures of the Files panel, searching and looking for changes use it. The files of an export are the same to the last bit. The command `level-export` still takes its time in one piece, because a command answers at
+once.
 
 **When Fluint stops because of a mistake in it,** the page says so. What was kept until then is there after loading it again.
 
@@ -188,56 +185,22 @@ Measured on an Apple M4 with Chrome and .NET 11.0.1, on the same computer that s
 | `world` in the editor, 1600 x 900: first picture | 2.5 s | 2.4 s |
 | Work of the processor for one picture, four views | 6.0 ms | 3.6 ms |
 | the same with Objects, Details and Files open | 8.6 ms | 4.6 ms |
-| the same while the level plays | 9.7 ms | 5.1 ms |
 
 The middle picture counts, and only the work inside of the page: what the graphics card needs is not in it.
-
-The next table is from the player that the page was before, with one view and without panels. One step of the level, on average over five seconds of its time. There are 120 steps in a second, so it goes at full speed below about 4 ms, when 8 ms of every picture are for the level.
-
-| Sample | Interpreted | Compiled ahead | Desktop | First picture | Pictures, and how fast its time goes |
-|---|---|---|---|---|---|
-| `engine` | 0.47 ms | 0.09 ms | 0.13 ms | 9.9 s, 4.9 s | 60, 1.00; 60, 1.00 |
-| `springs-and-flywheel` | 13.9 ms | 2.1 ms | 0.81 ms | 1.6 s, 1.8 s | 60, 0.50; 60, 1.00 |
-| `cart-on-a-hill`, rolls freely | 24.3 ms | 5.6 ms | 3.2 ms | 1.6 s, 1.9 s | 59, 0.58; 60, 0.85 |
-| `cart-with-a-motor`, rolls freely | 9.6 ms | 1.9 ms | 1.2 ms | 1.6 s, 1.8 s | 57, 0.53; 60, 0.97 |
-| 50 loose boxes | 0.70 ms | 0.30 ms | 0.11 ms | 1.4 s, 1.7 s | 60, 0.97; 60, 1.00 |
-| `bricks-and-dominoes`, 135 loose | 9.3 ms | 4.6 ms | 1.4 ms | 2.1 s, 2.0 s | 54, 0.50; 60, 0.72 |
-| `drums`, with scripts | 0.95 ms | 0.31 ms | 0.18 ms | 1.5 s, 1.9 s | 60, 1.00; 60, 1.00 |
-| `world`, with scripts | 2.4 ms | 1.1 ms | 1.1 ms | 1.5 s, 2.1 s | 40, 0.92; 59, 0.90 |
-
-The last two columns are interpreted first, then compiled ahead. `engine` opens slowly because its teeth are cut out while it opens.
-
-### Is it the same as on the desktop?
-
-`Fluint.Browser.Desktop` and the page let the same level run without a picture, and `compare.py` compares where everything is after 600 steps.
-
-| | Interpreted | Compiled ahead |
-|---|---|---|
-| Scripts and what they make (`drums`, `world`) | the same to the last bit | the same to the last bit |
-| Machines (`engine`, `springs-and-flywheel`) | all but one part to the last bit, that one within 10⁻¹³ m | as interpreted |
-| Machines that roll freely (`cart-on-a-hill`) | the same place within 10⁻⁹ m for three seconds. **Then another result**: the cart meets a stack of crates, and some of them lie many metres away | another result |
-| Loose things | the same to the last bit | **another result.** 50 boxes: up to 0.35 m apart. A wall that is knocked over: some bricks lie many metres away |
-
-In machines something small is different from the first quarter of a second on. The likely reason is the sine and the other functions that .NET takes from the system: a page has other
-ones, which round the last digit another way. Where many things push each other, it grows until something falls to the other side. This reason is not proven.
-
-Loose things differ because of SIMD, which has to be off when the page is compiled ahead. BepuPhysics adds up in another order then, and what falls over ends elsewhere.
-A desktop with `DOTNET_EnableHWIntrinsic=0` has exactly the places of the loose things in that page, to the last bit. The page itself gives the same each time.
 
 ### What the editor cannot do in a page
 
 | | What happens |
 |---|---|
 | Chat, agents, multiplayer, the work queue | they are not in the page. Asking the agent in the [Commander](commander.md) says that there is none |
-| A script that runs on its own, not on an object | says that it needs a thread. On objects it runs when the level plays. `IBackground.HasThreads` tells a module which of the two it is |
 | Commands that wait for a picture, such as `map-screenshot` | say why they cannot |
 | Old `.fluint` files, which need SQLite | the page says to save them on a computer first |
 | Building and swapping modules | not there |
-| Larger searches, the small pictures of files, shapes of living things, exports | work, but the page stands still for that moment. They use `Task.Run` or `Parallel.For`, for which there is only the one thread |
+| Larger searches, the small pictures of files, exports | work, but the page stands still for that moment. They use `Task.Run` or `Parallel.For`, for which there is only the one thread |
 
 ### Other things that were tried
 
-BepuPhysics alone, one step with 1000 boxes that touch: 29 to 33 ms interpreted, 14 ms compiled ahead without SIMD, 0.66 ms on the desktop with one thread. Roslyn, the first small module and then each one more:
+Roslyn, the first small module and then each one more:
 480 ms and 65 to 100 ms interpreted, 400 ms and 15 to 21 ms compiled ahead, 1000 to 2000 ms and 46 to 82 ms on the desktop.
 
 - **Threads.** Without more work there are none. `Task.Run` works, but on the one thread there is, so the page stands still meanwhile. `new Thread` and
@@ -249,5 +212,4 @@ BepuPhysics alone, one step with 1000 boxes that touch: 29 to 33 ms interpreted,
 - **Modules from bytes** load and run. They are interpreted, and never go away again.
 - **Roslyn** runs. It needs reference DLLs to compile against, which the page has to bring.
 - **Dear ImGui** runs, and Fluint's own renderer for it draws it in the page.
-- **BepuPhysics** runs. .NET's compiler for pages crashes on it unless SIMD is switched off for the whole program (`WasmEnableSIMD=false`). So it is off when compiled ahead, and on when interpreted.
 - **CoreCLR** instead of Mono (`UseMonoRuntime=false`) is new in .NET 11 and could not build a program with Roslyn in it.

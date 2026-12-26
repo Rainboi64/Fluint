@@ -41,8 +41,7 @@ You begin **flying**. Nothing stops you: walls, floors and the ground let you th
 | Wheel | speed, when no tool uses the wheel | speed |
 
 **On foot** there is a floor, and walls stop you. Stairs and slopes up to 50 degrees are walked up without a jump. Over an edge you fall.
-What moves while the level plays is in your way where it is now, and what you stand on takes you along. You push nothing, and nothing in the level
-changes. Where nothing is below you, the ground at a height of zero is a floor. Inside of something solid you come to the nearest free floor. With
+You push nothing, and nothing in the level changes. Where nothing is below you, the ground at a height of zero is a floor. Inside of something solid you come to the nearest free floor. With
 none within 8 metres you go on flying, and the line at the bottom says why.
 
 **With a mouse**, moving it looks around. The pointer is held in the middle of the view, where a small cross is. **With a touchpad** two
@@ -54,31 +53,15 @@ menus, the commander and the wheel. When a tool is at work, Esc gives that up fi
 
 Every view remembers whether you walk in it. In a shared level the others see where you are, as always.
 
-## Going along
-
-While a level plays, a 3D view can go along with something. Click something with a script that listens to [keys](machines.md#driving-with-keys), and you drive it and the view follows. For anything else select it and press **Shift+F**, or use the menu **View**: a crate that falls, a planet that a script moves. Before Play it waits until the level plays.
-
-- The camera stays behind what drives, also when it backs up. What only turns, such as a crane, is looked at from the same side.
-- Hold the right or the middle button, or use two fingers, to look around. The wheel comes closer. Two seconds after you have looked around, the camera comes behind again when the thing drives.
-- The camera does not go through what stands still. In front of a wall it comes closer, and goes back when there is space.
-- A flat view only moves sideways.
-- While you drive, the selection has no outline and no handles, so that they do not cover it.
-- A script can say how far away the camera is and how softly it turns, with `follow-with-camera`, and can take something over by itself. You can still look around.
-- **Esc** ends it. **Stop** puts the view back where it was before, unless you have moved it since Esc.
-
 ## For agents
 
 `map-camera` reads and sets the camera of a view. In a 3D view its `target` is the point that the view turns around when nothing is selected.
-
-`map-follow <object> [--view]` lets a view of the person go along with something, and `map-follow` alone ends it.
 
 `map-walk [mode] [--view] [--eyes] [--step] [--jump]` does the same: `map-walk OnFoot`, `map-walk Off`. It also sets how large somebody on foot
 is, in metres: how high the eyes are (1.7), the highest step (0.45) and how high a jump goes (1.1). Fluint remembers these for the person. To
 begin at a place, move the camera there first with `map-camera`. `map` says for each view whether somebody walks in it.
 
 ## For modules
-
-`MapState.GoAlong` lets a view go along with something and says whether the keyboard belongs to it. `MapState.Follow` says what it is now.
 
 `MapState.Walks` has the views that are walked through, `Walker` the size, `WalkSpeed` and `FlySpeed` the speeds. A tool needs to know
 nothing about it: `Pointer` is where the cross is. A tool that takes the wheel still gets it.
