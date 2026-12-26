@@ -311,7 +311,7 @@ told  message: "open"                       in the script that listens
 
 Events come from modules, as boxes do. `ScriptWhen` in `Fluint.Layer.Scripts` says which kinds there are, and a module sends news of its own kind with `ILevelScripts.Tell`.
 
-`joint` reads the angle and the speed of a joint, and `set-motor-speed` sets the speed of its motor until Stop.
+`joint` reads the angle and the speed of a joint, `set-motor-speed` sets the speed of its motor until Stop, `set-motor-place` lets the motor go to an angle or a place and hold it, and `set-joint-friction` brakes. All three can be said again and again: when nothing changes, nothing happens.
 
 ### Doing something later
 

@@ -486,14 +486,14 @@ internal sealed partial class World : IDisposable
         return use.Keep(_simulation.Shapes.Add(new Mesh(buffer, Vector3.One, _pool)));
     }
 
-    private static void Put(List<(float, float, int)> list, int index, MaterialMatter matter, int who)
+    private static void Put(List<(float, float, float, int)> list, int index, MaterialMatter matter, int who)
     {
         while (list.Count <= index)
         {
             list.Add(default);
         }
 
-        list[index] = (matter.Friction, matter.Bounciness, who);
+        list[index] = (matter.Friction, matter.Bounciness, matter.Rolling, who);
     }
 
     // ---------------------------------------------------------------------------------------------------------

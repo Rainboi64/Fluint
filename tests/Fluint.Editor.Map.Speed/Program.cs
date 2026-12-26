@@ -103,7 +103,7 @@ internal static class Program
         if (Text("--film-run") is { } run)
         {
             using var lab = new Lab(backend, Text("--project"));
-            RunFilm.Take(lab, run, Text("--level")!, Number("--seconds", 10), Number("--rate", 30), Number("--near", 160) / 100f, Text("--hold"));
+            RunFilm.Take(lab, run, Text("--level")!, Number("--seconds", 10), Number("--rate", 30), Number("--near", 160) / 100f, Text("--hold"), Text("--follow"));
             return 0;
         }
 
@@ -167,7 +167,7 @@ internal static class Program
 
         if (args.Contains("--steps"))
         {
-            StepTimes.Run(backend, File.ReadAllText(Text("--level")!), Text("--level")!, Number("--seconds", 10), Text("--then"), Text("--numbers"));
+            StepTimes.Run(backend, File.ReadAllText(Text("--level")!), Text("--level")!, Number("--seconds", 10), Text("--then"), Text("--numbers"), Text("--project"));
             return 0;
         }
 

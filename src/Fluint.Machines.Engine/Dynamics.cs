@@ -21,6 +21,9 @@ internal sealed class ForceJoint(MechanismJoint joint)
     /// <summary>The speed of its motor in radians or metres per second, or null without one.</summary>
     public double? Speed;
 
+    /// <summary>Where a motor with a strongest force goes to and stays, or null when it goes on and on. Then <see cref="Speed" /> is the most that it goes there with.</summary>
+    public double? To;
+
     /// <summary>The most that the motor can give in N·m or N, or 0 when it always keeps its speed.</summary>
     public double Strongest;
 
@@ -891,7 +894,13 @@ internal sealed class Dynamics
     public bool IsAsleep { get; private set; }
 
     /// <summary>Whether it has any reason to stay awake, although it does not move.</summary>
-    private bool IsBusy => IsTaken || Hands.Count > 0 || Stuck != null || Array.Exists(Joints, joint => joint.Speed is { } wanted and not 0);
+    private bool IsBusy => IsTaken || Hands.Count > 0 || Stuck != null || Array.Exists(Joints, joint => joint.Speed is { } wanted and not 0 && !IsThere(joint));
+
+    // A tenth of a millimetre, or as much of a turn.
+    private bool IsThere(ForceJoint joint)
+    {
+        return joint.To is { } to && Math.Abs(to - _mechanism.ValueOf(joint.Joint)) < 1e-4;
+    }
 
     /// <summary>After a step: falls asleep when it has stayed where it is for a while, or has fallen out of the world.</summary>
     public void Rest()
@@ -1176,7 +1185,7 @@ internal sealed class Dynamics
     {
         foreach (var joint in Joints)
         {
-            if (joint is not { LetsGo: > 0, Strongest: > 0, Speed: { } wanted })
+            if (joint is not { LetsGo: > 0, Strongest: > 0, To: null, Speed: { } wanted })
             {
                 continue;
             }

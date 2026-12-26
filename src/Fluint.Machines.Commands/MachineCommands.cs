@@ -234,6 +234,50 @@ public sealed class MachineSpeed(LevelWorkspace? workspace = null, IMachines? ma
     }
 }
 
+[Command("machine-place", "Lets the motor of a joint go to a place and hold it until the machines are stopped, while time goes on. machine-drive puts it there at once. set_motor in level-edit changes it for good.", Access = CommandAccess.Write)]
+public sealed class MachinePlace(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<MachinePlace.Arguments>(workspace, machines, runner, loose)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        Runner.Follow(Level);
+        var joint = Joint(arguments.Joint);
+        Machines.SetPlace(Level, joint, arguments.To);
+        var reading = Machines.Read(Level, joint);
+        return Answer(new { Joint = reading }, TextOf(reading));
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Name or id of a hinge or a slider.")]
+        public required string Joint { get; init; }
+
+        [Parameter("Degrees or metres, counted from where it is at rest. Left out, it is what the level says again.")]
+        public double? To { get; init; }
+    }
+}
+
+[Command("machine-friction", "Gives a joint another friction until the machines are stopped, as a brake does. It only matters where the machine feels its weight. set_joint in level-edit changes it for good.", Access = CommandAccess.Write)]
+public sealed class MachineFriction(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<MachineFriction.Arguments>(workspace, machines, runner, loose)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        Runner.Follow(Level);
+        var joint = Joint(arguments.Joint);
+        Machines.SetFriction(Level, joint, arguments.Friction);
+        var reading = Machines.Read(Level, joint);
+        return Answer(new { Joint = reading }, TextOf(reading));
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Name or id of a hinge or a slider.")]
+        public required string Joint { get; init; }
+
+        [Parameter("N·m for a hinge, N for a slider. Left out, it is what the level says again.")]
+        public double? Friction { get; init; }
+    }
+}
+
 [Command("machine-check", "Says what is wrong with the machines, and runs them for a while to find parts that run into each other or get stuck. It does that on a copy: the level stays as it is, and can be changed meanwhile.", Access = CommandAccess.Read)]
 [CommandThread(CommandThread.Caller)]
 public sealed class MachineCheck(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, IMainThreadDispatcher? dispatcher = null)

@@ -38,7 +38,7 @@ When it cannot know, for example for a rod on two wheels that both turn, it asks
 
 **On the wheel** hold `Q`, let go, and hold it again: the second page has the same tools. They are for what is under the mouse, so to point at a wheel and choose Motor there is enough. See [The wheel](wheel.md#pages).
 
-**On the card** is what the part is on (click it to choose another thing), the speed or the stiffness (scroll over it), "Other way" and "Remove". On a cam it offers a spring that presses the part on. Everything else is in Details. The card comes back when the joint is selected.
+**On the card** is what the part is on (click it to choose another thing), the speed or the stiffness (scroll over it), whether the motor goes on and on or to one place (click it, and scroll to change the place), "Other way" and "Remove". On a cam it offers a spring that presses the part on. Everything else is in Details. The card comes back when the joint is selected.
 
 | | |
 |---|---|
@@ -133,6 +133,8 @@ A script or a program that sets the speed of a motor does not make it stronger. 
 - Its parts touch the level, surfaces, loose things and other machines, with the friction and the bounciness of their [materials](loose-things.md#how-heavy-how-smooth-how-bouncy). Parts of the same machine do not touch each other.
 - What looks round rolls on a true circle, not over the corners of its sides. A ball still has corners.
 - A motor in it drives it. A wheel pushes it forward with friction, and spins when it gets more force than that. A motor always pushes back on what holds it.
+- What drives and what holds sideways share one grip. A wheel that spins or is locked hardly holds sideways any more, so a cart that drives off too hard or brakes too hard in a bend slides out.
+- What rolls comes to rest by itself, because the ground holds it back a little: `rolling` of the [material](loose-things.md#how-heavy-how-smooth-how-bouncy). On a slope that is too gentle to roll down it can still creep, a few millimetres in a second. A brake holds it.
 - A [hand](#a-hand-on-a-running-machine) can take any part of it, and throws the whole machine.
 - When nothing moves for a second it falls asleep and costs nothing. What comes near it wakes it, and so does ground that goes away. One with a motor that should turn never sleeps.
 - [Keep it like this](loose-things.md#with-the-mouse) leaves the whole machine where it is, with its joints at rest.
@@ -161,6 +163,32 @@ A motor with a strongest force also brakes: what wants to be faster than its spe
 - When the machine gets slow again, the motor stays away. It takes hold at the next Play, or when it is given another speed.
 - When "Lets go above" is less than the speed of the motor, it brings the machine there and lets go by itself.
 - A motor without a strongest force always keeps its speed, so it cannot let go.
+
+### A motor that goes to a place
+
+A motor can go to an angle or a place and stay there: "Goes to a place" in Details, or a click on "on and on" on the card. The speed is how fast it goes there.
+
+- With a strongest force it slows down before it gets there and does not go past. When something is stronger it gives way, and comes back as soon as it can. That is what steers, lifts and grips.
+- Without one it goes there evenly, and nothing moves it away.
+- Beyond a limit it stays at that end. It never lets go.
+- While the level plays, a script (`set-motor-place`), a command (`machine-place`) or `IMachines.SetPlace` gives it another place.
+
+### Brakes
+
+A brake is friction in a hinge or a slider that changes while the machine runs: `set-joint-friction` in a script, `machine-friction`, or `IMachines.SetFriction`. 0 lets go. With enough of it the wheel stops turning and slides, and then the ground brakes and not the hinge. A motor with speed 0 and a strongest force does the same for good.
+
+### A cart that drives itself
+
+![A cart with springs climbs a hill, and bumps and ice lie on the way back](images/course.png)
+
+`samples/machines` is a project, and `course.json` in it has all of this in one cart. Its script `drive` goes from marker to marker, over a hill, around a bend, over bumps, over ice and around the other bend.
+
+- **Springs.** Each wheel at the back and the beam at the front sits on a slider with a spring and damping, so the bumps lift the wheels and hardly the bed.
+- **Steering.** One motor goes to an angle. A rod joins both front wheels, and the arms that it holds point to the middle of the back axle. So the wheel on the inside turns further than the other, as the smaller circle needs it.
+- **Brakes.** The script puts friction into all four axles when the cart is faster than the marker says.
+- **Grip.** Rubber, asphalt and ice are [materials](loose-things.md#how-heavy-how-smooth-how-bouncy) of the project and differ in `friction`. Set `Hurry` of the script to 2.2, and the cart slides out of the first bend and into the crates.
+
+Wide wheels are hard to turn: both edges have to slide on the ground. Up to grip × weight on the wheel × half its width is needed, so give the motor that steers enough force. When it is too weak the cart goes straight on.
 
 ## A hand on a running machine
 
@@ -207,6 +235,8 @@ Joints are made with `level-edit`. No window is needed.
     {"op": "set_motor", "joint": "crank", "speed": 30},
     {"op": "set_motor", "joint": "crank", "strongest": 200},
     {"op": "set_motor", "joint": "crank", "lets_go": 40},
+    {"op": "set_motor", "joint": "crank", "to": 30},
+    {"op": "set_motor", "joint": "crank", "endless": true},
     {"op": "set_joint", "joint": "crank", "friction": 2, "damping": 0.1},
     {"op": "set_joint", "joint": "crank", "stiffness": 0.5, "relaxed": 90},
     {"op": "create_joint", "kind": "cam", "part": "lifter", "on": "egg"}
@@ -217,7 +247,7 @@ For a wheel, a bar or a box the part is enough: `{"op": "create_joint", "part": 
 
 A cam needs only `part`, what rides, and `on`, what has the outline. Both need their hinge or slider first: from those follows the plane in which they touch. Name the single block when a group has several cams on one shaft or a round end of its own.
 
-A hinge with `on` but without `at` and `axis` goes where both parts have something round on one axis. Teeth are counted when they are left out. `strongest` 0 is as much as it takes, `lets_go` 0 is never, and `stiffness` 0 takes the spring away. `set_motor` with nothing but the joint takes the motor away. `delete` removes a joint, and `arrange` renames it.
+A hinge with `on` but without `at` and `axis` goes where both parts have something round on one axis. Teeth are counted when they are left out. `strongest` 0 is as much as it takes, `lets_go` 0 is never, `to` lets the motor go to a place and hold it until `endless` lets it go on and on again, and `stiffness` 0 takes the spring away. `set_motor` with nothing but the joint takes the motor away. `delete` removes a joint, and `arrange` renames it.
 
 | Command | Access | |
 |---|---|---|
@@ -231,6 +261,8 @@ A hinge with `on` but without `at` and `axis` goes where both parts have somethi
 | `machine-drive <joint> <value>` | Write | turns the joint to an angle or moves it to a place, and everything else along. Pauses the run |
 | `machine-fling <object> --speed 0 4 0` | Write | [throws](#a-hand-on-a-running-machine) a part, a loose thing or what a script has made, while the run goes on. `--at` says at which point |
 | `machine-speed <joint> <speed>` | Write | another speed until Stop, without changing the level |
+| `machine-place <joint> <to>` | Write | lets the motor go to a place and hold it until Stop |
+| `machine-friction <joint> <friction>` | Write | another friction until Stop, as a brake does |
 
 `level-picture` shows the parts where they are now. `level-check` has the problems of joints too: gears that are too far apart for their teeth, joints with a missing part, and joints that hold each other so that nothing can turn, and parts without a weight in a machine that needs it. For cams: a part that never gets to its outline or is inside it at rest, that leaves the plane of the outline, or that nothing brings back. A part that rests on the round piece of its cam stands still for a while, and that is no problem. A joint that only stands at its turning point, such as a piston at the end of its way, is not one of them. An exact motor on that joint cannot start from there, and Play says so.
 
@@ -240,7 +272,7 @@ A hinge with `on` but without `at` and `axis` goes where both parts have somethi
 
 An engine with 13 moving parts and 21 joints takes about a second for this.
 
-`samples/machines/engine.json` is the engine above as operations for `level-edit`, `samples/machines/two-winches.json` the two winches, `samples/machines/springs-and-flywheel.json` the springs and the flywheel, `samples/machines/cam-shaft.json` the cams, `samples/machines/four-pistons.json` an engine with four pistons, eight valves on cams and springs, and `samples/machines/cart-on-a-hill.json` and `samples/machines/cart-with-a-motor.json` the two [free machines](#free-machines).
+`samples/machines/engine.json` is the engine above as operations for `level-edit`, `samples/machines/two-winches.json` the two winches, `samples/machines/springs-and-flywheel.json` the springs and the flywheel, `samples/machines/cam-shaft.json` the cams, `samples/machines/four-pistons.json` an engine with four pistons, eight valves on cams and springs, and `samples/machines/cart-on-a-hill.json` and `samples/machines/cart-with-a-motor.json` the two [free machines](#free-machines). `samples/machines/course.json` is [the cart that drives itself](#a-cart-that-drives-itself), and needs the materials and the script beside it: open the folder as a project.
 
 ## For code
 
@@ -367,6 +399,15 @@ From the tests:
 | Two bodies on a spring in the air, how far apart after 1 s | 176.365 mm | 176.365 mm |
 | Two free machines and a crate collide, momentum | stays | 0.00003 of 1812 kg·m/s off |
 | Free machine bounces with 0.6, from 2 m | 0.720 m | 0.726 m |
+| Cart drives off with two wheels, speed after 1.5 s | 1.9771 m/s | 1.9771 m/s |
+| The same with wheels that spin; the weight goes to the back | 2.6680 m/s² | 2.6680 m/s² |
+| Way to stand from 7.96 m/s with locked wheels | 4.6092 m | 4.6092 m |
+| Steepest slope it climbs with two wheels | 19.98° | goes up at 95% of that, slides back at 105% |
+| Drives with 90% and is pushed sideways with 70% of its grip, slides with | 0.0395 m/s | 0.0389 m/s |
+| Most that it holds in a bend of 8 m | 100% of its grip | 94%, and it goes wider before that: 8.3 m at 73%, 9.7 m at 92% |
+| Rolls to rest with 0.01 | 13.1348 m | 13.1354 m |
+| Brakes of 80 N·m | 3.5149 m/s² | 3.5149 m/s² |
+| Motor goes to 60° with a weight | 60° | never more than 60.0000° |
 
 ### With a hand
 
@@ -397,6 +438,9 @@ So a library is the wrong tool for machines and the right one for [loose things]
 
 - Parts of one machine do not touch each other, except where a cam says so. A machine that is joined to the level touches only loose things and free machines, not the level.
 - A free machine that pushes into a heap touches so much at once that a step can take ten times as long as before. A cart in fifty crates takes 3 ms, and 6 ms in the moment of the hit. With more than 53 points at once the pushes are only found nearly.
+- A wheel grips fully or slides. Rubber that creeps a little before it slides, and grips a little less when it does, is not there.
+- What holds back rolling is only felt by round parts of free machines, not by loose things.
+- Hard wheels without springs jump over steps when they are fast, as they would. A cart that drives with 10 m/s over steps of 2 cm goes up by 40 cm.
 - What rides on a cam has no friction there, does not bounce, and touches in one plane only.
 - Nothing bends or breaks. Springs are only in joints.
 - A stack of more than twelve things on a machine is not felt all at once: the ones further away are felt a quarter of a step later.

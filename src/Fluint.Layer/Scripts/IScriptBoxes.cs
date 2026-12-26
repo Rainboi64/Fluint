@@ -304,6 +304,16 @@ public interface IScriptChanges
     /// <param name="speed">Turns in a minute for a hinge, metres in a second for a slider.</param>
     void SetSpeed(string joint, double speed);
 
+    /// <summary>Lets the motor of a joint go to a place and hold it, as long as the level plays.</summary>
+    /// <param name="joint">The name of the joint.</param>
+    /// <param name="place">Degrees for a hinge, metres for a slider, counted from where it is at rest.</param>
+    void SetPlace(string joint, double place);
+
+    /// <summary>Gives a joint another friction, as a brake does, as long as the level plays.</summary>
+    /// <param name="joint">The name of the joint.</param>
+    /// <param name="friction">N·m for a hinge, N for a slider. 0 for none.</param>
+    void SetFriction(string joint, double friction);
+
     /// <summary>Lets something fall and collide from now on, or no longer. Only while a level plays.</summary>
     /// <param name="block">An object, a group or a copy.</param>
     /// <param name="isLoose">Whether it is loose. One that no longer is stays where it is then.</param>

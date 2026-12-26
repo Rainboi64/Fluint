@@ -32,6 +32,7 @@ These are values of the [material](materials.md), in its part `matter`:
 | `density` | 1 to 30000 kg/m³ | 1000, like water | a thing weighs its volume times this |
 | `friction` | 0 to 2 | 0.6 | a block begins to slide on a slope that rises more than this for each metre. Between two materials it is the root of their product |
 | `bounciness` | 0 to 1 | 0 | how much of its speed is left after a hit. The bouncier of the two counts |
+| `rolling` | 0 to 1 | 0.01 | what rolls is held back by this part of its weight: 0.002 is steel on steel, 0.01 a tyre on a road, 0.2 loose sand. The larger one of two materials counts. Only round parts of [free machines](machines.md) feel it, loose things do not |
 
 `material-set wood matter.density=650` sets one. The files in `samples/materials` have them. As with metal, a name alone says nothing: `steel` without a file is as heavy as everything else.
 

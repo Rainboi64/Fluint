@@ -110,6 +110,22 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
                 (_, JointKind.Hinge) => "rpm",
                 _ => "m/s"
             });
+            DrawPlace(ui, context, entity, kind, id);
+        }
+    }
+
+    private void DrawPlace(IPanelUi ui, IMapContext context, Entity entity, JointKind kind, string id)
+    {
+        var has = context.Document.Registry.TryGet<MotorPlace>(entity, out var place);
+        if (ui.Checkbox($"place.{id}", ref has, texts.Text("place", "Goes to a place"), texts.Text("place.hint", "It goes there and holds it, instead of going on and on. The speed is how fast it goes there.")))
+        {
+            context.ExecuteJson(LevelJson.Serialize(has ? new { op = "set_motor", joint = id, to = kind == JointKind.Hinge ? 30f : 0.3f } : (object)new { op = "set_motor", joint = id, endless = true }));
+            return;
+        }
+
+        if (has)
+        {
+            Values(ui, context, "set_motor", id, place, _ => kind == JointKind.Hinge ? "°" : "m");
         }
     }
 

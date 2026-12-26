@@ -14,6 +14,12 @@ using Fluint.Layer.Machines;
 
 namespace Fluint.Machines.Engine;
 
+/// <summary>What a joint should do at a moment.</summary>
+/// <param name="Speed">Of its motor in radians or metres per second, or null without one.</param>
+/// <param name="To">Where a motor with a strongest force goes to and stays, or null.</param>
+/// <param name="Friction">In N·m or N.</param>
+internal readonly record struct JointWish(double? Speed, double? To, double Friction);
+
 /// <summary>All machines of a level that feel their weight, one part of a step after the other.</summary>
 /// <remarks>
 ///     A step has <see cref="LevelMotion.PartsOfStep" /> parts. When there are loose things, whoever moves them calls <see cref="Move" /> for each, with what touches the
@@ -47,10 +53,10 @@ internal sealed class MachineForces
 
     /// <param name="plan">What there is.</param>
     /// <param name="parts">The moving parts of the run, in the order of the plan.</param>
-    /// <param name="motorOf">The speed of a motor as it is now.</param>
+    /// <param name="wishOf">What a joint should do now.</param>
     /// <param name="isTaken">Whether a hand has a machine, or had it a moment ago.</param>
     /// <param name="haveWeight">Whether this is about the machines that feel their weight, or about those of the others that a hand has.</param>
-    public MachineForces(MachinePlan plan, IReadOnlyList<MovingPart> parts, Func<PlannedJoint, double?> motorOf, Func<Mechanism, bool> isTaken, bool haveWeight = true)
+    public MachineForces(MachinePlan plan, IReadOnlyList<MovingPart> parts, Func<PlannedJoint, JointWish> wishOf, Func<Mechanism, bool> isTaken, bool haveWeight = true)
     {
         (_plan, _haveWeight) = (plan, haveWeight);
         foreach (var mechanism in plan.Mechanisms.Where(mechanism => plan.Weighed.Contains(mechanism) == haveWeight && (haveWeight || isTaken(mechanism))))
@@ -58,10 +64,11 @@ internal sealed class MachineForces
             var joints = new List<ForceJoint>();
             foreach (var joint in plan.Joints.Where(joint => joint.Mechanism == mechanism && joint is { Used: not null, Joint.Kind: JointKind.Hinge or JointKind.Slider }))
             {
-                var own = new ForceJoint(joint.Used!) 
+                var wish = wishOf(joint);
+                var own = new ForceJoint(joint.Used!)
                 {
-                    Speed = motorOf(joint), Strongest = joint.Strongest, LetsGo = joint.LetsGo, Stiffness = joint.Stiffness, Relaxed = joint.Relaxed,
-                    Friction = joint.Friction, Damping = joint.Damping, IsReturning = joint.Strongest <= 0 && isTaken(mechanism)
+                    Speed = wish.Speed, To = wish.To, Strongest = joint.Strongest, LetsGo = joint.LetsGo, Stiffness = joint.Stiffness, Relaxed = joint.Relaxed,
+                    Friction = wish.Friction, Damping = joint.Damping, IsReturning = joint.Strongest <= 0 && isTaken(mechanism)
                 };
                 _joints.Add(joint, own);
                 joints.Add(own);
@@ -90,9 +97,9 @@ internal sealed class MachineForces
         }
     }
 
-    /// <summary>Gives a motor another speed.</summary>
+    /// <summary>Gives a motor another speed, or another place to go to.</summary>
     /// <returns>False when more than that changes, because a joint is given now that was free before, or the other way around. Then <see cref="With" /> does it.</returns>
-    public bool Drive(PlannedJoint joint, double? speed)
+    public bool Drive(PlannedJoint joint, double? speed, double? to)
     {
         var own = _joints[joint];
         if (own.Strongest <= 0 && own.Speed == null != (speed == null))
@@ -100,8 +107,17 @@ internal sealed class MachineForces
             return false;
         }
 
-        (own.Speed, own.HasLetGo) = (speed, false);
+        (own.Speed, own.To, own.HasLetGo) = (speed, to, false);
         return true;
+    }
+
+    /// <summary>Gives a joint another friction.</summary>
+    public void Brake(PlannedJoint joint, double friction)
+    {
+        if (_joints.TryGetValue(joint, out var own))
+        {
+            own.Friction = friction;
+        }
     }
 
     /// <summary>Whether the motor in a joint has let go by itself.</summary>
@@ -116,7 +132,7 @@ internal sealed class MachineForces
         return _haveWeight ? _of.GetValueOrDefault(mechanism) : null;
     }
 
-    /// <summary>The motor of a machine that a hand had gets a part of its speed back.</summary>
+    /// <summary>A motor that always keeps its speed has another one in the next step.</summary>
     public void Return(PlannedJoint joint, double? speed)
     {
         _joints[joint].Speed = speed;
@@ -131,9 +147,9 @@ internal sealed class MachineForces
     }
 
     /// <summary>The same in the same movement, with other motors.</summary>
-    public MachineForces With(IReadOnlyList<MovingPart> parts, Func<PlannedJoint, double?> motorOf, Func<Mechanism, bool> isTaken)
+    public MachineForces With(IReadOnlyList<MovingPart> parts, Func<PlannedJoint, JointWish> wishOf, Func<Mechanism, bool> isTaken)
     {
-        var next = new MachineForces(_plan, parts, motorOf, isTaken, _haveWeight);
+        var next = new MachineForces(_plan, parts, wishOf, isTaken, _haveWeight);
         foreach (var joint in _plan.Joints)
         {
             next.Continue(joint, RateOf(joint), ForcesOf(joint));

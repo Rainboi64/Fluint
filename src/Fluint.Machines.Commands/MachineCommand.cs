@@ -222,9 +222,11 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
         var text = $"{joint.Name}: {joint.Kind.ToString().ToLowerInvariant()}, {joint.Part} on {joint.On ?? "the level"}";
         text += joint.Value is { } value ? string.Create(CultureInfo.InvariantCulture, $", at {value:0.######}{unit}, {joint.Speed:0.####} {speed}") : "";
         text += joint.Motor is { } motor ? string.Create(CultureInfo.InvariantCulture, $", motor {motor:0.####} {speed}") : "";
+        text += joint.GoesTo is { } to ? string.Create(CultureInfo.InvariantCulture, $" to {to:0.####}{unit}") : "";
         text += joint.Strongest is { } strongest ? string.Create(CultureInfo.InvariantCulture, $" with at most {strongest:0.####} {joint.ForceUnit}") : "";
         text += joint.MotorForce is { } force ? string.Create(CultureInfo.InvariantCulture, $", gives {force:0.####} {joint.ForceUnit}, most so far {joint.MostMotorForce:0.####} {joint.ForceUnit}") : "";
         text += joint.HasLetGo ? ", has let go" : joint.LetsGo is { } fast ? string.Create(CultureInfo.InvariantCulture, $", lets go above {fast:0.####} {speed}") : "";
+        text += joint.Friction is { } friction ? string.Create(CultureInfo.InvariantCulture, $", friction {friction:0.####} {joint.ForceUnit}") : "";
         text += joint.SpringForce is { } spring ? string.Create(CultureInfo.InvariantCulture, $", spring {spring:0.####} {joint.ForceUnit}") : "";
         text += joint.PartsOfStep is { } parts and > LevelMotion.PartsOfStep ? string.Create(CultureInfo.InvariantCulture, $", {parts} parts in a step") : "";
         text += joint.Gap is not { } gap ? "" : gap <= 0 ? ", touches" : string.Create(CultureInfo.InvariantCulture, $", has lifted off by {gap:0.######} m");

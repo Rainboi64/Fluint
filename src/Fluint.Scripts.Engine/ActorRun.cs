@@ -859,11 +859,24 @@ internal sealed class ActorRun : IDisposable
             return nearest;
         }
 
-        public void SetSpeed(string joint, double speed)
+        public void Set(string joint, JointChange change, double number)
         {
-            if (run.IdOfJoint(joint) is { } id && run._machines is { } machines)
+            if (run.IdOfJoint(joint) is not { } id || run._machines is not { } machines)
             {
-                machines.SetSpeed(run._document, id, speed);
+                return;
+            }
+
+            switch (change)
+            {
+                case JointChange.Speed:
+                    machines.SetSpeed(run._document, id, number);
+                    break;
+                case JointChange.Place:
+                    machines.SetPlace(run._document, id, number);
+                    break;
+                case JointChange.Friction:
+                    machines.SetFriction(run._document, id, number);
+                    break;
             }
         }
 

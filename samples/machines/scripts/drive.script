@@ -1,0 +1,49 @@
+{"fluint_script":1,"about":"Drives a cart from marker to marker. Each marker is called \"marker\" and a number, and its property \"speed\" says how fast to go there. The object is what carries the cart, and it drives to the side that was east.","beat":0.025}
+{"variable":"Hurry","type":"number","default":1,"setting":true,"min":0,"max":5,"about":"How many times as fast as the markers say."}
+{"variable":"Markers","type":"whole","default":1,"setting":true,"min":1,"max":1000,"about":"How many there are."}
+{"variable":"Next","type":"whole","default":1,"about":"The marker it goes to."}
+{"name":"after it","box":"plus","set":{"b":1},"from":{"a":"rest"},"at":[360,360]}
+{"name":"angle","box":"limit","set":{"least":-30,"most":30},"from":{"value":"angle all"},"at":[1260,450]}
+{"name":"angle all","box":"times","set":{"b":45.8},"from":{"a":"bend"},"at":[1080,450]}
+{"name":"aside","box":"minus","from":{"a":"right squared","b":"left squared"},"at":[720,450]}
+{"name":"beat","box":"beat","then":"there","at":[0,0]}
+{"name":"bend","box":"divided-by","from":{"a":"aside","b":"far squared"},"at":[900,450]}
+{"name":"beside left","box":"go","set":{"ahead":1},"from":{"from":"itself"},"at":[180,450]}
+{"name":"beside right","box":"go","set":{"ahead":-1},"from":{"from":"itself"},"at":[180,540]}
+{"name":"brake 1","box":"set-joint-friction","set":{"joint":"front-axle-left"},"from":{"friction":"braking"},"then":"brake 2","at":[1080,0]}
+{"name":"brake 2","box":"set-joint-friction","set":{"joint":"front-axle-right"},"from":{"friction":"braking"},"then":"brake 3","at":[1260,0]}
+{"name":"brake 3","box":"set-joint-friction","set":{"joint":"rear-axle-left"},"from":{"friction":"braking"},"then":"brake 4","at":[1440,0]}
+{"name":"brake 4","box":"set-joint-friction","set":{"joint":"rear-axle-right"},"from":{"friction":"braking"},"at":[1620,0]}
+{"name":"braking","box":"limit","set":{"least":0,"most":250},"from":{"value":"hard"},"at":[1440,720]}
+{"name":"far","box":"distance","from":{"a":"itself","b":"marker"},"at":[720,270]}
+{"name":"far squared","box":"times","from":{"a":"far","b":"far"},"at":[720,540]}
+{"name":"hard","box":"times","set":{"b":150},"from":{"a":"too fast"},"at":[1260,720]}
+{"name":"hurry","box":"get:Hurry","at":[720,720]}
+{"name":"inner","box":"minus","set":{"a":1},"from":{"b":"share limited"},"at":[1440,540]}
+{"name":"is near","box":"less-than","set":{"b":2.6},"from":{"a":"far"},"at":[900,270]}
+{"name":"itself","box":"own-block","at":[0,180]}
+{"name":"left motor","box":"set-motor-speed","set":{"joint":"rear-axle-left"},"from":{"speed":"left turns"},"then":"right motor","at":[720,0]}
+{"name":"left squared","box":"times","from":{"a":"to left","b":"to left"},"at":[540,450]}
+{"name":"left turns","box":"times","from":{"a":"turns","b":"inner"},"at":[1620,540]}
+{"name":"marker","box":"find-block","from":{"name":"name"},"at":[540,270]}
+{"name":"markers","box":"get:Markers","at":[0,360]}
+{"name":"name","box":"join-texts","set":{"a":"marker "},"from":{"b":"words"},"at":[360,270]}
+{"name":"next one","box":"set:Next","from":{"to":"after it"},"then":"steer","at":[360,0]}
+{"name":"now","box":"speed-of","from":{"block":"itself"},"at":[900,720]}
+{"name":"number","box":"get:Next","at":[0,270]}
+{"name":"outer","box":"plus","set":{"a":1},"from":{"b":"share limited"},"at":[1440,630]}
+{"name":"pace","box":"times","from":{"a":"wanted","b":"hurry"},"at":[900,630]}
+{"name":"rest","box":"remainder","from":{"a":"number","b":"markers"},"at":[180,360]}
+{"name":"right motor","box":"set-motor-speed","set":{"joint":"rear-axle-right"},"from":{"speed":"right turns"},"then":"brake 1","at":[900,0]}
+{"name":"right squared","box":"times","from":{"a":"to right","b":"to right"},"at":[540,540]}
+{"name":"right turns","box":"times","from":{"a":"turns","b":"outer"},"at":[1620,630]}
+{"name":"share","box":"times","set":{"b":0.3},"from":{"a":"bend"},"at":[1080,540]}
+{"name":"share limited","box":"limit","set":{"least":-0.2,"most":0.2},"from":{"value":"share"},"at":[1260,540]}
+{"name":"steer","box":"set-motor-place","set":{"joint":"steering"},"from":{"place":"angle"},"then":"left motor","at":[540,0]}
+{"name":"there","box":"if","from":{"is":"is near"},"then":{"yes":"next one","no":"steer"},"at":[180,0]}
+{"name":"to left","box":"distance","from":{"a":"beside left","b":"marker"},"at":[360,450]}
+{"name":"to right","box":"distance","from":{"a":"beside right","b":"marker"},"at":[360,540]}
+{"name":"too fast","box":"minus","from":{"a":"now.speed","b":"pace"},"at":[1080,720]}
+{"name":"turns","box":"times","set":{"b":-31.83},"from":{"a":"pace"},"at":[1080,630]}
+{"name":"wanted","box":"property-of","set":{"property":"speed","otherwise":3},"from":{"block":"marker"},"at":[720,630]}
+{"name":"words","box":"text-of-number","from":{"number":"number"},"at":[180,270]}

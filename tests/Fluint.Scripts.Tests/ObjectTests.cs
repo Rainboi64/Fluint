@@ -424,6 +424,31 @@ public sealed class ObjectTests : IDisposable
     }
 
     [Fact]
+    public void ItSendsAMotorToAPlace_AndBrakesAJoint()
+    {
+        _host.Write("scripts/steer.script", """
+            {"fluint_script":1,"beat":0.01}
+            {"name":"beat","box":"beat","then":"go"}
+            {"name":"go","box":"set-motor-place","set":{"joint":"turn","place":-25},"then":"brake"}
+            {"name":"brake","box":"set-joint-friction","set":{"joint":"free","friction":4}}
+            """);
+        Box("wheel", 0);
+        Box("other", 5);
+        Box("box", 9);
+        Add("steer", "box");
+        _host.Do("""{"op":"create_joint","kind":"hinge","name":"turn","part":"wheel","at":[0.5,0.5,0],"axis":[0,0,1],"speed":10}""");
+        _host.Do("""{"op":"create_joint","kind":"hinge","name":"free","part":"other","at":[5.5,0.5,0],"axis":[0,0,1]}""");
+        Clock.RunTo(Level, 2);
+        var machines = _host.Packet.GetSingleton<IMachines>();
+        var turned = machines.Read(Level, Level.IdOf(Find("turn")));
+        Assert.Equal(-25, turned.Value!.Value, 1e-9);
+        Assert.Equal(-25, turned.GoesTo!.Value, 1e-9);
+        Assert.Equal(4, machines.Read(Level, Level.IdOf(Find("free"))).Friction);
+        Clock.Stop(Level);
+        Assert.Null(machines.Read(Level, Level.IdOf(Find("free"))).Friction);
+    }
+
+    [Fact]
     public void AScriptThatSetsAWeakMotorDoesNotMakeItStronger()
     {
         _host.Write("scripts/lift.script", """

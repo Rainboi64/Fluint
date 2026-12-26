@@ -84,6 +84,16 @@ public readonly record struct Motor(
     [property: Value("Faster than this it lets go: it no longer drives and no longer brakes, until Play or another speed. Only with a strongest force. 0 is never.", Title = "Lets go above", Min = 0, Step = 1)]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] float LetsGo = 0);
 
+/// <summary>The <see cref="Motor" /> goes to one place and holds it, instead of going on and on. Then its speed is how fast it goes there, whatever its sign.</summary>
+/// <remarks>
+///     With a <see cref="Machines.Motor.Strongest" /> force it slows down before it gets there, gives way when something is stronger, and comes back. Without one it goes there evenly
+///     and nothing moves it away. It never lets go. <see cref="IMachines.SetPlace" /> gives it another place while it runs.
+/// </remarks>
+/// <param name="To">Counted as in <see cref="JointLimits" />. Beyond a limit it stays at that end.</param>
+[Component("fluint.motor_place")]
+public readonly record struct MotorPlace(
+    [property: Value("Where it goes and stays: degrees for a hinge, metres for a slider, counted from where the part is at rest.", Step = 1)] float To);
+
 /// <summary>What holds a hinge or a slider back when it moves. It only matters where the machine feels its weight.</summary>
 /// <param name="Friction">Always the same, and what it takes to begin to move: N·m for a hinge, N for a slider.</param>
 /// <param name="Damping">Grows with the speed: N·m for each turn per minute, or N for each metre per second.</param>

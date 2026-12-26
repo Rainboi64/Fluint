@@ -662,9 +662,9 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
         Know(parts);
         foreach (var part in parts)
         {
-            foreach (var (joint, speed) in part.Speeds)
+            foreach (var (joint, what, number) in part.Joints)
             {
-                Home?.SetSpeed(joint, speed);
+                Home?.Set(joint, what, number);
             }
 
             foreach (var signal in part.Signals)

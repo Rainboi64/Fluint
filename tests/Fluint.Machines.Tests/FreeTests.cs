@@ -143,7 +143,8 @@ public class FreeTests(ITestOutputHelper output)
         {
             host.Runner.RunTo(host.Level, time);
             way = Part(host, "cart").Motion.Moved(new Double3(0, 0, 0)).Length;
-            var wanted = Gravity * Math.Sin(angle) * all / (all + spin) * time * time / 2;
+            // 0.01 is what a material that says nothing holds back.
+            var wanted = Gravity * (Math.Sin(angle) - 0.01 * Math.Cos(angle)) * all / (all + spin) * time * time / 2;
             output.WriteLine($"{time} s: {way:0.00000} m, by the formula {wanted:0.00000} m.");
             Assert.Equal(wanted, way, 0.005 * wanted);
         }

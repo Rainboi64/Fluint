@@ -62,6 +62,9 @@ internal sealed partial class Pushes
     // say how hard, a little more at each step.
     private const double Backwards = 1e-9;
 
+    // From this speed on, in metres per second, what rolls is held back with all that there is, and below it with less and less. So it comes to rest and never goes back.
+    private const double Rolls = 0.01;
+
     private struct Row
     {
         public Dynamics? Machine;
@@ -74,6 +77,9 @@ internal sealed partial class Pushes
         public int AgainstOwn, AgainstAnswer, AgainstOpen, AgainstChange;
         public int Thing, Other;
         public Double3 Along, Arm, OtherArm, Turn, OtherTurn;
+
+        /// <summary>How far ahead of the point the push works, where something rolls.</summary>
+        public Double3 Ahead;
 
         /// <summary>The speed without any pushes, and the one that it should have.</summary>
         public double Speed, Target;
@@ -258,11 +264,13 @@ internal sealed partial class Pushes
                 if (points[i].Part is { } part && partOf(part) is { } side)
                 {
                     side.Machine.Note(side.Link, points[i].At, -push);
+                    NoteAhead(side.Machine, side.Link, i, -1);
                 }
 
                 if (points[i].Own is { } own && partOf(own) is { } pushed)
                 {
                     pushed.Machine.Note(pushed.Link, points[i].At, push);
+                    NoteAhead(pushed.Machine, pushed.Link, i, 1);
                 }
             }
         }
@@ -273,6 +281,17 @@ internal sealed partial class Pushes
         }
 
         return;
+
+        // The same push a little ahead of its point is the push there, and what turns it.
+        void NoteAhead(Dynamics machine, Link link, int index, int way)
+        {
+            if (_firstOf[index] >= 0 && _rows[_firstOf[index]] is var row && row.Ahead != Double3.Zero)
+            {
+                var at = touching!.Points[index].At;
+                machine.Note(link, at + row.Ahead, row.Along * (row.Push * way));
+                machine.Note(link, at, row.Along * (row.Push * -way));
+            }
+        }
 
         ((Dynamics Machine, Link Link)? Side, int Change) SideOf(MovingPart? part, ReadOnlySpan<int> changes)
         {
@@ -316,7 +335,7 @@ internal sealed partial class Pushes
         if (isBrake)
         {
             // What is too heavy for a motor stands still and does not pull it backwards. A hand may.
-            if (machine.Hands.Count == 0 && !joint.IsReturning && joint is { Speed: { } way and not 0, IsExact: false } && joint.SpeedBefore * Math.Sign(way) > -1e-7)
+            if (machine.Hands.Count == 0 && !joint.IsReturning && joint is { Speed: { } way and not 0, IsExact: false, To: null } && joint.SpeedBefore * Math.Sign(way) > -1e-7)
             {
                 Add(BrakeKind, 0, way > 0 ? 0 : double.NegativeInfinity, way > 0 ? double.PositiveInfinity : 0);
             }
@@ -327,7 +346,17 @@ internal sealed partial class Pushes
         if (joint is { Speed: { } wanted, IsExact: false })
         {
             var most = joint.IsReturning ? double.PositiveInfinity : joint.Strongest * time;
-            Add(0, wanted, -most, most);
+            if (joint is { To: { } to, IsReturning: false })
+            {
+                var left = to - joint.Before;
+                Add(0, Math.Sign(left) * Math.Abs(wanted), -most, most);
+                ref var row = ref _rows[_count - 1];
+                row.Target = Math.Sign(left) * Math.Min(Math.Abs(row.Target), Approach(Math.Abs(left), joint.SpeedBefore * Math.Sign(left), joint.Strongest * row.Ease, time));
+            }
+            else
+            {
+                Add(0, wanted, -most, most);
+            }
         }
 
         if (joint.Friction > 0)
@@ -383,6 +412,23 @@ internal sealed partial class Pushes
             // A brake lets go by half each time and takes hold again of what nothing else holds. Otherwise it would stay clamped against the end of a joint.
             row.Push = Math.Clamp(joint.Last[kind] * (kind == BrakeKind ? 0.5 : 1), low, high);
         }
+    }
+
+    // How fast something may be at the end of a part of a step that began that far away from where it should stop. Not faster than it can still be stopped from there, with a
+    // little left over, and near the end so that it gets there as quickly as it can without going past: its way is half of its speed before and half of that after, and
+    // 6 - √32 is where that just does not swing.
+    private static double Approach(double left, double speed, double slower, double time)
+    {
+        const double share = 0.343, spare = 0.8;
+        var end = share * left / time;
+        if (slower <= 0)
+        {
+            return end;
+        }
+
+        // What is left then is left - (speed + v)·time/2, and v² = 2·slower·that.
+        var by = spare * slower * time / 2;
+        return Math.Min(end, Math.Sqrt(Math.Max(0, by * by + 2 * spare * slower * (left - speed * time / 2))) - by);
     }
 
     // Whether both are the same place a moment apart, and not another side of the outline.
@@ -558,6 +604,8 @@ internal sealed partial class Pushes
             target = -toward * point.Bounciness;
         }
 
+        // The ground gives way in front of what rolls on it and pushes less behind it. So the push works a little ahead of the point, and holds back what turns.
+        var ahead = own is { } round && point is { Rolling: > 0, Round.Radius: > 0 } ? AheadOf(round, point) : Double3.Zero;
         var row = _count;
         Add(things, point, normal, toward, target, -1, 0);
         Add(things, point, first, Double3.Dot(speed, first), 0, row, point.Friction);
@@ -574,6 +622,8 @@ internal sealed partial class Pushes
             ref var row = ref this.Add();
             (row.Along, row.Speed, row.Target, row.Normal, row.Grip, row.Thing, row.Other) = (along, speed, target, contact, grip, point.Thing, point.Other);
             (row.IsContact, row.High) = (contact < 0, contact < 0 ? Hardest * time : 0);
+            var isAhead = contact < 0 && ahead != Double3.Zero;
+            row.Ahead = isAhead ? ahead : Double3.Zero;
             if (side is { } known)
             {
                 var ways = known.Machine.Mechanism.Ways.Length;
@@ -584,7 +634,21 @@ internal sealed partial class Pushes
                     slope[way.Index] = -Double3.Dot(along, way.Pull(point.At));
                 }
 
-                Connect(ref row, known.Machine, change, slope);
+                if (isAhead)
+                {
+                    var push = ways <= 128 ? stackalloc double[ways] : new double[ways];
+                    push.Clear();
+                    foreach (var way in known.Link.Path)
+                    {
+                        push[way.Index] = -Double3.Dot(along, way.Pull(point.At + ahead));
+                    }
+
+                    Connect(ref row, known.Machine, change, slope, push);
+                }
+                else
+                {
+                    Connect(ref row, known.Machine, change, slope);
+                }
             }
 
             if (own is { } free)
@@ -599,7 +663,21 @@ internal sealed partial class Pushes
                     slope[way.Index] = Double3.Dot(along, way.Pull(point.At));
                 }
 
-                Connect(ref row, free.Machine, ownChange, slope);
+                if (isAhead)
+                {
+                    var push = ways <= 128 ? stackalloc double[ways] : new double[ways];
+                    push.Clear();
+                    foreach (var way in free.Link.Path)
+                    {
+                        push[way.Index] = Double3.Dot(along, way.Pull(point.At + ahead));
+                    }
+
+                    Connect(ref row, free.Machine, ownChange, slope, push);
+                }
+                else
+                {
+                    Connect(ref row, free.Machine, ownChange, slope);
+                }
             }
             else
             {
@@ -620,6 +698,15 @@ internal sealed partial class Pushes
             row.Push = Double3.Dot(point.Push, along);
             row.Push = contact < 0 ? Math.Max(0, row.Push) : Math.Clamp(row.Push, -grip * _rows[contact].Push, grip * _rows[contact].Push);
         }
+    }
+
+    // Where the push works, from the point. As fast as it turns against what it touches, and only the part of it that rolls and does not spin on the spot.
+    private static Double3 AheadOf((Dynamics Machine, Link Link) own, in TouchingPoint point)
+    {
+        var turning = own.Machine.TurningOf(own.Link) - (point.Part?.Turning ?? Double3.Zero);
+        var way = Double3.Cross(turning, point.Normal);
+        var speed = way.Length * point.Round.Radius;
+        return speed <= 0 ? Double3.Zero : way * (point.Rolling * point.Round.Radius / way.Length * Math.Min(1, speed / Rolls));
     }
 
     // ---------------------------------------------------------------------------------------------------------

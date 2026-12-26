@@ -400,6 +400,34 @@ public sealed class MachineToolTests : IDisposable
     }
 
     [Fact]
+    public void OnTheCardAMotorGoesToAPlaceInstead()
+    {
+        Take("motor");
+        _map.Click(Front, new(0.3f, 0.1f, 0.2f));
+        Assert.Null(Place());
+        Press("on and on");
+        Assert.Equal(30, Place());
+        var line = _map.Map.State.Panes[_map.Of(Front)].Position + Drawn().Words.Single(one => one.Text == "to 30°").At + new Vector2(4, 5);
+        _map.Input.MouseLocation = line;
+        _map.Frame();
+        _map.Input.MouseScrollDelta = new Vector2(0, 1);
+        _map.Frame(2);
+        _map.Input.MouseScrollDelta = default;
+        _map.Frame();
+        Assert.Equal(35, Place());
+        Press("Other way");
+        Assert.Equal(-35, Place());
+        Assert.Equal(30, _map.Document.Registry.Get<Motor>(Assert.Single(Joints)).Speed);
+        Press("to -35°");
+        Assert.Null(Place());
+
+        float? Place()
+        {
+            return _map.Document.Registry.TryGet<MotorPlace>(Assert.Single(Joints), out var place) ? place.To : null;
+        }
+    }
+
+    [Fact]
     public void TheCardIsNotInTheWayOfTheNextTool()
     {
         Take("motor");

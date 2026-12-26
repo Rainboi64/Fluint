@@ -15,9 +15,9 @@ namespace Fluint.Editor.Map.Speed;
 /// <summary>Times each step of a level that runs, without drawing it: a line for each second of its own clock. It runs once before, because .NET is still translating then.</summary>
 internal static class StepTimes
 {
-    public static void Run(string backend, string operations, string name, int seconds, string? then = null, string? numbers = null)
+    public static void Run(string backend, string operations, string name, int seconds, string? then = null, string? numbers = null, string? project = null)
     {
-        using var lab = new Lab(backend);
+        using var lab = new Lab(backend, project);
         lab.Session.Grid = lab.Session.Grid with { Snap = false };
         lab.Do(operations);
         if (then != null)

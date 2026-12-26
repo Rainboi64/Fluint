@@ -299,6 +299,20 @@ public sealed record SetMotorRequest
         init;
     }
 
+    [Description("Lets the motor go to a place and hold it, instead of going on and on: degrees for a hinge, metres for a slider, counted like the limits. Then speed is how fast it goes there. With strongest it gives way when something is stronger, and comes back. Left out, it stays as it is.")]
+    public float? To
+    {
+        get;
+        init;
+    }
+
+    [Description("Lets a motor that goes to a place go on and on again.")]
+    public bool Endless
+    {
+        get;
+        init;
+    }
+
     [Description("Above this speed the motor lets go: it no longer drives and no longer brakes, so that something else can go on faster. It takes hold again at the next Play or with another speed. In turns per minute for a hinge, metres per second for a slider. Only for a motor with strongest. 0 is never. Left out, it stays as it is.")]
     public float? LetsGo
     {
@@ -311,21 +325,23 @@ public sealed class SetMotor : LevelOperation<SetMotorRequest>
 {
     public override string Name => "set_motor";
 
-    public override string Description => "Gives a hinge or a slider a motor, changes its speed, how strong it is or when it lets go, or takes it away. A machine that is running goes on with the new speed.";
+    public override string Description => "Gives a hinge or a slider a motor, changes its speed, how strong it is, when it lets go or to which place it goes, or takes it away. A machine that is running goes on with the new speed.";
 
     protected override void Execute(SetMotorRequest request, IEditContext context)
     {
         var entity = context.FindJoint(request.Joint);
         context.Document.Registry.TryGet<Joint>(entity, out var joint);
         var hasMotor = context.Document.Registry.TryGet<Motor>(entity, out var before);
-        if ((request.Strongest != null || request.LetsGo != null) && request.Speed == null && !hasMotor)
+        var isAboutMore = request.Strongest != null || request.LetsGo != null || request.To != null || request.Endless;
+        if (isAboutMore && request.Speed == null && !hasMotor)
         {
             throw new LevelEditException("missing_parameter", $"{context.Document.NameOf(entity)} has no motor yet, so it needs speed too.", "For example speed: 30.");
         }
 
-        if ((request.Speed ?? (request.Strongest != null || request.LetsGo != null ? before.Speed : null)) is not { } speed)
+        if ((request.Speed ?? (isAboutMore ? before.Speed : null)) is not { } speed)
         {
             context.Remove<Motor>(entity);
+            context.Remove<MotorPlace>(entity);
             return;
         }
 
@@ -337,5 +353,13 @@ public sealed class SetMotor : LevelOperation<SetMotorRequest>
         JointParts.CheckSpeed(speed);
         var strongest = JointParts.CheckForce("strongest", request.Strongest ?? before.Strongest);
         context.Set(entity, new Motor(speed, strongest, request.LetsGo != null ? JointParts.CheckLetsGo(request.LetsGo, strongest) : before.LetsGo));
+        if (request.To is { } to)
+        {
+            context.Set(entity, new MotorPlace(JointParts.CheckPlace("to", to)));
+        }
+        else if (request.Endless)
+        {
+            context.Remove<MotorPlace>(entity);
+        }
     }
 }

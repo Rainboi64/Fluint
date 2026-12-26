@@ -179,6 +179,13 @@ internal static class JointParts
             : throw new LevelEditException("out_of_range", string.Create(CultureInfo.InvariantCulture, $"{parameter} is {value}."), "Use 0 or more, and at most 1000000000.");
     }
 
+    /// <summary>An angle or a place of a joint.</summary>
+    public static float CheckPlace(string parameter, float value)
+    {
+        return float.IsFinite(value) && Math.Abs(value) <= 1e6f ? value
+            : throw new LevelEditException("out_of_range", string.Create(CultureInfo.InvariantCulture, $"{parameter} is {value}."), "Use at most 1000000 degrees or metres.");
+    }
+
     /// <summary>Changes the spring in a hinge or a slider. What is null stays as it is.</summary>
     public static void SetSpring(IEditContext context, Entity entity, JointKind kind, float? stiffness, float? relaxed)
     {
@@ -196,11 +203,7 @@ internal static class JointParts
 
         var strong = CheckForce("stiffness", stiffness ?? before.Stiffness);
         var place = relaxed ?? before.Relaxed;
-        if (!float.IsFinite(place) || Math.Abs(place) > 1e6f)
-        {
-            throw new LevelEditException("out_of_range", string.Create(CultureInfo.InvariantCulture, $"relaxed is {place}."), "Use at most 1000000 degrees or metres.");
-        }
-
+        CheckPlace("relaxed", place);
         if (strong == 0)
         {
             context.Remove<JointSpring>(entity);

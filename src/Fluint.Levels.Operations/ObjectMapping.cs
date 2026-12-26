@@ -134,6 +134,11 @@ internal static class ObjectMapping
                 context.Set(entity, new JointLimits(limits.Least * factor, limits.Most * factor));
             }
 
+            if (registry.TryGet<MotorPlace>(entity, out var goal))
+            {
+                context.Set(entity, new MotorPlace(goal.To * factor));
+            }
+
             if (registry.TryGet<JointSpring>(entity, out var spring))
             {
                 context.Set(entity, spring with { Relaxed = spring.Relaxed * factor });
