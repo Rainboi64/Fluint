@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 
 namespace Fluint.Layer.VirtualFileSystem;
 

@@ -77,38 +77,13 @@ public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) 
     {
         var start = window.Start;
         string? wanted = null;
-        if (start.FirstBuild is { } build)
-        {
-            ui.Scroll("all", Both, () =>
-            {
-                ui.Heading(Text("start.first", "New here?"));
-                using (ui.Line())
-                {
-                    if (ui.Link(StartScreen.Build, build.Title, start.Chosen == StartScreen.Build ? ThemeColor.AccentHover : ThemeColor.Accent))
-                    {
-                        wanted = StartScreen.Build;
-                    }
-
-                    ui.Text(build.Note, ThemeColor.Muted);
-                }
-            });
-        }
-        else
-        {
-            Both();
-        }
-
+        ui.Side("parts", Column, Samples, Mine, true);
         if (wanted != null)
         {
             start.Do(wanted);
         }
 
         return;
-
-        void Both()
-        {
-            ui.Side("parts", Column, Samples, Mine, true);
-        }
 
         void Mine()
         {

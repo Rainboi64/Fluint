@@ -12,6 +12,7 @@ using Fluint.Editor.Map.Panels;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
 using Fluint.Layer.VirtualFileSystem;
@@ -19,11 +20,11 @@ using Fluint.Layer.VirtualFileSystem;
 namespace Fluint.Editor.Map.Start;
 
 /// <summary>What the start screen offers, what is chosen in it, and when it goes. <see cref="StartPanel" /> draws it.</summary>
-internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, MapKeys keys, InstancedView<IReadOnlyList<IFirstBuild>> builds, SmallPictures pictures,
+internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, MapKeys keys, SmallPictures pictures,
     ILocalizationManager? texts) : IDisposable
 {
     /// <summary>The ids of what is always there.</summary>
-    public const string New = "new", Choose = "open", Build = "build";
+    public const string New = "new", Choose = "open";
 
     /// <summary>More do not fit on the screen without scrolling, and are in the menu or the folder.</summary>
     private const int MostLast = 7;
@@ -39,10 +40,9 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
     {
         // A view and not a copy: it follows when a module with a sample is added or replaced.
         var samples = packet.ViewInstances<IReadOnlyList<Sample>>(modules => [.. modules.OfType<ISampleSource>().SelectMany(source => source.Samples).OrderBy(sample => sample.Place)]);
-        var builds = packet.ViewInstances<IReadOnlyList<IFirstBuild>>(modules => [.. modules.OfType<IFirstBuild>()]);
         IStartDoor door = shelf != null && outside != null ? new ShelfDoor(shelf, outside, workspace, samples, pictures, texts)
             : new FolderDoor(workspace, files, documents, editor, recent, samples, pictures, runner, choose, texts);
-        return new StartScreen(workspace, door, map.Keys, builds, pictures, texts);
+        return new StartScreen(workspace, door, map.Keys, pictures, texts);
     }
 
     public bool IsOpen => workspace.Start.IsOpen;
@@ -61,15 +61,13 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
 
     public IReadOnlyList<StartEntry> Last => door.Last.Count > MostLast ? [.. door.Last.Take(MostLast)] : door.Last;
 
-    public IFirstBuild? FirstBuild => builds.Value is [var first, ..] ? first : null;
-
     /// <summary>What Enter does: the id of an entry, or one of the constants here.</summary>
     public string Chosen => _chosen is { } chosen && All.Contains(chosen) ? chosen : (Last.FirstOrDefault(entry => entry.Problem == null) ?? door.Last.FirstOrDefault())?.Id ?? New;
 
     /// <summary>What went wrong with the last thing that was asked for, or what does not work at all, or null.</summary>
     public string? Problem => _problem ?? door.Problem;
 
-    private IEnumerable<string> All => [New, Choose, .. Last.Select(entry => entry.Id), .. door.Samples.Select(entry => entry.Id), .. FirstBuild != null ? (string[])[Build] : []];
+    private IEnumerable<string> All => [New, Choose, .. Last.Select(entry => entry.Id), .. door.Samples.Select(entry => entry.Id)];
 
     public string NameOf(string action)
     {
@@ -166,11 +164,6 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
             case Choose:
                 door.Choose();
                 break;
-            case Build when FirstBuild is { } build:
-                door.New();
-                workspace.Start.Close();
-                build.Begin();
-                break;
             default:
                 var entry = door.Last.Concat(door.Samples).FirstOrDefault(entry => entry.Id == id)
                             ?? throw new LevelEditException("unknown", texts.Text("start.unknown", "It is not on the start screen any more."));
@@ -189,7 +182,7 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
         pictures.Dispose();
     }
 
-    // Two columns, what is the person's at the left and the samples at the right, and the one line below both.
+    // Two columns, what is the person's at the left and the samples at the right.
     private void Move(int x, int y)
     {
         var across = Across;
@@ -201,17 +194,13 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
         if (row >= 0)
         {
             _left = now;
-            _chosen = x > 0 ? samples.FirstOrDefault() ?? now : y != 0 ? left.ElementAtOrDefault(row + y) ?? (y > 0 && FirstBuild != null ? Build : now) : now;
+            _chosen = x > 0 ? samples.FirstOrDefault() ?? now : y != 0 ? left.ElementAtOrDefault(row + y) ?? now : now;
         }
         else if (place >= 0)
         {
             _chosen = x < 0 && place % across == 0 ? _left ?? left[0]
                 : x > 0 && place % across == across - 1 ? now
-                : samples.ElementAtOrDefault(place + x + y * across) ?? (y > 0 && FirstBuild != null ? Build : now);
-        }
-        else
-        {
-            _chosen = y < 0 ? _left ?? left[^1] : now;
+                : samples.ElementAtOrDefault(place + x + y * across) ?? now;
         }
     }
 }

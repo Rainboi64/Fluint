@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 
 namespace Fluint.Editor.Map.Start;
 

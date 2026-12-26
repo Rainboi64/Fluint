@@ -13,6 +13,7 @@ using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
 

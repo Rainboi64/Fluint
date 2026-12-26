@@ -69,9 +69,6 @@ The samples of Fluint are the folders in `samples/start`, for the desktop and th
 | Old street in the rain | three houses and a lantern as linked prefabs. The moss and the wet stones are [materials that are calculated](materials.md) |
 | Chess | turned pieces, each a prefab, and a board of four squares that [repeat](repeat.md) |
 
-**Something to build for new people.** With an `IFirstBuild` the screen has one more line at the bottom: "New here? …". A click opens an empty level and calls `Begin`. As long as no module
-brings one, there is no such line.
-
 **The screen itself.** Whether it is shown is in `LevelWorkspace.Start`, in the data of the host, so it stays when the module of the editor is replaced. The host shows it at the start. It goes by itself as soon as
 another level is open or this one was changed.
 

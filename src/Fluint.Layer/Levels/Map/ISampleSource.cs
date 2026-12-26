@@ -9,7 +9,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Fluint.Layer.Levels;
+namespace Fluint.Layer.Levels.Map;
 
 /// <summary>Brings projects to look at and to play with. The start screen shows them, and opens a copy: what is here is never changed.</summary>
 /// <example>

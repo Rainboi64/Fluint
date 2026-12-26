@@ -41,7 +41,6 @@ public sealed class StartScreenTests : IDisposable
     public void Dispose()
     {
         _lab.Dispose();
-        FirstPart.Begun = 0;
         Directory.Delete(_root, true);
     }
 
@@ -314,8 +313,10 @@ public sealed class StartScreenTests : IDisposable
             _lab.Press(Key.Down, ImGuiKey.DownArrow);
         }
 
-        Assert.Equal(StartScreen.Build, Start.Chosen);
+        Assert.Equal("sample.street", Start.Chosen); // Three beside each other, and nothing is below the second row.
         _lab.Press(Key.Up, ImGuiKey.UpArrow);
+        _lab.Press(Key.Left, ImGuiKey.LeftArrow);
+        _lab.Press(Key.Left, ImGuiKey.LeftArrow);
         Assert.Equal(StartScreen.New, Start.Chosen);
         _lab.Press(Key.Right, ImGuiKey.RightArrow);
         _lab.Press(Key.Enter, ImGuiKey.Enter);
@@ -365,23 +366,6 @@ public sealed class StartScreenTests : IDisposable
         Show();
         _lab.Reopen();
         Assert.True(Start.IsOpen);
-    }
-
-    [Fact]
-    public void TheFirstBuildIsOnlyThereWithAModuleForIt()
-    {
-        Show();
-        Assert.Contains(_lab.Panels.Read(StartPanel.PanelId).Controls, control => control.Id == StartScreen.Build);
-        _lab.Panels.Press(StartPanel.PanelId, StartScreen.Build);
-        Assert.Equal(1, FirstPart.Begun);
-        Assert.False(Start.IsOpen);
-
-        _lab.Dispose();
-        _lab = new WindowLab(states: _states, folder: Path.Combine(_root, "alone"));
-        _lab.Workspace.Start.Show(Level);
-        _lab.Frame(2);
-        Assert.DoesNotContain(_lab.Panels.Read(StartPanel.PanelId).Controls, control => control.Id == StartScreen.Build);
-        Assert.Equal(4, Start.Door.Samples.Count);
     }
 
     [Fact]
@@ -448,7 +432,7 @@ public sealed class StartScreenTests : IDisposable
 
     private WindowLab Open(string folder = "first")
     {
-        var lab = new WindowLab(states: _states, folder: Path.Combine(_root, folder), more: [typeof(TestSamples), typeof(FirstPart)]);
+        var lab = new WindowLab(states: _states, folder: Path.Combine(_root, folder), more: [typeof(TestSamples)]);
         ((FolderDoor)lab.Window.Start.Door).Copies = Path.Combine(_root, "copies");
         return lab;
     }
@@ -462,19 +446,5 @@ public sealed class StartScreenTests : IDisposable
             new("ready", "Ready", () => [new ProjectFile(LevelOperations.FileName, Encoding.UTF8.GetBytes(Box))]) { Place = -1 },
             new("blocks", "Blocks", () => [new ProjectFile(LevelOperations.FileName, Encoding.UTF8.GetBytes(Box)), new ProjectFile("scripts/note.script", "{}"u8.ToArray())]) { Place = -2 }
         ];
-    }
-
-    public sealed class FirstPart : IFirstBuild
-    {
-        public static int Begun;
-
-        public string Title => "Build something small";
-
-        public string Note => "five small steps, leave whenever you like";
-
-        public void Begin()
-        {
-            Begun++;
-        }
     }
 }
