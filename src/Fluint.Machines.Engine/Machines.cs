@@ -13,6 +13,7 @@ using Fluint.Layer;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Modularity;
@@ -203,8 +204,8 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
                 problems.Add(new MachineProblem("locked", message, [.. own.Select(joint => joint.Id)])
                 {
                     Part = own.FirstOrDefault()?.Joint.Part ?? StableId.None,
-                    Short = Says.That("locked", "{0} cannot move.", MachinePlan.List(own.Where(joint => joint.Joint.Carries).Select(joint => joint.PartName).Distinct())),
-                    Reason = Says.That("locked.why", "These hold each other: {0}.", MachinePlan.List(names))
+                    Short = Says.That("locked", "{0} cannot move.", MachinePlan.List(own.Where(joint => joint.Joint.Carries).Select(joint => LocalText.Called(joint.PartName)).Distinct())),
+                    Reason = Says.That("locked.why", "These hold each other: {0}.", MachinePlan.List(names.Select(LocalText.Called)))
                 });
             }
         }
@@ -215,7 +216,7 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
             var name = own.FirstOrDefault()?.PartName ?? NameOf(part);
             problems.Add(new MachineProblem("no_weight", $"{name} is open or as thin as nothing, so it has no weight in a machine that feels its weight.", [.. own.Select(joint => joint.Id)])
             {
-                Part = own.FirstOrDefault()?.Joint.Part ?? part.Id, Short = Says.That("no_weight", "{0} has no weight.", name), Reason = Says.That("no_weight.why", "It is open or as thin as nothing.")
+                Part = own.FirstOrDefault()?.Joint.Part ?? part.Id, Short = Says.That("no_weight", "{0} has no weight.", LocalText.Called(name)), Reason = Says.That("no_weight.why", "It is open or as thin as nothing.")
             });
         }
 

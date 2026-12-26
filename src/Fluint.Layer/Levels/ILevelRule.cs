@@ -95,7 +95,7 @@ public sealed record LevelFinding(string Message, IReadOnlyList<string> Objects,
         init;
     } = new Dictionary<string, double>();
 
-    /// <summary>The problem in one short sentence for the person who builds, without numbers and without advice. Without one it is only found by a check.</summary>
+    /// <summary>The problem in one short sentence for the person who builds, without numbers and without advice. Names of objects go through <see cref="LocalText.Called" />. Without one it is only found by a check.</summary>
     [JsonIgnore]
     public LocalText? Short
     {

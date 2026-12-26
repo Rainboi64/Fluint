@@ -38,7 +38,7 @@ public sealed class RemoveJoint : ILevelRepair
         // First what a part can do without, because another joint moves it. Of those the newest: before it was made, everything moved.
         foreach (var (id, entity, _) in joints.OrderBy(one => one.Joint.Carries && !IsMovedTwice(one.Joint.Part) ? 1 : 0).ThenByDescending(one => one.Id))
         {
-            yield return new LevelRepair("remove_joint", new LocalText("repair.remove_joint", "Remove {0}", document.NameOf(entity)), LevelJson.Serialize(new { op = "delete", objects = new[] { id.ToString() } }));
+            yield return new LevelRepair("remove_joint", new LocalText("repair.remove_joint", "Remove {0}", LocalText.Called(document.NameOf(entity))), LevelJson.Serialize(new { op = "delete", objects = new[] { id.ToString() } }));
         }
 
         bool IsMovedTwice(StableId part)

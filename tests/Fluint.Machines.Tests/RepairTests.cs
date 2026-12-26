@@ -69,7 +69,7 @@ public class RepairTests(ITestOutputHelper output)
         Assert.Equal(["set_free"], Offered(host, "stands_still"));
         var finding = Assert.Single(Notes(host));
         Assert.Equal(host.Id("cart"), finding.About[0]);
-        Assert.Equal("The wheels turn, but cart cannot drive.", finding.Short!.ToString());
+        Assert.Equal("The wheels turn, but \"cart\" cannot drive.", finding.Short!.ToString());
         host.Do(Checker(host).RepairsFor(host.Level, finding)[0].Operations);
         host.Runner.RunTo(host.Level, 3);
         Assert.True(Math.Abs(host.Shown("cart", default).X) > 1);
@@ -197,7 +197,7 @@ public class RepairTests(ITestOutputHelper output)
         host.Joint("gears", "bc", "b", "c", "\"teeth\": 20, \"on_teeth\": 20");
         host.Joint("gears", "ca", "c", "a", "\"teeth\": 20, \"on_teeth\": 20");
         Assert.Equal(["remove_joint"], Offered(host, "locked"));
-        Assert.Equal("Remove ca", Checker(host).RepairsFor(host.Level, Assert.Single(Notes(host)))[0].Title.ToString());
+        Assert.Equal("Remove \"ca\"", Checker(host).RepairsFor(host.Level, Assert.Single(Notes(host)))[0].Title.ToString());
     }
 
     [Theory]

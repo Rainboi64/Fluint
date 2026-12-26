@@ -114,7 +114,7 @@ public sealed class ProblemNotesTests : IDisposable
         Assert.False(IsThere); // Not at once: somebody may still be building.
         Wait();
         var words = string.Join(' ', Paper().Texts);
-        Assert.Contains("The wheels turn, but cart cannot drive.", words);
+        Assert.Contains("The wheels turn, but \"cart\" cannot drive.", words);
         Assert.Contains("It is held where you drew it.", words);
         Assert.DoesNotContain("Leave it", Paper("1").Texts); // Only in one view.
         var steps = _map.Session.History.Undo.Count;

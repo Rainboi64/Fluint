@@ -16,6 +16,12 @@ namespace Fluint.Layer.Localization;
 /// <param name="Values">What stands for {0}, {1} and so on.</param>
 public sealed record LocalText(string Name, string English, params IReadOnlyList<string> Values)
 {
+    /// <summary>The name of an object as a value: in quotes, because any name has to read well in the middle of a sentence.</summary>
+    public static string Called(string name)
+    {
+        return $"\"{name}\"";
+    }
+
     /// <summary>The sentence in the language of the person, or in English without a manager.</summary>
     public string In(ILocalizationManager? texts)
     {

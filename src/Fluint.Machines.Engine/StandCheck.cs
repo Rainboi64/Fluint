@@ -10,6 +10,7 @@ using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 
@@ -60,7 +61,7 @@ internal static class StandCheck
                 var name = document.NameOf(stands);
                 yield return new MachineProblem("stands_still", $"{name} stands still, so its wheels only spin. Mark {name} as loose, and it falls and rolls with everything that is joined to it.", [.. wheels.Select(wheel => wheel.Joint.Id)])
                 {
-                    Part = group.Key, Short = Says.That("stands_still", "The wheels turn, but {0} cannot drive.", name), Reason = Says.That("stands_still.why", "It is held where you drew it.")
+                    Part = group.Key, Short = Says.That("stands_still", "The wheels turn, but {0} cannot drive.", LocalText.Called(name)), Reason = Says.That("stands_still.why", "It is held where you drew it.")
                 };
             }
 

@@ -57,12 +57,12 @@ A small note stands at the part, in the first 3D view: one sentence, the reason,
 
 | It says | The button |
 |---|---|
-| The wheels turn, but cart cannot drive. | **Set it free** marks what carries the machine as loose |
+| The wheels turn, but "cart" cannot drive. | **Set it free** marks what carries the machine as loose |
 | These gears do not reach each other, or are inside each other. | **Move together** moves one of them, with its axle and all that sits on it |
 | A gear turns at the wrong speed. | **Count with 20** takes the number of teeth that there are |
 | Something never touches its cam, or is inside it. | **Move together**, **Move it out** |
 | Nothing brings it back to its cam. | **Add a spring** |
-| Parts hold each other, or a joint has lost its part. | **Remove** and the name of the joint |
+| Parts hold each other, or a joint has lost its part. | **Remove** and the name of the joint, such as Remove "teeth" |
 | Nothing holds a part. | **Set it free**, **Hold it** |
 
 - A button is one undo step. It was tried on a copy of the level before it is shown: the problem is gone afterwards, and there is no new one of its kind. Where nothing helps for sure, there is only the sentence.

@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
 
 namespace Fluint.Machines.Engine;
@@ -35,7 +36,7 @@ internal static class CamCheck
                 yield return new MachineProblem("cam_inside", string.Create(CultureInfo.InvariantCulture,
                     $"{joint.PartName} is {-rest * 1000:0.#} mm inside {joint.OnName} at rest, so {joint.Name} pushes it out as soon as the machine runs. Move one of them."), [joint.Id])
                 {
-                    Part = joint.Joint.Part, Short = Says.That("cam_inside", "{0} is inside {1}.", joint.PartName, joint.OnName), Reason = Says.That("cam_inside.why", "It reaches {0} into it, so it jumps out when the machine runs.", Says.Length(-rest))
+                    Part = joint.Joint.Part, Short = Says.That("cam_inside", "{0} is inside {1}.", LocalText.Called(joint.PartName), LocalText.Called(joint.OnName)), Reason = Says.That("cam_inside.why", "It reaches {0} into it, so it jumps out when the machine runs.", Says.Length(-rest))
                 };
             }
 
@@ -68,7 +69,7 @@ internal static class CamCheck
                 yield return new MachineProblem("cam_apart", string.Create(CultureInfo.InvariantCulture,
                     $"{joint.PartName} never gets to the outline of {joint.OnName}, whichever way both move{(double.IsFinite(nearest) ? $": it stays at least {nearest:0.###} m away" : "")}. Move one of them, or change the limits or the direction of {own.Joint.Name}."), [joint.Id])
                 {
-                    Part = joint.Joint.Part, Short = Says.That("cam_apart", "{0} never touches {1}.", joint.PartName, joint.OnName),
+                    Part = joint.Joint.Part, Short = Says.That("cam_apart", "{0} never touches {1}.", LocalText.Called(joint.PartName), LocalText.Called(joint.OnName)),
                     Reason = double.IsFinite(nearest) ? Says.That("cam_apart.why", "It stays at least {0} away.", Says.Length(nearest)) : Says.That("cam_apart.never", "It does not get there, whichever way both move.")
                 };
                 continue;
@@ -79,7 +80,7 @@ internal static class CamCheck
                 yield return new MachineProblem("cam_returns",
                     $"Nothing brings {joint.PartName} back to the outline of {joint.OnName}: {joint.Name} only pushes, and neither its weight nor a spring presses it there. Give {own.Joint.Name} a spring that pulls towards the outline all the way.", [joint.Id])
                 {
-                    Part = joint.Joint.Part, Short = Says.That("cam_returns", "Nothing brings {0} back to {1}.", joint.PartName, joint.OnName), Reason = Says.That("cam_returns.why", "Neither its weight nor a spring presses it there.")
+                    Part = joint.Joint.Part, Short = Says.That("cam_returns", "Nothing brings {0} back to {1}.", LocalText.Called(joint.PartName), LocalText.Called(joint.OnName)), Reason = Says.That("cam_returns.why", "Neither its weight nor a spring presses it there.")
                 };
             }
         }

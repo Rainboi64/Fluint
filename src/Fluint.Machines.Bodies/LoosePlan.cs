@@ -111,7 +111,7 @@ internal sealed class LoosePlan
                 plan.Problem("no_volume", thing.Pieces.Count == 0
                     ? $"{thing.Name} is marked as loose, but it has no shape that could fall."
                     : $"{thing.Name} is marked as loose, but it is open or as thin as nothing, so it has no weight. It stands still.", thing.Id,
-                    new LocalText("problem.no_volume", "{0} cannot fall.", thing.Name),
+                    new LocalText("problem.no_volume", "{0} cannot fall.", LocalText.Called(thing.Name)),
                     thing.Pieces.Count == 0 ? new LocalText("problem.no_volume.empty", "It has no shape.") : new LocalText("problem.no_volume.open", "It is open or as thin as nothing, so it has no weight."));
                 plan.Others.AddRange(thing.Pieces.Select(piece => (thing.Objects[0], piece)));
                 continue;
@@ -159,14 +159,14 @@ internal sealed class LoosePlan
             if (first.Contains(null))
             {
                 plan.Problem("partly_loose_repeat", $"Only a part of what {name} repeats is loose. It falls from the first, and the others stand still. make_plain makes normal objects of all, and then it falls from each.", document.IdOf(repeat),
-                    new LocalText("problem.partly_loose_repeat", "Only the first one in {0} falls.", name), new LocalText("problem.partly_loose_repeat.why", "The others stand still, because only a part of it is loose."));
+                    new LocalText("problem.partly_loose_repeat", "Only the first one in {0} falls.", LocalText.Called(name)), new LocalText("problem.partly_loose_repeat.why", "The others stand still, because only a part of it is loose."));
                 return false;
             }
 
             if (loose > 1)
             {
                 plan.Problem("repeat_in_pieces", $"What {name} repeats is {loose} loose things. Those of the first fall one by one, and each of the others in one piece. make_plain makes normal objects of all, and then all fall one by one.", document.IdOf(repeat),
-                    new LocalText("problem.repeat_in_pieces", "Only the first one in {0} falls apart.", name), new LocalText("problem.repeat_in_pieces.why", "Each of the others falls in one piece."));
+                    new LocalText("problem.repeat_in_pieces", "Only the first one in {0} falls apart.", LocalText.Called(name)), new LocalText("problem.repeat_in_pieces.why", "Each of the others falls in one piece."));
             }
 
             return true;
