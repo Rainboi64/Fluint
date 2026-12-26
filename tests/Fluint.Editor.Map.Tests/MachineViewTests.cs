@@ -170,7 +170,7 @@ public sealed class MachineViewTests : IDisposable
         var without = Drawn(Front).OnScreen.Count;
         Do("""{"op": "create_joint", "kind": "cam", "name": "ride", "part": "plate", "on": "wheel"}""");
         _map.Session.Selection = LevelSelection.Empty;
-        Assert.Equal(15, Drawn(Front).OnScreen.Count - without);
+        Assert.Equal(33, Drawn(Front).OnScreen.Count - without);
         var touching = Height();
         _runner.RunTo(_map.Document, 0.4);
         _map.Frame();
@@ -180,8 +180,8 @@ public sealed class MachineViewTests : IDisposable
         // It is drawn first. From the middle of its ring to the bar that lies on it.
         float Height()
         {
-            var mark = Drawn(Front).OnScreen[..15];
-            return mark[..14].Average(line => line.From.Y) - mark[14].From.Y;
+            var mark = Drawn(Front).OnScreen[..33];
+            return mark[..32].Average(line => line.From.Y) - mark[32].From.Y;
         }
     }
 

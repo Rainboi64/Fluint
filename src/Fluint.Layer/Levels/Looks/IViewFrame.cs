@@ -50,6 +50,9 @@ public interface IViewFrame
     /// </summary>
     bool ShowsHidden => false;
 
+    /// <summary>Whether the level is made of so many pieces that drawing all of them once more takes noticeable time. A look can then do with fewer passes over the faces.</summary>
+    bool IsCrowded => false;
+
     /// <summary>Seconds that go on. A view whose look has asked for them is drawn all the time, so only ask when something really moves.</summary>
     float Time
     {
@@ -73,6 +76,13 @@ public interface IViewFrame
     /// <param name="format">What it can hold.</param>
     /// <param name="part">How large it is compared to the view: 0.25 is a quarter as wide and as high.</param>
     ILookTarget Target(string name, Format format = Format.R8G8B8A8UNorm, float part = 1);
+
+    /// <summary>
+    ///     The same, but the edges of the faces that are drawn into it are smooth: whoever reads it gets the average of several places in every
+    ///     pixel. So it is for colours and not for numbers such as depths. Faces drawn into it use the depth buffer of <see cref="Picture" />, which is
+    ///     always smooth as well when faces are drawn into it. It cannot be drawn into together with one that is not smooth.
+    /// </summary>
+    ILookTarget SmoothTarget(string name, Format format = Format.R8G8B8A8UNorm);
 
     /// <summary>A depth buffer of its own for <see cref="FacePass.Depth" />, as large as the view. That of <see cref="Picture" /> also decides what of the selection is behind something.</summary>
     ILookTarget DepthTarget(string name);

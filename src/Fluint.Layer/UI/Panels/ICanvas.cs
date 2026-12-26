@@ -65,6 +65,20 @@ public interface ICanvas
         }
     }
 
+    /// <summary>The line around a circle.</summary>
+    void Circle(Vector2 center, float radius, CanvasColor color, float width = 1.5f)
+    {
+        const int Sides = 32;
+        var before = center + new Vector2(radius, 0);
+        for (var i = 1; i <= Sides; i++)
+        {
+            var (sin, cos) = MathF.SinCos(i * MathF.Tau / Sides);
+            var next = center + new Vector2(cos, sin) * radius;
+            Line(before, next, color, width);
+            before = next;
+        }
+    }
+
     /// <summary>The point of a <see cref="Curve" /> at a part of its way, from 0 to 1.</summary>
     static Vector2 PointOf(Vector2 from, Vector2 towards, Vector2 comingFrom, Vector2 to, float part)
     {

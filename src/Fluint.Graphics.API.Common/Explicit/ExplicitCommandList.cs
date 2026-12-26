@@ -237,7 +237,13 @@ public sealed class ExplicitCommandList : CommandRecorder
                 break;
 
             case CommandType.SetTexture:
-                state.Textures[command.A] = (ExplicitTextureView)command.Target;
+                var texture = (ExplicitTextureView)command.Target;
+                if (texture?.Samples == 1)
+                {
+                    _device.ThrowIfLost(texture);
+                }
+
+                state.Textures[command.A] = texture;
                 state.BindingsChanged = true;
                 break;
 
@@ -259,6 +265,10 @@ public sealed class ExplicitCommandList : CommandRecorder
 
             case CommandType.ClearDepthStencil:
                 _device.ClearDepth((ExplicitTextureView)command.Target, command.X, (byte)command.A);
+                break;
+
+            case CommandType.Forget:
+                _device.Forget((ExplicitTextureView)command.Target);
                 break;
 
             case CommandType.Draw:

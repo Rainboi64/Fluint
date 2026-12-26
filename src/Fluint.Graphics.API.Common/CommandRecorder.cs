@@ -36,7 +36,8 @@ public enum CommandType : byte
     SetStructuredBuffer,
     SetRenderTargets,
     ClearRenderTarget,
-    ClearDepthStencil
+    ClearDepthStencil,
+    Forget
 }
 
 /// <summary>
@@ -154,6 +155,11 @@ public abstract class CommandRecorder : ICommandList
             X = clearDepth,
             A = clearStencil
         });
+    }
+
+    public void Forget(TextureView target)
+    {
+        _commands.Add(new Command { Type = CommandType.Forget, Target = OwnView(target, nameof(target)) });
     }
 
     public void Draw(int vertexCount)
