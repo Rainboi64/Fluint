@@ -451,8 +451,9 @@ internal sealed partial class PlayStage : IPlayStage
                     _followed[entity] = part.Version;
                     var atRest = _origins[number]!.AtRest.Place;
                     var place = part.Motion.Moved(atRest);
-                    if (part.IsLoose)
+                    if (part.IsLoose || part.IsFree)
                     {
+                        // A script looks at it before a step is made, and then only these say how fast it goes.
                         _world.Follow(number, place, part.SpeedOf(place.Position).ToVector3(), part.Turning.ToVector3(), part.IsAsleep);
                     }
                     else
