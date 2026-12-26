@@ -41,7 +41,7 @@ With commands, the same is `level-new --prefab`, `level-save house.prefab --copy
 
 ![The Sponza courtyard](images/sponza/courtyard.jpg)
 
-`samples/start/sponza` is a project with one level, a courtyard with two floors of arches. Open it with `--project samples/start/sponza` and `level-open sponza`. It is made of 16 prefabs:
+`samples/start/sponza` is a project with one level, a courtyard with two floors of arches. The [start screen](start-screen.md) opens a copy of it. It is made of 16 prefabs:
 a column, an arch, a vault, a curtain and so on. Only one long side and one short side were built, and [repeats](repeat.md) mirror them. So a change of `column.prefab` changes every column:
 
 ![The column before and after a change, and the gallery with it](images/sponza/column.jpg)
