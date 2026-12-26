@@ -180,6 +180,15 @@ internal sealed class Keeper(LevelWorkspace workspace, ILevelDocuments documents
         _isWaiting = false;
         var state = Now();
         var there = Look();
+        // What begins with a dot is written by Fluint itself, for Git, and nobody would miss it.
+        if (state.Item2 == _kept.Levels && there.Concat(_files).Where(file => IsStored || !file.Key.StartsWith('.'))
+                .All(file => there.TryGetValue(file.Key, out var now) && _files.TryGetValue(file.Key, out var known) && now == known))
+        {
+            // Somebody has looked for changes, and there were none.
+            _kept = state;
+            return;
+        }
+
         var (changed, contents) = (new List<StoredFile>(), new List<byte[]>());
         foreach (var (path, file) in there)
         {
@@ -190,14 +199,6 @@ internal sealed class Keeper(LevelWorkspace workspace, ILevelDocuments documents
         }
 
         string[] deleted = IsStored ? [.. _files.Keys.Where(path => !there.ContainsKey(path))] : [];
-        var isSame = changed.Count == 0 && deleted.Length == 0;
-        if (isSame && state.Item2 == _kept.Levels)
-        {
-            // Somebody has looked for changes, and there were none.
-            _kept = state;
-            return;
-        }
-
         var drafts = new HashSet<string>();
         var open = workspace.Documents.Select((document, number) =>
         {

@@ -148,6 +148,11 @@ public sealed class ShelfTests : IDisposable
         var tab = Load();
         tab.Shelf.Bring("world.zip", Zip(("world/levels/a.level", Level)), false);
         tab.Rest();
+        var files = tab.Packet.GetSingleton<IVirtualFileSystem>();
+        var before = files.Revision;
+        files.CreateFolder("empty"); // Something has happened, and nothing worth keeping.
+        Assert.True(files.Revision > before);
+        tab.Rest();
         Assert.Empty(tab.Shelf.All);
         Assert.Null(tab.Shelf.Current);
         Assert.True(tab.Shelf.IsKept);
