@@ -97,7 +97,7 @@ public sealed class ShowingTests(ITestOutputHelper output) : IDisposable
         stage = map.Stage!;
         Assert.Empty(stage.Sessions.SelectMany(session => session.History.Undo));
         _lab.Frame(5);
-        Assert.Equal(new ShowingState(showing, ShowingPhase.Turn, 0), _lab.Player.Now);
+        Assert.Equal((id, ShowingPhase.Turn, 0), (_lab.Player.Now?.Showing.Id, _lab.Player.Now?.Phase, _lab.Player.Now?.Step));
         output.WriteLine($"Done in {_lab.TakeTurn()} parts.");
         Assert.True(_lab.Player.HasTried);
         Results[id](_lab, stage);

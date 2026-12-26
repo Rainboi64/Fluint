@@ -94,6 +94,7 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
         }
 
         End();
+        showing = Kept(showing);
         var level = workspace.Current!;
         var run = new Run(showing, level, Example(showing.Stage), ViewFor(), new Dictionary<string, MapViewInfo>(Map.Views), layout!.Alone, new Hand(Clock) { Hurry = Hurry }) { SessionIn = Map.SessionIn };
         _run = run;
@@ -103,7 +104,8 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
     public void Offer(Showing showing)
     {
         Check(showing);
-        (_offered, Problem, Next) = (showing, null, null);
+        End();
+        _offered = Kept(showing);
     }
 
     public void End()
@@ -174,6 +176,12 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
         {
             Example(showing.Stage);
         }
+    }
+
+    // With lists of its own: those of another module would keep it in memory after it was replaced.
+    private static Showing Kept(Showing showing)
+    {
+        return showing with { Steps = showing.Steps.ToArray(), Stage = showing.Stage with { Selected = showing.Stage.Selected.ToArray() } };
     }
 
     // Those that nobody can give another meaning, because fields and lists have them.
@@ -364,22 +372,13 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
     private IEnumerable<bool> Do(Run run, ShowingStep step)
     {
         var hand = run.Hand;
-        hand.Show([]);
-        foreach (var frame in step.At is { } at ? hand.Go(() => On(run, at)) : hand.Rest(0.3))
-        {
-            yield return frame;
-        }
-
         // Looked up now and not before: what can be done depends on the steps so far.
         var strokes = StrokesOf(run, step);
         hand.Show(ShownFor(strokes, step));
         run.KeysOf[step] = hand.Shown;
-        if (hand.Shown.Count > 0)
+        foreach (var frame in (step.At is { } at ? hand.Go(() => On(run, at)) : []).Concat(hand.Rest(0.6)))
         {
-            foreach (var frame in hand.Rest(0.5))
-            {
-                yield return frame;
-            }
+            yield return frame;
         }
 
         foreach (var stroke in strokes)

@@ -113,8 +113,13 @@ public sealed class PanelOverlays : IPanelOverlays
 
     public void DrawCovering(Layer.Mathematics.Vector2 position, Layer.Mathematics.Vector2 size)
     {
-        foreach (var overlay in _overlays.Value.Where(overlay => IsOpen(overlay) && PlaceOf(overlay).Covers))
+        foreach (var overlay in _overlays.Value)
         {
+            if (!IsOpen(overlay) || !PlaceOf(overlay).Covers)
+            {
+                continue;
+            }
+
             ImGui.SetNextWindowPos(new Vector2(position.X, position.Y));
             ImGui.SetNextWindowSize(new Vector2(size.X, size.Y));
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);

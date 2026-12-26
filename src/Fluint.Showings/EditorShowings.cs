@@ -88,7 +88,7 @@ public sealed class EditorShowings(ILocalizationManager? texts = null) : IShowin
         new("map.round", Text("round", "Round the edges of a block"), Text("round.answer", "Select it and choose Round. The further the mouse goes, the rounder it gets. A number is the radius."),
         [
             new ShowingStep(Text("round.1", "Select the block.")) { At = new Vector3(0, 1, 0), Hand = ShowingHand.Click },
-            new ShowingStep(Text("round.2", "Round is behind Cut.")) { Does = "map.edit.round" },
+            new ShowingStep(Text("round.2", "Round is on the wheel.")) { Does = "map.edit.round" },
             new ShowingStep(Text("round.3", "Move, or type the radius.")) { Types = "0.15" },
             new ShowingStep(Text("round.4", "Enter keeps it.")) { Does = "done" }
         ])
@@ -100,7 +100,7 @@ public sealed class EditorShowings(ILocalizationManager? texts = null) : IShowin
         new("map.row", Text("row", "Repeat something along a line"), Text("row.answer", "Select it and choose Repeat. The mouse says how far apart and in which direction, and the wheel how many."),
         [
             new ShowingStep(Text("row.1", "Select what you want several times.")) { At = new Vector3(-2, 1, 0.125f), Hand = ShowingHand.Click },
-            new ShowingStep(Text("row.2", "Repeat is behind the copy.")) { Does = "repeat" },
+            new ShowingStep(Text("row.2", "Repeat is on the wheel.")) { Does = "repeat" },
             new ShowingStep(Text("row.3", "Move to say where the next one is.")) { At = new Vector3(-2, 0, 0.1f), Hand = ShowingHand.Move, To = new Vector3(-1, 0, 0.1f) },
             new ShowingStep(Text("row.4", "Say how many there are.")) { Does = "count.5" },
             new ShowingStep(Text("row.5", "Enter keeps it.")) { Does = "done" }
@@ -113,7 +113,7 @@ public sealed class EditorShowings(ILocalizationManager? texts = null) : IShowin
         new("map.circle", Text("circle", "Repeat something in a circle"), Text("circle.answer", "Choose Repeat, then Around. The mouse says where the middle is, and a number how many there are."),
         [
             new ShowingStep(Text("circle.1", "Select what you want several times.")) { At = new Vector3(2, 0.5f, 0), Hand = ShowingHand.Click },
-            new ShowingStep(Text("circle.2", "Repeat is behind the copy.")) { Does = "repeat" },
+            new ShowingStep(Text("circle.2", "Repeat is on the wheel.")) { Does = "repeat" },
             new ShowingStep(Text("circle.3", "Not in a row, but around.")) { Does = "repeat.around" },
             new ShowingStep(Text("circle.4", "Point to the middle.")) { At = new Vector3(1.2f, 0, 0), Hand = ShowingHand.Move, To = new Vector3(0, 0, 0) },
             new ShowingStep(Text("circle.5", "Type how many.")) { Types = "8" },
@@ -127,7 +127,7 @@ public sealed class EditorShowings(ILocalizationManager? texts = null) : IShowin
         new("map.mirror", Text("mirror", "Mirror something"), Text("mirror.answer", "Select it and choose Mirror. The mouse says where the mirror stands. What you change later on one side changes on the other too."),
         [
             new ShowingStep(Text("mirror.1", "Select it.")) { At = new Vector3(1.5f, 0.5f, 0.5f), Hand = ShowingHand.Click },
-            new ShowingStep(Text("mirror.2", "Mirror is behind the copy.")) { Does = "mirror" },
+            new ShowingStep(Text("mirror.2", "Mirror is on the wheel.")) { Does = "mirror" },
             new ShowingStep(Text("mirror.3", "Point to where the mirror stands.")) { At = new Vector3(1, 0, 0.5f), Hand = ShowingHand.Move, To = new Vector3(0, 0, 0.5f) },
             new ShowingStep(Text("mirror.4", "Enter keeps it.")) { Does = "done" }
         ])
@@ -140,7 +140,7 @@ public sealed class EditorShowings(ILocalizationManager? texts = null) : IShowin
         [
             new ShowingStep(Text("combine.1", "Select one block.")) { At = new Vector3(-0.8f, 1, 0.6f), Hand = ShowingHand.Click },
             new ShowingStep(Text("combine.2", "Shift and a click add the other.")) { At = new Vector3(1.2f, 1.5f, 0.6f), Hand = ShowingHand.Click, Adds = true },
-            new ShowingStep(Text("combine.3", "Combine is behind Cut.")) { Does = "map.tool.combine" },
+            new ShowingStep(Text("combine.3", "Combine is on the wheel.")) { Does = "map.tool.combine" },
             new ShowingStep(Text("combine.4", "They are one already. Enter keeps it.")) { Does = "done" }
         ])
         {

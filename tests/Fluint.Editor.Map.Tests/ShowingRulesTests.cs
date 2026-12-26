@@ -90,6 +90,21 @@ public sealed class ShowingRulesTests : IDisposable
     }
 
     [Fact]
+    public void WhileNothingIsShownItCostsNothing()
+    {
+        _lab.Frame(3);
+        IPanelOverlay[] mine = [.. _lab.Lab.Packet.GetInstances().OfType<IPanelOverlay>().Where(overlay => overlay is Line or Marks)];
+        Assert.Equal(2, mine.Length);
+        Assert.Equal(0, Measured.Bytes(() =>
+        {
+            foreach (var overlay in mine)
+            {
+                Assert.False(overlay.IsOpen);
+            }
+        }));
+    }
+
+    [Fact]
     public void ItEndsWhenAnotherLevelIsOpened()
     {
         Play();

@@ -32,9 +32,9 @@ public sealed class Line(IShowings showings, ILocalizationManager? texts = null)
         get
         {
             var (now, problem) = (Player?.Now, Player?.Problem);
-            return new OverlayPlace(OverlayEdge.Bottom, 18, HasKeys(now) ? 520 : 0)
+            return new OverlayPlace(OverlayEdge.Bottom, 18, HasKeys(now) ? 640 : 0)
             {
-                Mark = problem != null ? ThemeColor.Problem : now?.Phase == ShowingPhase.Done ? ThemeColor.Pending : ThemeColor.Accent,
+                Mark = HasKeys(now) ? null : problem != null ? ThemeColor.Problem : now?.Phase == ShowingPhase.Done ? ThemeColor.Pending : ThemeColor.Accent,
                 Fades = now == null ? TimeSpan.FromSeconds(10) : null, News = $"{now?.Showing.Id} {now?.Phase} {now?.Step} {problem} {Player?.Next}"
             };
         }
