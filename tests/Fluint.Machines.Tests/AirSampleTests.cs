@@ -51,4 +51,28 @@ public class AirSampleTests(ITestOutputHelper output)
             output.WriteLine(FormattableString.Invariant($"{i * 0.25:0.00} s: at {at.X:0.0} {at.Y:0.00} {at.Z:0.00}, {part.Speed.Length:0.00} m/s, sinks {-part.Speed.Y:0.00}, nose {Math.Asin(nose.Y) * 57.3:0.0}°, bank {Math.Asin(side.Y) * 57.3:0.0}°, heading {Math.Atan2(nose.Z, nose.X) * 57.3:0.0}°"));
         }
     }
+
+    [Fact]
+    public void ThreeOfFourMetresPerSecondAreTakenByAParachute()
+    {
+        using var host = Open("parachute.json");
+        host.Runner.RunTo(host.Level, 2.2);
+        var (alone, carried) = (host.Motion.PartOf(host.Find("crate-alone"))!, host.Motion.PartOf(host.Find("crate"))!);
+        output.WriteLine($"After 2.2 s: alone {alone.Speed} at {alone.Middle}, under the parachute {carried.Speed} at {carried.Middle}, turning {carried.Turning}");
+        host.Runner.RunTo(host.Level, 5);
+        carried = host.Motion.PartOf(host.Find("crate"))!;
+        output.WriteLine($"After 5 s: {carried.Speed} at {carried.Middle}, upright {carried.Motion.Turned(new Double3(0, 1, 0)).Y}");
+    }
+
+    [Fact]
+    public void Windmill()
+    {
+        using var host = Open("windmill.json");
+        for (var i = 1; i <= 12; i++)
+        {
+            host.Runner.RunTo(host.Level, i);
+            var shaft = host.Machines.Inspect(host.Level).Joints.Single(joint => joint.Name == "shaft");
+            output.WriteLine(FormattableString.Invariant($"{i} s: {shaft.Speed:0.0} turns a minute, parts {shaft.PartsOfStep}, {host.Motion.Message}{string.Join(";", host.Machines.Inspect(host.Level).Problems.Select(p => p.Message))}"));
+        }
+    }
 }
