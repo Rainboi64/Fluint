@@ -48,6 +48,6 @@ public interface IPanelOverlays : IModule
     /// </param>
     void Draw(Vector2 position, Vector2 size, bool isHeld = false, bool fades = true, (Vector2 Position, Vector2 Size)? free = null);
 
-    /// <summary>Draws those that cover the window, see <see cref="OverlayPlace.Covers" />. The very last on every frame, after the wheel too.</summary>
-    void DrawCovering(Vector2 position, Vector2 size);
+    /// <summary>Draws those that are glass over the window, see <see cref="OverlayPlace.IsGlass" />. The very last on every frame, after the wheel too.</summary>
+    void DrawGlass(Vector2 position, Vector2 size);
 }

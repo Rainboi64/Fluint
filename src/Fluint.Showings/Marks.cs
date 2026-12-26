@@ -35,7 +35,7 @@ public sealed class Marks(IShowings showings, ILocalizationManager? texts = null
     public OverlayPlace Place
     {
         get;
-    } = new(OverlayEdge.Top, 0, 0) { Covers = true, LetsThrough = true };
+    } = new(OverlayEdge.Top, 0, 0) { Fills = true, LetsThrough = true };
 
     public void Open()
     {

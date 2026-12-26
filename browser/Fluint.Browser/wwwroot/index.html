@@ -13,10 +13,6 @@
         #said { position: fixed; bottom: 48px; left: 0; right: 0; margin: auto; width: max-content; box-sizing: border-box; max-width: min(560px, 88vw); padding: 8px 12px; border-radius: 6px; background: var(--raised); white-space: pre-wrap; overflow-wrap: anywhere; }
         #said.problem { box-shadow: inset 3px 0 #e0a458; }
         #note { position: fixed; bottom: 48px; left: 0; right: 0; margin: auto; width: max-content; box-sizing: border-box; max-width: 80vw; padding: 6px 12px; border-radius: 6px; background: var(--raised); color: var(--text); white-space: pre-wrap; }
-        #leave { position: fixed; inset: 0; margin: auto; width: min(420px, 80vw); height: max-content; padding: 16px 20px; border-radius: 6px; background: var(--raised); }
-        #leave p { margin: 0 0 14px; }
-        #leave button { border: 0; border-radius: 3px; padding: 7px 14px; background: var(--hover); color: inherit; font: inherit; }
-        #leave #leave-yes { background: var(--accent); color: #1b1b1f; }
         #drop { position: fixed; inset: 12px; display: none; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: 8px; background: #1b1b1fc0; pointer-events: none; }
         body.dropping #drop { display: flex; }
         #letters { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
@@ -31,7 +27,6 @@
     <canvas id="canvas" tabindex="0"></canvas>
     <div id="said" role="status" hidden></div>
     <div id="note">Loading…</div>
-    <div id="leave" hidden><p id="leave-text"></p><button id="leave-yes">Open the folder</button> <button id="leave-no">Something else</button></div>
     <div id="drop"></div>
     <div id="pad"><button data-key="KeyW">▲</button><button data-key="KeyA">◀</button><button data-key="KeyS">▼</button><button data-key="KeyD">▶</button></div>
     <textarea id="letters" autocomplete="off" autocapitalize="off" spellcheck="false" aria-hidden="true" tabindex="-1"></textarea>

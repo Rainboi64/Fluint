@@ -89,6 +89,87 @@ public sealed class ShowingRulesTests : IDisposable
         Assert.Single(_lab.Map.Document.FindByName("by-agent"));
     }
 
+    [Theory]
+    [InlineData("usual", "Q B", "Enter", new[] { Key.Q, Key.B, Key.Minus, Key.D1, Key.Enter })]
+    [InlineData("other letters", "W T", "P", new[] { Key.W, Key.T, Key.Minus, Key.D1, Key.P })]
+    [InlineData("no wheel", "U", "Enter", new[] { Key.U, Key.Minus, Key.D1, Key.Enter })]
+    public void ItShowsAndPressesTheKeysOfThePerson(string keys, string first, string last, Key[] pressed)
+    {
+        using var lab = new ShowingLab(keys switch
+        {
+            "usual" => [],
+            "other letters" => [Bound(MapKeys.Wheel, Key.W), Bound("wheel.create_box", Key.T), Bound(MapKeys.Build, Key.P)],
+            _ => [Bound(MapKeys.Wheel), Bound(MapKeys.ToolAction("block"), Key.U)]
+        });
+        lab.Frame(3);
+        var door = lab.Player.All.Single(showing => showing.Id == "map.door");
+        lab.Player.Play(door);
+        var stage = lab.Workspace.Map.Stage!;
+        lab.Watch();
+        Assert.Equal([first, "Drag", "- 1", last], door.Steps.Select(step => lab.Shown[step.Says]));
+        Assert.Equal(pressed, lab.Pressed);
+        // They were the right ones: the door is there. And the person is told the same.
+        Assert.True(stage.TryGetSolid(stage.FindByName("wall").Single(), out var wall));
+        Assert.Equal(5 * 3 * 0.25 - 1 * 2.25 * 0.25, wall.SignedVolume(), 1e-3);
+        Assert.Equal(first, string.Join(' ', lab.Player.TurnKeys));
+
+        static Binding Bound(string action, params Key[] keys)
+        {
+            return new Binding { Tag = action, MainCombination = keys, SecondaryCombination = [] };
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AskedFromTheStartScreenItPlays_AndTheStartScreenIsThereAgain(bool isStopped)
+    {
+        _lab.Frame(3);
+        var (start, map) = (_lab.Lab.Window.Start, _lab.Workspace.Map);
+        start.Show();
+        _lab.Frame(3);
+        Assert.True(start.IsOpen);
+        var mine = (Mine, Mine.Revision);
+        // There is nothing of the person to begin with.
+        Assert.Equal(["show"], Find("how do I cut a door into a wall?")[0].Ways.Select(way => way.Id));
+
+        Player.Play(Player.All.Single(showing => showing.Id == "map.door"));
+        _lab.Frame(30);
+        Assert.False(start.IsOpen);
+        Assert.False(_lab.Lab.Packet.GetSingleton<IPanelOverlays>().HasKeyboard);
+        if (isStopped)
+        {
+            Assert.False(_lab.Script.TryRelease());
+        }
+        else
+        {
+            _lab.Watch();
+            Assert.Equal(ShowingPhase.Turn, Player.Now?.Phase);
+            Assert.False(start.IsOpen);
+            Assert.Contains("| Back", _lab.Text("showings.line"));
+            Assert.DoesNotContain("my level", _lab.Text("showings.line"));
+            Player.End();
+        }
+
+        _lab.Frame(30);
+        Assert.True(start.IsOpen);
+        Assert.Equal((null, mine), (map.Stage, (Mine, Mine.Revision)));
+    }
+
+    [Fact]
+    public void ALevelThatIsOpenedMeanwhileEndsIt_AndTheStartScreenStaysAway()
+    {
+        _lab.Frame(3);
+        _lab.Lab.Window.Start.Show();
+        Play();
+        var next = _lab.Map.Documents.Create();
+        _lab.Workspace.Documents.Add(next);
+        _lab.Workspace.Current = next;
+        _lab.Frame(5);
+        Assert.Equal((null, false), (Player.Now, _lab.Lab.Window.Start.IsOpen));
+        Assert.Same(next, _lab.Map.Document);
+    }
+
     [Fact]
     public void WhileNothingIsShownItCostsNothing()
     {

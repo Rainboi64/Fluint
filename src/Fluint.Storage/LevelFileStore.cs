@@ -59,24 +59,30 @@ public sealed class LevelFileStore : ILevelFileStore
     /// <param name="services">The container that is being filled.</param>
     /// <param name="commandLine">
     ///     <c>--project &lt;folder&gt;</c> chooses the folder of the project. Without it that is
-    ///     <c>projects</c> next to the program.
+    ///     <c>projects</c> next to the program, and the person is asked with the <see cref="StartDesk" />.
     /// </param>
     public static void RegisterWith(ModuleCollection services, IReadOnlyList<string> commandLine)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(commandLine);
 
-        var folder = Path.Combine(AppContext.BaseDirectory, "projects");
+        string? named = null;
         for (var i = 0; i + 1 < commandLine.Count; i++)
         {
             if (string.Equals(commandLine[i], "--project", StringComparison.OrdinalIgnoreCase))
             {
-                folder = commandLine[i + 1];
+                named = commandLine[i + 1];
             }
         }
 
         services.AddInstance<ILevelFileStore>(new LevelFileStore());
-        services.AddInstance(new LevelWorkspace(folder));
+        var workspace = new LevelWorkspace(named ?? Path.Combine(AppContext.BaseDirectory, "projects"));
+        if (named == null)
+        {
+            workspace.Start.Show();
+        }
+
+        services.AddInstance(workspace);
     }
 
     public LevelFile Read(byte[] content, byte[]? log = null)

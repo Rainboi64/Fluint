@@ -101,7 +101,7 @@ public class SettingsTests
         Assert.Single(keys.WorkingOf(MapKeys.Cancel));
     }
 
-    private sealed class Settings(IEnumerable<Binding> bindings) : IBindingsManager
+    internal sealed class Settings(IEnumerable<Binding> bindings) : IBindingsManager
     {
         public List<Binding> All { get; } = [.. bindings];
 

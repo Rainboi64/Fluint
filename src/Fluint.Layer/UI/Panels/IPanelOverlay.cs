@@ -70,12 +70,33 @@ public sealed record OverlayPlace(OverlayEdge Edge, float Distance, float Width,
         init;
     }
 
-    /// <summary>Whether it lies over the whole window, also over the wheel and dialogs. It is only there to be seen: nobody can use anything in it, and its place does not matter.</summary>
-    public bool Covers
+    /// <summary>
+    ///     Whether it covers everything below <see cref="Distance" />, down to the other edge. What is in it stands in the middle and is not wider than
+    ///     <see cref="Width" />. Nothing below hears the keyboard and the mouse, but a click beside it and Esc do not close it: it says itself when it is done.
+    ///     Dialogs and an overlay with the keyboard open above it.
+    /// </summary>
+    /// <remarks>
+    ///     Together with <see cref="LetsThrough" /> it is glass over the whole window: only to be seen, without a ground, also over the wheel and dialogs, and everything below goes on as if it were
+    ///     not there. <see cref="Distance" />, <see cref="Width" /> and <see cref="Height" /> do not matter then.
+    /// </remarks>
+    public bool Fills
     {
         get;
         init;
     }
+
+    /// <summary>With <see cref="Fills" />: how high everything in it is together, so that it stands in the middle of a higher window. 0 begins at the top.</summary>
+    public float Height
+    {
+        get;
+        init;
+    }
+
+    /// <summary>See <see cref="Fills" />.</summary>
+    public bool IsGlass => Fills && LetsThrough;
+
+    /// <summary>Whether nothing else hears the keyboard and the mouse while it is open.</summary>
+    public bool HoldsInput => TakesKeyboard || (Fills && !LetsThrough);
 
     /// <summary>What it says now. The time begins again whenever this is another text.</summary>
     public string News

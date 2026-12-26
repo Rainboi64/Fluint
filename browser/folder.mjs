@@ -18,7 +18,8 @@ export default async hands => {
     const opened = async act => { const before = await look('window.fluintOpened ?? 0'); await act(); await until(`(window.fluintOpened ?? 0) > ${before}`, 30); await frames(5); };
     const draw = (x, y) => hands.play(`key B; drag ${x} ${y} ${x + 160} ${y + 80}; key Enter; key Esc`, () => { });
 
-    await until('window.fluintOpened', 60);
+    await until('window.fluintFirstPicture', 60);
+    await hands.key('Escape');
     await write('work/levels/a.level', empty);
     await write('work/scripts/door.script', 'on click\r\n');
     await write('work/.git/config', 'x');
@@ -47,7 +48,8 @@ export default async hands => {
     await hands.key('Escape');
     await wait(2000);
     await hands.again();
-    await until('window.fluintOpened', 60);
+    await until('window.fluintFirstPicture', 60);
+    await opened(() => hands.key('Enter'));
     sure(await level() === drawn && await read('work/levels/a.level') === `${empty}\n`, 'after coming back, what was not saved is still there and still not saved');
     sure(await read('work/.git/config') === 'x' && await read('work/scripts/door.script') === 'on click\r\n', 'nothing else was touched');
     console.log('[try] coming back');

@@ -24,4 +24,9 @@
         <ProjectReference Include="..\Fluint.Storage\Fluint.Storage.csproj" />
     </ItemGroup>
 
+    <!-- What the start screen offers to play with. Every folder in it is a sample. -->
+    <ItemGroup>
+        <Content Include="..\..\samples\start\**\*" LinkBase="samples\start" CopyToOutputDirectory="PreserveNewest"/>
+    </ItemGroup>
+
 </Project>

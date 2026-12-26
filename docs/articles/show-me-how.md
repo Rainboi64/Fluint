@@ -20,6 +20,8 @@ You need not write a whole question. `door?` finds the same.
 
 **Any key or click stops it**, and does nothing else.
 
+It also works from the [start screen](start-screen.md), before anything is open. That goes out of the way meanwhile and is there again afterwards.
+
 When it is over, what it did is taken back and it is **your turn** in the same example. The place to point to is marked, and a dashed line shows where a drag goes. Do it in whatever way you like: Fluint
 notices what was done, not which keys you took.
 
@@ -91,7 +93,7 @@ public sealed class RopeShowings : IShowingSource
 |---|---|
 | `IInputScript.Lead` | gives somebody the mouse and the keyboard for a while, one frame after the other. The window cannot tell it from a hand, so every tool really runs. The first click or key of the person ends it |
 | `MapState.Stage` | a level that the editor shows instead of the current one. It is in no list and nobody saves it. Commands, agents and others who share the level go on in the real one |
-| `OverlayPlace.Covers` | a panel over the whole window that can only be seen: the pointer and the marks |
+| `OverlayPlace.IsGlass` | a panel over the whole window that can only be seen: the pointer and the marks |
 | `KeyDrawing` | draws keys on a canvas, here and everywhere else |
 
 While it plays, `Fluint.Showings` writes down what is different after each step: the tool, what is selected or picked, the view, and the names of the undo steps. In the turn of the person it compares the same. So

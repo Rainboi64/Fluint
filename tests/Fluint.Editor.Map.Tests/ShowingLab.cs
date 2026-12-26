@@ -27,11 +27,12 @@ internal sealed class ShowingLab : IDisposable
 
     private int _frames;
 
-    public ShowingLab(params Type[] more)
+    /// <param name="bindings">Keys that the person has changed.</param>
+    public ShowingLab(params Binding[] bindings)
     {
-        Lab = new WindowLab(commander: true, workspace: null, more:
+        Lab = new WindowLab(commander: true, workspace: null, bindings: bindings.Length == 0 ? null : new SettingsTests.Settings(bindings), more:
         [
-            typeof(InputScript), .. typeof(Player).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false, IsPublic: true } && typeof(Layer.IModule).IsAssignableFrom(type)), .. more
+            typeof(InputScript), .. typeof(Player).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false, IsPublic: true } && typeof(Layer.IModule).IsAssignableFrom(type))
         ]);
         Script = Lab.Packet.GetSingleton<IInputScript>();
         Player = (Player)Lab.Packet.GetSingleton<IShowings>();
@@ -51,6 +52,12 @@ internal sealed class ShowingLab : IDisposable
     /// <summary>Every sentence that was at the bottom, and all keys that were shown.</summary>
     public List<string> Said { get; } = [];
 
+    /// <summary>The keys that stood on the plate, by the sentence of their step.</summary>
+    public Dictionary<string, string> Shown { get; } = [];
+
+    /// <summary>The keys that really went down, one after the other.</summary>
+    public List<Key> Pressed { get; } = [];
+
     public void Dispose()
     {
         Lab.Dispose();
@@ -64,6 +71,7 @@ internal sealed class ShowingLab : IDisposable
             var before = Script.Current;
             Script.NextFrame();
             Pass(before, Script.Current);
+            Pressed.AddRange(Script.Current?.Keys.Except(before?.Keys ?? new HashSet<Key>()) ?? []);
             Lab.Frame();
         }
     }
@@ -75,6 +83,11 @@ internal sealed class ShowingLab : IDisposable
         {
             Assert.True(i < most, $"It still plays: {Player.Now}");
             Frame();
+            if (Player is { Now: { Phase: ShowingPhase.Playing } on, Keys.Count: > 0 })
+            {
+                Shown[on.Showing.Steps[on.Step].Says] = string.Join(' ', Player.Keys.Select(key => key.Name));
+            }
+
             if (Player.Now is { Phase: ShowingPhase.Playing } now && (Said.Count == 0 || Said[^1] != now.Showing.Steps[now.Step].Says))
             {
                 Said.Add(now.Showing.Steps[now.Step].Says);

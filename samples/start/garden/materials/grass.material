@@ -1,0 +1,8 @@
+{
+  "fluint_material": 1,
+  "surface": {
+    "image": "textures/grass.png",
+    "width": 3,
+    "height": 3
+  }
+}

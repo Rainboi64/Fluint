@@ -72,6 +72,9 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
         ? [.. hand.Shown.Select((name, index) => (name, index < hand.Played - 1 || (index < hand.Played && !hand.IsKeyDown) ? KeyLook.Now : index < hand.Played ? KeyLook.Down : KeyLook.Plain))]
         : [.. TurnKeys.Select(name => (name, KeyLook.Now))];
 
+    /// <summary>Whether there is a level to go back to, and not the start screen.</summary>
+    internal bool HasLevel => !workspace.Start.IsOpen;
+
     internal string? Name => (_run?.Showing ?? _offered)?.By;
 
     public IReadOnlyList<Showing> All => [.. _sources.Value.SelectMany(source => source.Showings).DistinctBy(showing => showing.Id)];
@@ -129,7 +132,8 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
     public bool CanBegin(Showing showing)
     {
         ArgumentNullException.ThrowIfNull(showing);
-        return _run == null && showing.Begins is { } action && Map.IsOpen && panels != null && ActionOf(action, Map.ActiveView) is { Run: not null, Problem: null };
+        // Behind the start screen there is nothing of the person to begin with.
+        return _run == null && !workspace.Start.IsOpen && showing.Begins is { } action && Map.IsOpen && panels != null && ActionOf(action, Map.ActiveView) is { Run: not null, Problem: null };
     }
 
     public void Begin(Showing showing)
@@ -430,7 +434,8 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
         return [.. strokes.Select(stroke => stroke.Name), .. typed, .. pressed, .. mouse];
     }
 
-    // The way over the wheel when there is one, because there one sees where it is. In the middle of something it is the key alone: that is how one ends it.
+    // The way over the wheel when there is one, because there one sees where it is. In the middle of something it is the key alone: that is how one
+    // ends it. The same for somebody who has taken the key of the wheel away.
     private IReadOnlyList<KeyStroke> StrokesOf(Run run, ShowingStep step)
     {
         if (step.Does is not { } does)
@@ -442,7 +447,7 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
         return action.Binding?.StartsWith("map.file.", StringComparison.Ordinal) == true
             ? throw new LevelEditException("outside", texts.Text("outside", "{0} is about your files, and a showing leaves those alone.", action.Title))
             : action.Problem != null ? throw new LevelEditException("not_now", $"{action.Title}: {action.Problem}")
-            : action.OnWheel.Count > 0 && (run.Session.History.Transaction == null || action.Keys.Count == 0) ? [.. action.OnWheel.Select(name => new KeyStroke(name, Hand.Read(name)))]
+            : action.OnWheel.Count > 0 && panels!.WheelKeys?.WheelKey is { Length: > 0 } && (run.Session.History.Transaction == null || action.Keys.Count == 0) ? [.. action.OnWheel.Select(name => new KeyStroke(name, Hand.Read(name)))]
             : action.Keys.Count > 0 ? [action.Keys[0]]
             : throw new LevelEditException("no_keys", texts.Text("no_keys", "{0} has no key now.", action.Title));
     }

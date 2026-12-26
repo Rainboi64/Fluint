@@ -143,7 +143,7 @@ public sealed class Line(IShowings showings, ILocalizationManager? texts = null)
         {
             player.Again();
         }
-        else if (ui.Link("back", texts.Text("back", "Back to my level")))
+        else if (ui.Link("back", player.HasLevel ? texts.Text("back", "Back to my level") : texts.Text("back.start", "Back")))
         {
             player.End();
         }
