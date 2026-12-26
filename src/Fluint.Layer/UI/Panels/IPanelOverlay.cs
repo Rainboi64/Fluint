@@ -70,6 +70,13 @@ public sealed record OverlayPlace(OverlayEdge Edge, float Distance, float Width,
         init;
     }
 
+    /// <summary>Whether it lies over the whole window, also over the wheel and dialogs. It is only there to be seen: nobody can use anything in it, and its place does not matter.</summary>
+    public bool Covers
+    {
+        get;
+        init;
+    }
+
     /// <summary>What it says now. The time begins again whenever this is another text.</summary>
     public string News
     {

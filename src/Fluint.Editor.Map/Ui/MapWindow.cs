@@ -426,6 +426,7 @@ public sealed class MapWindow : IDisposable
         _overlays?.Draw(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y), IsAsking,
             !_approval.IsWaiting, _views.Space());
         DrawWheel(window.InputManager, io);
+        _overlays?.DrawCovering(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y));
 
         _files.FollowExports();
         if (!IsAsking)
@@ -651,6 +652,12 @@ public sealed class MapWindow : IDisposable
     private void DrawName()
     {
         var document = _controller.Document;
+        if (_controller.State.Stage != null)
+        {
+            Word("example", Text("line.example", "An example. {0} is as you left it", Short(MapFiles.NameOf(_workspace.Current!))), Palette.Muted);
+            return;
+        }
+
         if (document.IsPrefab && _files.Previous is { } previous)
         {
             if (Word("back", Short(MapFiles.NameOf(previous)), Palette.Muted,
@@ -923,7 +930,7 @@ public sealed class MapWindow : IDisposable
 
     private void ShowTitle(IWindow window)
     {
-        var document = _controller.Document;
+        var document = _workspace.Current ?? _controller.Document;
         var title = $"{_files.TitleOf(document)}{(document.IsModified ? " *" : "")} - Fluint{(_script?.IsEnabled == true ? " (driven by a script)" : "")}";
         if (title != _title)
         {

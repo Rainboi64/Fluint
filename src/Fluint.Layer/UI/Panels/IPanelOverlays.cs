@@ -47,4 +47,7 @@ public interface IPanelOverlays : IModule
     ///     Where the overlays without the keyboard can be, so that they cover no button of another panel. The whole window when it is null.
     /// </param>
     void Draw(Vector2 position, Vector2 size, bool isHeld = false, bool fades = true, (Vector2 Position, Vector2 Size)? free = null);
+
+    /// <summary>Draws those that cover the window, see <see cref="OverlayPlace.Covers" />. The very last on every frame, after the wheel too.</summary>
+    void DrawCovering(Vector2 position, Vector2 size);
 }

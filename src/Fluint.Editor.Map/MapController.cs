@@ -1250,6 +1250,7 @@ public sealed partial class MapController : IMapContext
             _workspace.Current = current;
         }
 
+        current = State.Stage ?? current;
         if (ReferenceEquals(current, _document))
         {
             return;
