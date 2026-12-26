@@ -31,7 +31,7 @@ public sealed class RoundAction(MapController map, ISolidRounder? rounder, ILoca
         set => _steps = Math.Clamp(value, 1, ISolidRounder.MostSteps);
     }
 
-    public FollowAction Follow => new(MapKeys.Round, texts.Text("action.round", "Round edges"), Icons.Round, false, Begin, WhyNot);
+    public FollowAction Follow => new(MapKeys.Round, texts.Text("action.round", "Round edges"), Icons.Round, false, Begin, WhyNot) { OtherWords = texts.Text("action.round.words", "bevel fillet chamfer smooth") };
 
     /// <summary>How many steps, in words.</summary>
     public string StepsText => _steps == 1 ? texts.Text("round.bevel", "bevel") : texts.Text("round.steps", "{0} steps", _steps);

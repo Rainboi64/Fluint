@@ -209,9 +209,9 @@ public sealed class ShelfTests : IDisposable
         var tab = Load();
         Assert.True(tab.Shelf.BeginEmpty());
         tab.Rest();
+        Patient.Until(() => tab.Shelf.IsKept, tab.Rest); // So anything else can be opened without a question. The system may report the new folder a moment later.
         Assert.Empty(tab.Store.Saves);
         Assert.Null(tab.Shelf.Current);
-        Assert.True(tab.Shelf.IsKept); // So anything else can be opened without a question.
         tab.Edit("tower");
         tab.Rest();
         Assert.Equal("project", Assert.Single(tab.Shelf.All).Name);

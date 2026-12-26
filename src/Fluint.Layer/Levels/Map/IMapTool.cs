@@ -76,7 +76,7 @@ public interface IMapTool : IModule
         get;
     }
 
-    /// <summary>The tools it belongs to, or null when it stands alone. Tools of one group are shown together in the views, and in a menu of their own.</summary>
+    /// <summary>The tools it belongs to, or null when it stands alone. Tools of one group are together in a menu of their own.</summary>
     ToolGroup? Group => null;
 
     /// <summary>What it does, in one or two short sentences, for whoever sees it the first time. Null when <see cref="Hint" /> says enough.</summary>
@@ -123,6 +123,16 @@ public interface IMapTool : IModule
     ///     give up; the menu of the selection then opens.
     /// </summary>
     bool GiveUp(IMapContext context) => false;
+
+    /// <summary>
+    ///     What it has on the <see cref="IWheel" /> while it is in the hand: what its keys, scrolling and the panel "Details" can do now. The editor adds a slice that puts
+    ///     the tool away. When it is empty, the wheel is for what is selected, as without a tool.
+    /// </summary>
+    /// <remarks>Called often while the wheel is open, so it is quick and changes nothing. The tool gets no input until the wheel has closed.</remarks>
+    IReadOnlyList<WheelSlice> WheelOf(IMapContext context) => [];
+
+    /// <summary>What else somebody might call it, for the search: a few words with spaces between, in the language of the person.</summary>
+    string? OtherWords => null;
 }
 
 /// <summary>What a tool works with.</summary>

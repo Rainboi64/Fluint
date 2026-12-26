@@ -36,7 +36,7 @@ Fluint finds out which part is meant, what it sits on and its axis: round things
 
 When it cannot know, for example for a rod on two wheels that both turn, it asks for this second click by itself.
 
-**On the wheel** hold `Q`, let go, and hold it again: the second page has the same tools. They are for what is under the mouse, so to point at a wheel and choose Motor there is enough. See [The wheel](wheel.md#pages).
+**On the wheel** they are behind Machine: `Q J M` is a motor, `Q J H` a hinge. They are for what is under the mouse, so pointing at a wheel and typing that is enough. A selected joint has a wheel of its own. See [The wheel](wheel.md).
 
 **On the card** is what the part is on (click it to choose another thing), the speed or the stiffness (scroll over it), whether the motor goes on and on or to one place (click it, and scroll to change the place), "Other way" and "Remove". On a cam it offers a spring that presses the part on. Everything else is in Details. The card comes back when the joint is selected.
 

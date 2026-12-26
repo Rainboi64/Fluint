@@ -16,7 +16,7 @@ using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map.Finding;
 
-/// <summary>Everything in the menus at the top of the window.</summary>
+/// <summary>Everything that can be done and is no tool: what is in the menus, on the wheel, or only on a key.</summary>
 /// <remarks>For the person only, like the menus themselves: agents have commands for what they may do.</remarks>
 public sealed class MenuSource(ModulePacket packet, ILocalizationManager texts) : MapFindSource(packet, texts)
 {
@@ -32,44 +32,41 @@ public sealed class MenuSource(ModulePacket packet, ILocalizationManager texts) 
 
     internal override Func<FindRequest, IReadOnlyList<Found>> Look(MapWindow window)
     {
-        List<Line> lines =
-        [
-            .. window.Menus.Actions.Select(action => new Line(action.Entry.Item.Id, LabelOf(action.Entry), action.Entry.Submenu ?? action.Menu, action.Entry.Item.Keys, action.Entry.Item.IsEnabled))
-        ];
+        List<Line> lines = [.. Actions(window.ActionsInFrame).Select(action => Line.Of(action, action.Id, action.Icon ?? Icon, action.Place))];
         if (_seen is { } seen && seen.Lines.SequenceEqual(lines))
         {
             return seen.Look;
         }
 
-        var problem = Text("find.not_now", "Not possible now");
         IReadOnlyList<Found> Find(FindRequest request)
         {
-            return request.Best(lines, line => line.Id, line => (line.Label, line.Menu), (line, match) => new Found(line.Id, line.Label, line.IsEnabled ? match.Score : match.Score / 2)
-            {
-                Marked = match.Marked, Icon = Icon, Note = line.Menu, Keys = line.Keys, Problem = line.IsEnabled ? null : problem, IsPersonOnly = true
-            });
+            return [.. Best(request, lines).Select(found => found with { IsPersonOnly = true })];
         }
 
         _seen = (lines, Find);
         return Find;
     }
 
+    // Without what other sources find: the tools, the panels and the search itself. And without what only a hand on a key can do.
+    private static IEnumerable<PanelAction> Actions(IReadOnlyList<PanelAction> all)
+    {
+        return all.Where(action => action.Run != null && action.Id != "search"
+                                                                    && !action.Id.StartsWith(MainMenu.Tool, StringComparison.Ordinal) && !action.Id.StartsWith(MainMenu.Panel, StringComparison.Ordinal));
+    }
+
     internal override Task<FoundOutcome> Choose(MapWindow window, Found found, FoundChoice choice)
     {
-        if (window.Menus.Actions.Select(action => action.Entry).FirstOrDefault(entry => entry.Item.Id == found.Id) is not { Item.IsEnabled: true } entry)
+        if (Actions(window.ActionsNow).FirstOrDefault(action => action.Id == found.Id) is not { Run: { } run } action)
         {
             return Refuse(Text("find.not_now", "Not possible now"));
         }
 
-        entry.Run();
+        if (action.Problem is { } problem)
+        {
+            return Refuse(problem);
+        }
+
+        run();
         return FoundOutcome.Done;
     }
-
-    // Three dots say in a menu that a question follows. Here nobody would type them.
-    private static string LabelOf(MapMenuEntry entry)
-    {
-        return entry.Item.Label.TrimEnd('.');
-    }
-
-    private sealed record Line(string Id, string Label, string Menu, string Keys, bool IsEnabled);
 }

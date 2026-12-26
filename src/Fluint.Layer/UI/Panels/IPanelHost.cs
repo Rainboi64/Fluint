@@ -51,10 +51,32 @@ public interface IPanelHost : IModule
         get;
     }
 
-    /// <summary>What the wheel offers in a panel now, at most one thing in each place. Empty when there is nothing, no such panel, or when it failed.</summary>
+    /// <summary>What the wheel offers in a panel now, with the letters of the person. Empty when there is nothing, no such panel, or when it failed.</summary>
     /// <param name="panel">The id of a panel or of a copy.</param>
     /// <seealso cref="IEditorPanel.WheelOf" />
-    IReadOnlyList<WheelSlice> WheelOf(string panel);
+    WheelContent WheelOf(string panel);
+
+    /// <summary>Which letters the person has chosen for the wheel. The window that has the key bindings sets it, and takes it away again when it closes.</summary>
+    IWheelKeys? WheelKeys
+    {
+        get;
+        set;
+    }
+
+    /// <summary>
+    ///     Everything that can be done while a panel has the keyboard, with its name and the keys that do it now: what the panel says itself, what the window can do with
+    ///     every panel, and what is on the wheel. What is in several of these is in it once.
+    /// </summary>
+    /// <param name="panel">The id of a panel or of a copy. For one that is not there it is what the window can do.</param>
+    /// <seealso cref="IEditorPanel.ActionsOf" />
+    IReadOnlyList<PanelAction> ActionsOf(string panel);
+
+    /// <summary>What the window can do, whichever panel has the keyboard. The window sets it, and takes it away again when it closes.</summary>
+    Func<IReadOnlyList<PanelAction>>? WindowActions
+    {
+        get;
+        set;
+    }
 
     /// <summary>What a panel shows now, whether or not it is on the screen.</summary>
     /// <exception cref="PanelException">There is no such panel.</exception>

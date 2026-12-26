@@ -111,6 +111,8 @@ public sealed class StartScreenTests : IDisposable
         var (revision, tool) = (Level.Revision, _lab.Map.ActiveTool);
         _lab.Press(Key.B, ImGuiKey.B);
         _lab.Press(Key.Delete, ImGuiKey.Delete);
+        _lab.Press(Key.Q, ImGuiKey.Q);
+        Assert.False(_lab.Packet.GetSingleton<IWheel>().IsOpen);
         _lab.Click(new Vector2(800, 850));
         Assert.True(Start.IsOpen);
         Assert.Equal((revision, tool), (Level.Revision, _lab.Map.ActiveTool));

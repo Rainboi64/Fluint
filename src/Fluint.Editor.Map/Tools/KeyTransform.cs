@@ -5,6 +5,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Fluint.Editor.Map.Catching;
@@ -15,6 +16,7 @@ using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map.Tools;
 
@@ -52,6 +54,9 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
     private string _progress = "";
     private bool _isRefused;
 
+    // The hand was somewhere else and counts from where it comes back.
+    private bool _isHeldOn;
+
     // The mouse cannot show the amount in this view, see MapAmount.Start.
     private bool _isUnseen;
     private Vector3 _onGround;
@@ -75,7 +80,10 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         private set;
     }
 
-    /// <summary>Whether the view can be moved meanwhile. In a drag the hand is busy with the button.</summary>
+    /// <summary>Whether it has a number that scrolling and digits can say, besides how far.</summary>
+    public bool HasCounts => _amount?.Counts != null;
+
+    /// <inheritdoc cref="IMapTool.LeavesView" />
     public bool LeavesView => _grabbed == null && _amount is not { IsDrag: true };
 
     /// <summary>The view it began in. The mouse counts there, wherever it goes.</summary>
@@ -100,6 +108,27 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
             ? $"{keys.NameOf(MapKeys.AxisX)}, {keys.NameOf(MapKeys.AxisY)}, {keys.NameOf(MapKeys.AxisZ)}: one axis   Scroll: step by step, with Shift finer   {MapKeys.Command}: no snapping   {keys.NameOf(MapKeys.Cancel)}: put it back"
             : $"{keys.NameOf(MapKeys.AxisX)}, {keys.NameOf(MapKeys.AxisY)}, {keys.NameOf(MapKeys.AxisZ)}: one axis   Scroll: step by step, with Shift finer   Digits: exact amount   "
                + $"{MapKeys.Command}: no snapping   Click or {keys.NameOf(MapKeys.Build)}: done   Right click or {keys.NameOf(MapKeys.Cancel)}: put it back";
+    }
+
+    /// <summary>What it has on the wheel meanwhile.</summary>
+    internal IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
+    {
+        var slices = new List<WheelSlice>
+        {
+            WheelWords.Done(texts, () => End(context)),
+            new("put_back", texts.Text("wheel.put_back", "Put back"), Key.Z, () => Cancel(context)) { Place = WheelPlace.UpLeft, Action = MapKeys.Cancel }
+        };
+        if (_amount == null)
+        {
+            slices.AddRange(WheelWords.Direction(texts, _axis, axis => _axis = _axis == axis ? null : axis));
+        }
+        else if (_amount.Counts is { } counts)
+        {
+            slices.Add(WheelWords.Count(texts));
+            slices.AddRange(counts.WheelOf(context, WheelWords.CountId));
+        }
+
+        return slices;
     }
 
     /// <summary>Starts, if there is something selected.</summary>
@@ -171,7 +200,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         _since = _now;
         _typed.Clear();
         (_amount, _grabbed, _onGround, _isRefused) = (null, null, Vector3.Zero, false);
-        _isUnseen = false;
+        (_isUnseen, _isHeldOn) = (false, false);
         _selected = context.Session.Selection;
         _revision = context.Document.Revision;
         return true;
@@ -192,9 +221,10 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
             return;
         }
 
-        // Moving the view moves nothing else. The mouse counts on from what is there.
-        if (context.View.Camera != _camera)
+        // Moving the view moves nothing else, and neither does a hand that was on the wheel. The mouse counts on from what is there.
+        if (context.View.Camera != _camera || _isHeldOn)
         {
+            _isHeldOn = false;
             _camera = context.View.Camera;
             CountFrom(input.Pointer);
         }
@@ -223,11 +253,16 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         if (IsRunning && (keys.IsPressed(input, MapKeys.Build, true)
                           || (LeavesView ? input.IsMouseButtonJustPressed(MouseButton.Left) : !input.Raw.IsMouseButtonHeld(MouseButton.Left))))
         {
-            IsRunning = false;
-            context.Editor.Commit(context.Session);
+            End(context);
         }
 
         input.ConsumeAll();
+    }
+
+    private void End(IMapContext context)
+    {
+        IsRunning = false;
+        context.Editor.Commit(context.Session);
     }
 
     public void Draw(IMapContext context, IMapPainter painter)
@@ -283,6 +318,12 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         {
             context.Session.Selection = before;
         }
+    }
+
+    /// <summary>The hand was busy with something else, such as the wheel. What there is stays, and the mouse counts from where it comes back.</summary>
+    internal void GoOn()
+    {
+        _isHeldOn = IsRunning;
     }
 
     /// <summary>From here on the mouse adds to what is there now.</summary>

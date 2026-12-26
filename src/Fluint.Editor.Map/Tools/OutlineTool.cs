@@ -162,6 +162,41 @@ public abstract class OutlineTool(ILocalizationManager? texts) : IMapTool, ITool
     {
     }
 
+    /// <summary>What the tool itself has on the wheel.</summary>
+    private protected abstract IEnumerable<WheelSlice> Slices(IMapContext context);
+
+    public IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
+    {
+        List<WheelSlice> slices = [.. Slices(context)];
+        if (context is MapController map && Source?.Face == null)
+        {
+            slices.AddRange(map.MaterialMenu.Slices(WheelPlace.Down, name =>
+            {
+                context.State.Material = name;
+                if (IsAdjusting)
+                {
+                    Put(context);
+                }
+            }, name => name == context.State.Material));
+        }
+
+        if (IsAdjusting)
+        {
+            slices.Add(WheelWords.Done(texts, () => End(context)));
+        }
+
+        return slices;
+    }
+
+    /// <summary>Values of one setting to choose from, behind a slice.</summary>
+    private protected IEnumerable<WheelSlice> Values<T>(IMapContext context, string behind, string setting, T now, params IEnumerable<(string Title, Key Letter, T Value)> values)
+    {
+        return WheelChoices.Of(behind, values.Select(value => (LevelJson.Serialize(value.Value!), value.Title, value.Letter, value.Value)), value => Equals(value, now),
+            value => Set(context, setting, LevelJson.Serialize(value!)));
+    }
+
+    public virtual string? OtherWords => null;
+
     public abstract IReadOnlyList<ToolSetting> SettingsOf(IMapContext context);
 
     /// <returns>Null, or why not.</returns>
@@ -498,6 +533,11 @@ public abstract class OutlineTool(ILocalizationManager? texts) : IMapTool, ITool
         }
 
         input.ConsumeAll();
+        End(context);
+    }
+
+    private void End(IMapContext context)
+    {
         if (_problem != null)
         {
             _hasRefused = true;

@@ -127,7 +127,7 @@ public class PanelSwapTests
                      public string Id => "test.panel";
                      public string Title => "Test";
                      public void Draw(Fluint.Layer.UI.Panels.IPanelUi ui) { ui.Text("ran " + _runs); }
-                     public System.Collections.Generic.IReadOnlyList<Fluint.Layer.UI.Panels.WheelSlice> WheelOf(string panel) { {{slices}} }
+                     public Fluint.Layer.UI.Panels.WheelOffer WheelOf(string panel) { {{slices}} }
                  }
                  """;
     }
@@ -137,9 +137,9 @@ public class PanelSwapTests
     {
         using var lab = CreateLab();
         var host = lab.Packet.GetSingleton<IPanelHost>();
-        lab.Swap(Wheel("return [new(\"old\", Fluint.Layer.UI.Panels.WheelPlace.Up, \"Old\", () => _runs++)];"));
+        lab.Swap(Wheel("return new(\"Test\", [new(\"old\", \"Old\", Fluint.Layer.Input.Key.O, () => _runs++) { Place = Fluint.Layer.UI.Panels.WheelPlace.Up }]);"));
         Assert.Equal("Up Old, ran 1", RunFirst(host));
-        lab.Swap(Wheel("return [new(\"new\", Fluint.Layer.UI.Panels.WheelPlace.Left, \"New\", () => _runs += 5)];"));
+        lab.Swap(Wheel("return new(\"Test\", [new(\"new\", \"New\", Fluint.Layer.Input.Key.N, () => _runs += 5) { Place = Fluint.Layer.UI.Panels.WheelPlace.Left }]);"));
         Assert.Equal("Left New, ran 5", RunFirst(host));
 
         // A mistake there is only a wheel with nothing on it, and does not keep the module in the memory.
@@ -153,12 +153,12 @@ public class PanelSwapTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static string RunFirst(IPanelHost host)
     {
-        if (host.WheelOf("test.panel").FirstOrDefault() is not { } slice)
+        if (host.WheelOf("test.panel").Ring.FirstOrDefault() is not { } slice)
         {
             return "";
         }
 
-        slice.Run();
+        slice.Run!();
         return $"{slice.Place} {slice.Title}, {host.Read("test.panel").Controls.Single().Label}";
     }
 

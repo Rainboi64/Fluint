@@ -1,7 +1,7 @@
 # Looks: how a view draws the level
 
-Every view of the map editor has a **look**. The words in its corner say which one. A click on them opens the list. The menu **View** has
-the same list for the view the mouse was in last, **L** goes to its next look (`map.look.next` in the settings for keys), and
+Every view of the map editor has a **look**. The second button in its corner says which one. A click on it opens all of them in a row; click one, or type
+its letter. **Q L** and the letter does the same without the button, and **Q L L** goes back to the look before. The menu **View** has the list for the view the mouse was in last, **L** goes to its next look (`map.look.next` in the settings for keys), and
 `map-look front blueprint` or, by the number of the [view](views.md), `map-look 3 blueprint` sets one from the console. `map-look` alone
 lists them all.
 
@@ -40,7 +40,7 @@ faces are closed. Each material has a hatching of its own, eight in all, and a l
 
 | | |
 |---|---|
-| Cut the view that the mouse is in, and make it whole again | **C** (`map.section`), or **Cut open** in the menu **Look** of the view and in the menu **View** |
+| Cut the view that the mouse is in, and make it whole again | **C** (`map.section`), or **Cut open** in the menu behind the small arrow in the corner of the view and in the menu **View** |
 | Another direction | **Cut across x**, **y** or **z** in the same menu |
 | Along a face | **Shift+C** (`map.section.face`) for the face under the mouse, or **Cut along the picked face** for one that is picked in Edit mode |
 | See the other half | **Cut away the other side** |
@@ -64,7 +64,7 @@ drawn, are not cut.
 
 ![Lines with hidden lines](images/looks/lines-hidden.png)
 
-In **Lines** the edges behind something can be shown thin and dashed: **Hidden lines** in the menu **Look**, or
+In **Lines** the edges behind something can be shown thin and dashed: **Hidden lines** in the menu behind the small arrow, or
 `map-look front lines --hidden`. It is off in the beginning, belongs to the view as well, and makes no difference in other looks.
 
 ## What is round
@@ -204,7 +204,10 @@ frame.DrawFaces(new FacePass
 `frame.StyleSection` says what cut faces look like where the usual ones do not go with a look, as on the paper of Blueprint. The cutting is
 not a matter of the look: the passes get the level as it is left. `frame.ShowsHidden` tells whether the person wants to see hidden lines.
 
-A look says two things about itself in `ViewLook`. With `IsFinished = true` its views are finished pictures like Render. With
+`Letter = Key.H` in `ViewLook` is the key after `Q L`. No two looks can have the same, and `L` is the way back to the look before. Without one, a look gets a
+letter of its name that is free.
+
+A look says two more things about itself in `ViewLook`. With `IsFinished = true` its views are finished pictures like Render. With
 `HasClearMarks = true` the marks of joints stand out in them like in Blueprint. Whatever a module draws over the views with `IMapOverlay` is
 absent in finished pictures by itself, except with `IsForFinished`; `IMapContext.IsFinished` and `HasClearMarks` tell which view is which.
 

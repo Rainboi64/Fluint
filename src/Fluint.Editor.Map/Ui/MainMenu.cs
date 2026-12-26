@@ -24,21 +24,13 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
     private const string Panels = "Panels";
 
     // What the ids of the tools begin with.
-    private const string Tool = "tool.";
+    internal const string Tool = "tool.", Panel = "panel.";
 
     /// <summary>The menus from left to right.</summary>
     public IReadOnlyList<(string Title, Func<IReadOnlyList<MapMenuEntry>> Entries)> All =>
     [
         ("File", File), ("Edit", Edit), ("Object", Object), (Text("menu.tools", "Tools"), Tools), ("View", View)
     ];
-
-    /// <summary>
-    ///     Every single thing that can be done, with the menu it is in. Without what a search finds in other places already: itself, the
-    ///     panels and the tools.
-    /// </summary>
-    public IEnumerable<(string Menu, MapMenuEntry Entry)> Actions =>
-        All.SelectMany(menu => menu.Entries().Select(entry => (menu.Title, entry)))
-            .Where(action => action.entry.Submenu != Panels && action.entry.Item.Id != "search" && !action.entry.Item.Id.StartsWith(Tool, StringComparison.Ordinal));
 
     private IReadOnlyList<MapMenuEntry> File()
     {
@@ -117,7 +109,7 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
                 IsChosen = map.Edit.IsOn && map.Edit.Kind == kind
             }));
         all.AddRange(map.Follows.All.Select((follow, index) =>
-            Entry($"follow.{follow.Key}", follow.Title, follow.Key, follow.Begin, map.Edit.IsOn || (actions.HasSelection && !follow.IsForElements), index == 0)));
+            Entry($"follow.{follow.Key}", follow.Title, follow.Key, follow.Begin, map.Edit.IsOn || (actions.HasSelection && !follow.IsForElements), index == 0) with { OtherWords = follow.OtherWords }));
         return all;
     }
 
@@ -138,7 +130,7 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
         var grid = map.Session.Grid;
         return
         [
-            .. map.Tools.Select(tool => Entry($"{Tool}{tool.Id}", tool.Title, MapKeys.ToolAction(tool.Id), () => map.Choose(tool)) with { Submenu = tool.Group?.Title, IsChosen = map.ActiveTool == tool }),
+            .. map.Tools.Select(tool => Entry($"{Tool}{tool.Id}", tool.Title, MapKeys.ToolAction(tool.Id), () => map.Choose(tool)) with { Submenu = tool.Group?.Title, IsChosen = map.ActiveTool == tool, OtherWords = tool.OtherWords }),
             .. Enum.GetValues<MapGizmo>().Select((gizmo, index) =>
                 Entry($"arrows.{gizmo.ToString().ToLowerInvariant()}", texts.ArrowsOf(gizmo), MapKeys.ArrowsAction(gizmo), () => map.Actions.SetArrows(gizmo), !map.Edit.IsOn, index == 0) with
                 {
@@ -164,14 +156,14 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
             Entry("walk_on_foot", Text("menu.walk_on_foot", "Walk on foot"), "", map.Walk.ToggleFeet) with { IsChosen = map.Walk.IsOnFootNow },
             Entry("follow", Text("menu.follow", "Go along with the selection"), MapKeys.Follow, map.Followed.Toggle) with { IsChosen = map.Followed.IsOn },
             Entry("fill", layout.Alone == null ? Text("view.fill", "Only the last used view") : Text("view.all", "All views"), MapKeys.Maximise, () => map.Fill?.Invoke(), startsGroup: true),
-            Entry("reset_views", Text("view.reset", "Back to four views"), "", () => attempt(() => layout.ResetViews(MapWindow.Person)))
+            Entry("reset_views", Text("view.reset", "Back to four views"), ViewSwitch.ResetAction, () => attempt(() => layout.ResetViews(MapWindow.Person)))
         };
         if (map.Looks is { } looks)
         {
             // For the view that the mouse was in last, as with the key.
             var view = map.State.ActiveView;
             var title = Text("menu.look", "Look of {0}", texts.NameOf(map.State.DirectionOf(view)));
-            all.AddRange(looks.Items(view).Select((look, index) => Entry($"look.{look.Id}", look.Label, "", () => looks.Choose(view, look.Id), startsGroup: index == 0) with
+            all.AddRange(looks.Items(view).Select((look, index) => Entry($"look.{look.Id}", look.Label, ViewSwitch.ActionOf(look.Id), () => looks.Choose(view, look.Id), startsGroup: index == 0) with
             {
                 Submenu = title, IsChosen = look.IsChosen
             }));
@@ -198,7 +190,7 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
 
         all.AddRange(panels.Panels.Where(panel => panel is { IsOverlay: false, IsView: false }).Select((panel, index) =>
         {
-            return Entry($"panel.{panel.Id}", panel.Title, PanelKeys.ActionOf(panel.Id), () => keys.Toggle(panel), startsGroup: index == 0) with
+            return Entry($"{Panel}{panel.Id}", panel.Title, PanelKeys.ActionOf(panel.Id), () => keys.Toggle(panel), startsGroup: index == 0) with
             {
                 Submenu = Panels, IsChosen = keys.IsThere(panel)
             };
@@ -228,7 +220,7 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
 
     private MapMenuEntry Entry(string id, string label, string action, Action run, bool isEnabled = true, bool startsGroup = false)
     {
-        return new MapMenuEntry(new PanelMenuItem(id, label, map.Keys.NameOf(action), isEnabled, startsGroup), run);
+        return new MapMenuEntry(new PanelMenuItem(id, label, map.Keys.NameOf(action), isEnabled, startsGroup), run) { Action = action };
     }
 
     private string Text(string name, string english, params ReadOnlySpan<object> values)

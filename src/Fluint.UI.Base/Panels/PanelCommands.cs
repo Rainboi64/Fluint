@@ -63,6 +63,7 @@ public abstract class PanelCommand<TArguments> : Command<TArguments> where TArgu
         Add("mark", control.Look?.Mark?.Text);
         Add("note", control.Look?.Note);
         Add("end", control.Look?.End);
+        Add("keys", control.Look?.Keys is { Count: > 0 } keys ? keys : null);
         Add("swatch", control.Look?.Swatch is { } swatch ? $"#{swatch:X6}" : null);
         Add("button", control.Look?.Button?.Label);
         Add("hint", control.Hint);
@@ -307,19 +308,49 @@ public sealed class PanelDropCommand(IPanelHost host) : PanelCommand<PanelDropCo
     }
 }
 
-[Command("panel-wheel", "Shows what the wheel offers the person in a panel now, clockwise from the top: what fits to what is selected there, and why something cannot be done. " +
-                        "The person opens it by holding a key, and the same key again turns the page. An agent does the same things with the commands for them.", Access = CommandAccess.Read)]
-public sealed class PanelWheelCommand(IPanelHost host) : PanelCommand<PanelWheelCommand.Arguments>
+[Command("panel-wheel", "Shows what the wheel offers the person in a panel now, clockwise from the top: what fits to what is selected there or to the tool in their hand, what is behind " +
+                        "each slice, which keys lead there one after the other, and why something cannot be done. " +
+                        "To show a person how to do something, tell them these keys. An agent does the same things with the commands for them.", Access = CommandAccess.Read)]
+public sealed class PanelWheelCommand(IPanelHost host, IWheel wheel) : PanelCommand<PanelWheelCommand.Arguments>
 {
     protected override CommandResult Answer(Arguments arguments)
     {
         var panel = host.Find(arguments.Panel) ?? throw new PanelException($"There is no panel \"{arguments.Panel}\". The command panels lists them.");
-        var slices = host.WheelOf(panel.Id).OrderBy(slice => slice.Page != null).ThenBy(slice => slice.Page?.Id, StringComparer.Ordinal).ThenBy(slice => slice.Place).Select(slice =>
+        var (content, ways) = (host.WheelOf(panel.Id), wheel.WaysIn(panel.Id));
+        var slices = content.First.OrderBy(slice => slice.IsAside).Select(slice =>
         {
-            var data = new Dictionary<string, object> { ["place"] = CommandNaming.ToSnakeCase(slice.Place.ToString()), ["id"] = slice.Id, ["title"] = slice.Title };
-            if (slice.Page is { } page)
+            var data = Of(slice, content.BehindOf(slice.Id).Count == 0 ? null : slice.Id);
+            data["place"] = slice.IsAside ? "below" : CommandNaming.ToSnakeCase(slice.Place!.Value.ToString());
+            if (content.BehindOf(slice.Id) is { Count: > 0 } behind)
             {
-                data["page"] = page.Id;
+                data["behind"] = behind.Select(other => Of(other, slice.Id)).ToList();
+            }
+
+            return data;
+        }).ToList();
+        return CommandResult.Ok(new { panel = panel.Id, @for = content.Title, slices }, slices.Count == 0 ? "The wheel has nothing for this panel now." : null);
+
+        Dictionary<string, object> Of(WheelSlice slice, string? parent)
+        {
+            var data = new Dictionary<string, object> { ["id"] = slice.Id, ["title"] = slice.Title };
+            // Nothing leads to a slice that others are behind but its first letter.
+            if (ways.FirstOrDefault(way => way.Slice.Id == slice.Id && way.Slice.Behind == slice.Behind) is { } way)
+            {
+                data["keys"] = way.Keys;
+            }
+            else if (parent == slice.Id && ways.FirstOrDefault(way => content.BehindOf(slice.Id).Contains(way.Slice)) is { } through)
+            {
+                data["keys"] = through.Keys.Take(through.Keys.Count - 1).ToList();
+            }
+
+            if (slice.Shortcut is { } shortcut)
+            {
+                data["shortcut"] = shortcut;
+            }
+
+            if (slice.IsSet == true)
+            {
+                data["is_set"] = true;
             }
 
             if (slice.Problem is { } problem)
@@ -328,8 +359,7 @@ public sealed class PanelWheelCommand(IPanelHost host) : PanelCommand<PanelWheel
             }
 
             return data;
-        }).ToList();
-        return CommandResult.Ok(new { panel = panel.Id, slices }, slices.Count == 0 ? "The wheel has nothing for this panel now." : null);
+        }
     }
 
     public sealed class Arguments

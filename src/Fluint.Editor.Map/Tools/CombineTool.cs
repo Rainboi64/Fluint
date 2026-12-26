@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using Fluint.Editor.Map.Panels;
@@ -44,6 +45,11 @@ public sealed class CombineTool(ILocalizationManager? texts = null) : IMapTool, 
 
     // More lines than this say no more about what was there, and each costs time in every view.
     private const int MostLines = 2000;
+
+    // So many of the blocks are on the wheel to choose from.
+    private const int MostOnWheel = 8;
+
+    private const string SubtractId = "subtract";
 
     // The cosine of the angle between two faces that look like one round surface.
     private const double Round = 0.94;
@@ -88,6 +94,46 @@ public sealed class CombineTool(ILocalizationManager? texts = null) : IMapTool, 
                 keys.NameOf(MapKeys.Build), keys.NameOf(MapKeys.Cancel))
             : context.Session.Selection.Objects.Length == 0 ? texts.Text("combine.hint.first", "Click the first block")
             : texts.Text("combine.hint.second", "Click the block to combine it with   {0}: give up", keys.NameOf(MapKeys.Cancel));
+    }
+
+    public string? OtherWords => texts.Text("tool.combine.words", "boolean union difference intersection");
+
+    public IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
+    {
+        var choice = ChoiceOf(context);
+        var slices = new List<WheelSlice>
+        {
+            How(SolidCombining.Join, "join", texts.Text("combine.join", "Join"), Key.J, WheelPlace.Up),
+            How(SolidCombining.Overlap, "overlap", texts.Text("combine.overlap", "Overlap"), Key.O, WheelPlace.UpRight),
+            How(SolidCombining.Subtract, SubtractId, texts.Text("wheel.subtract", "Subtract"), Key.S, WheelPlace.Right)
+        };
+        if (choice.How != SolidCombining.Join)
+        {
+            slices.Add(new WheelSlice("keep", choice.Keep ? texts.Text("wheel.keep.not", "Take the others") : texts.Text("wheel.keep", "Keep the others"), Key.K, () => Keep(context, "keep", choice.Keep ? "false" : "true")) { Place = WheelPlace.DownLeft });
+        }
+
+        if (!IsRunning)
+        {
+            return slices;
+        }
+
+        slices.Add(WheelWords.Done(texts, () => Finish(context)));
+        // Which one loses the space of the others.
+        List<string> names = [.. _objects.Take(MostOnWheel).Select(id => _names.GetValueOrDefault(id, ""))];
+        var letters = WheelChoices.LettersOf(names);
+        slices.AddRange(WheelChoices.Of(SubtractId, names.Select((name, index) => (index.ToString(CultureInfo.InvariantCulture), texts.Text("wheel.subtract.from", "From {0}", name), letters[index], index)),
+            index => choice.How == SolidCombining.Subtract && index == _base, index =>
+            {
+                _base = index;
+                SetHow(context, SolidCombining.Subtract);
+            }));
+        return slices;
+
+        WheelSlice How(SolidCombining how, string id, string title, Key letter, WheelPlace place)
+        {
+            // Which one it is taken from is behind it, and is the one that was chosen last.
+            return new WheelSlice(id, title, letter, how == SolidCombining.Subtract && IsRunning ? null : () => SetHow(context, how)) { Place = place, IsSet = choice.How == how };
+        }
     }
 
     public bool TakesScroll(IMapContext context)

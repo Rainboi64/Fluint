@@ -264,20 +264,20 @@ public sealed class ScriptWindowTests : IDisposable
     {
         Open();
         var host = _lab.Panels;
-        Assert.Equal(["if", "for-each", "set", "get", "maths", "call", "event", "search"], host.WheelOf("script").Select(slice => slice.Id));
+        Assert.Equal(["if", "for-each", "set", "get", "maths", "call", "event", "search"], host.WheelOf("script").Ring.Select(slice => slice.Id));
         View.Drawing!.Pointer = new V2(300, 200);
-        host.WheelOf("script").First(slice => slice.Id == "if").Run();
+        host.WheelOf("script").Ring.First(slice => slice.Id == "if").Run!();
         _lab.Frame(3);
         var added = _lab.Packet.GetSingleton<IScriptEditor>().Look(Path).Script.Boxes.Single(box => box.Kind == "if");
         Assert.Equal(new V2(300, 200), added.Position);
         Assert.Equal([added.Name], View.Drawing.Selected);
-        Assert.Equal(["disconnect", "duplicate", "comment", "gather", "delete"], host.WheelOf("script").Select(slice => slice.Id));
-        host.WheelOf("script").First(slice => slice.Id == "delete").Run();
+        Assert.Equal(["disconnect", "duplicate", "comment", "gather", "delete"], host.WheelOf("script").Ring.Select(slice => slice.Id));
+        host.WheelOf("script").Ring.First(slice => slice.Id == "delete").Run!();
         Assert.DoesNotContain(_lab.Packet.GetSingleton<IScriptEditor>().Look(Path).Script.Boxes, box => box.Kind == "if");
         _lab.Frame(3);
 
         // One that opens a list shows only what belongs there.
-        host.WheelOf("script").First(slice => slice.Id == "get").Run();
+        host.WheelOf("script").Ring.First(slice => slice.Id == "get").Run!();
         _lab.Frame(3);
         Assert.True(ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup));
     }
