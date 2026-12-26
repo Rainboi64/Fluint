@@ -14,6 +14,7 @@ internal sealed class MemoryStore(MemoryStore.Database database) : IProjectStore
         public readonly Dictionary<string, Entry> Projects = [];
         public readonly Dictionary<string, MemoryStore> Held = [];
         public long Limit = long.MaxValue;
+        public string? Last;
 
         public long Used => Projects.Values.Sum(project => project.Files.Values.Sum(file => (long)file.Content.Length));
     }
@@ -57,7 +58,7 @@ internal sealed class MemoryStore(MemoryStore.Database database) : IProjectStore
     public void List()
     {
         var list = new StoredList([.. database.Projects.Select(one => new StoredEntry(one.Key, one.Value.Name, one.Value.Changed, one.Value.Files.Values.Sum(file => file.Content.Length), one.Value.IsFolder,
-            database.Held.TryGetValue(one.Key, out var holder) && holder != this))], new StoredRoom(database.Used, database.Limit, true));
+            database.Held.TryGetValue(one.Key, out var holder) && holder != this))], new StoredRoom(database.Used, database.Limit, true), Last: database.Last);
         _answers.Enqueue(shelf => shelf.Listed(list));
     }
 
@@ -85,7 +86,7 @@ internal sealed class MemoryStore(MemoryStore.Database database) : IProjectStore
         }
         else
         {
-            database.Held[id] = this;
+            (database.Held[id], database.Last) = (this, id);
             answer = new StoredProject(id, entry.Name, entry.Version, entry.IsFolder, [.. entry.Files.Select(file => new StoredFile(file.Key, file.Value.Changed, file.Value.Content.Length))]);
             content = [.. entry.Files.Values.SelectMany(file => file.Content)];
         }

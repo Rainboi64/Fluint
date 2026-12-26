@@ -39,7 +39,8 @@ internal sealed class RecentLevels(LevelWorkspace workspace, IStateStore states,
     private RecentLevel? _wanted;
     private DateTime _due;
     private (RecentLevel Level, MapPane Pane, Task<WindowImage> Image)? _taking;
-    private (RecentLevel Level, byte[]? Png, IBackgroundWork Work)? _writing;
+    private (RecentLevel Level, IBackgroundWork Work)? _writing;
+    private volatile byte[]? _written;
 
     /// <summary>Newest first. Those whose file is gone are left out.</summary>
     public IReadOnlyList<RecentLevel> All => _all ??= [.. Stored().Where(level => File.Exists(level.File))];
@@ -101,11 +102,9 @@ internal sealed class RecentLevels(LevelWorkspace workspace, IStateStore states,
             if (taken.Image.IsCompletedSuccessfully)
             {
                 var (image, pane) = (taken.Image.Result, taken.Pane);
-                byte[]? png = null;
-                _writing = (taken.Level, null, background.Start("Small picture", () =>
+                _writing = (taken.Level, background.Start("Small picture", () =>
                 {
-                    png = renderer!.ToPng(Shrink(image, pane));
-                    _done = png;
+                    _written = renderer!.ToPng(Shrink(image, pane));
                     return false;
                 }));
             }
@@ -114,16 +113,14 @@ internal sealed class RecentLevels(LevelWorkspace workspace, IStateStore states,
         if (_writing is { Work.HasEnded: true } written)
         {
             _writing = null;
-            if (_done is { } png)
+            if (_written is { } png)
             {
-                _done = null;
+                _written = null;
                 states.Set(Scope, PictureKey + written.Level.File, png);
                 Pictured?.Invoke(written.Level);
             }
         }
     }
-
-    private volatile byte[]? _done;
 
     /// <summary>The middle of a part of the window, in the shape of the small picture. Each of its pixels is the average of those it stands for.</summary>
     internal static LevelImage Shrink(WindowImage window, MapPane pane)

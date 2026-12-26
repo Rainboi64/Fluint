@@ -13,14 +13,14 @@ Nothing is published. The page runs on your computer, and only there.
 | In the page | |
 |---|---|
 | **File → Open from this computer…**, or drop a file | a `.level` file, or the folder of a project as a `.zip` file. It is unpacked into the memory of the page and sent nowhere |
-| **File → Samples** | the projects in `samples`. <http://127.0.0.1:47400/?open=engine> begins with one of them |
+| **File → Samples** | the projects in `samples`. <http://127.0.0.1:47400/?open=engine> begins with one of them, without the [start screen](start-screen.md) |
 | **File → Download** | the level as it is now, as a file for your computer. **Export** gives its files in the same way |
 | **Save** | writes into the project in the page, not onto your computer |
 
 ### Projects
 
 **What you do is still there when you close the tab.** A second and a half after you have changed something, and when you close the tab, the browser keeps the project, with all open levels and what is
-not saved in them. The next time the page opens that. The undo steps are not kept. A sample becomes a project of yours with your first change.
+not saved in them. The next time it is the first one on the [start screen](start-screen.md), and Enter goes on with it. The undo steps are not kept. A sample becomes a project of yours with your first change.
 
 **File → Projects…** shows them all, with a picture and when each was changed.
 
@@ -126,8 +126,8 @@ its time, the level goes slower and does the same.
 finds the names in its own attributes and hands the assemblies to `InstanceManager` with `builtIn`. From then on they are like modules that were found in
 the folder, only that they cannot be swapped: .NET cannot unload anything in a page.
 
-**Files.** A page has no files at first. `files.zip` holds the shaders. The sample that is asked for is loaded at the same time as the program, and
-the others when somebody chooses them. All are unpacked into memory, and from then on Fluint reads files as always.
+**Files.** A page has no files at first. `files.zip` holds the shaders. A sample that the address asks for is loaded at the same time as the program, and
+the others when somebody chooses them. The start screen loads only their pictures, after the first picture of the page. All are unpacked into memory, and from then on Fluint reads files as always.
 
 **Input.** A page hears at once what happens, and Fluint asks once per picture. `window.js` collects what the page hears, and `PageEvents` deals it out picture by picture. When a
 key goes down and up between two pictures, the second waits for the next one, so nothing is missed on a slow computer.

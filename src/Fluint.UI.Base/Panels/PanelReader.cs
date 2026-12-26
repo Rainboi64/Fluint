@@ -59,6 +59,11 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, F
         _controls.Add(new PanelControl(PanelControlKind.Heading, null, text) { Hint = note });
     }
 
+    public void Title(string text)
+    {
+        _controls.Add(new PanelControl(PanelControlKind.Heading, null, text));
+    }
+
     public void Text(string text, ThemeColor color = ThemeColor.Text)
     {
         _controls.Add(new PanelControl(PanelControlKind.Text, null, text));

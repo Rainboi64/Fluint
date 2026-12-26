@@ -40,7 +40,7 @@ async function openSample(name) {
 /** The pixels of the picture of a sample. Not before there is something to see: that must not wait for it. */
 async function showSample(name) {
     await isSeen;
-    const answer = await fetch(`samples/${name}.png`);
+    const answer = await fetch(`samples/${name}.jpg`);
     if (!answer.ok) throw answer.status;
     const image = await createImageBitmap(await answer.blob());
     const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');

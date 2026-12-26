@@ -51,7 +51,7 @@ listed = []
 start = json.loads((samples / "start.json").read_text())
 for place, entry in enumerate(start):
     listed.append({**write(entry["id"], chosen(entry)), "title": entry["title"], "place": place})
-    shutil.copy(samples / entry["picture"], out / f"{entry['id']}.png")
+    shutil.copy(samples / entry["picture"], out / f"{entry['id']}.jpg")
 taken = {entry["id"] for entry in start}
 for folder in ("machines", "loose", "scripts", "levels"):
     for file in sorted((samples / folder).glob("*.json")):

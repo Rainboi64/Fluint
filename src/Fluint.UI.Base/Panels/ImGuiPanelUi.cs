@@ -162,6 +162,14 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         ImGui.Dummy(new Vector2(1, size + (main ? 2 : theme[ThemeSize.ItemSpacing].Y / 2)));
     }
 
+    public void Title(string text)
+    {
+        var size = MathF.Round(ImGui.GetFontSize() * 1.6f);
+        Place();
+        ImGui.GetWindowDrawList().AddText(ImGui.GetFont(), size, ImGui.GetCursorScreenPos(), Color(ThemeColor.Text), text);
+        ImGui.Dummy(new Vector2(1, MathF.Round(size * 1.5f)));
+    }
+
     public void Text(string text, ThemeColor color = ThemeColor.Text)
     {
         var width = Place(IsLine ? ImGui.CalcTextSize(text).X + 1 : null);

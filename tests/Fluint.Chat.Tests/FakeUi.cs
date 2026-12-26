@@ -42,6 +42,11 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
         Show(null, text);
     }
 
+    public void Title(string text)
+    {
+        Show(null, text);
+    }
+
     public void Text(string text, ThemeColor color = ThemeColor.Text)
     {
         Show(null, text);

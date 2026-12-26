@@ -136,9 +136,12 @@ public sealed class PanelOverlays : IPanelOverlays
             Front.Bring();
         }
 
+        // Its parts stand on the same ground, without an edge around each.
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
         ImGui.BeginDisabled(isHeld);
         _host.Draw(overlay.Id);
         ImGui.EndDisabled();
+        ImGui.PopStyleColor();
         ImGui.End();
     }
 

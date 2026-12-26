@@ -81,7 +81,7 @@ public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) 
 
         void Mine()
         {
-            ui.Heading("Fluint", true);
+            ui.Title("Fluint");
             Row(StartScreen.New, Text("start.new", "New level"), Icons.Add, start.NameOf(MapKeys.StartNew));
             using (ui.PersonOnly())
             {
@@ -112,7 +112,7 @@ public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) 
                 return;
             }
 
-            ui.Heading(Text("start.samples", "Play with one of these"), true);
+            ui.Text(Text("start.samples", "Play with one of these"), ThemeColor.Muted);
             ui.List("samples", samples.Count, i =>
             {
                 var sample = samples[i];

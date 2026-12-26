@@ -5,13 +5,16 @@
 //
 
 using System.Text;
+using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Start;
 using Fluint.Layer.Commands;
+using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.Windowing;
+using Fluint.Storage;
 using ImGuiNET;
 using Xunit;
 using Vector2 = System.Numerics.Vector2;
@@ -46,6 +49,42 @@ public sealed class StartScreenTests : IDisposable
     {
         Assert.False(Start.IsOpen);
         Assert.False(_lab.Panels.Panels.Single(panel => panel.Id == StartPanel.PanelId).Problem != null);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false, "--project", "house")]
+    [InlineData(false, "--mcp", "--project", "house")]
+    [InlineData(true, "--mcp")]
+    public void OnlyAStartWithoutAProjectShowsIt(bool isShown, params string[] commandLine)
+    {
+        var modules = new ModuleCollection();
+        LevelFileStore.RegisterWith(modules, commandLine);
+        Assert.Equal(isShown, modules.GenerateModulePacket(null).GetSingleton<LevelWorkspace>().Start.IsOpen);
+    }
+
+    [Fact]
+    public void ThereIsNoHintAboutDrawingOverIt()
+    {
+        var line = _lab.Packet.GetInstances().OfType<LinePanel>().Single();
+        Assert.True(line.IsOpen);
+        Show();
+        Assert.False(line.IsOpen);
+    }
+
+    [Fact]
+    public void WhatGoesWrongIsSaidOnce()
+    {
+        SaveAs("tower");
+        Restart("second");
+        Show();
+        File.WriteAllText(Start.Last[0].Hint!, "not a level");
+        Start.Do(Start.Last[0].Id);
+        _lab.Frame(2);
+        Assert.True(Start.IsOpen);
+        Assert.NotNull(Start.Problem);
+        Assert.Contains(_lab.Panels.Read(StartPanel.PanelId).Controls, control => control.Label == Start.Problem);
+        Assert.Empty(_lab.Map.Message.Text);
     }
 
     [Fact]

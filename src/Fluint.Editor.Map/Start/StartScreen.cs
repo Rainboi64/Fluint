@@ -18,7 +18,7 @@ namespace Fluint.Editor.Map.Start;
 
 /// <summary>What the start screen offers, what is chosen in it, and when it goes. <see cref="StartPanel" /> draws it.</summary>
 internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, MapKeys keys, InstancedView<IReadOnlyList<IFirstBuild>> builds, SmallPictures pictures,
-    Action<string, bool> say, ILocalizationManager? texts) : IDisposable
+    ILocalizationManager? texts) : IDisposable
 {
     /// <summary>The ids of what is always there.</summary>
     public const string New = "new", Choose = "open", Build = "build";
@@ -43,7 +43,7 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
         var builds = packet.ViewInstances<IReadOnlyList<IFirstBuild>>(modules => [.. modules.OfType<IFirstBuild>()]);
         IStartDoor door = shelf != null && outside != null ? new ShelfDoor(shelf, outside, workspace, samples, pictures, texts)
             : new FolderDoor(workspace, files, documents, editor, recent, samples, pictures, runner, choose, texts);
-        return new StartScreen(workspace, door, map.Keys, builds, pictures, map.Say, texts);
+        return new StartScreen(workspace, door, map.Keys, builds, pictures, texts);
     }
 
     public bool IsOpen => workspace.Start.IsOpen;
@@ -140,7 +140,6 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
         catch (LevelEditException exception)
         {
             _problem = $"{exception.Message} {exception.Hint}".TrimEnd();
-            say(_problem, true);
         }
     }
 

@@ -78,6 +78,9 @@ public interface IPanelUi
     /// <param name="note">A few quieter words behind it, such as where it belongs.</param>
     void Heading(string text, bool main = false, string? note = null);
 
+    /// <summary>The name of a whole screen, in larger letters, for a panel that fills the window.</summary>
+    void Title(string text);
+
     /// <summary>Text that wraps at the edge. <see cref="ThemeColor.Muted" /> is for hints, <see cref="ThemeColor.Problem" /> for what is wrong.</summary>
     void Text(string text, ThemeColor color = ThemeColor.Text);
 
