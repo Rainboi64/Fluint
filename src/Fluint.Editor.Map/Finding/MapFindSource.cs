@@ -73,7 +73,7 @@ public abstract class MapFindSource : IFindSource
             }
 
             // What a tool is in the middle of is one step of its own, and nothing else can come in between.
-            return window.Controller.IsDragging ? Refuse(Text("find.busy", "Finish what you are drawing or moving first. Enter keeps it, and Esc puts it back."))
+            return window.Controller is { IsDragging: true, IsToolWaiting: false } ? Refuse(Text("find.busy", "Finish what you are drawing or moving first. Enter keeps it, and Esc puts it back."))
                 : Choose(window, found, choice);
         }
         catch (Exception exception) when (exception is LevelEditException or PanelException or ThemeException)
@@ -83,6 +83,26 @@ public abstract class MapFindSource : IFindSource
     }
 
     internal abstract Func<FindRequest, IReadOnlyList<Found>> Look(MapWindow window);
+
+    /// <summary>What to show for something that can be done, with the keys that do it now.</summary>
+    internal static IReadOnlyList<Found> Best(FindRequest request, IReadOnlyList<Line> lines)
+    {
+        // What cannot be done now is still found, but nobody should have to pass it to get to something else.
+        return request.Best(lines, line => line.Id, line => (line.Title, line.Place), (line, match) => new Found(line.Id, line.Title, line.Problem == null ? match.Score : match.Score / 2)
+        {
+            Marked = match.Marked, Icon = line.Icon, Note = line.Place, Keys = line.Keys.Length == 0 ? [] : line.Keys.Split('\n'), Problem = line.Problem
+        }, line => line.OtherWords);
+    }
+
+    /// <summary>What is known of something to do, copied: another thread searches in it, and it must not hold on to a module.</summary>
+    internal sealed record Line(string Id, string Title, string? Place, PanelIcon? Icon, string Keys, string? Problem, string? OtherWords)
+    {
+        // The keys in one text, so that two lines can be compared.
+        public static Line Of(PanelAction action, string id, PanelIcon? icon, string? place)
+        {
+            return new Line(id, action.Title, place, icon, string.Join('\n', action.Way), action.Problem, action.OtherWords);
+        }
+    }
 
     internal abstract Task<FoundOutcome> Choose(MapWindow window, Found found, FoundChoice choice);
 

@@ -81,6 +81,14 @@ public abstract class MachineTool : IMapTool
 
     public string About => Texts.AboutOf(_verb);
 
+    public string OtherWords => Texts.WordsFor(_verb);
+
+    /// <summary>The other tools, and what the keys of the axes do.</summary>
+    public virtual IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
+    {
+        return [MachineSlices.Parent(Texts)];
+    }
+
     public ToolGroup Group => MachineVerbs.GroupOf(Texts);
 
     public Key Shortcut => Key.Unknown;

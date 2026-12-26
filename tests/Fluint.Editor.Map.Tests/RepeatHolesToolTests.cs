@@ -210,9 +210,10 @@ public sealed class RepeatHolesToolTests : IDisposable
     public void WithoutAHoleItAsksForOne_AndTheWheelOffersItOnlyInOne()
     {
         PickWall();
-        Assert.Contains(_map.Map.WheelOf(_map.Map.State.ActiveView), slice => slice.Title == "Repeat hole");
+        Assert.Contains(_map.Map.Ways(), way => way == "I H Repeat hole");
         Pick("metal");
-        Assert.Contains(_map.Map.WheelOf(_map.Map.State.ActiveView), slice => slice.Title == "Inset");
+        Assert.Contains(_map.Map.Ways(), way => way == "I Inset");
+        Assert.DoesNotContain(_map.Map.Ways(), way => way.Contains("Repeat hole", StringComparison.Ordinal));
         _map.MoveTo(LevelView.Top, new Vector3(5, 0, 5));
         _map.Press(Key.M);
         _map.Frame();

@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Fluint.Editor.Map.Scene;
 using Fluint.Editor.Map.Tools;
+using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Lights;
 using Fluint.Layer.Levels.Map;
@@ -21,31 +22,39 @@ namespace Fluint.Editor.Map;
 ///     What the editor itself has on the wheel: something new when nothing is selected, and otherwise the edits for whole objects, or for the
 ///     corners, edges or faces of the block that is edited.
 /// </summary>
-/// <remarks>It only says where things are. What they do is in <see cref="FollowActions" /> and <see cref="MapActions" />, where the keys and menus have it from.</remarks>
+/// <remarks>
+///     It only says where things are and which letter they have. What they do is in <see cref="FollowActions" /> and <see cref="MapActions" />, where the keys and menus
+///     have it from.
+/// </remarks>
 public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
 {
-    /// <summary>The id of the tool that puts dimensions into the level.</summary>
-    private const string Measuring = "measure";
+    internal const string Rooms = "create_room", CopyId = "copy", CutId = "cut";
 
-    public IReadOnlyList<WheelSlice> Of(IMapContext context)
+    public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheel wheel)
     {
-        return context is not MapController map ? []
-            : [.. (map.Edit.IsOn ? OfElements(map) : map.Actions.HasSelection ? OfObjects(map) : OfNothing(map)).OfType<WheelSlice>()];
+        ArgumentNullException.ThrowIfNull(wheel);
+        return context is not MapController map ? [] : [.. (wheel.Kind switch
+        {
+            MapWheelKind.Elements => OfElements(map),
+            MapWheelKind.Objects => OfObjects(map),
+            MapWheelKind.Nothing => OfNothing(map),
+            MapWheelKind.Playing => OfPlaying(map),
+            _ => []
+        }).OfType<WheelSlice>()];
     }
 
     private IEnumerable<WheelSlice?> OfNothing(MapController map)
     {
-        yield return Shape(map, "create_box", WheelPlace.Up, Text("block", "Block"));
-        yield return Shape(map, "create_room", WheelPlace.UpRight, Text("room", "Room"));
-        yield return Shape(map, "create_cylinder", WheelPlace.Right, Text("cylinder", "Cylinder"));
-        yield return Shape(map, "create_stairs", WheelPlace.DownRight, Text("stairs", "Stairs"));
+        yield return Shape(map, "create_box", Text("block", "Block"), Key.B, WheelPlace.Up) is { } block ? block with { Action = MapKeys.ToolAction(BlockTool.ToolId) } : null;
+        yield return Shape(map, Rooms, Text("room", "Room"), Key.R, WheelPlace.UpRight);
+        yield return Shape(map, "create_arch", Text("arch", "Arch"), Key.A) is { } arch ? arch with { Behind = Rooms } : null;
+        yield return Shape(map, "create_stairs", Text("stairs", "Stairs"), Key.S) is { } stairs ? stairs with { Behind = Rooms } : null;
+        yield return Shape(map, "create_cylinder", Text("cylinder", "Cylinder"), Key.C, WheelPlace.Right);
         yield return map.Tools.FirstOrDefault(tool => tool.Id == BrushTool.ToolId) is not { } brush ? null
-            : Slice(BrushTool.ToolId, WheelPlace.Down, Text("brush", "Brush"), () => map.Choose(brush), map.WhyNotWork());
+            : new WheelSlice(BrushTool.ToolId, Text("brush", "Brush"), Key.P, () => map.Choose(brush)) { Place = WheelPlace.Down, Action = MapKeys.ToolAction(BrushTool.ToolId), Problem = map.WhyNotWork() };
         yield return map.FormOf(LevelLighting.LampClass) == null ? null
-            : Slice(LevelLighting.LampClass, WheelPlace.DownLeft, Text("light", "Light"), () => map.Actions.AddEntity(LevelLighting.LampClass), map.WhyNotWork());
-        // Measuring has its place there when its module is loaded. The block tool has the arch as well.
-        yield return map.Tools.Any(tool => tool.Id == Measuring) ? null : Shape(map, "create_arch", WheelPlace.Left, Text("arch", "Arch"));
-        yield return Slice("walk", WheelPlace.UpLeft, map.Walk.IsOnNow ? Text("walk.end", "Stop walking") : Text("walk", "Walk"), map.Walk.Toggle);
+            : new WheelSlice(LevelLighting.LampClass, Text("light", "Light"), Key.I, () => map.Actions.AddEntity(LevelLighting.LampClass)) { Place = WheelPlace.DownLeft, Problem = map.WhyNotWork(), OtherWords = Text("light.words", "lamp sun bulb") };
+        yield return new WheelSlice("walk", map.Walk.IsOnNow ? Text("walk.end", "Stop walking") : Text("walk", "Walk"), Key.W, map.Walk.Toggle) { Place = WheelPlace.UpLeft, Action = MapKeys.Walk };
     }
 
     private IEnumerable<WheelSlice?> OfObjects(MapController map)
@@ -55,18 +64,30 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
             yield return slice;
         }
 
-        yield return Slice("copy", WheelPlace.DownRight, Text("copy", "Copy"), map.Actions.Duplicate);
+        yield return new WheelSlice(CopyId, Text("copy", "Copy"), Key.D, map.Actions.Duplicate) { Place = WheelPlace.DownRight, Action = MapKeys.Duplicate };
+        if (map.Tools.OfType<RepeatTool>().FirstOrDefault(tool => tool.Id == RepeatTool.ToolId) is { } repeat)
+        {
+            yield return new WheelSlice("mirror", Text("mirror", "Mirror"), Key.M, () => repeat.Begin(map, RepeatKind.Mirror)) { Behind = CopyId, Problem = map.WhyNotWork(), OtherWords = Text("mirror.words", "flip reflect") };
+            yield return new WheelSlice(RepeatTool.ToolId, Text("repeat", "Repeat"), Key.R, () => map.Choose(repeat)) { Behind = CopyId, Action = MapKeys.ToolAction(RepeatTool.ToolId), Problem = map.WhyNotWork() };
+        }
+
+        yield return new WheelSlice("group", Text("group", "Group"), Key.G, map.Actions.Group)
+        {
+            Behind = CopyId, Action = MapKeys.Group, Problem = map.Session.Selection.Objects.Length > 1 ? null : Text("group.one", "One thing alone is no group. Select more with Shift.")
+        };
+
         var blocks = HasBlocks(map) ? null : Text("only_blocks", "Only blocks have that.");
-        yield return Material(map, blocks);
-        // One block is cut by drawing on it, several by each other.
-        yield return map.Actions.CanCombine
-            ? Slice("combine", WheelPlace.DownLeft, Text("combine", "Combine"), () => map.Actions.Combine(), map.WhyNotWork())
-            : Slice("cut", WheelPlace.DownLeft, Text("cut", "Cut"), map.Actions.Cut, map.WhyNotWork() ?? blocks);
-        // One thing alone is no group, so that place is free then.
-        yield return map.Session.Selection.Objects.Length == 1 && map.Tools.OfType<RepeatTool>().FirstOrDefault() is { } repeat
-            ? Slice(RepeatTool.ToolId, WheelPlace.Left, Text("repeat", "Repeat"), () => map.Choose(repeat), map.WhyNotWork())
-            : Slice("group", WheelPlace.Left, Text("group", "Group"), map.Actions.Group);
-        yield return Slice("edit", WheelPlace.UpLeft, Text("edit", "Edit"), map.Edit.Enter, map.Edit.WhyNotEnter());
+        foreach (var slice in Material(map, blocks))
+        {
+            yield return slice;
+        }
+
+        yield return new WheelSlice(CutId, Text("cut", "Cut"), Key.C, map.Actions.Cut) { Place = WheelPlace.DownLeft, Problem = map.WhyNotWork() ?? blocks, OtherWords = Text("cut.words", "hole carve") };
+        yield return Round(map) with { Behind = CutId };
+        // With one block alone it asks for the other one.
+        yield return map.Tools.Any(tool => tool.Id == CombineTool.ToolId)
+            ? new WheelSlice(CombineTool.ToolId, Text("combine", "Combine"), Key.J, () => map.Actions.Combine()) { Behind = CutId, Action = MapKeys.Combine, Problem = map.WhyNotWork() } : null;
+        yield return new WheelSlice("edit", Text("edit", "Edit"), Key.E, map.Edit.Enter) { Place = WheelPlace.UpLeft, Action = MapKeys.EditMode, Problem = map.Edit.WhyNotEnter() };
     }
 
     private IEnumerable<WheelSlice?> OfElements(MapController map)
@@ -78,51 +99,65 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
 
         if (map.Edit.Kind != ElementKind.Faces)
         {
-            if (map.Edit.Kind == ElementKind.Edges)
-            {
-                yield return Follow(map, MapKeys.Round, WheelPlace.DownLeft, Text("round", "Round"));
-            }
-
+            yield return map.Edit.Kind == ElementKind.Edges ? Round(map) with { Place = WheelPlace.DownLeft } : null;
             yield break;
         }
 
-        yield return Follow(map, MapKeys.Extrude, WheelPlace.DownRight, Text("extrude", "Pull out"));
-        yield return Material(map, map.Edit.WhyNot("set_material"));
-        yield return Slice("fit_image", WheelPlace.DownLeft, Text("fit_image", "Fit image"), map.Actions.FitImage, map.Edit.WhyNot(MapActions.FitsImages));
-        // In the wall of a hole there is little to inset, and its place is what "Repeat" has for objects.
+        yield return Follow(map, MapKeys.Extrude, Key.E) with { Place = WheelPlace.DownRight };
+        foreach (var slice in Material(map, map.Edit.WhyNot("set_material")))
+        {
+            yield return slice;
+        }
+
+        yield return new WheelSlice("fit_image", Text("fit_image", "Fit image"), Key.F, map.Actions.FitImage) { Place = WheelPlace.DownLeft, Problem = map.Edit.WhyNot(MapActions.FitsImages) };
+        yield return Follow(map, MapKeys.Inset, Key.I) with { Place = WheelPlace.Left };
+        // Only in the wall of a hole.
         yield return map.Tools.OfType<RepeatHolesTool>().FirstOrDefault() is { } holes && RepeatHolesTool.HoleOf(map) != null
-            ? Slice(RepeatHolesTool.HolesId, WheelPlace.Left, Text("repeat_hole", "Repeat hole"), () => map.Choose(holes), map.WhyNotWork())
-            : Follow(map, MapKeys.Inset, WheelPlace.Left, Text("inset", "Inset"));
-        yield return Slice("delete", WheelPlace.UpLeft, Text("delete", "Delete"), map.Actions.Delete, map.WhyNotWork() ?? map.Edit.WhyNot(MapActions.DeletesFaces));
+            ? new WheelSlice(RepeatHolesTool.HolesId, Text("repeat_hole", "Repeat hole"), Key.H, () => map.Choose(holes)) { Behind = MapKeys.Inset, Action = MapKeys.ToolAction(RepeatHolesTool.HolesId), Problem = map.WhyNotWork() } : null;
+        yield return new WheelSlice("delete", Text("delete", "Delete"), Key.X, map.Actions.Delete)
+        {
+            Place = WheelPlace.UpLeft, Action = MapKeys.Delete, Problem = map.WhyNotWork() ?? map.Edit.WhyNot(MapActions.DeletesFaces)
+        };
+    }
+
+    // What starts and stops it is from whoever runs it.
+    private IEnumerable<WheelSlice?> OfPlaying(MapController map)
+    {
+        yield return new WheelSlice(MapKeys.Follow, map.Followed.IsOn ? Text("follow.end", "Stop following") : Text("follow", "Follow"), Key.F, map.Followed.Toggle)
+        {
+            Place = WheelPlace.UpRight, Action = MapKeys.Follow, Problem = map.Followed.IsOn || map.Session.Selection.Objects.Length > 0 ? null : Text("follow.nothing", "Select what the view should go along with.")
+        };
     }
 
     private IEnumerable<WheelSlice> Follows(MapController map)
     {
-        yield return Follow(map, MapKeys.Move, WheelPlace.Up, Text("move", "Move"));
-        yield return Follow(map, MapKeys.Rotate, WheelPlace.UpRight, Text("turn", "Turn"));
-        yield return Follow(map, MapKeys.Scale, WheelPlace.Right, Text("resize", "Resize"));
+        yield return Follow(map, MapKeys.Move, Key.G) with { Place = WheelPlace.Up };
+        yield return Follow(map, MapKeys.Rotate, Key.R) with { Place = WheelPlace.UpRight };
+        yield return Follow(map, MapKeys.Scale, Key.S) with { Place = WheelPlace.Right };
     }
 
-    private static WheelSlice Follow(MapController map, string key, WheelPlace place, string title)
+    // The menu says what becomes round. Here there is only room for the word.
+    private WheelSlice Round(MapController map)
+    {
+        return Follow(map, MapKeys.Round, Key.O) with { Title = Text("round", "Round") };
+    }
+
+    private static WheelSlice Follow(MapController map, string key, Key letter)
     {
         var follow = map.Follows.All.First(follow => follow.Key == key);
-        return Slice(key, place, title, follow.Begin, follow.WhyNot());
+        return new WheelSlice(key, follow.Title, letter, follow.Begin) { Action = key, Problem = follow.WhyNot(), OtherWords = follow.OtherWords };
     }
 
     // Nothing in its place when no loaded module makes the shape.
-    private static WheelSlice? Shape(MapController map, string operation, WheelPlace place, string title)
+    private static WheelSlice? Shape(MapController map, string operation, string title, Key letter, WheelPlace? place = null)
     {
-        return map.Operations.All(known => known.Name != operation) ? null : Slice(operation, place, title, () => map.Actions.Draw(operation), map.WhyNotWork());
+        return map.Operations.All(known => known.Name != operation) ? null
+            : new WheelSlice(operation, title, letter, () => map.Actions.Draw(operation)) { Place = place, Problem = map.WhyNotWork() };
     }
 
-    private WheelSlice Material(MapController map, string? problem)
+    private IEnumerable<WheelSlice> Material(MapController map, string? problem)
     {
-        return Slice("material", WheelPlace.Down, Text("material", "Material"), map.MaterialMenu.Open, problem);
-    }
-
-    private static WheelSlice Slice(string id, WheelPlace place, string title, Action run, string? problem = null)
-    {
-        return new WheelSlice(id, place, title, run) { Problem = problem };
+        return map.MaterialMenu.Slices(WheelPlace.Down, map.Actions.SetMaterial, _ => false, problem);
     }
 
     // Also in a group. What is in a copy belongs to its prefab, and what has grown to its script.

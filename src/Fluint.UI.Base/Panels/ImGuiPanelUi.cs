@@ -458,7 +458,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         memory.Refocus = isEntered ? id : memory.Refocus;
         var io = ImGui.GetIO();
         return !IsEnabled ? SearchKey.None
-            : isEntered ? io.KeyCtrl || io.KeySuper ? SearchKey.CommandEnter : SearchKey.Enter
+            : isEntered ? io.KeyCtrl || io.KeySuper ? SearchKey.CommandEnter : io.KeyShift ? SearchKey.ShiftEnter : SearchKey.Enter
             : text != before ? SearchKey.Typed
             : !had ? SearchKey.None
             : ImGui.IsKeyPressed(ImGuiKey.UpArrow) ? SearchKey.Up
@@ -917,6 +917,18 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             var wide = ImGui.CalcTextSize(last).X * 0.8f;
             list.AddText(ImGui.GetFont(), small, new Vector2(MathF.Round(right - wide - 8), MathF.Round(middle - small / 2 - 1)), Color(ThemeColor.Muted, opacity), last);
             right -= wide + 16;
+        }
+
+        for (var i = (look?.Keys.Count ?? 0) - 1; i >= 0; i--)
+        {
+            var name = look!.Keys[i];
+            var small = ImGui.GetFontSize() * 0.78f;
+            var text = ImGui.CalcTextSize(name) * 0.78f;
+            var box = new Vector2(MathF.Round(Math.Max(text.X + 8, small + 5)), MathF.Round(small + 5));
+            var corner = new Vector2(MathF.Round(right - box.X - (i == look.Keys.Count - 1 ? 8 : 3)), MathF.Round(middle - box.Y / 2));
+            list.AddRectFilled(corner, corner + box, Color(ThemeColor.Pressed, opacity), Math.Min(theme[ThemeSize.FrameRounding].X, 3));
+            list.AddText(ImGui.GetFont(), small, corner + new Vector2(MathF.Round((box.X - text.X) / 2), 2), Color(ThemeColor.Muted, opacity), name);
+            right = corner.X - (i == 0 ? 8 : 0);
         }
 
         // There is nothing to fold away in a list to choose from, so it needs no room for arrows.
