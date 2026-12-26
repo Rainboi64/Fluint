@@ -6,18 +6,17 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.IO.Enumeration;
 using System.Linq;
 using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Runtime;
+using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.VirtualFileSystem.Base;
@@ -28,7 +27,8 @@ namespace Fluint.VirtualFileSystem.Base;
 /// </remarks>
 /// <param name="workspace">Knows the project folder.</param>
 /// <param name="packet">Only to ask for the folder with the source of modules, which exists when Fluint was started with <c>--hotswap</c>.</param>
-public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket packet) : IVirtualFileSystem, IDisposable
+/// <param name="background">Looks for changes by other programs.</param>
+public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket packet, IBackground background) : IVirtualFileSystem, IDisposable
 {
     // In milliseconds. Looking through a large project takes time, so the pause also grows with that.
     private const int Interval = 250;
@@ -57,7 +57,7 @@ public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket pack
 
     private readonly Lock _gate = new();
     private volatile bool _isDisposed;
-    private Task _look = Task.CompletedTask;
+    private IBackgroundWork? _look;
     private long _nextLook;
 
     // A clock and not zero, so that a version of this module that replaces another one never repeats its numbers.
@@ -271,7 +271,7 @@ public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket pack
         _isDisposed = true;
         lock (_gate)
         {
-            _look.Wait();
+            _look?.Wait(TimeSpan.MaxValue);
         }
     }
 
@@ -513,7 +513,7 @@ public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket pack
     // Changes by other programs
     // ---------------------------------------------------------------------------------------------------------
 
-    // Somebody has to ask: without a caller nothing runs. The look itself is on another thread, so that a frame never waits.
+    // Somebody has to ask: without a caller nothing runs. The look itself is beside the picture, so that a frame never waits.
     private void LookForChanges()
     {
         if (Environment.TickCount64 < Interlocked.Read(ref _nextLook) || !_gate.TryEnter())
@@ -523,9 +523,9 @@ public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket pack
 
         try
         {
-            if (_look.IsCompleted && !_isDisposed && Environment.TickCount64 >= Interlocked.Read(ref _nextLook))
+            if (_look is not { HasEnded: false } && !_isDisposed && Environment.TickCount64 >= Interlocked.Read(ref _nextLook))
             {
-                _look = Task.Run(Look);
+                _look = background.Start("Project", new Steps<object>(Look()).Next);
             }
         }
         finally
@@ -534,17 +534,25 @@ public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket pack
         }
     }
 
-    private void Look()
+    private IEnumerable<object?> Look()
     {
-        var clock = Stopwatch.StartNew();
-        long? sum = null;
-        try
+        // Only the time it works counts, and not that between two pieces.
+        var (worked, began) = (0L, Environment.TickCount64);
+        long? sum = 0;
+        var pace = new Pace();
+        using (var files = Files(Root()).GetEnumerator())
         {
-            sum = Sum(Root());
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // Something was moved away meanwhile. The next look will see it.
+            while (Next(files) is { } one)
+            {
+                sum += one;
+                if (pace.IsOver)
+                {
+                    worked += Environment.TickCount64 - began;
+                    yield return null;
+                    began = Environment.TickCount64;
+                    pace.Begin();
+                }
+            }
         }
 
         if (sum != null && sum != _seen)
@@ -553,18 +561,34 @@ public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket pack
             Interlocked.Increment(ref _revision);
         }
 
-        Interlocked.Exchange(ref _nextLook, Environment.TickCount64 + Math.Max(Interval, clock.ElapsedMilliseconds * PausePerLook));
+        worked += Environment.TickCount64 - began;
+        Interlocked.Exchange(ref _nextLook, Environment.TickCount64 + Math.Max(Interval, worked * PausePerLook));
+        yield return this;
+
+        // Null at the end, and also when something was moved away meanwhile. Then the next look will see it.
+        long? Next(IEnumerator<long> files)
+        {
+            try
+            {
+                return !_isDisposed && files.MoveNext() ? files.Current : null;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                sum = null;
+                return null;
+            }
+        }
     }
 
-    // Names, sizes and times of all files. A sum, because the order in which a disk lists them means nothing.
-    private long Sum(string root)
+    // A number for each file, from its name, size and time. They are added up, because the order in which a disk lists them means nothing.
+    private static IEnumerable<long> Files(string root)
     {
         if (!Directory.Exists(root))
         {
-            return 0;
+            return [];
         }
 
-        var files = new FileSystemEnumerable<long>(root,
+        return new FileSystemEnumerable<long>(root,
             static (ref FileSystemEntry entry) => entry.IsDirectory
                 ? HashCode.Combine(entry.ToFullPath())
                 : HashCode.Combine(entry.ToFullPath(), entry.Length, entry.LastWriteTimeUtc),
@@ -573,7 +597,6 @@ public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket pack
             ShouldIncludePredicate = IsPart,
             ShouldRecursePredicate = IsPart
         };
-        return files.TakeWhile(_ => !_isDisposed).Sum();
 
         static bool IsPart(ref FileSystemEntry entry)
         {

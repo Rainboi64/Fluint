@@ -41,6 +41,9 @@ public interface IPlayStage
     /// <summary>The number of an object of the level, or -1.</summary>
     int NumberOf(StableId id);
 
+    /// <summary>What an object is where things move: the object of the level that it is or belongs to, or by itself when a script has made it.</summary>
+    MotionId MotionOf(int number);
+
     /// <summary>The copies that something is in, from the outermost to the innermost.</summary>
     ImmutableArray<int> CopiesAround(int number);
 

@@ -43,6 +43,7 @@ var manager = new InstanceManager(new StartupManifest(args, "", ""),
         services.AddInstance(workspace);
         services.AddInstance<IApplicationStorage>(new PageStorage(new PageStates(Page.Recall("state"), text => Page.Keep("state", text))));
         services.AddInstance<IOutsideFiles>(new OutsideFiles());
+        services.AddInstance<IProjectShelf>(new Shelf(PageStore.Only));
         services.Prefer(typeof(IWindowProvider).FullName!, typeof(BrowserWindowProvider).FullName!);
         services.Prefer(typeof(IInputManager).FullName!, typeof(PageInput).FullName!);
         services.Prefer(typeof(IGestureManager).FullName!, typeof(PageGestures).FullName!);

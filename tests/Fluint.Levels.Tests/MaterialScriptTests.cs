@@ -240,7 +240,19 @@ public sealed class MaterialScriptTests : IDisposable
         Assert.True(Enumerable.Range(0, rough.Width).Select(x => Green(x, 100)).Distinct().Count() > 50);
         foreach (var format in new[] { "glb", "obj" })
         {
-            Assert.Contains(_host.Export.Export(level.Document, format).Warnings, warning => warning.Contains("4 x 4 m"));
+            var whole = _host.Export.Export(level.Document, format);
+            Assert.Contains(whole.Warnings, warning => warning.Contains("4 x 4 m"));
+
+            // Beside a window it is made in small pieces, and comes out the same to the last bit.
+            var (steps, count) = (_host.Export.Begin(level.Document.CopyToRead(), format), 0);
+            while (steps.Next())
+            {
+                count++;
+            }
+
+            Assert.True(count > 50, $"Only {count} pieces.");
+            Assert.Equal(whole.Files.Select(file => file.Name), steps.Result.Files.Select(file => file.Name));
+            Assert.All(whole.Files.Zip(steps.Result.Files), pair => Assert.True(pair.First.Content.AsSpan().SequenceEqual(pair.Second.Content), pair.First.Name));
         }
 
         int Green(int x, int y)

@@ -69,7 +69,7 @@ A small note stands at the part, in the first 3D view: one sentence, the reason,
 - **Leave it** makes the note quiet until something about that problem changes, or until the level is opened again.
 - There is one note at a time. "1 of 3" at the bottom goes to the next one.
 - Nothing comes up while somebody drags, draws, drives or works inside of a block, and nothing in a finished picture.
-- Wheels only count when a motor or keys turn them, they stand on the ground, and there are two of them or more. So a crane, an engine or a winch may stand still without a note.
+- Wheels only count when a motor turns them, they stand on the ground, and there are two of them or more. A motor with the speed 0 counts when there is a script on the machine, because the script drives it. So a crane, an engine or a winch may stand still without a note.
 
 ## What it is
 
@@ -201,25 +201,23 @@ A brake is friction in a hinge or a slider that changes while the machine runs: 
 
 ### Driving with keys
 
-A hinge or a slider can listen to keys while the level plays. Click **Keys** on the card of the joint, and it has a usual pair:
+What keys do is said in a [script](scripts.md#keys) on the machine, and nowhere else. `samples/machines/scripts` has three to copy or to use:
 
-| The joint | Keys |
+| Script | |
 |---|---|
-| A hinge that lies, or a slider that lies | W and S, with the speed of its motor and the same backwards |
-| A hinge that stands, or a motor that goes to a place | A and D, to 30° or to its place, and to the other side |
-| A slider that stands | Up and Down |
+| `cart.script` | the blue cart of `course.json`: W and S drive, A and D steer, Space brakes |
+| `crane.script` | the crane of `crane.json`: A and D turn it, W and S move the trolley, Up and Down are the hoist, Space opens the jaws |
+| `drive-with-keys.script` | any cart. Put it on what carries the cart and say in the settings what its joints are called, how fast it goes and how far it steers. You do not have to open it |
 
-The motor itself gets speed 0, so it holds still when nothing is held. "Other way" turns the keys around. In Details each key can be another one, and it can run the motor at a speed, let it go to a place, or brake the joint. Keys that are held together add up: W and S together hold still, and a key for more speed can be added to W.
+![The script of the cart: every step two axes of keys set the motors, Space brakes, and the camera follows](images/keys-cart-script.png)
 
-To drive, press Play and click the machine. **The keyboard then belongs to it**, and the view goes along behind it, see [going along](moving-around.md#going-along). A line at the top of the view says what is taken over, and with which keys. **Esc** gives the keys back, and Stop puts everything back. Menus and everything with Cmd or Ctrl work as always.
+To drive, press Play and click the machine. **The keyboard then belongs to it**, and the view goes along behind it, see [going along](moving-around.md#going-along). A line at the top of the view says what is taken over, and which keys its scripts listen to. **Esc** gives the keys back, and Stop puts everything back. Menus and everything with Cmd or Ctrl work as always.
 
-- One click takes the whole machine over: everything that joints hold together. Two machines on one floor are two.
-- A joint without a motor gets one without a limit as long as its key is held. For a cart give the motor a [strongest force](#a-motor-that-goes-to-a-place), or its wheels only spin.
-- Nothing is smoothed: a key is held or not. How gently it goes is a matter of the motor.
-- A script hears keys too, with the box [`is-key-held`](scripts.md).
+- One click takes the whole machine over: everything that joints hold together. All scripts on its parts and on the groups around them hear the keys. Two machines on one floor are two.
+- The script can be on anything, also on what has no joints or stands still. When somebody has given it a script that listens to keys, a click takes it over.
+- Give the motors the speed 0 in the level, so that they hold still when nobody drives. For a cart give them a [strongest force](#a-motor-that-goes-to-a-place) too, or its wheels only spin.
+- Joints are found by their names. A copy of a cart has joints with other names, so give the copy a script with settings, such as `drive-with-keys`.
 - What was held in which step is part of the run. The same keys in the same steps always give the same result, and `machine-run` to an earlier time presses them again.
-
-`course.json` in `samples/machines` has a blue cart to drive (W, S, A, D, and Space brakes) beside the one that drives itself. `crane.json` lifts crates: A and D turn it, W and S move the trolley, Up and Down the hook, and Space opens the grip.
 
 ### A cart that drives itself
 
@@ -281,9 +279,6 @@ Joints are made with `level-edit`. No window is needed.
     {"op": "set_motor", "joint": "crank", "lets_go": 40},
     {"op": "set_motor", "joint": "crank", "to": 30},
     {"op": "set_motor", "joint": "crank", "endless": true},
-    {"op": "set_key", "joints": ["crank"], "key": "W", "speed": 60},
-    {"op": "set_key", "joints": ["crank"], "key": "Space", "friction": 100},
-    {"op": "set_key", "joints": ["crank"], "key": "W", "remove": true},
     {"op": "set_joint", "joint": "crank", "friction": 2, "damping": 0.1},
     {"op": "set_joint", "joint": "crank", "stiffness": 0.5, "relaxed": 90},
     {"op": "create_joint", "kind": "cam", "part": "lifter", "on": "egg"}
@@ -310,9 +305,9 @@ A hinge with `on` but without `at` and `axis` goes where both parts have somethi
 | `machine-speed <joint> <speed>` | Write | another speed until Stop, without changing the level |
 | `machine-place <joint> <to>` | Write | lets the motor go to a place and hold it until Stop |
 | `machine-friction <joint> <friction>` | Write | another friction until Stop, as a brake does |
-| `machine-keys` | Read | which [keys](#driving-with-keys) move which joints, what is taken over, what is held, and what was pressed when |
-| `machine-take <object>` | Write | takes a machine over. Without an object it is given back |
-| `machine-press --keys W A --for 2 --after 1` | Write | holds keys at an exact time of the level. Several calls plan a whole drive, and then `machine-run` drives it. Without `--for` they are held until the next call |
+| `level-keys` | Read | which objects have scripts that listen to [keys](#driving-with-keys) and to which, what is taken over, what is held, and what was pressed when |
+| `level-take <object>` | Write | takes something over with the keyboard. Without an object it is given back |
+| `level-press --keys W A --for 2 --after 1` | Write | holds keys at an exact time of the level. Several calls plan a whole drive, and then `machine-run` drives it. Without `--for` they are held until the next call |
 | `map-follow <object>` | Write | lets the view of the person [go along](moving-around.md#going-along). Without an object it ends |
 
 `level-picture` shows the parts where they are now. `level-check` has the problems of joints too: gears that are too far apart for their teeth, joints with a missing part, and joints that hold each other so that nothing can turn, and parts without a weight in a machine that needs it. For cams: a part that never gets to its outline or is inside it at rest, that leaves the plane of the outline, or that nothing brings back. A part that rests on the round piece of its cam stands still for a while, and that is no problem. A joint that only stands at its turning point, such as a piston at the end of its way, is not one of them. An exact motor on that joint cannot start from there, and Play says so.

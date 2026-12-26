@@ -767,9 +767,9 @@ internal sealed class MachineRun
 
     private void Set(PlannedJoint joint, double? own, double? to, bool isSet)
     {
-        if (own != null && _motors.TryGetValue(joint, out var same) && same.Speed == own && same.To == to && same.IsSet == isSet && !same.HasLetGo && to != null)
+        if (own != null && _motors.TryGetValue(joint, out var same) && same.Speed == own && same.To == to && same.IsSet == isSet && !same.HasLetGo)
         {
-            return; // It is on its way, or there.
+            return; // It does that already.
         }
 
         _drives = null;

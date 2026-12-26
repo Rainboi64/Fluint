@@ -1,12 +1,11 @@
 //
-// MachineKeysCommands.cs
+// LevelKeysCommands.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Ecs;
@@ -14,11 +13,12 @@ using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Machines.Commands;
 
 /// <summary>What the commands for keys share.</summary>
-public abstract class KeysCommand<TArguments>(LevelWorkspace? workspace, IMachines? machines, ILevelRunner? runner, ILooseThings? loose, ILevelKeys? keys)
+public abstract class KeysCommand<TArguments>(LevelWorkspace? workspace, IMachines? machines, ILevelRunner? runner, ILooseThings? loose, ILevelKeys? keys, ILevelScripts? scripts)
     : MachineCommand<TArguments>(workspace, machines, runner, loose) where TArguments : class
 {
     protected ILevelKeys Keys => keys ?? throw new LevelEditException("not_loaded", $"This needs {nameof(ILevelKeys)}, which no loaded module provides.");
@@ -29,52 +29,23 @@ public abstract class KeysCommand<TArguments>(LevelWorkspace? workspace, IMachin
     protected CommandResult AnswerKeys()
     {
         var (level, motion) = (Level, Level.Motion);
-        var uses = motion.Taken is { } what ? Keys.KeysOf(level, what) : AllOf(level);
         var name = motion.Taken is { } taken ? NameOf(taken) : null;
-        var held = string.Join(" ", motion.KeysAfter(motion.Step).Keys.Select(KeyNames.Of));
+        var held = motion.KeysAfter(motion.Step).Select(KeyNames.Of).ToArray();
+        var hears = motion.Taken is { } what ? (scripts?.KeysOf(level, what) ?? []).Select(KeyNames.Of).ToArray() : [];
+        var listeners = scripts?.ListenersIn(level) ?? [];
         var data = new
         {
-            motion.Time, Taken = name, Held = motion.KeysAfter(motion.Step).Keys.Select(KeyNames.Of).ToArray(),
-            Keys = uses.Select(use => new { Key = KeyNames.Of(use.Key.Key), Joint = level.NameOf(use.Joint), use.Key.Does, use.Key.Value, Unit = UnitOf(use) }).ToArray(),
-            Pressed = motion.KeyMoments.Select(moment => new { moment.Step, Time = Math.Round(moment.Step * LevelMotion.TimeStep, 4), Taken = moment.What is { } own ? NameOf(own) : null, Keys = moment.Keys.Select(KeyNames.Of).ToArray() }).ToArray()
-        };
-        var list = string.Join("; ", uses.GroupBy(use => use.Key.Key).Select(group => $"{KeyNames.Of(group.Key)}: {string.Join(", ", group.Select(TextOf))}"));
-        var state = name == null ? "Nothing is taken over." : $"{name} is taken over.{(held.Length > 0 ? $" Held: {held}." : "")}";
-        return Answer(data, $"{state} {(list.Length > 0 ? $"Keys: {list}." : "No joint has keys; set_key in level-edit gives it some.")}");
-
-        string TextOf(KeyUse use)
-        {
-            var value = string.Create(CultureInfo.InvariantCulture, $"{use.Key.Value:0.###} {UnitOf(use)}");
-            return $"{level.NameOf(use.Joint)} {use.Key.Does switch { KeyDoes.Speed => "runs at", KeyDoes.Place => "goes to", _ => "is braked with" }} {value}";
-        }
-    }
-
-    private static string UnitOf(KeyUse use)
-    {
-        return (use.Key.Does, use.Kind) switch
-        {
-            (KeyDoes.Speed, JointKind.Hinge) => "rpm",
-            (KeyDoes.Speed, _) => "m/s",
-            (KeyDoes.Place, JointKind.Hinge) => "°",
-            (KeyDoes.Place, _) => "m",
-            (_, JointKind.Hinge) => "N·m",
-            _ => "N"
-        };
-    }
-
-    private static List<KeyUse> AllOf(LevelDocument level)
-    {
-        var all = new List<KeyUse>();
-        foreach (var row in level.Registry.View<JointKeys>())
-        {
-            var entity = row.Entity;
-            if (level.Registry.TryGet<Joint>(entity, out var joint))
+            motion.Time, Taken = name, Keys = hears, Held = held,
+            Listeners = listeners.Select(one => new { Object = one.Name, one.Script, Keys = one.Keys.Select(KeyNames.Of).ToArray() }).ToArray(),
+            Pressed = motion.KeyMoments.Select(moment => new
             {
-                all.AddRange(row.Item1.Items.Select(key => new KeyUse(entity, joint.Kind, key)));
-            }
-        }
-
-        return [.. all.OrderBy(use => level.IdOf(use.Joint))];
+                moment.Step, Time = Math.Round(moment.Step * LevelMotion.TimeStep, 4), Takes = moment.Take?.What is { } own ? NameOf(own) : null, GivesBack = moment.Take is { What: null },
+                Keys = moment.Keys.Select(KeyNames.Of).ToArray()
+            }).ToArray()
+        };
+        var state = name == null ? "Nothing is taken over." : $"{name} is taken over{(hears.Length > 0 ? $" and hears {string.Join(" ", hears)}" : ", but no script on it listens to keys")}.{(held.Length > 0 ? $" Held: {string.Join(" ", held)}." : "")}";
+        return Answer(data, $"{state} {(listeners.Count > 0 ? $"Listening: {string.Join("; ", listeners.Select(one => $"{one.Name} ({one.Script}): {string.Join(" ", one.Keys.Select(KeyNames.Of))}"))}."
+            : "No script listens to keys; the boxes key, key-axis and is-key-held do.")}");
     }
 
     private string NameOf(MotionId what)
@@ -99,8 +70,8 @@ public abstract class KeysCommand<TArguments>(LevelWorkspace? workspace, IMachin
     }
 }
 
-[Command("machine-keys", "Tells which keys move which joints, what is taken over with the keyboard, which keys are held, and what was pressed in this run and when. set_key in level-edit gives joints keys.", Access = CommandAccess.Read)]
-public sealed class MachineKeys(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, ILevelKeys? keys = null) : KeysCommand<NoArguments>(workspace, machines, runner, loose, keys)
+[Command("level-keys", "Tells which objects have scripts that listen to keys and to which, what is taken over with the keyboard, which keys are held, and what was pressed in this run and when.", Access = CommandAccess.Read)]
+public sealed class LevelKeysCommand(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, ILevelKeys? keys = null, ILevelScripts? scripts = null) : KeysCommand<NoArguments>(workspace, machines, runner, loose, keys, scripts)
 {
     protected override CommandResult Execute(NoArguments arguments)
     {
@@ -108,9 +79,9 @@ public sealed class MachineKeys(LevelWorkspace? workspace = null, IMachines? mac
     }
 }
 
-[Command("machine-take", "Takes an object over with the keyboard while the level runs, so that machine-press moves the joints of its machine that have keys, and scripts on it hear them. Without an object it is given back. " +
+[Command("level-take", "Takes an object over with the keyboard while the level runs, so that the scripts on it, on its groups and on the rest of its machine hear level-press. Without an object it is given back. " +
                          "One thing at a time: whoever drives something at the screen loses it. map-follow lets the view go along.", Access = CommandAccess.Write)]
-public sealed class MachineTake(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, ILevelKeys? keys = null) : KeysCommand<MachineTake.Arguments>(workspace, machines, runner, loose, keys)
+public sealed class LevelTakeCommand(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, ILevelKeys? keys = null, ILevelScripts? scripts = null) : KeysCommand<LevelTakeCommand.Arguments>(workspace, machines, runner, loose, keys, scripts)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -132,9 +103,9 @@ public sealed class MachineTake(LevelWorkspace? workspace = null, IMachines? mac
     }
 }
 
-[Command("machine-press", "Holds keys for some time on the level's own clock, for what machine-take has taken over. It plans them: time goes on with machine-play or machine-run, and several calls can plan a whole drive. " +
-                          "The same keys at the same times always give the same result. Without --for they are held until the next machine-press without --for, which forgets what was planned.", Access = CommandAccess.Write)]
-public sealed class MachinePress(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, ILevelKeys? keys = null) : KeysCommand<MachinePress.Arguments>(workspace, machines, runner, loose, keys)
+[Command("level-press", "Holds keys for some time on the level's own clock, for what level-take has taken over. It plans them: time goes on with machine-play or machine-run, and several calls can plan a whole drive. " +
+                          "The same keys at the same times always give the same result. Without --for they are held until the next level-press without --for, which forgets what was planned.", Access = CommandAccess.Write)]
+public sealed class LevelPressCommand(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, ILevelKeys? keys = null, ILevelScripts? scripts = null) : KeysCommand<LevelPressCommand.Arguments>(workspace, machines, runner, loose, keys, scripts)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -142,7 +113,7 @@ public sealed class MachinePress(LevelWorkspace? workspace = null, IMachines? ma
         var held = new List<Key>();
         foreach (var name in arguments.Keys ?? [])
         {
-            if (!KeyNames.TryParse(name, out var key) || !JointKey.IsFree(key))
+            if (!KeyNames.TryParse(name, out var key) || !ILevelKeys.IsFree(key))
             {
                 throw new LevelEditException("unknown_key", $"No level can have the key \"{name}\".", "For example W, Space, Up, 1 or Shift.");
             }
@@ -152,7 +123,7 @@ public sealed class MachinePress(LevelWorkspace? workspace = null, IMachines? ma
 
         if (Level.Motion.Taken == null)
         {
-            throw new LevelEditException("nothing_taken", "Nothing is taken over, so nobody would hear a key.", "machine-take names what.");
+            throw new LevelEditException("nothing_taken", "Nothing is taken over, so nobody would hear a key.", "level-take names what.");
         }
 
         if (arguments.For is { } seconds)
@@ -185,8 +156,8 @@ public sealed class MachinePress(LevelWorkspace? workspace = null, IMachines? ma
 }
 
 [Command("map-follow", "Lets a view of the person at the screen go along with an object while the level runs, from behind and around walls, or ends it. When the level stops, the view is where it was before. " +
-                       "The keyboard of the person stays with the editor; machine-take and machine-press drive.", Access = CommandAccess.Write)]
-public sealed class MapFollowCommand(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, ILevelKeys? keys = null) : KeysCommand<MapFollowCommand.Arguments>(workspace, machines, runner, loose, keys)
+                       "The keyboard of the person stays with the editor; level-take and level-press drive.", Access = CommandAccess.Write)]
+public sealed class MapFollowCommand(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, ILevelKeys? keys = null, ILevelScripts? scripts = null) : KeysCommand<MapFollowCommand.Arguments>(workspace, machines, runner, loose, keys, scripts)
 {
     protected override CommandResult Execute(Arguments arguments)
     {

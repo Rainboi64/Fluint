@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Fluint.Layer.Commands;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Layer.Finding;
 
@@ -45,6 +46,13 @@ public interface IFindSource : IModule
     /// </remarks>
     /// <returns>The same function as before while there is nothing new, so that nobody searches again for nothing.</returns>
     Func<FindRequest, IReadOnlyList<Found>> Look();
+
+    /// <summary>
+    ///     What the last <see cref="Look" /> began, for a source that first has to go through very much. Until it has ended, what that returned is
+    ///     not used, and <see cref="Look" /> is called again. Null when there is nothing to wait for.
+    /// </summary>
+    /// <remarks>So such work is done with <see cref="IBackground" />, and typing never stands still, also where there is only one thread.</remarks>
+    IBackgroundWork? Preparing => null;
 
     /// <summary>Does what choosing means here: shows the object, runs the command, opens the file.</summary>
     /// <remarks>Called on the main thread. What takes long goes on in the task.</remarks>

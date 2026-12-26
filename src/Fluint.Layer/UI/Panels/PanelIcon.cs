@@ -67,7 +67,7 @@ public sealed record RowLook(PanelIcon? Icon = null, ThemeColor IconColor = Them
         init;
     }
 
-    /// <summary>Behind the label and paler, for what tells two rows of the same name apart. It is the first to be cut off.</summary>
+    /// <summary>Behind the label and paler, for what tells two rows of the same name apart. It is the first to be cut off. On a tile it is over the picture.</summary>
     public string? Note
     {
         get;
@@ -127,6 +127,13 @@ public sealed record PanelMenuItem(string Id, string Label, string Keys = "", bo
         get;
         init;
     }
+
+    /// <summary>Other words that the search of a long menu finds it with, with spaces between them.</summary>
+    public string Words
+    {
+        get;
+        init;
+    } = "";
 
     /// <summary>Whether it has a mark, because it is what is chosen now.</summary>
     public bool IsChosen

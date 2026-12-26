@@ -1,0 +1,19 @@
+{"fluint_script":1,"about":"You drive this cart. Click it while the level plays: W and S drive, A and D steer, Space brakes. It is on what carries the cart, and moves the joints of the cart by their names."}
+{"name":"angle","box":"times","set":{"b":26},"from":{"a":"left or right"},"at":[500,190]}
+{"name":"brake left","box":"set-joint-friction","set":{"joint":"my front-axle-left","friction":300},"then":"brake right","at":[210,370]}
+{"name":"brake right","box":"set-joint-friction","set":{"joint":"my front-axle-right","friction":300},"at":[410,370]}
+{"name":"camera","box":"follow-with-camera","set":{"distance":6,"height":2},"at":[780,370]}
+{"name":"free left","box":"set-joint-friction","set":{"joint":"my front-axle-left","friction":0},"then":"free right","at":[210,490]}
+{"name":"free right","box":"set-joint-friction","set":{"joint":"my front-axle-right","friction":0},"at":[410,490]}
+{"name":"gas","box":"key-axis","set":{"back":"S","forward":"W"},"at":[0,140]}
+{"name":"left motor","box":"set-motor-speed","set":{"joint":"my rear-axle-left"},"from":{"speed":"turns"},"then":"right motor","at":[310,40]}
+{"name":"left or right","box":"key-axis","set":{"back":"D","forward":"A"},"at":[330,190]}
+{"name":"right motor","box":"set-motor-speed","set":{"joint":"my rear-axle-right"},"from":{"speed":"turns"},"then":"steer","at":[530,40]}
+{"name":"space","box":"key","set":{"key":"Space"},"then":{"goes_down":"brake left","goes_up":"free left"},"at":[0,370]}
+{"name":"steer","box":"set-motor-place","set":{"joint":"my steering"},"from":{"place":"angle"},"at":[750,40]}
+{"name":"step","box":"every-step","then":"left motor","at":[0,40]}
+{"name":"taken","box":"taken-over","then":"camera","at":[660,370]}
+{"name":"turns","box":"times","set":{"b":-170},"from":{"a":"gas"},"at":[160,140]}
+{"comment":"brake","text":"Brake while Space is held","at":[-20,330],"size":[630,270]}
+{"comment":"drive","text":"Drive and steer","at":[-20,0],"size":[970,290]}
+{"comment":"view","text":"The camera, when you get in","at":[640,330],"size":[310,190]}

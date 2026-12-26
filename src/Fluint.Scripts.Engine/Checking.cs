@@ -11,7 +11,9 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
@@ -818,7 +820,18 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
         if ((json ?? input.Default) is { } text)
         {
-            return Typed(box.Label, $"The input \"{input.Name}\"", type, text, input.Min, input.Max) is { } value ? state with { Typed = value } : null;
+            if (Typed(box.Label, $"The input \"{input.Name}\"", type, text, input.Min, input.Max) is not { } value)
+            {
+                return null;
+            }
+
+            if (input.IsKey && !(KeyNames.TryParse(value as string, out var key) && ILevelKeys.IsFree(key)))
+            {
+                Say(box.Label, $"No level can have the key \"{value}\".", "For example W, Space, Up or 1.");
+                return null;
+            }
+
+            return state with { Typed = value };
         }
 
         if (input.IsNeeded)
@@ -1032,7 +1045,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
     private static ImmutableArray<CheckedInput> InputsOf(BoxState box, Dictionary<BoxState, int> index)
     {
-        return [.. box.Values.Select(value => new CheckedInput(value.Input.Name, ToValue(value, index), value.Input.IsLazy) { Min = value.Input.Min, Max = value.Input.Max })];
+        return [.. box.Values.Select(value => new CheckedInput(value.Input.Name, ToValue(value, index), value.Input.IsLazy) { Min = value.Input.Min, Max = value.Input.Max, IsKey = value.Input.IsKey })];
     }
 
     private static CheckedValue ToValue(InputState value, Dictionary<BoxState, int> index)
@@ -1059,7 +1072,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         var needs = InputsOf(box, states);
         return new CheckedEvent(box.Box.Name, mark.Each, box.Method.Method, box.Method.Gives, body)
         {
-            Grows = [.. mark.Grows], Repeats = mark.Repeats, When = mark.When, On = mark.On, Needs = needs,
+            Grows = [.. mark.Grows], Repeats = mark.Repeats, When = mark.When, On = mark.On, Needs = needs, Way = box.Method.Way,
             Near = mark.Near.Length > 0 && needs.FirstOrDefault(input => input.Name == mark.Near)?.Value is CheckedValue.AllCells near ? near.Variable : -1
         };
     }

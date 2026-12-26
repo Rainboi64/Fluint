@@ -9,16 +9,18 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Editor.Map.Panels;
 
-/// <summary>Small versions of the pictures in a project. Files are read on other threads, so a frame only gets what is ready.</summary>
+/// <summary>Small versions of the pictures in a project. Files are read beside the picture, so a frame only gets what is ready.</summary>
 /// <remarks>For the main thread. Only what is asked for in a frame is read, so a folder with thousands of pictures costs what is seen of it.</remarks>
-internal sealed class Thumbnails(IImageReader? reader) : IDisposable
+/// <param name="reader">Null when only pixels are shown that are there already. The same goes for the next one.</param>
+/// <param name="background">Reads the files.</param>
+internal sealed class Thumbnails(IImageReader? reader = null, IBackground? background = null) : IDisposable
 {
     /// <summary>The longer side of a small version, in pixels. Twice as much as a tile shows, for a sharp display.</summary>
     public const int Side = 128;
@@ -34,7 +36,7 @@ internal sealed class Thumbnails(IImageReader? reader) : IDisposable
     private readonly ConcurrentQueue<(string Path, DateTime Changed, ImagePixels? Pixels)> _done = new();
     // By the path of a file, or by pixels that somebody else has read.
     private readonly Dictionary<object, Entry> _known = [];
-    private readonly List<Task> _reading = [];
+    private readonly List<IBackgroundWork> _reading = [];
     private long _frame;
     private IGraphicsFactory? _graphics;
     private volatile bool _isDisposed;
@@ -44,7 +46,7 @@ internal sealed class Thumbnails(IImageReader? reader) : IDisposable
     {
         _frame++;
         _graphics = graphics;
-        _reading.RemoveAll(task => task.IsCompleted);
+        _reading.RemoveAll(work => work.HasEnded);
         for (var i = 0; i < Readers && _done.TryDequeue(out var done); i++)
         {
             if (!_known.TryGetValue(done.Path, out var entry))
@@ -76,7 +78,7 @@ internal sealed class Thumbnails(IImageReader? reader) : IDisposable
     /// <summary>The small version of a file, or null as long as there is none.</summary>
     public TextureView? Of(FileEntry file, IVirtualFileSystem project)
     {
-        if (reader?.CanRead(file.Name) != true || file.Size > LargestFile)
+        if (reader?.CanRead(file.Name) != true || background == null || file.Size > LargestFile)
         {
             return null;
         }
@@ -91,7 +93,11 @@ internal sealed class Thumbnails(IImageReader? reader) : IDisposable
         if (entry.Changed != file.Changed && !entry.IsReading && _reading.Count < Readers)
         {
             (entry.Changed, entry.IsReading) = (file.Changed, true);
-            _reading.Add(Task.Run(() => Read(project, file)));
+            _reading.Add(background.Start("Small picture", () =>
+            {
+                Read(project, file);
+                return false;
+            }));
         }
 
         return entry.Texture?.View;
@@ -118,7 +124,7 @@ internal sealed class Thumbnails(IImageReader? reader) : IDisposable
     {
         // What is read runs code of this module, which can only be unloaded once it has ended.
         _isDisposed = true;
-        Task.WaitAll([.. _reading]);
+        _reading.ForEach(work => work.Wait(TimeSpan.MaxValue));
         foreach (var entry in _known.Values)
         {
             entry.Texture?.Dispose();

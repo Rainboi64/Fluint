@@ -29,7 +29,7 @@ public sealed class LevelKeys(ILevelRunner runner) : ILevelKeys
 
         if (document.Motion.Taken != what)
         {
-            document.Motion.Press(what, []);
+            document.Motion.Take(what);
         }
 
         return true;
@@ -40,16 +40,16 @@ public sealed class LevelKeys(ILevelRunner runner) : ILevelKeys
         ArgumentNullException.ThrowIfNull(document);
         if (document.Motion.Taken != null)
         {
-            document.Motion.Press(null, []);
+            document.Motion.Take(null);
         }
     }
 
     public void Press(LevelDocument document, IReadOnlyCollection<Key> keys)
     {
         ArgumentNullException.ThrowIfNull(document);
-        if (document.Motion.Taken is { } what)
+        if (document.Motion.Taken != null)
         {
-            document.Motion.Press(what, Sorted(keys));
+            document.Motion.Press(Sorted(keys));
         }
     }
 
@@ -57,9 +57,9 @@ public sealed class LevelKeys(ILevelRunner runner) : ILevelKeys
     {
         ArgumentNullException.ThrowIfNull(document);
         var motion = document.Motion;
-        if (motion.Taken is not { } what)
+        if (motion.Taken == null)
         {
-            throw new LevelEditException("nothing_taken", "Nothing is taken over, so nobody would hear a key.", "Name an object that has keys.");
+            throw new LevelEditException("nothing_taken", "Nothing is taken over, so nobody would hear a key.", "Name an object with a script that listens to keys.");
         }
 
         if (!(after >= 0 && seconds > 0 && after + seconds <= 1e6))
@@ -72,22 +72,16 @@ public sealed class LevelKeys(ILevelRunner runner) : ILevelKeys
         // What was held at both ends stays as it was. In between these keys come on top.
         var last = motion.KeysAfter(to);
         var between = motion.KeyMoments.Where(moment => moment.Step > from && moment.Step < to).ToList();
-        foreach (var moment in between.Prepend(motion.KeysAfter(from) with { Step = from }))
+        foreach (var moment in between.Prepend(new KeyMoment(from, null, motion.KeysAfter(from))))
         {
-            motion.Plan(moment with { What = moment.What ?? what, Keys = Sorted(moment.Keys.Concat(keys)) });
+            motion.Plan(moment with { Keys = Sorted(moment.Keys.Concat(keys)) });
         }
 
-        motion.Plan(last with { Step = to, What = last.What ?? what });
-    }
-
-    public IReadOnlyList<KeyUse> KeysOf(LevelDocument document, MotionId what)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        return [.. HeldKeys.Uses(document, HeldKeys.MembersOf(document, what))];
+        motion.Plan(new KeyMoment(to, null, last));
     }
 
     private static ImmutableArray<Key> Sorted(IEnumerable<Key> keys)
     {
-        return [.. keys.Where(JointKey.IsFree).Distinct().Order()];
+        return [.. keys.Where(ILevelKeys.IsFree).Distinct().Order()];
     }
 }

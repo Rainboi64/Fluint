@@ -10,6 +10,7 @@ using System.Text;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Runtime;
+using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 using Xunit;
 
@@ -347,8 +348,8 @@ public sealed class VirtualFileSystemTests : IDisposable
             var target = ((SingletonSlot)Project.GetType().GetField("_slot", inside)!.GetValue(Project)!).Enter();
             var (project, type) = (target.Instance, target.Instance.GetType());
             target.Exit();
-            Assert.True(((Task)type.GetField("_look", inside)!.GetValue(project)!).Wait(Patient.Limit));
-            type.GetMethod("Look", inside)!.Invoke(project, null);
+            Assert.True(((IBackgroundWork?)type.GetField("_look", inside)!.GetValue(project))?.Wait(Patient.Limit) != false);
+            new Steps<object>((IEnumerable<object?>)type.GetMethod("Look", inside)!.Invoke(project, null)!).ToEnd();
             return Project.Revision;
         }
     }

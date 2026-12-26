@@ -48,6 +48,14 @@ public sealed class CourseTests(ITestOutputHelper output) : IDisposable
         _host.Do(string.Create(CultureInfo.InvariantCulture, $$"""{"op":"set_script","objects":["bed"],"script":"drive","set":{"Hurry":{{hurry}} } }"""));
     }
 
+    // Both carts have scripts that drive them, and both are free to go.
+    [Fact]
+    public void NothingIsWrongWithIt()
+    {
+        Open(1, false);
+        Assert.Empty(_host.Packet.GetSingleton<IMachines>().Inspect(Level).Problems);
+    }
+
     private MovingPart Bed => Level.Motion.PartOf(Assert.Single(Level.FindByName("bed")))!;
 
     // How far it is from the middle of the way, which is two straights and two half circles.

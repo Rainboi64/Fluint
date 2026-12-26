@@ -8,16 +8,16 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
-using System.Threading.Tasks;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
+using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Editor.Map.Panels;
 
-/// <summary>What the Files panel shows, looked up on another thread. Nothing in it changes.</summary>
+/// <summary>What the Files panel shows, looked up beside the picture. Nothing in it changes.</summary>
 /// <param name="For">What it is the answer to.</param>
 /// <param name="Folder">The folder that is shown. Another one than was asked for when that is gone.</param>
 /// <param name="Files">What is in the folder, or what was found.</param>
@@ -52,13 +52,13 @@ internal enum FileKind
 }
 
 /// <summary>Keeps a <see cref="FilesView" /> up to date without a frame waiting for a disk. For the main thread.</summary>
-internal sealed class FilesLookup(IVirtualFileSystem project) : IDisposable
+internal sealed class FilesLookup(IVirtualFileSystem project, IBackground background) : IDisposable
 {
     // More than anybody looks through.
     private const int MostFound = 2000;
 
     private readonly CancellationTokenSource _end = new();
-    private Task<FilesView>? _look;
+    private (Steps<FilesView> Steps, IBackgroundWork Work)? _look;
 
     public FilesView Current
     {
@@ -80,65 +80,114 @@ internal sealed class FilesLookup(IVirtualFileSystem project) : IDisposable
         var question = new FilesQuestion(project.Revision, folder, search, kind);
         for (var i = 0; i < 2; i++)
         {
-            if (_look != null && (wait || _look.IsCompleted))
+            if (wait || _look is { Work.HasEnded: true })
             {
-                (Current, _look, isNew) = (_look.GetAwaiter().GetResult(), null, true);
+                isNew |= Take();
             }
 
             if (_look == null && Current.For != question)
             {
-                _look = Task.Run(() => Look(question));
+                var steps = new Steps<FilesView>(Look(question));
+                _look = (steps, background.Start("Files", steps.Next));
             }
         }
 
-        if (wait && _look != null)
+        return (wait && Take()) || isNew;
+    }
+
+    // Waits for it when it is not there yet.
+    private bool Take()
+    {
+        if (_look is not { } look)
         {
-            (Current, _look, isNew) = (_look.GetAwaiter().GetResult(), null, true);
+            return false;
         }
 
-        return isNew;
+        look.Work.Wait(TimeSpan.MaxValue);
+        (Current, _look) = (look.Steps.Result, null);
+        return true;
     }
 
     public void Dispose()
     {
         // It runs code of this module, which can only be unloaded once it has ended.
         _end.Cancel();
-        _look?.Wait();
+        _look?.Work.Wait(TimeSpan.MaxValue);
         _end.Dispose();
     }
 
     // Never throws: the answer may also be that it did not work.
-    private FilesView Look(FilesQuestion question)
+    private IEnumerable<FilesView?> Look(FilesQuestion question)
     {
-        try
+        var isSearch = question.IsEverywhere;
+        var (folder, files) = (question.Folder, new List<FileEntry>());
+        var pace = new Pace();
+        using var found = (isSearch ? Everything("", question) : InFolder()).GetEnumerator();
+        while (files.Count <= MostFound || !isSearch)
         {
-            var folder = question.Folder;
+            var isMore = false;
+            var problem = Trying(() => isMore = found.MoveNext());
+
+            if (problem != null)
+            {
+                yield return new FilesView(question, question.Folder, [], Problem: problem);
+                yield break;
+            }
+
+            if (!isMore)
+            {
+                break;
+            }
+
+            if (found.Current is { } file)
+            {
+                files.Add(file);
+            }
+
+            if (pace.IsOver)
+            {
+                yield return null;
+                pace.Begin();
+            }
+        }
+
+        var inTrash = 0;
+        var trouble = Trying(() => inTrash = project.CountTrash());
+        yield return trouble != null ? new FilesView(question, question.Folder, [], Problem: trouble) : new FilesView(question, folder,
+            [.. files.Take(isSearch ? MostFound : int.MaxValue).OrderBy(file => file.IsFolder ? 0 : 1).ThenBy(file => isSearch ? FilePaths.KindOf(file.Name) ?? FileKind.Folders : 0)], isSearch && files.Count > MostFound, inTrash);
+
+        // With "yield" there can be no "catch" around it.
+        static string? Trying(Action action)
+        {
+            try
+            {
+                action();
+                return null;
+            }
+            catch (Exception exception)
+            {
+                return exception.Message;
+            }
+        }
+
+        IEnumerable<FileEntry> InFolder()
+        {
             while (folder != "" && project.Find(folder) is not { IsFolder: true })
             {
                 folder = FilePaths.FolderOf(folder);
             }
 
-            var isSearch = question.IsEverywhere;
-            var files = isSearch ? Found("", question).Take(MostFound + 1).ToList() : project.List(folder);
-            return new FilesView(question, folder,
-                [.. files.Take(isSearch ? MostFound : int.MaxValue).OrderBy(file => file.IsFolder ? 0 : 1).ThenBy(file => isSearch ? FilePaths.KindOf(file.Name) ?? FileKind.Folders : 0)], isSearch && files.Count > MostFound, project.CountTrash());
-        }
-        catch (Exception exception)
-        {
-            return new FilesView(question, question.Folder, [], Problem: exception.Message);
+            return project.List(folder);
         }
     }
 
-    private IEnumerable<FileEntry> Found(string folder, FilesQuestion question)
+    // Null for what was looked at and is not wanted, so that looking through many files can pause.
+    private IEnumerable<FileEntry?> Everything(string folder, FilesQuestion question)
     {
         foreach (var entry in _end.IsCancellationRequested ? [] : project.List(folder))
         {
-            if (entry.Name.Contains(question.Search, StringComparison.OrdinalIgnoreCase) && IsWanted(entry))
-            {
-                yield return entry;
-            }
-
-            foreach (var below in entry.IsFolder ? Found(entry.Path, question) : [])
+            yield return entry.Name.Contains(question.Search, StringComparison.OrdinalIgnoreCase) && IsWanted(entry) ? entry : null;
+            foreach (var below in entry.IsFolder ? Everything(entry.Path, question) : [])
             {
                 yield return below;
             }

@@ -19,6 +19,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Modularity;
 using Fluint.Layer.Storage;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Commander;
 
@@ -113,9 +114,23 @@ public sealed class Finder : IFinder, IModuleUser, IDisposable
         // What changed since the last look counts too, because whoever calls this does not come back in the next frame.
         _lookedAt = 0;
         var results = Find(words);
-        for (var i = 0; i < 20 && _holds == 0 && (!results.IsDone || _searches.Values.Any(search => search.Running != null)); i++)
+        for (var i = 0; i < 20 && _holds == 0; i++)
         {
-            Task.WaitAny([.. _searches.Values.Select(search => (Task?)search.Running).OfType<Task>().Append(Task.Delay(50))]);
+            if (_sources.Value.Select(PreparingOf).FirstOrDefault(work => work != null) is { } preparing)
+            {
+                // Then the source is asked once more.
+                HasEnded(preparing, TimeSpan.FromMilliseconds(50));
+                _lookedAt = 0;
+            }
+            else if (!results.IsDone || _searches.Values.Any(search => search.Running != null))
+            {
+                Task.WaitAny([.. _searches.Values.Select(search => (Task?)search.Running).OfType<Task>().Append(Task.Delay(50))]);
+            }
+            else
+            {
+                break;
+            }
+
             results = Find(words);
         }
 
@@ -178,7 +193,7 @@ public sealed class Finder : IFinder, IModuleUser, IDisposable
         var running = _searches.Values.Select(search => (Task?)search.Running).OfType<Task>().Concat(_choosing).ToArray();
         try
         {
-            if (!Task.WaitAll(running, patience))
+            if (!_sources.Value.All(source => PreparingOf(source) is not { } work || HasEnded(work, patience)) || !Task.WaitAll(running, patience))
             {
                 hold.Dispose();
                 throw new ModuleException("Something that was chosen or searched for in the Commander is still running and does not stop.");
@@ -249,6 +264,10 @@ public sealed class Finder : IFinder, IModuleUser, IDisposable
         try
         {
             look = source.Look();
+            if (source.Preparing is { HasEnded: false })
+            {
+                return hasChanged;
+            }
         }
         catch (Exception exception)
         {
@@ -364,6 +383,31 @@ public sealed class Finder : IFinder, IModuleUser, IDisposable
         catch (Exception)
         {
             return source.GetType().FullName!;
+        }
+    }
+
+    private static IBackgroundWork? PreparingOf(IFindSource source)
+    {
+        try
+        {
+            return source.Preparing is { HasEnded: false } work ? work : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    // With a problem it has ended too. The source says so when it is asked the next time.
+    private static bool HasEnded(IBackgroundWork work, TimeSpan patience)
+    {
+        try
+        {
+            return work.Wait(patience);
+        }
+        catch (Exception)
+        {
+            return true;
         }
     }
 

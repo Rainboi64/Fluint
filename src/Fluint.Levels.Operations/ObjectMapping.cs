@@ -139,11 +139,6 @@ internal static class ObjectMapping
                 context.Set(entity, new MotorPlace(goal.To * factor));
             }
 
-            if (registry.TryGet<JointKeys>(entity, out var keys))
-            {
-                context.Set(entity, new JointKeys([.. keys.Items.Select(key => key.Does == KeyDoes.Place ? key with { Value = key.Value * factor } : key)]));
-            }
-
             if (registry.TryGet<JointSpring>(entity, out var spring))
             {
                 context.Set(entity, spring with { Relaxed = spring.Relaxed * factor });

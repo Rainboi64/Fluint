@@ -13,13 +13,15 @@ using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Machines.Engine;
 
 /// <summary>Finds what stands on wheels that a motor turns but is not marked as loose, so that the wheels only spin and it goes nowhere.</summary>
 /// <remarks>
 ///     Cranes, engines, winches and pendulums stand still on purpose and must not be found. So it looks for what turns about its own middle, reaches lower than what it is on and
-///     touches the ground there: two of them at the same height with a motor or keys, or one that somebody has marked as loose.
+///     touches the ground there: two of them at the same height that a motor turns, or one that somebody has marked as loose. A motor that stands still counts when the machine has a
+///     script, because that is how a machine waits for somebody who drives it.
 /// </remarks>
 internal static class StandCheck
 {
@@ -32,7 +34,7 @@ internal static class StandCheck
         var hinges = plan.Joints.Where(joint => joint is { Used.On.Index: < 0, Joint: { Kind: JointKind.Hinge, On.IsNone: false } } && Math.Abs(AxisOf(joint).Y) < 0.2);
         foreach (var group in hinges.GroupBy(joint => joint.Joint.On))
         {
-            if (!group.Any(IsDriven) && !group.Any(IsMarked) || !document.Registry.TryGetEntity(group.Key, out var stands) || BoundsOf(document, document.AllMembersOf(stands).Prepend(stands).Where(entity => !moving.Contains(entity))) is not { } own)
+            if (!group.Any(HasMotor) && !group.Any(IsMarked) || !document.Registry.TryGetEntity(group.Key, out var stands) || BoundsOf(document, document.AllMembersOf(stands).Prepend(stands).Where(entity => !moving.Contains(entity))) is not { } own)
             {
                 continue;
             }
@@ -56,6 +58,7 @@ internal static class StandCheck
             wheels.RemoveAll(wheel => wheel.Bounds.Min.Y > lowest + SameHeight);
             // The question about the ground goes through the whole level, so it comes last.
             var body = document.AllMembersOf(stands).Prepend(stands).ToHashSet();
+            var hasScript = new Lazy<bool>(() => MachineMembers.Of(document, stands).All(document).Any(entity => document.Registry.TryGet<ObjectScripts>(entity, out var scripts) && !scripts.Items.IsEmpty));
             if (wheels.Any(wheel => (wheels.Count > 1 && IsDriven(wheel.Joint) || IsMarked(wheel.Joint)) && TouchesGround(wheel.Bounds)))
             {
                 var name = document.NameOf(stands);
@@ -63,6 +66,11 @@ internal static class StandCheck
                 {
                     Part = group.Key, Short = Says.That("stands_still", "The wheels turn, but {0} cannot drive.", LocalText.Called(name)), Reason = Says.That("stands_still.why", "It is held where you drew it.")
                 };
+            }
+
+            bool IsDriven(PlannedJoint wheel)
+            {
+                return MotorsOf(wheel).Any(speed => speed != 0 || hasScript.Value);
             }
 
             bool TouchesGround(LevelBounds wheel)
@@ -79,10 +87,15 @@ internal static class StandCheck
             return document.Registry.TryGetEntity(joint.Joint.Part, out var part) && document.Registry.Has<Loose>(part);
         }
 
-        // By its own motor, or through gears and cables by that of another one. Keys move a joint without a motor too.
-        bool IsDriven(PlannedJoint wheel)
+        // Its own one, or through gears and cables that of another joint.
+        bool HasMotor(PlannedJoint wheel)
         {
-            return plan.Joints.Exists(joint => joint.Mechanism != null && joint.Mechanism == wheel.Mechanism && (joint.Motor is { } speed && speed != 0 || document.Registry.Has<JointKeys>(joint.Entity)));
+            return MotorsOf(wheel).Any();
+        }
+
+        IEnumerable<double> MotorsOf(PlannedJoint wheel)
+        {
+            return plan.Joints.Where(joint => joint.Mechanism != null && joint.Mechanism == wheel.Mechanism).Select(joint => joint.Motor).OfType<double>();
         }
     }
 

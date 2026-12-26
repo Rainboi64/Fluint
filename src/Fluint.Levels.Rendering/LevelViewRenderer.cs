@@ -11,6 +11,7 @@ using System.Linq;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Levels.Rendering;
 
@@ -33,6 +34,12 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
     {
         ArgumentNullException.ThrowIfNull(image);
         return PngWriter.Write(image.Width, image.Height, image.Pixels);
+    }
+
+    public Steps<byte[]> BeginPng(LevelImage image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        return PngWriter.Begin(image.Width, image.Height, image.Pixels);
     }
 
     public LevelImage Render(LevelDocument document, LevelViewOptions options)

@@ -27,6 +27,18 @@ public sealed record ScriptSignal(string Kind)
     /// <summary>The brush is held at a place.</summary>
     public const string Held = "held";
 
+    /// <summary>A key goes down or up, for a script on what is taken over. <see cref="Text" /> is its name, and <see cref="Number" /> is 1 when it goes down and 0 when it goes up.</summary>
+    public const string Key = "key";
+
+    /// <summary>Somebody takes over what the script is on.</summary>
+    public const string TakenOver = "taken-over";
+
+    /// <summary>It is given back.</summary>
+    public const string GivenBack = "given-back";
+
+    /// <summary>One step of the clock of the level. Only those that wait for it get it.</summary>
+    public const string Step = "step";
+
     /// <summary>For whom, or none for everybody. An object, or a copy, and then all scripts in it get it.</summary>
     public ScriptBlock To
     {

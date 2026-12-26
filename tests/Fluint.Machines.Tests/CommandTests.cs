@@ -45,22 +45,20 @@ public class CommandTests
     }
 
     [Fact]
-    public void AnAgentTakesAMachineOverAndPressesItsKeys()
+    public void AnAgentTakesAMachineOverAndPressesKeys()
     {
         using var host = Built();
-        Assert.Contains("No joint has keys", Ask(host, "machine-keys").Message);
-        Ask(host, "level-edit", new { operations = JsonSerializer.Deserialize<JsonElement>("""[{"op": "set_motor", "joint": "turn", "speed": 0}, {"op": "set_key", "joints": ["turn"], "key": "W", "speed": 60}]""") });
-        Assert.Contains("W: turn runs at 60 rpm", Ask(host, "machine-keys").Message);
-        Assert.Contains("nothing_taken", Ask(host, "machine-press", new { keys = new[] { "W" }, @for = 1 }, false).Data!.ToString());
-        Assert.Contains("arm is taken over", Ask(host, "machine-take", new { @object = "arm" }).Message);
-        Assert.Contains("unknown_key", Ask(host, "machine-press", new { keys = new[] { "Esc" } }, false).Data!.ToString());
-        Ask(host, "machine-press", new { keys = new[] { "W" }, @for = 1, after = 0.5 });
+        Assert.Contains("No script listens to keys", Ask(host, "level-keys").Message);
+        Assert.Contains("nothing_taken", Ask(host, "level-press", new { keys = new[] { "W" }, @for = 1 }, false).Data!.ToString());
+        Assert.Contains("arm is taken over", Ask(host, "level-take", new { @object = "arm" }).Message);
+        Assert.Contains("unknown_key", Ask(host, "level-press", new { keys = new[] { "Esc" } }, false).Data!.ToString());
+        Ask(host, "level-press", new { keys = new[] { "W" }, @for = 1, after = 0.5 });
         Ask(host, "machine-run", new { to = 3 });
-        Assert.Equal(360, host.Machines.Read(host.Level, host.Id("turn")).Value!.Value, 6);
-        Ask(host, "machine-press", new { keys = new[] { "w" } });
-        Assert.Contains("Held: W", Ask(host, "machine-keys").Message);
-        Assert.Contains("Nothing is taken over", Ask(host, "machine-take").Message);
-        Assert.Contains("unknown_object", Ask(host, "machine-take", new { @object = "nobody" }, false).Data!.ToString());
+        Assert.Equal([(60L, "W"), (180L, "")], host.Level.Motion.KeyMoments.Where(moment => moment.Take == null).Select(moment => (moment.Step, string.Join(" ", moment.Keys))));
+        Ask(host, "level-press", new { keys = new[] { "w" } });
+        Assert.Contains("Held: W", Ask(host, "level-keys").Message);
+        Assert.Contains("Nothing is taken over", Ask(host, "level-take").Message);
+        Assert.Contains("unknown_object", Ask(host, "level-take", new { @object = "nobody" }, false).Data!.ToString());
         Assert.Contains("no_map_editor", Ask(host, "map-follow", new { @object = "arm" }, false).Data!.ToString());
         host.Workspace.Map.IsOpen = true;
         Assert.Contains("goes along with arm", Ask(host, "map-follow", new { @object = "arm" }).Message);
