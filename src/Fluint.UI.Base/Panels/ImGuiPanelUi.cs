@@ -943,7 +943,9 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         }
 
         var font = ImGui.GetFontSize() * RowText;
-        var place = new Vector2(MathF.Round(left), MathF.Round(middle - font / 2 - 1));
+        // Beside a picture there is room for two lines, and little for a long one.
+        var isBelow = look is { IsRoomy: true, HasPicture: true, Note.Length: > 0 };
+        var place = new Vector2(MathF.Round(left), MathF.Round(middle - (isBelow ? font : font / 2) - 1));
         var isMarked = look?.Marked.Count > 0;
         // With marked letters the others stay in the usual colour, or the marks would not be seen in the chosen row.
         list.AddText(ImGui.GetFont(), font, place, Color(selected && !isMarked ? ThemeColor.AccentHover : ThemeColor.Text, opacity), label);
@@ -954,8 +956,8 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
         if (look?.Note is { Length: > 0 } note)
         {
-            var from = place.X + ImGui.CalcTextSize(label).X * RowText + 10;
-            list.AddText(ImGui.GetFont(), font, new Vector2(MathF.Round(from), place.Y), Color(ThemeColor.Muted, opacity), note);
+            var from = isBelow ? place + new Vector2(0, font + 2) : place + new Vector2(MathF.Round(ImGui.CalcTextSize(label).X * RowText + 10), 0);
+            list.AddText(ImGui.GetFont(), isBelow ? ImGui.GetFontSize() * 0.8f : font, from, Color(ThemeColor.Muted, opacity), note);
         }
 
         list.PopClipRect();

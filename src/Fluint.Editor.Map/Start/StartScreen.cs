@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
@@ -22,9 +23,6 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
 {
     /// <summary>The ids of what is always there.</summary>
     public const string New = "new", Choose = "open", Build = "build";
-
-    // On the screen the samples stand in rows of this many.
-    public const int Across = 2;
 
     /// <summary>More do not fit on the screen without scrolling, and are in the menu or the folder.</summary>
     private const int MostLast = 7;
@@ -47,6 +45,16 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
     }
 
     public bool IsOpen => workspace.Start.IsOpen;
+
+    /// <summary>How large the window is.</summary>
+    public Vector2 Room
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>The samples stand in rows of this many.</summary>
+    public int Across => StartPanel.AcrossOf(door.Samples.Count, Room.X);
 
     public IStartDoor Door => door;
 
@@ -79,8 +87,10 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
 
     /// <summary>Once per frame, before anything is drawn.</summary>
     /// <param name="isSeen">Whether nothing else is over the level.</param>
-    public void Follow(bool isSeen)
+    /// <param name="room">How large the window is.</param>
+    public void Follow(bool isSeen, Vector2 room)
     {
+        Room = room;
         pictures.Begin();
         door.Follow(isSeen && !IsOpen);
         workspace.Start.Follow(workspace.Current);
@@ -181,6 +191,7 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
     // Two columns, what is the person's at the left and the samples at the right, and the one line below both.
     private void Move(int x, int y)
     {
+        var across = Across;
         List<string> left = [New, Choose, .. Last.Select(entry => entry.Id)];
         var samples = door.Samples.Select(entry => entry.Id).ToList();
         var now = Chosen;
@@ -193,9 +204,9 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
         }
         else if (place >= 0)
         {
-            _chosen = x < 0 && place % Across == 0 ? _left ?? left[0]
-                : x > 0 && place % Across == Across - 1 ? now
-                : samples.ElementAtOrDefault(place + x + y * Across) ?? (y > 0 && FirstBuild != null ? Build : now);
+            _chosen = x < 0 && place % across == 0 ? _left ?? left[0]
+                : x > 0 && place % across == across - 1 ? now
+                : samples.ElementAtOrDefault(place + x + y * across) ?? (y > 0 && FirstBuild != null ? Build : now);
         }
         else
         {

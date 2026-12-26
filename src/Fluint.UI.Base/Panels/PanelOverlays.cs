@@ -123,8 +123,9 @@ public sealed class PanelOverlays : IPanelOverlays
         var side = MathF.Max(MathF.Round((size.X - place.Width) / 2), 24);
         ImGui.SetNextWindowPos(corner + new Vector2(0, isTop ? place.Distance : 0));
         ImGui.SetNextWindowSize(new Vector2(size.X, high));
-        // More room above than below, where the last line stands.
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(side, MathF.Round(Math.Clamp(high * 0.05f, 12, 44))));
+        // A little above the middle, where it looks like the middle.
+        var free = place.Height > 0 ? (high - place.Height) * 0.42f : 0;
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(side, MathF.Round(MathF.Max(free, Math.Clamp(high * 0.05f, 12, 44)))));
         ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 0);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0);
         ImGui.PushStyleColor(ImGuiCol.WindowBg, ImGuiTheme.ColorOf(_theme.Current, ThemeColor.Backdrop));

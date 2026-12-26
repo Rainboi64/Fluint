@@ -1,6 +1,0 @@
-[
-  { "id": "garden", "title": "House with a garden", "picture": "start/garden.jpg", "files": { "": "start/garden" } },
-  { "id": "bearing", "title": "Bearing with a shaft", "picture": "start/bearing.jpg", "files": { "": "start/bearing" } },
-  { "id": "street", "title": "Old street in the rain", "picture": "start/street.jpg", "files": { "": "start/street" } },
-  { "id": "chess", "title": "Chess", "picture": "start/chess.jpg", "files": { "": "start/chess" } }
-]

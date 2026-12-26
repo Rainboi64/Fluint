@@ -81,6 +81,13 @@ public sealed record OverlayPlace(OverlayEdge Edge, float Distance, float Width,
         init;
     }
 
+    /// <summary>With <see cref="Fills" />: how high everything in it is together, so that it stands in the middle of a higher window. 0 begins at the top.</summary>
+    public float Height
+    {
+        get;
+        init;
+    }
+
     /// <summary>What it says now. The time begins again whenever this is another text.</summary>
     public string News
     {

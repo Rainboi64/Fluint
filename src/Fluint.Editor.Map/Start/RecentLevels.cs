@@ -52,6 +52,13 @@ internal sealed class RecentLevels(LevelWorkspace workspace, IStateStore states,
         set;
     }
 
+    /// <summary>Whether nothing in the folder is the work of the person yet, so that nobody would look for it.</summary>
+    public Func<string, bool>? IsNothing
+    {
+        get;
+        set;
+    }
+
     /// <summary>The content of a <c>.png</c> file, or null.</summary>
     public byte[]? PictureOf(RecentLevel level)
     {
@@ -75,7 +82,7 @@ internal sealed class RecentLevels(LevelWorkspace workspace, IStateStore states,
         {
             _seen = state;
             _wanted = null; // Nothing is over yet that began with another level.
-            if (level is { Path: { } path, IsPrefab: false, Sharing: null })
+            if (level is { Path: { } path, IsPrefab: false, Sharing: null } && IsNothing?.Invoke(workspace.ProjectFolder) != true)
             {
                 _wanted = Remember(new RecentLevel(workspace.ProjectFolder, path, now));
                 _due = now + Settling;

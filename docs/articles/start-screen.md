@@ -1,6 +1,6 @@
 # The start screen
 
-Fluint opens with a screen to choose from: a new level, what was open last, and four samples to play with. It is the same screen on the desktop and
+Fluint opens with a screen to choose from: a new level, what was open last, and some samples to play with. It is the same screen on the desktop and
 [in a browser](browser.md).
 
 ![The start screen](images/start/desktop.png)
@@ -23,7 +23,7 @@ the browser keeps the project.
 again; beside one that you have changed comes a new one, with a number. In a page a sample becomes a project of yours with your first change.
 
 **Last opened** are levels on the desktop, wherever their folder is: opening one also opens its project. Their pictures are taken from the 3D view two seconds after a level was opened or saved.
-A level whose file is gone is not shown. In a page they are the projects that the browser keeps.
+A level whose file is gone is not shown, and neither is a copy of a sample in which you have changed nothing. When two have the same name, a folder below the name tells them apart. In a page they are the projects that the browser keeps.
 
 ## When it is not shown
 
@@ -59,7 +59,8 @@ public sealed class Marbles : ISampleSource
 The files are only read when somebody opens the sample, and the picture when the screen is shown. Instead of a level there can be a file `operations.json` with the operations of
 [`level-edit`](levels.md), from which the level is built.
 
-The four samples of Fluint are projects in `samples/start`, and `samples/start.json` lists them for the desktop and the page. Everything in them was built with the operations of `level-edit`:
+The samples of Fluint are the folders in `samples/start`, for the desktop and the page. Each is a whole project with two more files: `sample.json` with its title and its place among the others, such as
+`{ "title": "Chess", "place": 3 }`, and `sample.jpg` with its picture, five wide and three high. So another folder is another sample, and nothing else has to be changed. Everything in these four was built with the operations of `level-edit`:
 
 | | shows |
 |---|---|
@@ -74,4 +75,4 @@ brings one, there is no such line.
 **The screen itself.** Whether it is shown is in `LevelWorkspace.Start`, in the data of the host, so it stays when the module of the editor is replaced. The host shows it at the start. It goes by itself as soon as
 another level is open or this one was changed.
 
-The panel is an `IPanelOverlay` whose place has `Fills`: it takes the whole window, and what is in it stands in the middle. Any module can make such a screen in the same way.
+The panel is an `IPanelOverlay` whose place has `Fills`: it takes the whole window, and what is in it stands in the middle, `Width` wide and `Height` high. Any module can make such a screen in the same way.

@@ -13,13 +13,18 @@ using Fluint.Layer.Levels;
 
 namespace Fluint.Editor.Map.Start;
 
-/// <summary>The samples that come with the program. <c>samples/start.json</c> beside it says which files belong to each. In a page they are fetched instead, and there is no such file.</summary>
+/// <summary>
+///     The samples that come with the program: every folder in <c>samples/start</c> beside it is a project, with its title and place in <c>sample.json</c> and its
+///     picture in <c>sample.jpg</c>. In a page they are fetched instead, and there is no such folder.
+/// </summary>
 public sealed class BuiltInSamples : ISampleSource
 {
+    private const string About = "sample.json", Picture = "sample.jpg";
+
     private readonly string _folder;
     private IReadOnlyList<Sample>? _samples;
 
-    public BuiltInSamples() : this(Path.Combine(AppContext.BaseDirectory, "samples"))
+    public BuiltInSamples() : this(Path.Combine(AppContext.BaseDirectory, "samples", "start"))
     {
     }
 
@@ -32,31 +37,22 @@ public sealed class BuiltInSamples : ISampleSource
 
     private List<Sample> Read()
     {
-        var list = Path.Combine(_folder, "start.json");
-        return !File.Exists(list) ? [] : [.. JsonSerializer.Deserialize<Entry[]>(File.ReadAllBytes(list), JsonSerializerOptions.Web)!.Select((entry, place) =>
-            new Sample(entry.Id, entry.Title, () => FilesOf(entry)) { Place = place, Picture = () => File.ReadAllBytes(Path.Combine(_folder, entry.Picture)) })];
+        return !Directory.Exists(_folder) ? [] : [.. Directory.EnumerateDirectories(_folder).Where(folder => File.Exists(Path.Combine(folder, About))).Select(Of).OrderBy(sample => sample.Place)
+            .ThenBy(sample => sample.Id, StringComparer.Ordinal)];
     }
 
-    private List<ProjectFile> FilesOf(Entry entry)
+    private static Sample Of(string folder)
     {
-        var files = new List<ProjectFile>();
-        foreach (var (to, from) in entry.Files)
-        {
-            var path = Path.Combine(_folder, from);
-            if (Directory.Exists(path))
-            {
-                files.AddRange(Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Where(file => !Path.GetFileName(file).StartsWith('.'))
-                    .Select(file => new ProjectFile($"{to}/{Path.GetRelativePath(path, file).Replace('\\', '/')}".TrimStart('/'), File.ReadAllBytes(file))));
-            }
-            else
-            {
-                files.Add(new ProjectFile(to, File.ReadAllBytes(path)));
-            }
-        }
-
-        return files;
+        var entry = JsonSerializer.Deserialize<Entry>(File.ReadAllBytes(Path.Combine(folder, About)), JsonSerializerOptions.Web)!;
+        var picture = Path.Combine(folder, Picture);
+        return new Sample(Path.GetFileName(folder), entry.Title, () => FilesIn(folder)) { Place = entry.Place, Picture = () => File.Exists(picture) ? File.ReadAllBytes(picture) : null };
     }
 
-    /// <param name="Files">Where each file or folder goes in the project, and where it is among the samples. An empty name is the project itself.</param>
-    private sealed record Entry(string Id, string Title, string Picture, Dictionary<string, string> Files);
+    private static List<ProjectFile> FilesIn(string folder)
+    {
+        return [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(file => (File: file, Path: Path.GetRelativePath(folder, file).Replace('\\', '/')))
+            .Where(file => file.Path is not (About or Picture) && !Path.GetFileName(file.Path).StartsWith('.')).Select(file => new ProjectFile(file.Path, File.ReadAllBytes(file.File)))];
+    }
+
+    private sealed record Entry(string Title, int Place);
 }

@@ -35,6 +35,8 @@ internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILeve
     /// <summary>In a copy of a sample: whatever was changed after this file was written, the person has changed.</summary>
     private const string Mark = ".sample";
 
+    private static readonly char[] Separators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
+
     private (IReadOnlyList<RecentLevel>? Of, IReadOnlyList<StartEntry> Entries) _last = (null, []);
     private (IReadOnlyList<Sample>? Of, IReadOnlyList<StartEntry> Entries) _samples = (null, []);
 
@@ -52,7 +54,7 @@ internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILeve
             var all = recent?.All ?? [];
             if (!ReferenceEquals(_last.Of, all))
             {
-                _last = (all, [.. all.Select(level => new StartEntry($"last.{level.File}", Path.GetFileNameWithoutExtension(level.Path), false, level.Opened) { Key = level, Hint = level.File })]);
+                _last = (all, Named(all));
             }
 
             return _last.Entries;
@@ -120,8 +122,48 @@ internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILeve
             return;
         }
 
+        recent.IsNothing ??= folder => File.Exists(Path.Combine(folder, Mark)) && !IsChanged(folder);
         recent.Pictured ??= level => pictures.Forget($"last.{level.File}");
         recent.Follow(isSeen, DateTime.UtcNow);
+    }
+
+    // A copy of a sample is called like the sample. When two have one name, the folder says which is which, with as many folders above it as it takes.
+    private static List<StartEntry> Named(IReadOnlyList<RecentLevel> levels)
+    {
+        var all = levels.Select(level => (Level: level, Title: File.Exists(Path.Combine(level.Folder, Mark)) ? NameOf(level.Folder) : Path.GetFileNameWithoutExtension(level.Path))).ToList();
+        return [.. all.Select(one => new StartEntry($"last.{one.Level.File}", one.Title, false, one.Level.Opened) { Key = one.Level, Hint = one.Level.File, Where = WhereOf(one.Level, one.Title) })];
+
+        string? WhereOf(RecentLevel level, string title)
+        {
+            var others = all.Where(other => other.Title == title && other.Level != level).Select(other => other.Level).ToList();
+            if (others.Count == 0)
+            {
+                return null;
+            }
+
+            // Two levels in one project differ by their path in it.
+            var mine = level.Folder.Split(Separators, StringSplitOptions.RemoveEmptyEntries);
+            var theirs = others.Where(other => other.Folder != level.Folder).Select(other => other.Folder.Split(Separators, StringSplitOptions.RemoveEmptyEntries)).ToList();
+            if (theirs.Count == 0)
+            {
+                return level.Path;
+            }
+
+            for (var up = 1; up <= mine.Length; up++)
+            {
+                if (theirs.All(other => other.Length < up || other[^up] != mine[^up]))
+                {
+                    return mine[^up];
+                }
+            }
+
+            return level.Folder;
+        }
+
+        static string NameOf(string folder)
+        {
+            return Path.GetFileName(folder.TrimEnd(Separators));
+        }
     }
 
     private void Open(string folder, string path)

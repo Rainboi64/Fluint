@@ -21,8 +21,14 @@ public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) 
 {
     public const string PanelId = "start";
 
-    /// <summary>How wide everything together is, the column at the left, and a sample at least.</summary>
-    private const float Width = 1020, Column = 250, Tile = 300;
+    /// <summary>How wide the column at the left is, what is between it and the samples, and a sample in a small and in a large window.</summary>
+    private const float Column = 270, Between = 50, Smallest = 300, Largest = 400;
+
+    /// <summary>What stays free at both sides of the window at least.</summary>
+    private const float Edges = 48;
+
+    /// <summary>What the lines above and below the samples need.</summary>
+    private const float Lines = 110;
 
     public override string Id => PanelId;
 
@@ -30,7 +36,32 @@ public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) 
 
     public bool IsOpen => Window is { Start.IsOpen: true };
 
-    public OverlayPlace Place => new(OverlayEdge.Top, MapWindow.LineHeight + 1, Width) { Fills = true };
+    public OverlayPlace Place
+    {
+        get
+        {
+            var (count, across, tile) = (Window?.Start.Door.Samples.Count ?? 0, Window?.Start.Across ?? 1, Tile);
+            var rows = (count + across - 1) / across;
+            return new OverlayPlace(OverlayEdge.Top, MapWindow.LineHeight + 1, Column + Between + across * tile * 1.1f) { Fills = true, Height = Lines + rows * HeightOf(tile) };
+        }
+    }
+
+    // As large as two rows of samples can be without scrolling, when there is room for that beside each other too.
+    private float Tile
+    {
+        get
+        {
+            var (room, across) = (Window?.Start.Room ?? default, Window?.Start.Across ?? 1);
+            var tile = Math.Min((room.Y - MapWindow.LineHeight - Lines) / 2 / HeightOf(1), (room.X - Edges - Column - Between) / across / 1.02f);
+            return Math.Clamp(tile, Smallest, Largest);
+        }
+    }
+
+    /// <summary>How many samples stand beside each other: two, or three when there are more than four and the window is wide enough.</summary>
+    internal static int AcrossOf(int count, float width)
+    {
+        return Math.Clamp((int)((width - Edges - Column - Between) / (Smallest * 1.02f)), 1, count > 4 ? 3 : 2);
+    }
 
     public void Open()
     {
@@ -112,12 +143,11 @@ public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) 
                 return;
             }
 
-            ui.Text(Text("start.samples", "Play with one of these"), ThemeColor.Muted);
+            ui.Text(Text("start.samples", "Play with one of these. Each opens as a copy."), ThemeColor.Muted);
             ui.List("samples", samples.Count, i =>
             {
                 var sample = samples[i];
-                if (ui.Row(sample.Id, sample.Title, selected: start.Chosen == sample.Id, hint: Text("start.sample.hint", "Opens a copy, so nothing can be broken"),
-                        look: new RowLook(Icons.Block) { Picture = PictureOf(sample) }) is RowAction.Select or RowAction.Activate)
+                if (ui.Row(sample.Id, sample.Title, selected: start.Chosen == sample.Id, look: new RowLook(Icons.Block) { Picture = PictureOf(sample) }) is RowAction.Select or RowAction.Activate)
                 {
                     wanted = sample.Id;
                 }
@@ -126,7 +156,7 @@ public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) 
 
         void Row(string id, string label, PanelIcon icon, string end, StartEntry? entry = null)
         {
-            var look = new RowLook(icon, IsFaded: entry?.Problem != null) { End = end, IsRoomy = true, HasPicture = entry != null, Picture = entry == null ? null : PictureOf(entry) };
+            var look = new RowLook(icon, IsFaded: entry?.Problem != null) { End = end, IsRoomy = true, Note = entry?.Where, HasPicture = entry != null, Picture = entry == null ? null : PictureOf(entry) };
             if (ui.Row(id, label, selected: start.Chosen == id, hint: entry?.Problem ?? entry?.Hint, look: look) is RowAction.Select or RowAction.Activate)
             {
                 wanted = id;
@@ -138,6 +168,12 @@ public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) 
         {
             return CommandContext.Current == null ? start.Door.PictureOf(entry) : null;
         }
+    }
+
+    // The picture and the name below it, about.
+    private static float HeightOf(float tile)
+    {
+        return tile * 0.79f;
     }
 
     // As one would say it. The hour does not matter for finding something again.

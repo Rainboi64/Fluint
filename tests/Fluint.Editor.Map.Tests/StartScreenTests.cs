@@ -22,6 +22,7 @@ using Vector2 = System.Numerics.Vector2;
 namespace Fluint.Editor.Map.Tests;
 
 /// <summary>The start screen on a computer, in the whole window: what it offers, its keys, when it goes, and that nothing is lost.</summary>
+[Collection("ImGui")] // ImGui has one current context for the whole process, so these take turns.
 public sealed class StartScreenTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("fluint-start-").FullName;
@@ -147,6 +148,59 @@ public sealed class StartScreenTests : IDisposable
         File.Delete(Path.Combine(first, LevelFiles.PathFor("tower")));
         Restart("third");
         Assert.Equal(["bridge"], Start.Last.Select(entry => entry.Title));
+    }
+
+    [Fact]
+    public void TwoOfTheSameNameSayWhereTheyAre()
+    {
+        SaveAs("tower");
+        Restart("second");
+        SaveAs("tower");
+        Restart("third");
+        SaveAs("bridge");
+        Assert.Equal([("bridge", null), ("tower", "second"), ("tower", "first")], Start.Last.Select(entry => (entry.Title, entry.Where)));
+    }
+
+    [Fact]
+    public void ACopyOfASampleIsOnlyListedOnceItIsTheWorkOfThePersonAndIsCalledLikeTheSample()
+    {
+        Show();
+        Start.Do("sample.garden");
+        _lab.Frame(2);
+        Assert.Equal("House with a garden", Path.GetFileName(_lab.Workspace.ProjectFolder));
+        Assert.Empty(Start.Last);
+
+        Build();
+        File.SetLastWriteTimeUtc(Path.Combine(_lab.Workspace.ProjectFolder, ".sample"), DateTime.UtcNow.AddMinutes(-1));
+        Assert.True(_lab.Window.Files.Save());
+        _lab.Frame(2);
+        Assert.Equal([("House with a garden", null)], Start.Last.Select(entry => (entry.Title, entry.Where)));
+    }
+
+    [Theory]
+    [InlineData(4, 1600, 2)]
+    [InlineData(5, 1600, 3)]
+    [InlineData(6, 2560, 3)]
+    [InlineData(6, 1200, 2)] // Three do not fit.
+    [InlineData(4, 600, 1)]
+    public void MoreSamplesStandInMoreColumnsWhereThereIsRoom(int count, float width, int across)
+    {
+        Assert.Equal(across, StartPanel.AcrossOf(count, width));
+    }
+
+    [Fact]
+    public void AnotherFolderIsAnotherSample()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "samples", "tower")).FullName;
+        Directory.CreateDirectory(Path.Combine(folder, "levels"));
+        File.WriteAllText(Path.Combine(folder, "sample.json"), """{ "title": "A tower", "place": 7 }""");
+        File.WriteAllText(Path.Combine(folder, "sample.jpg"), "picture");
+        File.WriteAllText(Path.Combine(folder, "levels", "tower.level"), "level");
+        Directory.CreateDirectory(Path.Combine(_root, "samples", "no sample"));
+        var sample = Assert.Single(new BuiltInSamples(Path.Combine(_root, "samples")).Samples);
+        Assert.Equal(("tower", "A tower", 7), (sample.Id, sample.Title, sample.Place));
+        Assert.Equal("picture"u8.ToArray(), sample.Picture!());
+        Assert.Equal(["levels/tower.level"], sample.Files().Select(file => file.Path));
     }
 
     [Fact]

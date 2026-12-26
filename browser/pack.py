@@ -3,7 +3,8 @@
     python3 pack.py <samples folder> <folder for the packed ones>
 
 Every sample becomes the .zip file of a whole project, the same as a person can drop into the page. A folder with levels already is one. A
-.json file has operations of the level editor instead of a level, and gets the materials, images and scripts whose names are in it. Those of start.json come first, for the start screen: with a title, a place and a picture.
+.json file has operations of the level editor instead of a level, and gets the materials, images and scripts whose names are in it. Those in the folder start come first, for the start screen:
+with a title, a place and a picture.
 """
 import json, pathlib, re, shutil, sys, zipfile
 
@@ -36,23 +37,15 @@ def needed(first):
     return files
 
 
-def chosen(entry):
-    """The files of a sample on the start screen, which says itself what belongs to it."""
-    files = {}
-    for to, source in entry["files"].items():
-        source = samples / source
-        for file in source.rglob("*") if source.is_dir() else [source]:
-            if file.is_file() and not file.name.startswith("."):
-                files[str(pathlib.PurePosixPath(to, file.relative_to(source).as_posix() if source.is_dir() else ""))] = file
-    return files
-
-
 listed = []
-start = json.loads((samples / "start.json").read_text())
-for place, entry in enumerate(start):
-    listed.append({**write(entry["id"], chosen(entry)), "title": entry["title"], "place": place})
-    shutil.copy(samples / entry["picture"], out / f"{entry['id']}.jpg")
-taken = {entry["id"] for entry in start}
+start = sorted((json.loads(file.read_text())["place"], file.parent.name, file.parent) for file in samples.glob("start/*/sample.json"))
+for place, name, folder in start:
+    files = {str(file.relative_to(folder)): file for file in folder.rglob("*") if file.is_file() and not file.name.startswith(".")}
+    title = json.loads(files.pop("sample.json").read_text())["title"]
+    if picture := files.pop("sample.jpg", None):
+        shutil.copy(picture, out / f"{name}.jpg")
+    listed.append({**write(name, files), "title": title, "place": place})
+taken = {name for _, name, _ in start}
 for folder in ("machines", "loose", "scripts", "levels"):
     for file in sorted((samples / folder).glob("*.json")):
         if file.stem in taken:

@@ -62,7 +62,14 @@ internal sealed record StartEntry(string Id, string Title, bool IsSample, DateTi
         init;
     }
 
-    /// <summary>Where it is, for two of the same name.</summary>
+    /// <summary>A word or two that tell it apart, when another one has the same name.</summary>
+    public string? Where
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Where exactly it is.</summary>
     public string? Hint
     {
         get;

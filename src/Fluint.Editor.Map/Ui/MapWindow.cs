@@ -396,7 +396,7 @@ public sealed class MapWindow : IDisposable
 
         // Before the input is handed out, so that Cmd+S is not also "S".
         var io = ImGui.GetIO();
-        Start.Follow(!IsAsking && !_hadPopup);
+        Start.Follow(!IsAsking && !_hadPopup, screen.Size);
         FollowKeys(window.InputManager, io);
         if (!io.WantTextInput && !IsAsking && !_controller.IsDragging && !_controller.IsWaiting)
         {
