@@ -13,6 +13,7 @@ using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Finding;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Threading;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 
@@ -50,6 +51,8 @@ public abstract class MapFindSource : IFindSource
     {
         get;
     }
+
+    public virtual IBackgroundWork? Preparing => null;
 
     private MapWindow? Window => _screens.Value.Select(screen => screen.Map).FirstOrDefault(window => window != null);
 

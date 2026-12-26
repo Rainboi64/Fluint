@@ -54,7 +54,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
 
     private readonly MaterialColors _colors = new(palette);
     private readonly Dictionary<string, PanelIcon> _icons = [];
-    private readonly Thumbnails _pictures = new(null);
+    private readonly Thumbnails _pictures = new();
 
     // What modules know about components of their own.
     private readonly InstancedView<IReadOnlyList<IObjectDetails>> _more = packet.ViewInstances<IReadOnlyList<IObjectDetails>>(modules => [.. modules.OfType<IObjectDetails>()]);

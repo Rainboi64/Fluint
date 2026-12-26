@@ -8,7 +8,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
-using System.Threading;
 using System.Threading.Tasks;
 using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Ui;
@@ -18,6 +17,7 @@ using Fluint.Layer.Finding;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
+using Fluint.Layer.Threading;
 using Fluint.Layer.UI;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -27,12 +27,13 @@ namespace Fluint.Editor.Map.Finding;
 public sealed class FileSource : MapFindSource
 {
     private readonly InstancedView<IReadOnlyList<IFileOpener>> _openers;
+    private readonly IBackground _background;
     private readonly IVirtualFileSystem? _project;
-    private (long Revision, Func<FindRequest, IReadOnlyList<Found>> Look)? _seen;
+    private (long Revision, Steps<List<FileEntry>> Files, IBackgroundWork Work, Func<FindRequest, IReadOnlyList<Found>>? Look)? _seen;
 
-    public FileSource(ModulePacket packet, ILocalizationManager texts, IVirtualFileSystem? project = null) : base(packet, texts)
+    public FileSource(ModulePacket packet, ILocalizationManager texts, IBackground background, IVirtualFileSystem? project = null) : base(packet, texts)
     {
-        _project = project;
+        (_background, _project) = (background, project);
         _openers = packet.ViewInstances<IReadOnlyList<IFileOpener>>(modules => [.. modules.OfType<IFileOpener>()]);
     }
 
@@ -42,6 +43,9 @@ public sealed class FileSource : MapFindSource
 
     public override int Order => 30;
 
+    // A project can have thousands of files.
+    public override IBackgroundWork? Preparing => _seen?.Work;
+
     internal override Func<FindRequest, IReadOnlyList<Found>> Look(MapWindow window)
     {
         if (_project == null)
@@ -50,14 +54,19 @@ public sealed class FileSource : MapFindSource
         }
 
         var revision = _project.Revision;
-        if (_seen is { } seen && seen.Revision == revision)
+        if (_seen is not { } seen || (seen.Revision != revision && seen.Work.HasEnded))
         {
-            return seen.Look;
+            var files = new Steps<List<FileEntry>>(List(_project));
+            _seen = seen = (revision, files, _background.Start("Files to find", files.Next), null);
         }
 
-        var look = Look(_project, Text("find.scripts", "Scripts"));
-        _seen = (revision, look);
-        return look;
+        if (seen.Look == null && seen.Work.HasEnded)
+        {
+            seen.Work.Wait(TimeSpan.Zero); // Says what went wrong, if something did.
+            _seen = seen = seen with { Look = Look(seen.Files.Result, Text("find.scripts", "Scripts")) };
+        }
+
+        return seen.Look ?? (_ => []);
     }
 
     internal override Task<FoundOutcome> Choose(MapWindow window, Found found, FoundChoice choice)
@@ -89,36 +98,23 @@ public sealed class FileSource : MapFindSource
         return FoundOutcome.Done;
     }
 
-    // The files are looked up by whoever searches first, on its thread: a project can have thousands of them.
-    private static Func<FindRequest, IReadOnlyList<Found>> Look(IVirtualFileSystem project, string scripts)
+    private static Func<FindRequest, IReadOnlyList<Found>> Look(List<FileEntry> all, string scripts)
     {
-        var gate = new Lock();
-        List<FileEntry>? files = null;
-        return request =>
+        return request => request.Best(all, file => file.Path, file => (file.Name, file.Path), (file, match) =>
         {
-            IReadOnlyList<FileEntry> all;
-            lock (gate)
+            var folder = FilePaths.FolderOf(file.Path);
+            return new Found(file.Path, file.Name, match.Score)
             {
-                all = files ??= List(project, request.Stop);
-            }
-
-            return request.Best(all, file => file.Path, file => (file.Name, file.Path), (file, match) =>
-            {
-                var folder = FilePaths.FolderOf(file.Path);
-                return new Found(file.Path, file.Name, match.Score)
-                {
-                    Marked = match.Marked, Icon = Icons.Of(file), Note = folder.Length == 0 ? null : folder, Group = ScriptFiles.IsScript(file.Path) ? scripts : null
-                };
-            });
-        };
+                Marked = match.Marked, Icon = Icons.Of(file), Note = folder.Length == 0 ? null : folder, Group = ScriptFiles.IsScript(file.Path) ? scripts : null
+            };
+        });
     }
 
-    private static List<FileEntry> List(IVirtualFileSystem project, CancellationToken stop)
+    private static IEnumerable<List<FileEntry>?> List(IVirtualFileSystem project)
     {
-        var (all, folders) = (new List<FileEntry>(), new Stack<string>([""]));
+        var (all, folders, pace) = (new List<FileEntry>(), new Stack<string>([""]), new Pace());
         while (folders.TryPop(out var folder))
         {
-            stop.ThrowIfCancellationRequested();
             foreach (var entry in project.List(folder))
             {
                 if (entry.IsFolder)
@@ -130,8 +126,14 @@ public sealed class FileSource : MapFindSource
                     all.Add(entry);
                 }
             }
+
+            if (pace.IsOver)
+            {
+                yield return null;
+                pace.Begin();
+            }
         }
 
-        return all;
+        yield return all;
     }
 }

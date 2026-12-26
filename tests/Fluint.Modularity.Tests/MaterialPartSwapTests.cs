@@ -12,6 +12,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Levels.Editor;
+using Fluint.Tasks.Base;
 using Fluint.VirtualFileSystem.Base;
 using Xunit;
 
@@ -32,7 +33,7 @@ public sealed class MaterialPartSwapTests : IDisposable
     public MaterialPartSwapTests()
     {
         var workspace = new LevelWorkspace(System.IO.Path.Combine(_lab.Folder, "project"));
-        _project = new FolderFileSystem(workspace, _lab.Packet);
+        _project = new FolderFileSystem(workspace, _lab.Packet, new Background());
         _materials = new Materials(workspace, _project);
     }
 

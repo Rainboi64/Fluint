@@ -4,7 +4,9 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Text;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 using Fluint.Levels.Tests;
 using Xunit;
@@ -22,7 +24,7 @@ public sealed class MapFilesTests : IDisposable
     public MapFilesTests()
     {
         _host = new TestHost(workspace: new LevelWorkspace(_folder));
-        _files = new MapFiles(_host.Workspace, _host.Documents, _host.Project, _host.Export, (text, isProblem) => _said = (text, isProblem));
+        _files = new MapFiles(_host.Workspace, _host.Documents, _host.Project, _host.Export, _host.Packet.GetSingleton<IBackground>(), (text, isProblem) => _said = (text, isProblem));
         _files.New();
     }
 
@@ -51,7 +53,13 @@ public sealed class MapFilesTests : IDisposable
         Assert.True(_files.SaveAs("house"));
         Assert.Equal(("Saved levels/house.level", false), _said);
         Assert.Equal("house", MapFiles.NameOf(Current));
-        Assert.Equal("exports/house.glb", _files.Export("house", "glb"));
+        Assert.True(_files.Export("house", "glb"));
+        Patient.Until(() =>
+        {
+            _files.FollowExports();
+            return !_files.IsExporting;
+        });
+        Assert.Equal(("Exported exports/house.glb", false), _said);
         Assert.True(File.Exists(Path.Combine(_folder, "exports", "house.glb")));
 
         var (name, path, changed) = Assert.Single(_files.List());
@@ -207,7 +215,7 @@ public sealed class MapFilesTests : IDisposable
     public void WhatArrivesFromOutside_AsksAboutUnsavedWorkFirst()
     {
         var outside = new Outside();
-        var files = new MapFiles(_host.Workspace, _host.Documents, _host.Project, _host.Export, (_, _) => { }, null, outside);
+        var files = new MapFiles(_host.Workspace, _host.Documents, _host.Project, _host.Export, _host.Packet.GetSingleton<IBackground>(), (_, _) => { }, null, outside);
         var opened = 0;
         files.FollowOutside();
         outside.Arrived = () => opened++;
@@ -227,14 +235,18 @@ public sealed class MapFilesTests : IDisposable
     public void ADownloadHasTheLevelAsItIsNow_AndDoesNotCountAsSaved()
     {
         var outside = new Outside();
-        var files = new MapFiles(_host.Workspace, _host.Documents, _host.Project, _host.Export, (_, _) => { }, null, outside);
+        var files = new MapFiles(_host.Workspace, _host.Documents, _host.Project, _host.Export, _host.Packet.GetSingleton<IBackground>(), (_, _) => { }, null, outside);
         Edit("box");
         files.Download();
         var (name, content) = Assert.Single(outside.Given);
         Assert.EndsWith(".level", name);
         Assert.Single(_host.Documents.FromBytes(content).FindByName("box"));
         Assert.True(Current.IsModified);
-        Assert.Equal("exports/house.glb", files.Export("house", "glb"));
+        Assert.True(files.Export("house", "glb"));
+        Edit("later"); // It is written as it was when the person asked.
+        files.Dispose();
+        Assert.Contains("box", Encoding.UTF8.GetString(outside.Given[1].Content));
+        Assert.DoesNotContain("later", Encoding.UTF8.GetString(outside.Given[1].Content));
         Assert.Equal("house.glb", outside.Given[1].Name);
     }
 }

@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Editor.Map;
@@ -19,9 +20,11 @@ namespace Fluint.Editor.Map;
 ///     What would lose work goes through <see cref="Leave" />: the action waits in <see cref="Question" /> until the person
 ///     has said what should happen to the changes.
 /// </remarks>
-public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents, IVirtualFileSystem? project, ILevelExport? export,
-    Action<string, bool> say, ILocalizationManager? texts = null, IOutsideFiles? outside = null)
+public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents, IVirtualFileSystem? project, ILevelExport? export, IBackground background,
+    Action<string, bool> say, ILocalizationManager? texts = null, IOutsideFiles? outside = null) : IDisposable
 {
+    private readonly List<(string Main, Steps<LevelExportResult> Files, IBackgroundWork Work)> _exports = [];
+
     // Asked for on every frame while a dialog is open, so they are only looked up again when the project has changed.
     private ((string? Path, LevelDocument? Level, long Revision) For, bool Result) _exists;
     private (long Revision, IReadOnlyList<(string, string, DateTime)> Levels) _list = (-1, []);
@@ -234,24 +237,57 @@ public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents
 
     public IReadOnlyList<LevelExportFormat> Formats => export?.GetFormats() ?? [];
 
-    /// <summary>Writes the current level into the folder "exports" of the project.</summary>
-    /// <returns>The main file, or null when it did not work.</returns>
-    public string? Export(string name, string format)
+    /// <summary>Whether something is being exported.</summary>
+    public bool IsExporting => _exports.Count > 0;
+
+    /// <summary>Begins to write the current level, as it is now, into the folder "exports" of the project. <see cref="FollowExports" /> ends it.</summary>
+    /// <returns>Whether it could begin.</returns>
+    public bool Export(string name, string format)
     {
-        string? main = null;
-        Try(() =>
+        return Try(() =>
         {
-            var result = export!.Export(workspace.Current!, format, new LevelExportOptions(name));
-            foreach (var file in result.Files)
+            var level = workspace.Current!;
+            level.Sharing?.RequireSave();
+            _ = Project;
+            var files = export!.Begin(level.CopyToRead(), format, new LevelExportOptions(name));
+            _exports.Add(($"exports/{name}.{format}", files, background.Start("Export", files.Next)));
+            say(Text("files.exporting", "Exporting {0} ...", _exports[^1].Main), false);
+        });
+    }
+
+    /// <summary>Writes what has been exported. Call it once per frame.</summary>
+    /// <param name="wait">Waits for all of it.</param>
+    public void FollowExports(bool wait = false)
+    {
+        for (var i = 0; i < _exports.Count;)
+        {
+            var (_, files, work) = _exports[i];
+            if (!wait && !work.HasEnded)
             {
-                Project.Write($"exports/{file.Name}", file.Content);
-                outside?.Give(Path.GetFileName(file.Name), file.Content);
+                i++;
+                continue;
             }
 
-            main = $"exports/{result.Files[0].Name}";
-            say($"Exported {main}{string.Concat(result.Warnings.Select(warning => ". " + warning.TrimEnd('.')))}", false);
-        });
-        return main;
+            _exports.RemoveAt(i);
+            Try(() =>
+            {
+                work.Wait(TimeSpan.MaxValue); // Says what went wrong, if something did.
+                foreach (var file in files.Result.Files)
+                {
+                    Project.Write($"exports/{file.Name}", file.Content);
+                    outside?.Give(Path.GetFileName(file.Name), file.Content);
+                }
+
+                say(Text("files.exported", "Exported {0}", $"exports/{files.Result.Files[0].Name}")
+                    + string.Concat(files.Result.Warnings.Select(warning => ". " + warning.TrimEnd('.'))), false);
+            });
+        }
+    }
+
+    /// <summary>What was begun is still written.</summary>
+    public void Dispose()
+    {
+        FollowExports(true);
     }
 
     /// <summary>Goes through every open level with unsaved changes, then does something, such as closing the window.</summary>

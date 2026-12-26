@@ -381,7 +381,7 @@ internal sealed class Dialogs(MapController map, MapFiles files, IPanelLayout la
 
         ImGui.Dummy(new Vector2(0, 2));
         ImGui.BeginDisabled(_name.Trim().Length == 0 || files.Formats.All(format => format.Name != _format));
-        if (theme.Primary("Export", 110) && files.Export(_name.Trim(), _format) != null)
+        if (theme.Primary("Export", 110) && files.Export(_name.Trim(), _format))
         {
             Close();
         }
