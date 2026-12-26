@@ -15,7 +15,7 @@ namespace Fluint.Machines.Tests;
 /// <summary>The levels in samples/air fly.</summary>
 public class AirSampleTests(ITestOutputHelper output)
 {
-    private static MachineHost Open(string name)
+    internal static MachineHost Open(string name)
     {
         var host = new MachineHost();
         var from = Path.Combine(AppContext.BaseDirectory, "samples", "air");

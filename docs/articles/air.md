@@ -29,6 +29,24 @@ For agents there is one operation, and `machine-status` says which air there is:
 {"op": "set_air", "air": false}
 ```
 
+## Seeing the air
+
+Below the mark "Air" there are three more. Each is on or off by itself, and they show something while the level runs:
+
+![The plane with arrows, with colours, with smoke lines, and with all three](images/air/seen.png)
+
+| | |
+|---|---|
+| **Arrows** | one at each place where the air pushes. Longer is harder. Purple ones carry, turn or pull, orange ones only hold back |
+| **Colours** | the faces are tinted: purple where the air pulls on them, orange where it presses |
+| **Smoke lines** | smoke goes past the three things that the air pushes most. It is purple where it is turned aside |
+
+Arrows and colours are exactly what moves the things, so they tell why something tips over: look at where the long arrows are, before or behind the weight.
+
+**The smoke is an estimate.** It is worked out backwards from the pushes: who is carried by the air sends it down, and who is held back pushes it aside. Behind the ends of a wing it curls, and behind a propeller or a windmill it turns. That is how it is with real ones, but where air tears off, real smoke would whirl and this one does not. It also only shows: smoke that meets another thing does nothing to it.
+
+What is shown belongs to you and not to the level. Others who work on the same level choose for themselves, and it is not in finished pictures. Agents can switch it for the person at the screen: `machine-air` with `arrows`, `colours` and `smoke`, each `true` or `false`.
+
 ## Building something that flies
 
 The samples in `samples/air` are made of boxes, prisms and joints:
@@ -123,6 +141,8 @@ In the optimised build, on a Mac with an M4. A step may take 8.3 ms.
 
 What lies still costs nothing more. The first step looks at all shapes once: 8 ms for the 50 crates, 40 ms for the parachute, which has the most faces. A script that places such a thing while the level plays pays that then.
 
+Showing it is not a part of the step. For each picture of the plane, arrows or colours take about 0.35 ms to work out and smoke about 1 ms. Drawing them in the window comes on top, and was not measured. When all three are off, nobody even asks for the pushes.
+
 A level without air calculates the same as before to the last digit, and is as fast.
 
 ## For code
@@ -133,5 +153,8 @@ A level without air calculates the same as before to the last digit, and is as f
 | `IAirflow.ShapeOf(pieces)` | what the air sees of some blocks |
 | `IAirShape.PushOn(...)` | the force and the torque for a place and a speed |
 | `IAirShape.HoldOn(...)` | how quickly that changes with the speed, to choose the parts of a step |
+| `IAirShape.TouchesOn(...)` | the same push, place by place, for whoever shows it |
+| `IMachines.AirOn`, `ILooseThings.AirOn` | all places of a level that runs, as it is now |
+| `MapState.Air` | which marks the views show |
 
 The rules are in the module `Fluint.Machines.Air`, and nothing else knows them. Another module with an `IAirflow` replaces them. Without one there is no air, whatever the level says. It can be replaced while a level runs. When Fluint began without any and one is added later, `Fluint.Machines.Bodies` and `Fluint.Machines.Engine` find it only after they are replaced too, or after a new start. That is so for everything that a module can do without.

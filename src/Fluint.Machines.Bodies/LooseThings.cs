@@ -69,6 +69,13 @@ public sealed class LooseThings(ILevelRunner runner, IMatter matter, ISolidSplit
         RunOf(document).End();
     }
 
+    public void AirOn(LevelDocument document, ICollection<AirTouch> touches)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(touches);
+        RunOf(document).AirOn(touches);
+    }
+
     /// <inheritdoc />
     public IDisposable StopUsing(IReadOnlyCollection<IModule> leaving, TimeSpan patience)
     {

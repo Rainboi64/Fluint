@@ -22,6 +22,11 @@ public interface ILooseThings : IModule, IMover
 {
     /// <summary>What is loose, and what about it does not work.</summary>
     LooseReport Inspect(LevelDocument document);
+
+    /// <summary>What the air does now to all that falls, for whoever shows it. Nothing while the level is stopped or has no air.</summary>
+    /// <param name="document">The level.</param>
+    /// <param name="touches">They are added here.</param>
+    void AirOn(LevelDocument document, ICollection<AirTouch> touches);
 }
 
 /// <summary>The loose things of a level.</summary>
