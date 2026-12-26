@@ -87,6 +87,20 @@ public class SettingsTests
         Assert.Equal(("V", "Q"), (keys.NameOf(MapKeys.Wheel), keys.NameOf(MapKeys.FlyDown)));
     }
 
+    [Fact]
+    public void WhoAsksWhatWorksNow_GetsTheKeysOfThePerson_AndNotThoseThatSomebodyElseHas()
+    {
+        var keys = new MapKeys(new Settings([new Binding { Tag = MapKeys.Duplicate, MainCombination = [Key.LeftControl, Key.U], SecondaryCombination = [Key.S] }]));
+        Assert.Equal([$"{MapKeys.Command}+U", "S"], keys.WorkingOf(MapKeys.Duplicate).Select(stroke => stroke.Name));
+        keys.IsWalking = true;
+        Assert.Equal([$"{MapKeys.Command}+U"], keys.WorkingOf(MapKeys.Duplicate).Select(stroke => stroke.Name));
+        Assert.Equal(["S"], keys.WorkingOf(MapKeys.FlyBack).Select(stroke => stroke.Name));
+        (keys.IsWalking, keys.IsDriving) = (false, true);
+        Assert.Equal([$"{MapKeys.Command}+U"], keys.WorkingOf(MapKeys.Duplicate).Select(stroke => stroke.Name));
+        Assert.Empty(keys.WorkingOf(MapKeys.FlyBack));
+        Assert.Single(keys.WorkingOf(MapKeys.Cancel));
+    }
+
     private sealed class Settings(IEnumerable<Binding> bindings) : IBindingsManager
     {
         public List<Binding> All { get; } = [.. bindings];

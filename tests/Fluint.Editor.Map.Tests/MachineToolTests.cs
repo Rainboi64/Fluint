@@ -514,6 +514,61 @@ public sealed class MachineToolTests : IDisposable
         Assert.Equal("hinge", _map.Map.State.Tool);
     }
 
+    private void Type(params Key[] letters)
+    {
+        var slice = _map.Map.Typed(letters);
+        Assert.Null(slice.Problem);
+        slice.Run!();
+        _map.Frame(2);
+    }
+
+    private Motor OnlyMotor => Assert.Single(_map.Document.Registry.View<Motor>().ToArray().Select(_map.Document.Registry.Get<Motor>));
+
+    [Fact]
+    public void ASelectedJointHasAWheelOfItsOwn()
+    {
+        Do("""{"op": "create_joint", "part": "wheel"}""");
+        _map.Session.Selection = LevelSelection.Of(_map.Document.IdOf(Assert.Single(_map.Document.Registry.View<Joint>().ToArray())));
+        Wheel(null);
+        Assert.Equal("Hinge selected", _map.Map.Wheel().Title);
+        Assert.Equal(["Motor", "Sits on", "Machine", "Remove"], _map.Map.Wheel().Ring.Select(slice => slice.Title));
+        Type(Key.M);
+        Assert.Equal(["Speed", "Other way", "Go to a place", "Strength", "Sits on", "Machine", "Remove"], _map.Map.Wheel().Ring.Select(slice => slice.Title));
+        Type(Key.E, Key.D6);
+        Type(Key.W);
+        Type(Key.F, Key.D2);
+        Assert.Equal((-60, 100), (OnlyMotor.Speed, OnlyMotor.Strongest));
+        Assert.True(_map.Map.Typed(Key.E, Key.D6).IsSet);
+        Type(Key.O);
+        Assert.Equal("select", _map.Map.State.Tool);
+        Type(Key.X);
+        Assert.Empty(Joints);
+    }
+
+    [Fact]
+    public void AJointWithAMotorAndASpringHasRoomForBoth()
+    {
+        Do("""{"op": "create_joint", "part": "wheel", "speed": 30, "stiffness": 50}""");
+        _map.Session.Selection = LevelSelection.Of(_map.Document.IdOf(Assert.Single(_map.Document.Registry.View<Joint>().ToArray())));
+        Wheel(null);
+        Assert.Equal(8, _map.Map.Wheel().Ring.Count);
+        var before = _map.Document.Registry.Get<JointSpring>(_map.Document.Registry.View<JointSpring>().ToArray().Single()).Stiffness;
+        Type(Key.T, Key.T);
+        Assert.True(_map.Document.Registry.Get<JointSpring>(_map.Document.Registry.View<JointSpring>().ToArray().Single()).Stiffness > before);
+    }
+
+    [Fact]
+    public void WithAToolForMachinesInTheHand_TheOthersAreStillThere()
+    {
+        foreach (var tool in _map.Map.Tools.Where(tool => tool.Id != "select").Select(tool => tool.Id).ToList())
+        {
+            Take(tool);
+            Wheel(null);
+            Assert.Contains(_map.Map.Wheel().Ring, slice => slice.Title == "Put away");
+            Assert.Equal(9, _map.Map.Wheel().BehindOf("machine").Count);
+        }
+    }
+
     [Fact]
     public void TheWheelIsForWhatIsSelected_WhenTheMouseIsOnNothing()
     {

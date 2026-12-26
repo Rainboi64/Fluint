@@ -63,6 +63,7 @@ public abstract class PanelCommand<TArguments> : Command<TArguments> where TArgu
         Add("mark", control.Look?.Mark?.Text);
         Add("note", control.Look?.Note);
         Add("end", control.Look?.End);
+        Add("keys", control.Look?.Keys is { Count: > 0 } keys ? keys : null);
         Add("swatch", control.Look?.Swatch is { } swatch ? $"#{swatch:X6}" : null);
         Add("button", control.Look?.Button?.Label);
         Add("hint", control.Hint);
@@ -316,10 +317,10 @@ public sealed class PanelWheelCommand(IPanelHost host, IWheel wheel) : PanelComm
     {
         var panel = host.Find(arguments.Panel) ?? throw new PanelException($"There is no panel \"{arguments.Panel}\". The command panels lists them.");
         var (content, ways) = (host.WheelOf(panel.Id), wheel.WaysIn(panel.Id));
-        var slices = content.Ring.Select(slice =>
+        var slices = content.First.OrderBy(slice => slice.IsAside).Select(slice =>
         {
             var data = Of(slice, content.BehindOf(slice.Id).Count == 0 ? null : slice.Id);
-            data["place"] = CommandNaming.ToSnakeCase(slice.Place!.Value.ToString());
+            data["place"] = slice.IsAside ? "below" : CommandNaming.ToSnakeCase(slice.Place!.Value.ToString());
             if (content.BehindOf(slice.Id) is { Count: > 0 } behind)
             {
                 data["behind"] = behind.Select(other => Of(other, slice.Id)).ToList();

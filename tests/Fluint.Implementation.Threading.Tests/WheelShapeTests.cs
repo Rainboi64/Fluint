@@ -89,4 +89,32 @@ public class WheelShapeTests
         // In a window that is too small it is in the middle.
         Assert.Equal(new Vector2(50, 400), WheelShape.Fit(new Vector2(3, 400), Vector2.Zero, new Vector2(100, 800)));
     }
+
+    [Fact]
+    public void WhatStandsBelowItIsInTheWindow_AndOutsideOfTheRing()
+    {
+        var middle = WheelShape.Fit(new Vector2(500, 799), Vector2.Zero, Window, WheelShape.FanOuter, true);
+        for (var i = 0; i < 2; i++)
+        {
+            var at = WheelShape.AsideOf(i, 2);
+            Assert.Equal(i, WheelShape.AsideUnder(at, 2));
+            Assert.True(at.Length() - WheelShape.AsideHeight / 2 > WheelShape.FanOuter);
+            Assert.True(middle.Y + at.Y + WheelShape.AsideHeight / 2 <= Window.Y);
+        }
+
+        Assert.Null(WheelShape.AsideUnder(new Vector2(0, WheelShape.FanOuter), 2));
+        Assert.Null(WheelShape.AsideUnder(WheelShape.AsideOf(0, 2), 0));
+    }
+
+    [Fact]
+    public void ThoseBelowTakeNoPlaceOnTheRing_AndTheirLettersComeFirst()
+    {
+        var content = new WheelContent(new WheelOffer("", [
+            new WheelSlice("a", "A", Key.V, () => { }) { Place = WheelPlace.DownLeft }, new WheelSlice("b", "B", Key.B, () => { }) { Place = WheelPlace.Down },
+            new WheelSlice("view", "View", Key.V, null) { Place = WheelPlace.DownLeft, IsAside = true }, new WheelSlice("top", "Top", Key.T, () => { }) { Behind = "view" }
+        ]));
+        Assert.Equal([("b", Key.B), ("a", Key.Unknown)], content.Ring.Select(slice => (slice.Id, slice.Letter)));
+        Assert.Equal(["view"], content.Aside.Select(slice => slice.Id));
+        Assert.Equal(["V T", "B"], content.Ways().Select(way => string.Join(' ', way.Letters)));
+    }
 }

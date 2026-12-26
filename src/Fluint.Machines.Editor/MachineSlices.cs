@@ -154,7 +154,7 @@ public sealed class MachineSlices(IJointFinder? finder = null, IMatter? matter =
         if (registry.TryGet<JointSpring>(entity, out var spring))
         {
             const string stiffness = "stiffness";
-            yield return new WheelSlice(stiffness, texts.Text("wheel.stiffness", "Stiffness"), Key.T, null) { Place = WheelPlace.DownRight };
+            yield return new WheelSlice(stiffness, texts.Text("wheel.stiffness", "Stiffness"), Key.T, null) { Place = WheelPlace.DownLeft };
             yield return Stiffer("softer", texts.Text("wheel.softer", "Softer"), Key.S, -2);
             yield return Stiffer("stiffer", texts.Text("wheel.stiffer", "Stiffer"), Key.T, 2);
 
@@ -180,7 +180,7 @@ public sealed class MachineSlices(IJointFinder? finder = null, IMatter? matter =
             yield return slice;
         }
 
-        yield return new WheelSlice("other_way", texts.Text("card.way", "Other way"), Key.X, () => Do(context, to is { } goal ? new { op = "set_motor", joint, to = -goal } : (object)new { op = "set_motor", joint, speed = -motor.Speed }))
+        yield return new WheelSlice("other_way", texts.Text("card.way", "Other way"), Key.W, () => Do(context, to is { } goal ? new { op = "set_motor", joint, to = -goal } : (object)new { op = "set_motor", joint, speed = -motor.Speed }))
         {
             Place = WheelPlace.UpRight, OtherWords = texts.Text("wheel.other_way.words", "reverse direction")
         };

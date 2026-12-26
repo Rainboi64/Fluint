@@ -263,7 +263,7 @@ public sealed class SpinTool(ILocalizationManager? texts = null) : OutlineTool(t
             yield return slice;
         }
 
-        yield return new WheelSlice("other_way", Text("wheel.other_way", "Other way"), Key.X, () => Set(context, angle, LevelJson.Serialize(-_choice.Angle))) { Place = WheelPlace.UpRight };
+        yield return new WheelSlice("other_way", Text("wheel.other_way", "Other way"), Key.W, () => Set(context, angle, LevelJson.Serialize(-_choice.Angle))) { Place = WheelPlace.UpRight };
         yield return WheelWords.Count(Texts, Text("wheel.steps", "Steps"));
         foreach (var slice in WheelChoices.Of(WheelWords.CountId, [3, 4, 5, 6, 8, 12, 24, 48], Steps, steps => Set(context, "steps", LevelJson.Serialize(Math.Max(steps, Least)))))
         {

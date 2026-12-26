@@ -142,7 +142,7 @@ public sealed class WheelTests : IDisposable
         Assert.Equal(("block", "create_stairs"), (Map.State.Tool, Map.State.Shape));
 
         // The first one is there once more, under its own letter.
-        Type(Key.Q, Key.V);
+        Type(Key.Q, Key.Z);
         Assert.Equal("select", Map.State.Tool);
         Type(Key.Q, Key.R, Key.R);
         Assert.Equal(("block", "create_room"), (Map.State.Tool, Map.State.Shape));
@@ -212,7 +212,7 @@ public sealed class WheelTests : IDisposable
         _lab.Move(Free + way * 80);
         LetGo();
         Assert.Equal("create_room", Map.State.Shape);
-        Type(Key.Q, Key.V);
+        Type(Key.Q, Key.Z);
 
         _lab.Move(Free);
         Hold();

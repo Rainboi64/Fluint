@@ -132,7 +132,7 @@ public sealed class Finder : IFinder, IModuleUser, IDisposable
         }
 
         // What an agent does here is not what the person did last.
-        if (choice.By.Kind == CommandCallerKind.Console)
+        if (choice.By.Kind == CommandCallerKind.Console && !result.Item.IsForAll)
         {
             _recents.Add(_workspace.ProjectFolder, result.Source, result.Item.Id);
             _words = null;

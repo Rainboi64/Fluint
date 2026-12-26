@@ -85,6 +85,11 @@ public interface IEditorPanel : IModule
     /// <param name="panel">The id of the copy of this panel.</param>
     WheelOffer? WheelOf(string panel) => null;
 
+    /// <summary>What the keys do that this panel looks for itself while it has the keyboard, without what is on its wheel.</summary>
+    /// <remarks>It is part of the one list of what can be done now, see <see cref="IPanelHost.ActionsOf" />. So it is asked for by a search and not on every frame, and changes nothing.</remarks>
+    /// <param name="panel">The id of the copy of this panel.</param>
+    IReadOnlyList<PanelAction> ActionsOf(string panel) => [];
+
     /// <summary>Shows the panel as it is now, and does what was asked of it when a control says so.</summary>
     /// <remarks>
     ///     Called on the main thread, once per frame while the panel is on the screen, and once more whenever an agent reads or

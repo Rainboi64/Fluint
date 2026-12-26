@@ -394,6 +394,9 @@ public enum SearchKey
     /// <summary>Enter with Ctrl or Cmd.</summary>
     CommandEnter,
 
+    /// <summary>Enter with Shift.</summary>
+    ShiftEnter,
+
     /// <summary>Backspace in an empty field: one step back.</summary>
     Back
 }

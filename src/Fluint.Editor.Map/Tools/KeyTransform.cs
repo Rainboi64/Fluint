@@ -80,7 +80,10 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         private set;
     }
 
-    /// <summary>Whether the view can be moved meanwhile. In a drag the hand is busy with the button.</summary>
+    /// <summary>Whether it has a number that scrolling and digits can say, besides how far.</summary>
+    public bool HasCounts => _amount?.Counts != null;
+
+    /// <inheritdoc cref="IMapTool.LeavesView" />
     public bool LeavesView => _grabbed == null && _amount is not { IsDrag: true };
 
     /// <summary>The view it began in. The mouse counts there, wherever it goes.</summary>
@@ -113,7 +116,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         var slices = new List<WheelSlice>
         {
             WheelWords.Done(texts, () => End(context)),
-            new("put_back", texts.Text("wheel.put_back", "Put back"), Key.V, () => Cancel(context)) { Place = WheelPlace.UpLeft, Action = MapKeys.Cancel }
+            new("put_back", texts.Text("wheel.put_back", "Put back"), Key.Z, () => Cancel(context)) { Place = WheelPlace.UpLeft, Action = MapKeys.Cancel }
         };
         if (_amount == null)
         {

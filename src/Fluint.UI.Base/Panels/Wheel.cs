@@ -122,7 +122,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
     private void Follow(Opened open, WheelFrame frame, Vector2 pointer)
     {
         var content = frame.IsGivenUp ? WheelContent.Empty : host.WheelOf(open.Panel);
-        if (content.Ring.Count == 0)
+        if (content.First.Count == 0)
         {
             _open = null; // Also when the panel or its module is gone.
             return;
@@ -133,7 +133,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
             return;
         }
 
-        var middle = WheelShape.Fit(now.Pressed, Native(frame.Position), Native(frame.Size), content.Ring.Any(slice => content.BehindOf(slice.Id).Count > 0) ? WheelShape.FanOuter : WheelShape.Outer);
+        var middle = WheelShape.Fit(now.Pressed, Native(frame.Position), Native(frame.Size), content.First.Any(slice => content.BehindOf(slice.Id).Count > 0) ? WheelShape.FanOuter : WheelShape.Outer, content.Aside.Count > 0);
         now = now with { HasMoved = now.HasMoved || Vector2.Distance(pointer, now.Still) >= WheelShape.Shake };
         (now, var chosen) = Pointed(content, now, now.Age < Flick ? pointer - now.Pressed : pointer - middle);
         var isLetGo = !now.Stays && !frame.IsHeld;
@@ -165,14 +165,14 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
         List<Key> letters = [.. frame.Letters.Where(letter => KeyNames.Of(letter) != own)];
         while (letters.Count > 0)
         {
-            var ring = open.Behind is { } id && content.BehindOf(id) is { Count: > 0 } behind ? behind : content.Ring;
+            var ring = open.Behind is { } id && content.BehindOf(id) is { Count: > 0 } behind ? behind : content.First;
             if (ring.FirstOrDefault(slice => letters.Contains(slice.Letter)) is not { } hit)
             {
                 break;
             }
 
             letters.Remove(hit.Letter);
-            if (ReferenceEquals(ring, content.Ring) && hit.Problem == null && content.BehindOf(hit.Id).Count > 0)
+            if (ReferenceEquals(ring, content.First) && hit.Problem == null && content.BehindOf(hit.Id).Count > 0)
             {
                 open = open with { Behind = hit.Id, IsByLetter = true, HasMoved = false, Still = pointer };
                 continue;
@@ -195,12 +195,18 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
             return (open, null);
         }
 
+        // A quick movement goes in a direction, however far. Whoever is on one of those below has aimed at it.
+        if (open.Age >= Flick && WheelShape.AsideUnder(way, content.Aside.Count) is { } below)
+        {
+            return (open with { Behind = content.Aside[below].Id, IsByLetter = true }, content.Aside[below]);
+        }
+
         if (WheelShape.At(way, open.Age < Flick ? WheelShape.Middle : WheelShape.Inner) is not { } place)
         {
             return (open.IsByLetter ? open : open with { Behind = null }, null);
         }
 
-        if (open.Behind != null && content.Ring.FirstOrDefault(slice => slice.Id == open.Behind) is { Place: { } from } shown && content.BehindOf(shown.Id) is { Count: > 0 } others)
+        if (open.Behind != null && content.First.FirstOrDefault(slice => slice.Id == open.Behind) is { Place: { } from } shown && content.BehindOf(shown.Id) is { Count: > 0 } others)
         {
             if (WheelShape.Behind(way, from, others, true) is { } index)
             {
@@ -254,7 +260,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
         var pen = new Pen(ImGui.GetForegroundDrawList(), theme.Current, middle, Math.Min(open.Age / Coming, 1));
         pen.Disc(WheelShape.Inner - 3, ThemeColor.Panel, 0.85f);
         pen.Ring(WheelShape.Inner, WheelShape.Outer, 0, MathF.Tau, ThemeColor.Field, 0.95f);
-        var parent = open.Behind == null ? null : content.Ring.FirstOrDefault(slice => slice.Id == open.Behind);
+        var parent = open.Behind == null ? null : content.First.FirstOrDefault(slice => slice.Id == open.Behind);
         var behind = parent == null ? [] : content.BehindOf(parent.Id);
         var isBehind = chosen != null && behind.Contains(chosen);
         var lit = isBehind || (chosen == null && behind.Count > 0) ? parent : chosen;
@@ -294,6 +300,11 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
             }
         }
 
+        for (var i = 0; i < content.Aside.Count; i++)
+        {
+            pen.Aside(content.Aside[i], WheelShape.AsideOf(i, content.Aside.Count), content.Aside[i] == lit);
+        }
+
         // Two short lines say what it is for.
         var words = content.Title.Split(' ', 2);
         for (var i = 0; i < words.Length; i++)
@@ -304,7 +315,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
         // What cannot be done says why, below the wheel or above it at the lower border.
         if ((chosen?.Problem ?? Hint(open)) is { } text)
         {
-            Explain(pen, behind.Count > 0 ? WheelShape.FanOuter : WheelShape.Outer, text, chosen?.Problem != null ? ThemeColor.Text : ThemeColor.Muted, Native(frame.Position), Native(frame.Size));
+            Explain(pen, content.Aside.Count > 0 ? WheelShape.AsideAt + WheelShape.AsideHeight / 2 : behind.Count > 0 ? WheelShape.FanOuter : WheelShape.Outer, behind.Count > 0 ? WheelShape.FanOuter : WheelShape.Outer, text, chosen?.Problem != null ? ThemeColor.Text : ThemeColor.Muted, Native(frame.Position), Native(frame.Size));
         }
     }
 
@@ -319,14 +330,14 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
         ImGui.End();
     }
 
-    private static void Explain(Pen pen, float outer, string text, ThemeColor color, Vector2 corner, Vector2 size)
+    private static void Explain(Pen pen, float below, float above, string text, ThemeColor color, Vector2 corner, Vector2 size)
     {
         const float wrap = 320, gap = 10;
         var part = NameSize / ImGui.GetFontSize();
         var padding = new Vector2(10, 6);
         var plate = ImGui.CalcTextSize(text, false, wrap / part) * part + padding * 2;
-        var below = pen.Middle.Y + outer + gap;
-        var at = new Vector2(pen.Middle.X - plate.X / 2, below + plate.Y <= corner.Y + size.Y ? below : pen.Middle.Y - outer - gap - plate.Y);
+        below += pen.Middle.Y + gap;
+        var at = new Vector2(pen.Middle.X - plate.X / 2, below + plate.Y <= corner.Y + size.Y ? below : pen.Middle.Y - above - gap - plate.Y);
         pen.Plate(Vector2.Max(Vector2.Min(at, corner + size - plate), corner), plate, padding, text, color, wrap);
     }
 
@@ -445,6 +456,18 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
             var isLit = isChosen && !isOff;
             list.AddRectFilled(box - half, box + half, Color(isLit ? ThemeColor.Accent : ThemeColor.Pressed, isAway || isOff ? 0.5f : 1), Math.Min(values[ThemeSize.FrameRounding].X, 3));
             Text(box, key, isLit ? ThemeColor.Backdrop : isAway || isOff ? ThemeColor.Faint : slice.Shortcut == key ? ThemeColor.AccentHover : ThemeColor.Muted, KeySize, half.X * 2);
+        }
+
+        // Smaller than the ring, with the key in front of the name.
+        public void Aside(WheelSlice slice, Vector2 way, bool isChosen)
+        {
+            var (at, half) = (middle + way, new Vector2(WheelShape.AsideWidth / 2 - 3, WheelShape.AsideHeight / 2));
+            list.AddRectFilled(at - half, at + half, Color(isChosen ? ThemeColor.Hover : ThemeColor.Field, 0.95f), values[ThemeSize.PopupRounding].X);
+            var box = at - new Vector2(half.X - 5 - KeyWidth / 2, 0);
+            var size = new Vector2(KeyWidth, KeyHeight) / 2;
+            list.AddRectFilled(box - size, box + size, Color(isChosen ? ThemeColor.Accent : ThemeColor.Pressed), Math.Min(values[ThemeSize.FrameRounding].X, 3));
+            Text(box, slice.Letter == Key.Unknown ? "" : KeyNames.Of(slice.Letter), isChosen ? ThemeColor.Backdrop : ThemeColor.Muted, KeySize, KeyWidth);
+            Text(at + new Vector2(KeyWidth / 2 + 2, 0), slice.Title, isChosen ? ThemeColor.Hovered : ThemeColor.Muted, NameSize, half.X * 2 - KeyWidth - 14);
         }
 
         // One line around a point. A long word gets smaller, and one that is still too long is cut.

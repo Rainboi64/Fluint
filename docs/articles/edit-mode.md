@@ -26,7 +26,7 @@ A corner or a line can be dragged at once. The area of a face has to be picked f
 otherwise a box. **Delete** removes picked faces; the block is open there then. Corners and edges cannot be deleted.
 Duplicating, grouping and hiding are for whole objects and refused.
 
-Hold **Q** for these edits [around the mouse](wheel.md).
+**Q** has these edits [around the mouse](wheel.md), each with its letter.
 
 G, R, S, E, I and O are also in the menu Edit. Each time is one undo step. A bent face stays one face; only `triangulate_faces` cuts it.
 

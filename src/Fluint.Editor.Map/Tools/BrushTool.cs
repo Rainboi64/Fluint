@@ -200,7 +200,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
         if (takes.Length > 1)
         {
             AddKind(StrokeKind.Point, texts.Text("wheel.plant", "Plant"), Key.P, WheelPlace.Up);
-            AddKind(StrokeKind.Line, texts.Text("wheel.line", "Line"), Key.L, WheelPlace.UpRight);
+            AddKind(StrokeKind.Line, texts.Text("wheel.line", "Line"), Key.I, WheelPlace.UpRight);
             AddKind(StrokeKind.Area, texts.Text("wheel.area", "Area"), Key.A, WheelPlace.Right);
             AddKind(StrokeKind.Volume, texts.Text("wheel.volume", "Pull up"), Key.U, WheelPlace.DownRight);
         }

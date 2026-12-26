@@ -179,6 +179,24 @@ public sealed class SurfaceViewTests : IDisposable
         Assert.Contains("10.65 m", _map.Map.ActiveTool!.Hint(_map.Map));
     }
 
+    [Fact]
+    public void OnTheWheelAreItsWays_AndHowWideAndStrongItIs()
+    {
+        _map.Map.State.Tool = "sculpt";
+        _map.MoveTo(LevelView.Top, Vector3.Zero);
+        foreach (var letters in (Key[][])[[Key.S], [Key.W, Key.D6], [Key.T, Key.D1]])
+        {
+            _map.Map.Typed(letters).Run!();
+            _map.Frame();
+            Assert.True(_map.Map.Typed(letters).IsSet);
+        }
+
+        Assert.Contains("size 16 m", _map.Map.ActiveTool!.Hint(_map.Map));
+        _map.Map.Typed(Key.Z).Run!();
+        _map.Frame();
+        Assert.Equal(SelectTool.ToolId, _map.Map.ActiveTool!.Id);
+    }
+
     private void Hold(int frames, params Key[] keys)
     {
         _map.MoveTo(LevelView.Top, Vector3.Zero);

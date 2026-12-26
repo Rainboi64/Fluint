@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using Fluint.Layer.Input;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels.Looks;
 
@@ -15,7 +16,7 @@ namespace Fluint.Levels.Looks;
 ///     short on the screen are not drawn. Of a tree or a copy that is far away the lines inside of it fade, and it gets a line around it
 ///     instead, as somebody who draws would do it. And where lines are still close together, each of them is weaker.
 /// </remarks>
-[ViewLook(ViewLooks.Lines, "Lines", 40, Description = "A clean drawing without faces: strong outlines, thin inner edges, and nothing that is behind something else.")]
+[ViewLook(ViewLooks.Lines, "Lines", 40, Letter = Key.N, Description = "A clean drawing without faces: strong outlines, thin inner edges, and nothing that is behind something else.")]
 public sealed class LinesLook : IViewLook
 {
     private const string Far =

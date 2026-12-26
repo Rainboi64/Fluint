@@ -54,6 +54,16 @@ public sealed record WheelSlice(string Id, string Title, Key Letter, Action? Run
         init;
     }
 
+    /// <summary>
+    ///     Whether it stands below the ring and takes no place there, because it is not about what fits now: how a view looks, for example. Its <see cref="Place" /> then
+    ///     says to which side what is behind it opens. Its letter is one of the first ring.
+    /// </summary>
+    public bool IsAside
+    {
+        get;
+        init;
+    }
+
     /// <summary>The id of the slice on the ring that it is behind. They stand there in the order in which they were given.</summary>
     public string? Behind
     {

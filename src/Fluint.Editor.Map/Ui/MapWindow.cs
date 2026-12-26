@@ -73,6 +73,7 @@ public sealed class MapWindow : IDisposable
     private readonly LevelWorkspace _workspace;
     private readonly OpenViews _views;
     private readonly IWheel? _wheel;
+    private readonly Func<IReadOnlyList<PanelAction>> _windowActions;
     private readonly VisitInput _fingers;
     private bool _hadPopup;
     private string? _under;
@@ -127,11 +128,14 @@ public sealed class MapWindow : IDisposable
         _controller.Slices = () => slices.Value;
         _panelKeys = new PanelKeys(_controller.Keys, layout, panels, Quietly);
         _menus = new MainMenu(_controller, _files, _dialogs, layout, panels, overlays, Menu, _panelKeys, workspace, () => _entities.Value, Try, texts);
+        _panels.WindowActions = _windowActions = new ActionList(_controller, _menus, texts).Now;
         var placers = packet.ViewInstances<IReadOnlyList<IFilePlacer>>(modules => [.. modules.OfType<IFilePlacer>()]);
         Placing = new FilePlacing(_controller, () => placers.Value, texts);
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
         var looks = packet.ViewInstances<IReadOnlyList<ViewLookEntry>>(ViewLooks.Among);
         _controller.Looks = Looks = new LookChoice(_controller, () => looks.Value, Keep, texts);
+        _controller.Switch = new ViewSwitch(_controller, Keep, texts) { Reset = () => Try(() => layout.ResetViews(Person)), IsAlone = () => layout.Alone != null };
+        _controller.Corner = new ViewCorner(_controller, Looks, _controller.Switch);
         _controller.Section = new SectionChoice(_controller, Keep, texts);
         _renderer = new MapRenderer(factory, materials, _theme.Palette, images, library, lights, scripts)
         {
@@ -157,6 +161,12 @@ public sealed class MapWindow : IDisposable
 
     internal IGraphicsFactory Graphics => _graphics;
 
+    /// <summary>Everything in the menu.</summary>
+    internal MainMenu Menus => _menus;
+
+    /// <summary>What can be done now, in the view that was used last. The search has everything from here.</summary>
+    internal IReadOnlyList<PanelAction> ActionsNow => _panels.ActionsOf(MapViews.PanelOf(_controller.State.ActiveView));
+
     /// <summary>Whether the person can take back what the last message is about.</summary>
     internal bool CanTakeBack => _controller.Message.Text.Length > 0 && _controller.Message.Text == _undoable?.Text && !_controller.Transform.IsRunning;
 
@@ -167,9 +177,6 @@ public sealed class MapWindow : IDisposable
             Try(_undoable!.Value.Undo);
         }
     }
-
-    /// <summary>Everything in the menu.</summary>
-    internal MainMenu Menus => _menus;
 
     /// <summary>What happens to a file that is dragged into a view.</summary>
     internal FilePlacing Placing
@@ -239,6 +246,11 @@ public sealed class MapWindow : IDisposable
         if (_panels.WheelKeys == _controller.Keys)
         {
             _panels.WheelKeys = null;
+        }
+
+        if (_panels.WindowActions == _windowActions)
+        {
+            _panels.WindowActions = null;
         }
 
         _approval.Dispose();

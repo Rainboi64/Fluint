@@ -23,7 +23,7 @@ Select something and press **M**. The others are there at once and follow the mo
 
 The axis, the distance and the mirror catch corners, middles, centres and edges of other things. Cmd or Ctrl switches that and the grid off.
 
-The view can be moved meanwhile. The same is on the [wheel](wheel.md) as Repeat, when one object is selected, and in the menu Tools. Details shows
+The view can be moved meanwhile. The same is on the [wheel](wheel.md) behind Copy, `Q D R` to repeat and `Q D M` to mirror, and in the menu Tools. Details shows
 the settings of the tool: what goes around an axis can also **rise**, like spiral stairs, or stay **upright**, like the cabins of a Ferris wheel.
 
 Later, with the repeat selected:

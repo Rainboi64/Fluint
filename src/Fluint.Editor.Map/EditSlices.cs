@@ -83,7 +83,7 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
         }
 
         yield return new WheelSlice(CutId, Text("cut", "Cut"), Key.C, map.Actions.Cut) { Place = WheelPlace.DownLeft, Problem = map.WhyNotWork() ?? blocks, OtherWords = Text("cut.words", "hole carve") };
-        yield return Follow(map, MapKeys.Round, Text("round", "Round"), Key.O) with { Behind = CutId };
+        yield return Follow(map, MapKeys.Round, Key.O) with { Behind = CutId };
         // With one block alone it asks for the other one.
         yield return map.Tools.Any(tool => tool.Id == CombineTool.ToolId)
             ? new WheelSlice(CombineTool.ToolId, Text("combine", "Combine"), Key.J, () => map.Actions.Combine()) { Behind = CutId, Action = MapKeys.Combine, Problem = map.WhyNotWork() } : null;
@@ -99,18 +99,18 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
 
         if (map.Edit.Kind != ElementKind.Faces)
         {
-            yield return map.Edit.Kind == ElementKind.Edges ? Follow(map, MapKeys.Round, Text("round", "Round"), Key.O) with { Place = WheelPlace.DownLeft } : null;
+            yield return map.Edit.Kind == ElementKind.Edges ? Follow(map, MapKeys.Round, Key.O) with { Place = WheelPlace.DownLeft } : null;
             yield break;
         }
 
-        yield return Follow(map, MapKeys.Extrude, Text("extrude", "Pull out"), Key.E) with { Place = WheelPlace.DownRight };
+        yield return Follow(map, MapKeys.Extrude, Key.E) with { Place = WheelPlace.DownRight };
         foreach (var slice in Material(map, map.Edit.WhyNot("set_material")))
         {
             yield return slice;
         }
 
         yield return new WheelSlice("fit_image", Text("fit_image", "Fit image"), Key.F, map.Actions.FitImage) { Place = WheelPlace.DownLeft, Problem = map.Edit.WhyNot(MapActions.FitsImages) };
-        yield return Follow(map, MapKeys.Inset, Text("inset", "Inset"), Key.I) with { Place = WheelPlace.Left };
+        yield return Follow(map, MapKeys.Inset, Key.I) with { Place = WheelPlace.Left };
         // Only in the wall of a hole.
         yield return map.Tools.OfType<RepeatHolesTool>().FirstOrDefault() is { } holes && RepeatHolesTool.HoleOf(map) != null
             ? new WheelSlice(RepeatHolesTool.HolesId, Text("repeat_hole", "Repeat hole"), Key.H, () => map.Choose(holes)) { Behind = MapKeys.Inset, Action = MapKeys.ToolAction(RepeatHolesTool.HolesId), Problem = map.WhyNotWork() } : null;
@@ -131,15 +131,15 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
 
     private IEnumerable<WheelSlice> Follows(MapController map)
     {
-        yield return Follow(map, MapKeys.Move, Text("move", "Move"), Key.G) with { Place = WheelPlace.Up };
-        yield return Follow(map, MapKeys.Rotate, Text("turn", "Turn"), Key.R) with { Place = WheelPlace.UpRight };
-        yield return Follow(map, MapKeys.Scale, Text("resize", "Resize"), Key.S) with { Place = WheelPlace.Right };
+        yield return Follow(map, MapKeys.Move, Key.G) with { Place = WheelPlace.Up };
+        yield return Follow(map, MapKeys.Rotate, Key.R) with { Place = WheelPlace.UpRight };
+        yield return Follow(map, MapKeys.Scale, Key.S) with { Place = WheelPlace.Right };
     }
 
-    private static WheelSlice Follow(MapController map, string key, string title, Key letter)
+    private static WheelSlice Follow(MapController map, string key, Key letter)
     {
         var follow = map.Follows.All.First(follow => follow.Key == key);
-        return new WheelSlice(key, title, letter, follow.Begin) { Action = key, Problem = follow.WhyNot(), OtherWords = follow.OtherWords };
+        return new WheelSlice(key, follow.Title, letter, follow.Begin) { Action = key, Problem = follow.WhyNot(), OtherWords = follow.OtherWords };
     }
 
     // Nothing in its place when no loaded module makes the shape.

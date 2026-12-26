@@ -25,6 +25,9 @@ internal static class WheelShape
     /// <summary>Less than this is no movement at all: the hand only shook while it pressed the key.</summary>
     public const float Shake = 8;
 
+    /// <summary>What stands below the ring: how far below the middle, how high, and how far from each other.</summary>
+    public const float AsideAt = FanOuter + 16, AsideHeight = 24, AsideWidth = 84;
+
     // So far back in what is behind a slice stays open, so that it does not flicker at the edge.
     private const float Back = 16;
 
@@ -62,15 +65,37 @@ internal static class WheelShape
     /// <param name="corner">The upper left corner of the window.</param>
     /// <param name="size">How large that is.</param>
     /// <param name="outer">How far it reaches: <see cref="Outer" />, or <see cref="FanOuter" /> when something is behind it.</param>
-    public static Vector2 Fit(Vector2 pointer, Vector2 corner, Vector2 size, float outer = Outer)
+    /// <param name="hasAside">Whether something stands below it.</param>
+    public static Vector2 Fit(Vector2 pointer, Vector2 corner, Vector2 size, float outer = Outer, bool hasAside = false)
     {
-        return new Vector2(Fit(pointer.X, corner.X, size.X, outer), Fit(pointer.Y, corner.Y, size.Y, outer));
+        return new Vector2(Fit(pointer.X, corner.X, size.X, outer, outer), Fit(pointer.Y, corner.Y, size.Y, outer, hasAside ? AsideAt + AsideHeight / 2 : outer));
     }
 
-    private static float Fit(float at, float from, float size, float outer)
+    private static float Fit(float at, float from, float size, float before, float after)
     {
-        var reach = outer + Margin;
-        return size < reach * 2 ? from + size / 2 : Math.Clamp(at, from + reach, from + size - reach);
+        (before, after) = (before + Margin, after + Margin);
+        return size < before + after ? from + size / 2 : Math.Clamp(at, from + before, from + size - after);
+    }
+
+    /// <summary>The middle of one of those that stand below the ring, seen from the middle of it.</summary>
+    public static Vector2 AsideOf(int index, int count)
+    {
+        return new Vector2((index - (count - 1) / 2f) * AsideWidth, AsideAt);
+    }
+
+    /// <summary>Which of those below the ring the hand is on, or null.</summary>
+    public static int? AsideUnder(Vector2 way, int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            var away = Vector2.Abs(way - AsideOf(i, count));
+            if (away.X <= AsideWidth / 2 && away.Y <= AsideHeight / 2)
+            {
+                return i;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The place in a direction, however far it goes, or null in the middle.</summary>

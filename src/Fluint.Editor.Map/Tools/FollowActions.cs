@@ -49,9 +49,9 @@ public sealed class FollowActions(MapController map, ILocalizationManager? texts
     public IReadOnlyList<FollowAction> All =>
     [
         new(MapKeys.Move, texts.Text("action.move", "Move"), Icons.Move, false, () => Transform(MapGizmo.Move), () => WhyNot(MapGizmo.Move)) { OtherWords = texts.Text("action.move.words", "shift drag grab") },
-        new(MapKeys.Rotate, texts.Text("action.rotate", "Rotate"), Icons.Rotate, false, () => Transform(MapGizmo.Rotate), () => WhyNot(MapGizmo.Rotate)) { OtherWords = texts.Text("action.rotate.words", "turn rotate") },
-        new(MapKeys.Scale, texts.Text("action.scale", "Scale"), Icons.Resize, false, () => Transform(MapGizmo.Resize), () => WhyNot(MapGizmo.Resize)) { OtherWords = texts.Text("action.scale.words", "resize scale size stretch") },
-        new(MapKeys.Extrude, texts.Text("action.extrude", "Extrude"), Icons.Extrude, true, Extrude, () => map.WhyNotWork() ?? map.Edit.WhyNot(ExtrudeFaces, OnlyFacesExtrude)) { OtherWords = texts.Text("action.extrude.words", "pull out push extrude") },
+        new(MapKeys.Rotate, texts.Text("action.rotate", "Turn"), Icons.Rotate, false, () => Transform(MapGizmo.Rotate), () => WhyNot(MapGizmo.Rotate)) { OtherWords = texts.Text("action.rotate.words", "rotate spin") },
+        new(MapKeys.Scale, texts.Text("action.scale", "Resize"), Icons.Resize, false, () => Transform(MapGizmo.Resize), () => WhyNot(MapGizmo.Resize)) { OtherWords = texts.Text("action.scale.words", "scale size stretch") },
+        new(MapKeys.Extrude, texts.Text("action.extrude", "Pull out"), Icons.Extrude, true, Extrude, () => map.WhyNotWork() ?? map.Edit.WhyNot(ExtrudeFaces, OnlyFacesExtrude)) { OtherWords = texts.Text("action.extrude.words", "extrude push") },
         new(MapKeys.Inset, texts.Text("action.inset", "Inset"), Icons.Inset, true, Inset, () => map.WhyNotWork() ?? map.Edit.WhyNot(InsetFaces, OnlyFacesInset)) { OtherWords = texts.Text("action.inset.words", "rim border frame") },
         Round.Follow
     ];

@@ -65,9 +65,11 @@ public sealed record FindRequest(FindWords Words, int Most, IReadOnlyList<string
     /// <param name="id">The <see cref="Found.Id" /> of a thing. Asked for only when it matters.</param>
     /// <param name="name">What it is called, and what else is known about it.</param>
     /// <param name="make">The result for one of the best, with its score and the letters that fit.</param>
+    /// <param name="otherWords">What else somebody might call it, or null. See <see cref="FindWords.In" />.</param>
     /// <returns>With nothing typed those chosen before, the last one first. Otherwise at most <see cref="Most" />, the best first.</returns>
     /// <exception cref="OperationCanceledException">Nobody waits any more.</exception>
-    public IReadOnlyList<Found> Best<T>(IReadOnlyList<T> all, Func<T, string> id, Func<T, (string Name, string? More)> name, Func<T, FindMatch, Found> make)
+    public IReadOnlyList<Found> Best<T>(IReadOnlyList<T> all, Func<T, string> id, Func<T, (string Name, string? More)> name, Func<T, FindMatch, Found> make,
+        Func<T, string?>? otherWords = null)
     {
         ArgumentNullException.ThrowIfNull(all);
         var before = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -93,7 +95,7 @@ public sealed record FindRequest(FindWords Words, int Most, IReadOnlyList<string
             else
             {
                 var (title, more) = name(all[i]);
-                score = Words.ScoreOf(title, more);
+                score = Words.ScoreOf(title, more, otherWords?.Invoke(all[i]));
                 score += score > 0 && before.Count > 0 && before.TryGetValue(id(all[i]), out var place) ? FindWords.LiftOf(place) : 0;
             }
 
@@ -116,7 +118,7 @@ public sealed record FindRequest(FindWords Words, int Most, IReadOnlyList<string
         while (best.TryDequeue(out var entry, out _))
         {
             var (title, more) = name(all[entry.At]);
-            found.Add(make(all[entry.At], new FindMatch(entry.Score, Words.In(title, more)?.Marked ?? [])));
+            found.Add(make(all[entry.At], new FindMatch(entry.Score, Words.In(title, more, otherWords?.Invoke(all[entry.At]))?.Marked ?? [])));
         }
 
         found.Reverse();
@@ -150,12 +152,26 @@ public sealed record Found(string Id, string Title, double Score = 0)
         init;
     }
 
-    /// <summary>The keys that do the same, as a person reads them.</summary>
-    public string Keys
+    /// <summary>The keys that do the same, one press after the other and as a person reads them: <c>Cmd+D</c>, or <c>Q</c>, <c>J</c>, <c>M</c>.</summary>
+    public IReadOnlyList<string> Keys
     {
         get;
         init;
-    } = "";
+    } = [];
+
+    /// <summary>Whether it can be added to what is chosen already, see <see cref="FoundChoice.Adds" />.</summary>
+    public bool CanAdd
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether it stands for all that fit, and not for one thing. Shift+Enter chooses it wherever it stands. It is about these words only, so nobody remembers it.</summary>
+    public bool IsForAll
+    {
+        get;
+        init;
+    }
 
     /// <summary>Above which results it stands, when that is not the <see cref="IFindSource.Title" />.</summary>
     public string? Group
@@ -202,7 +218,22 @@ public sealed record Found(string Id, string Title, double Score = 0)
 
 /// <param name="By">Who chose it. It may do no more than they may.</param>
 /// <param name="Values">The values it needed, by <see cref="CommandParameter.Name" />, as text.</param>
-public sealed record FoundChoice(CommandCaller By, IReadOnlyDictionary<string, string> Values);
+public sealed record FoundChoice(CommandCaller By, IReadOnlyDictionary<string, string> Values)
+{
+    /// <summary>What was typed when it was found.</summary>
+    public string Words
+    {
+        get;
+        init;
+    } = "";
+
+    /// <summary>Whether it comes to what is chosen already, or leaves it when it is among that. Only for what <see cref="Found.CanAdd" />.</summary>
+    public bool Adds
+    {
+        get;
+        init;
+    }
+}
 
 /// <summary>What came of choosing something.</summary>
 /// <param name="Text">What to tell the person, or empty when they see it anyway.</param>

@@ -101,7 +101,7 @@ public sealed class SculptTool(ILocalizationManager? texts = null) : IMapTool, I
         var choice = ChoiceOf(context);
         return
         [
-            How(Sculpting.Raise, texts.Text("wheel.raise", "Raise"), Key.R, WheelPlace.Up), How(Sculpting.Lower, texts.Text("wheel.lower", "Lower"), Key.L, WheelPlace.UpRight),
+            How(Sculpting.Raise, texts.Text("wheel.raise", "Raise"), Key.R, WheelPlace.Up), How(Sculpting.Lower, texts.Text("wheel.lower", "Lower"), Key.D, WheelPlace.UpRight),
             How(Sculpting.Smooth, texts.Text("wheel.smooth", "Smooth"), Key.S, WheelPlace.Right), How(Sculpting.Flatten, texts.Text("wheel.flatten", "Flatten"), Key.F, WheelPlace.DownRight),
             How(Sculpting.Clear, texts.Text("wheel.clear", "Clear"), Key.C, WheelPlace.Left),
             new WheelSlice("strength", texts.Text("wheel.strength", "Strength"), Key.T, null) { Place = WheelPlace.Down },

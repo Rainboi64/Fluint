@@ -134,6 +134,60 @@ public sealed class PanelHost : IPanelHost
         }
     }
 
+    public Func<IReadOnlyList<PanelAction>>? WindowActions
+    {
+        get;
+        set;
+    }
+
+    public IReadOnlyList<PanelAction> ActionsOf(string panel)
+    {
+        var all = OwnActionsOf(panel).Concat(WindowActions?.Invoke() ?? []).DistinctBy(action => action.Id).ToList();
+        var content = WheelOf(panel);
+        var first = WheelKeys?.WheelKey is { Length: > 0 } name ? new[] { name } : [];
+        foreach (var (slice, letters) in content.Ways())
+        {
+            string[] way = [.. first, .. letters.Select(KeyNames.Of)];
+            var at = slice.Action == null ? -1 : all.FindIndex(action => action.Binding == slice.Action && action.OnWheel.Count == 0);
+            if (at >= 0)
+            {
+                var known = all[at];
+                all[at] = known with
+                {
+                    Run = slice.Run, OnWheel = way, IsForNow = true, Problem = slice.Problem, OtherWords = string.Join(' ', new[] { known.OtherWords, slice.Title, slice.OtherWords }.Where(words => !string.IsNullOrEmpty(words)))
+                };
+                continue;
+            }
+
+            // "Oak" alone says nothing outside of the wheel.
+            var parent = slice.Behind == null ? null : content.First.First(other => other.Id == slice.Behind);
+            all.Add(new PanelAction($"wheel.{(parent == null ? "" : $"{parent.Id}.")}{slice.Id}", slice.IsSet != null && parent != null ? $"{parent.Title}: {slice.Title}" : slice.Title, slice.Run)
+            {
+                Binding = slice.Action, Keys = slice.Action is { } key ? WheelKeys?.KeysOf(key) ?? [] : [], OnWheel = way, IsForNow = true, Place = parent?.Title, OtherWords = slice.OtherWords, Problem = slice.Problem
+            });
+        }
+
+        return all;
+    }
+
+    private IReadOnlyList<PanelAction> OwnActionsOf(string panel)
+    {
+        if (CopyOf(panel) is not { } copy || FoundOf(copy) is not { Panels: [var one] } found || ProblemOf(found) != null)
+        {
+            return [];
+        }
+
+        try
+        {
+            return one.ActionsOf(copy);
+        }
+        catch (Exception exception)
+        {
+            _logger.Error("The keys of the panel {0} failed: {1}", copy, exception.ToString());
+            return [];
+        }
+    }
+
     public PanelContent Read(string panel)
     {
         var (found, copy) = Need(panel);

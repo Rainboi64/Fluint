@@ -39,7 +39,7 @@ them, and **View > Delete all guides** deletes them. They are never in finished 
 
 ## Dimensions
 
-**D** takes the tool, and **Measure** is on the [wheel](wheel.md) while nothing is selected. There is nothing to choose first: what the mouse is over decides
+**D** takes the tool. On the [wheel](wheel.md) **Measure** is behind Copy, `Q D D`, when something is selected. There is nothing to choose first: what the mouse is over decides
 what is measured.
 
 | Click | shows |

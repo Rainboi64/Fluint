@@ -151,6 +151,20 @@ public sealed partial class MapController : IMapContext
         set;
     }
 
+    /// <summary>Gives a view another direction or look quickly. Set by the window; null where nobody can change the views.</summary>
+    public ViewSwitch? Switch
+    {
+        get;
+        set;
+    }
+
+    /// <summary>The buttons in the corner of every view. Set by the window.</summary>
+    public ViewCorner? Corner
+    {
+        get;
+        set;
+    }
+
     /// <summary>
     ///     The operations of all modules. Set by the window, which works them out only when a module has changed. Without it they are worked out again and again, which
     ///     costs more with every operation there is.
@@ -260,7 +274,7 @@ public sealed partial class MapController : IMapContext
         OpenedAt ??= Pointer;
         if (Transform.IsRunning)
         {
-            return new WheelOffer(Texts.Text("wheel.of.follow", "Follows mouse"), Transform.WheelOf(this));
+            return With(Texts.Text("wheel.of.follow", "Follows mouse"), [.. Transform.WheelOf(this)], view, Texts.Text("wheel.view.not_now", "The view can turn again when nothing follows the mouse."));
         }
 
         var sources = (Slices?.Invoke() ?? []).OrderBy(slices => slices is EditSlices ? 0 : 1).ThenBy(slices => slices.GetType().FullName, StringComparer.Ordinal).ToList();
@@ -271,6 +285,13 @@ public sealed partial class MapController : IMapContext
             Safely(slices, () => slices.Of(this, wheel), all.AddRange);
         }
 
+        return With(title, all, view);
+    }
+
+    // Which way the view looks, and how, has nothing to do with what fits now. So it is always there.
+    private WheelOffer? With(string title, List<WheelSlice> all, string view, string? problem = null)
+    {
+        all.AddRange(Switch?.Slices(view, problem) ?? []);
         return all.Count == 0 ? null : new WheelOffer(title, all);
     }
 
@@ -282,7 +303,7 @@ public sealed partial class MapController : IMapContext
             Safely(tool, () => tool.WheelOf(this), all.AddRange);
             if (all.Count > 0)
             {
-                all.Add(new WheelSlice("put_away", Texts.Text("wheel.put_away", "Put away"), Key.V, PutAway) { Place = WheelPlace.UpLeft, Action = MapKeys.ToolAction(Edit.IsOn ? ElementTool.ToolId : SelectTool.ToolId) });
+                all.Add(new WheelSlice("put_away", Texts.Text("wheel.put_away", "Put away"), Key.Z, PutAway) { Place = WheelPlace.UpLeft, Action = MapKeys.ToolAction(Edit.IsOn ? ElementTool.ToolId : SelectTool.ToolId) });
                 return (new MapWheel(MapWheelKind.Tool, tool.Id), Texts.Text("wheel.of.tool", "{0} tool", tool.Title));
             }
         }
@@ -976,6 +997,7 @@ public sealed partial class MapController : IMapContext
         HoveredElements = [];
         (MenuView, LookMenuView) = (null, null);
 
+        Switch?.Follow();
         Walk.Notice(input, fingers);
 
         // With Command, scrolling always zooms. While flying, the wheel sets the speed.
@@ -1020,6 +1042,11 @@ public sealed partial class MapController : IMapContext
                 Transform.Cancel(this);
                 frame.ConsumeAll();
             }
+            else if (_navigation.WasClicked && HasPointer && Corner?.IsAt(View.Id, Pointer) == true)
+            {
+                Corner.Close();
+                LookMenuView = View.Id;
+            }
             else if (_navigation.WasClicked && HasPointer && Ask(tool => tool.GiveUp(this) ? "yes" : "") != "yes")
             {
                 MenuView = View.Id;
@@ -1034,6 +1061,12 @@ public sealed partial class MapController : IMapContext
             return;
         }
 
+        if (Walk.IsOnNow || Keys.IsDriving)
+        {
+            Corner?.Close();
+        }
+
+        var hasRow = Corner?.Type(frame) == true;
         // The path at the top of a view is over the level. A drag that ends there belongs to the tool.
         var isClicked = input.IsMouseButtonJustPressed(MouseButton.Left);
         var isFree = PointedView != null && (isClicked || (!isHeld && !JustReleased(input)));
@@ -1084,10 +1117,23 @@ public sealed partial class MapController : IMapContext
                 Inside.GoTo(step);
             }
         }
-        else if (isFree && Looks?.IsAt(View.Id, Pointer) == true)
+        else if (isFree && (Corner?.IsAt(View.Id, Pointer) == true || (hasRow && isClicked)))
+        {
+            // With an open row, a click anywhere else only closes it.
+            frame.ConsumeMouse();
+            LookMenuView = isClicked && Corner!.Click(View.Id, Pointer) ? View.Id : null;
+        }
+        else if (isFree && !isFinished && Switch != null && ViewAxes.Under(View, View.Size, Pointer) is { } axes)
         {
             frame.ConsumeMouse();
-            LookMenuView = isClicked ? View.Id : null;
+            if (isClicked && axes.Axis is { } axis)
+            {
+                Switch.Along(View.Id, axis);
+            }
+            else if (isClicked)
+            {
+                Switch.Choose(View.Id, LevelView.Perspective);
+            }
         }
         else if (isFree && Section?.IsAt(View, Pointer) == true)
         {

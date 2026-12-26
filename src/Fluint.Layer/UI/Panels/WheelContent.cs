@@ -30,8 +30,8 @@ public interface IWheelKeys
     /// <summary>The letter of a slice: that of the person, or else its own.</summary>
     Key LetterOf(WheelSlice slice);
 
-    /// <summary>The keys of an action as a person reads them, or null when it has none.</summary>
-    string? KeysOf(string action);
+    /// <summary>What does an action at this moment without the wheel, the usual one first.</summary>
+    IReadOnlyList<KeyStroke> KeysOf(string action);
 }
 
 /// <summary>All that is on the <see cref="IWheel" /> now, and what is behind what.</summary>
@@ -49,9 +49,10 @@ public sealed class WheelContent
         ArgumentNullException.ThrowIfNull(offer);
         Title = offer.Title;
         var all = keys == null ? offer.Slices
-            : [.. offer.Slices.Select(slice => slice with { Letter = keys.LetterOf(slice), Shortcut = slice.Shortcut ?? (slice.Action is { } action ? keys.KeysOf(action) : null) })];
-        var ring = all.Where(slice => slice.Behind == null && slice.Place != null).DistinctBy(slice => slice.Place).DistinctBy(slice => slice.Id).OrderBy(slice => slice.Place).ToList();
-        foreach (var slice in ring)
+            : [.. offer.Slices.Select(slice => slice with { Letter = keys.LetterOf(slice), Shortcut = slice.Shortcut ?? (slice.Action is { } action ? keys.KeysOf(action) is [var usual, ..] ? usual.Name : null : null) })];
+        var ring = all.Where(slice => slice is { Behind: null, Place: not null, IsAside: false }).DistinctBy(slice => slice.Place).DistinctBy(slice => slice.Id).OrderBy(slice => slice.Place).ToList();
+        var aside = all.Where(slice => slice is { Behind: null, Place: not null, IsAside: true }).DistinctBy(slice => slice.Id).ToList();
+        foreach (var slice in aside.Concat(ring))
         {
             var others = all.Where(other => other.Behind == slice.Id).DistinctBy(other => other.Id).ToList();
             if (others.Count == 0)
@@ -68,7 +69,10 @@ public sealed class WheelContent
         }
 
         // What does nothing and has nothing behind it would only be in the way.
-        Ring = Lettered(ring.Where(slice => slice.Run != null || slice.Problem != null || _behind.ContainsKey(slice.Id)));
+        // Those beside the ring are there in every context, so their letters come first.
+        First = Lettered(aside.Concat(ring).Where(slice => slice.Run != null || slice.Problem != null || _behind.ContainsKey(slice.Id)));
+        Ring = [.. First.Where(slice => !slice.IsAside)];
+        Aside = [.. First.Where(slice => slice.IsAside)];
     }
 
     /// <summary>Nothing at all.</summary>
@@ -89,7 +93,19 @@ public sealed class WheelContent
         get;
     }
 
-    /// <summary>What is behind a slice of the ring, or nothing.</summary>
+    /// <summary>What stands below the ring, from left to right. See <see cref="WheelSlice.IsAside" />.</summary>
+    public IReadOnlyList<WheelSlice> Aside
+    {
+        get;
+    }
+
+    /// <summary>The ring and what stands below it: all that one letter leads to.</summary>
+    public IReadOnlyList<WheelSlice> First
+    {
+        get;
+    }
+
+    /// <summary>What is behind a slice of the ring or beside it, or nothing.</summary>
     public IReadOnlyList<WheelSlice> BehindOf(string id)
     {
         return _behind.GetValueOrDefault(id, []);
@@ -113,7 +129,7 @@ public sealed class WheelContent
     /// <summary>Everything that can be done with it, and which letters do it, one after the other. What has no letter is not in it.</summary>
     public IEnumerable<(WheelSlice Slice, IReadOnlyList<Key> Letters)> Ways()
     {
-        foreach (var slice in Ring.Where(slice => slice.Letter != Key.Unknown))
+        foreach (var slice in First.Where(slice => slice.Letter != Key.Unknown))
         {
             var behind = BehindOf(slice.Id);
             if (behind.Count == 0)

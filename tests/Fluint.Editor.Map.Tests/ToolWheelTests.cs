@@ -76,7 +76,7 @@ public class ToolWheelTests
         Type(map, Key.C);
         Assert.Single(map.Document.Objects()); // The same block, only round.
         Assert.Equal("Sides", map.Map.Wheel().Ring.Single(slice => slice.Letter == Key.N).Title);
-        Type(map, Key.V);
+        Type(map, Key.Z);
         Assert.Equal(SelectTool.ToolId, map.Map.State.Tool);
         Assert.Single(map.Document.Objects());
     }
@@ -153,7 +153,7 @@ public class ToolWheelTests
         Assert.True(map.Map.Transform.IsRunning);
         Type(map, Key.N, Key.D1);
         Assert.Equal(1, map.Map.Follows.Round.Steps);
-        Type(map, Key.V);
+        Type(map, Key.Z);
         Assert.False(map.Map.Transform.IsRunning);
     }
 

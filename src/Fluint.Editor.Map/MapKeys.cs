@@ -225,9 +225,9 @@ public sealed class MapKeys : IWheelKeys
 
     string IWheelKeys.WheelKey => NameOf(Wheel);
 
-    string? IWheelKeys.KeysOf(string action)
+    IReadOnlyList<KeyStroke> IWheelKeys.KeysOf(string action)
     {
-        return NameOf(action) is { Length: > 0 } name ? name : null;
+        return WorkingOf(action);
     }
 
     /// <summary>The letter of a slice while the wheel is open. It is among the bindings under <c>wheel.</c> and the id of the slice, so a person can change it like any other key.</summary>
@@ -335,11 +335,22 @@ public sealed class MapKeys : IWheelKeys
     /// <summary>The first combination of an action as a person reads it, for example "Cmd+Z". Empty when it has none.</summary>
     public string NameOf(string action)
     {
-        if (CombinationsOf(action).FirstOrDefault() is not { } keys)
-        {
-            return "";
-        }
+        return CombinationsOf(action).FirstOrDefault() is { } keys ? NameOf(keys) : "";
+    }
 
+    /// <summary>All that is known, by name.</summary>
+    internal IEnumerable<string> Actions => _actions.Keys;
+
+    /// <summary>The combinations that do an action at this moment: not those that belong to somebody who drives or walks.</summary>
+    public IReadOnlyList<KeyStroke> WorkingOf(string action)
+    {
+        // Those that walk do that, whoever else would like to have them.
+        var isWalk = IsWalking && (WalkActions.Contains(action) || action == WalkDown);
+        return [.. CombinationsOf(action).Where(keys => !IsForLevel(action, keys) && (isWalk || !IsWalking || !IsForWalking(keys))).Select(keys => new KeyStroke(NameOf(keys), keys))];
+    }
+
+    private static string NameOf(Key[] keys)
+    {
         var words = new List<string>();
         Add(keys.Any(IsCommand), Command);
         Add(keys.Any(IsAlt), "Alt");
