@@ -104,14 +104,14 @@ public sealed class CourseTests(ITestOutputHelper output) : IDisposable
 
     // The cart beside it. Whoever steers looks four times a second where it is and presses keys, as a person does.
     [Fact]
-    public void KeysDriveTheOtherCartOverAStraightAndAroundABend()
+    public void KeysDriveTheOtherCartAroundABendAndPastTheCrates()
     {
         Open(1, false);
         var bed = Assert.Single(Level.FindByName("my bed"));
         var keys = _host.Packet.GetSingleton<ILevelKeys>();
         Assert.True(keys.Take(Level, new MotionId(Level.IdOf(bed))));
         var (around, last, most, fastest) = (0.0, Math.Atan2(-14, 12.5), 0.0, 0.0);
-        for (var i = 1; i <= 72 && Math.Abs(around) < 0.4; i++)
+        for (var i = 1; i <= 100 && Math.Abs(around) < 0.55; i++)
         {
             Clock.RunTo(Level, i / 8.0 * 2);
             Assert.Null(Level.Motion.Message);
@@ -120,12 +120,12 @@ public sealed class CourseTests(ITestOutputHelper output) : IDisposable
             var angle = Math.Atan2(at.X, at.Z);
             around += Math.IEEERemainder(angle - last, Math.Tau) / Math.Tau;
             (last, fastest) = (angle, Math.Max(fastest, part.Speed.Length));
-            keys.Press(Level, KeyDriver.Steer(at, front, 12.5));
-            most = Math.Max(most, Math.Abs(Aside(at) - 4.5));
+            keys.Press(Level, KeyDriver.Steer(at, front, KeyDriver.Outside));
+            most = Math.Max(most, Math.Abs(Aside(at) + 8 - KeyDriver.Outside));
         }
 
         output.WriteLine($"{around:0.00} rounds in {Level.Motion.Time:0} s, at most {most:0.00} m aside, {fastest:0.0} m/s, {Level.Motion.KeyMoments.Count} times other keys");
-        Assert.True(Math.Abs(around) >= 0.4);
+        Assert.True(Math.Abs(around) >= 0.55);
         Assert.InRange(most, 0, 3);
 
         // The script has driven its own meanwhile, and heard nothing.

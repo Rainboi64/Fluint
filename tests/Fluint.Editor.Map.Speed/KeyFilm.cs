@@ -81,7 +81,7 @@ internal static class KeyFilm
             }
             else if (i % Math.Max(rate / 8, 1) == 0 && lab.Document.Motion.PartOf(body) is { } part)
             {
-                held = KeyDriver.Steer(part.Middle, part.Motion.Turned(new Double3(1, 0, 0)), 12.5); // As often as a person looks.
+                held = KeyDriver.Steer(part.Middle, part.Motion.Turned(new Double3(1, 0, 0)), KeyDriver.Outside); // As often as a person looks.
             }
 
             input.Release([.. Caps.Select(cap => cap.Key).Except(held)]).Press([.. held]);

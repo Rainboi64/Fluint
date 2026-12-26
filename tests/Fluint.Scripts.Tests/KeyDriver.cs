@@ -14,6 +14,9 @@ namespace Fluint.Scripts.Tests;
 /// <summary>Drives a cart around the course of the sample with keys that are held or not, and nothing in between.</summary>
 internal static class KeyDriver
 {
+    /// <summary>How far from the middle there is nothing in the way: outside of the crates in the bend.</summary>
+    public const double Outside = 14.2;
+
     /// <param name="at">Where the cart is.</param>
     /// <param name="front">Where its front points.</param>
     /// <param name="radius">How far from the middle it should be: two straights of 28 m and two half circles.</param>
