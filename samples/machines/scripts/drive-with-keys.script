@@ -1,0 +1,32 @@
+{"fluint_script":1,"about":"Drives any cart: W and S drive, A and D steer, Space brakes. Put it on what carries the cart and say what its joints are called. You never have to open it. Click the cart while the level plays to drive it."}
+{"variable":"Left motor","type":"text","default":"rear-axle-left","setting":true,"about":"The hinge of the driven wheel on the left. It needs a motor with the speed 0."}
+{"variable":"Right motor","type":"text","default":"rear-axle-right","setting":true,"about":"The one on the right. With only one motor, the same name again."}
+{"variable":"Steering","type":"text","default":"steering","setting":true,"about":"The hinge that steers. It needs a motor that goes to a place."}
+{"variable":"Left brake","type":"text","default":"front-axle-left","setting":true,"about":"The hinge of the wheel on the left that Space brakes."}
+{"variable":"Right brake","type":"text","default":"front-axle-right","setting":true,"about":"The one on the right."}
+{"variable":"Speed","type":"number","default":-120,"setting":true,"about":"How fast the motors turn, in turns per minute. The other sign drives the other way."}
+{"variable":"Angle","type":"number","default":25,"setting":true,"about":"How far it steers, in degrees. The other sign steers the other way."}
+{"variable":"Brake","type":"number","default":300,"setting":true,"min":0,"about":"How hard Space brakes, in N·m."}
+{"name":"angle","box":"get:Angle","at":[270,440]}
+{"name":"bend","box":"times","from":{"a":"left or right","b":"angle"},"at":[540,340]}
+{"name":"brake","box":"get:Brake","at":[0,830]}
+{"name":"brake left","box":"set-joint-friction","from":{"joint":"left brake","friction":"brake"},"then":"brake right","at":[270,640]}
+{"name":"brake right","box":"set-joint-friction","from":{"joint":"right brake","friction":"brake"},"at":[540,640]}
+{"name":"free left","box":"set-joint-friction","set":{"friction":0},"from":{"joint":"left brake"},"then":"free right","at":[270,780]}
+{"name":"free right","box":"set-joint-friction","set":{"friction":0},"from":{"joint":"right brake"},"at":[540,780]}
+{"name":"gas","box":"key-axis","set":{"back":"S","forward":"W"},"at":[0,220]}
+{"name":"left brake","box":"get:Left brake","at":[0,750]}
+{"name":"left motor","box":"set-motor-speed","from":{"joint":"left name","speed":"turns"},"then":"right motor","at":[540,40]}
+{"name":"left name","box":"get:Left motor","at":[270,120]}
+{"name":"left or right","box":"key-axis","set":{"back":"D","forward":"A"},"at":[270,340]}
+{"name":"right brake","box":"get:Right brake","at":[270,900]}
+{"name":"right motor","box":"set-motor-speed","from":{"joint":"right name","speed":"turns"},"then":"steer","at":[810,40]}
+{"name":"right name","box":"get:Right motor","at":[540,170]}
+{"name":"space","box":"key","set":{"key":"Space"},"then":{"goes_down":"brake left","goes_up":"free left"},"at":[0,640]}
+{"name":"speed","box":"get:Speed","at":[0,340]}
+{"name":"steer","box":"set-motor-place","from":{"joint":"steering","place":"bend"},"at":[1080,40]}
+{"name":"steering","box":"get:Steering","at":[810,220]}
+{"name":"step","box":"every-step","then":"left motor","at":[0,40]}
+{"name":"turns","box":"times","from":{"a":"gas","b":"speed"},"at":[270,220]}
+{"comment":"brakes","text":"Brake while Space is held","at":[-30,590],"size":[800,390]}
+{"comment":"drive","text":"Drive and steer","at":[-30,-10],"size":[1340,540]}

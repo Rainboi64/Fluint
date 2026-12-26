@@ -1,0 +1,16 @@
+{"fluint_script":1,"about":"You drive this crane. Click it while the level plays: A and D turn it, W and S move the trolley out and back, Up and Down are the hoist, and Space closes the jaws."}
+{"name":"close left","box":"set-motor-place","set":{"joint":"grip-left","place":0},"then":"close right","at":[270,500]}
+{"name":"close right","box":"set-motor-place","set":{"joint":"grip-right","place":0},"at":[540,500]}
+{"name":"lift","box":"set-motor-speed","set":{"joint":"hoist"},"from":{"speed":"up or down"},"at":[1080,40]}
+{"name":"open left","box":"set-motor-place","set":{"joint":"grip-left","place":0.3},"then":"open right","at":[270,640]}
+{"name":"open right","box":"set-motor-place","set":{"joint":"grip-right","place":0.3},"at":[540,640]}
+{"name":"out or back","box":"key-axis","set":{"back":"S","forward":"W"},"at":[540,200]}
+{"name":"round","box":"key-axis","set":{"back":"D","forward":"A"},"at":[0,200]}
+{"name":"space","box":"key","set":{"key":"Space"},"then":{"goes_down":"close left","goes_up":"open left"},"at":[0,500]}
+{"name":"step","box":"every-step","then":"turn","at":[0,40]}
+{"name":"times 3","box":"times","set":{"b":3},"from":{"a":"round"},"at":[270,200]}
+{"name":"trolley","box":"set-motor-speed","set":{"joint":"out"},"from":{"speed":"out or back"},"then":"lift","at":[810,40]}
+{"name":"turn","box":"set-motor-speed","set":{"joint":"turn"},"from":{"speed":"times 3"},"then":"trolley","at":[540,40]}
+{"name":"up or down","box":"key-axis","set":{"back":"Down","forward":"Up"},"at":[810,200]}
+{"comment":"jaws","text":"The jaws, closed while Space is held","at":[-30,450],"size":[800,310]}
+{"comment":"moves","text":"Turn, trolley and hoist","at":[-30,-10],"size":[1340,340]}

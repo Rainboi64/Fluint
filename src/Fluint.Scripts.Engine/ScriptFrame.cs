@@ -514,12 +514,12 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
             throw Mistake(change == JointChange.Friction ? "A friction needs a number that is 0 or more." : change == JointChange.Place ? "A place needs a finite number." : "A speed needs a finite number.", null);
         }
 
-        if (_run.Home.Joint(joint) is not { } known)
+        if (_run.Home.HasMotor(joint) is not { } hasMotor)
         {
             throw Mistake($"There is no joint \"{joint}\".", "It needs the name of a joint of the level.");
         }
 
-        if (change != JointChange.Friction && known.Speed == null)
+        if (change != JointChange.Friction && !hasMotor)
         {
             throw Mistake($"There is no joint \"{joint}\" with a motor.", "It needs the name of a joint of the level, and that joint a motor.");
         }

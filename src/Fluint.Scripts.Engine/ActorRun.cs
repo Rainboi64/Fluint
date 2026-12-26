@@ -983,6 +983,15 @@ internal sealed class ActorRun : IDisposable
             return run.JointNamed(name);
         }
 
+        public bool? HasMotor(string name)
+        {
+            lock (run._jointsGate)
+            {
+                return run.IdOfJoint(name) is not { } id ? null
+                    : (run._document.Registry.TryGetEntity(id, out var entity) && run._document.Registry.Has<Motor>(entity)) || run._document.Motion.Joints.GetValueOrDefault(id) is { IsSet: true, Speed: not null };
+            }
+        }
+
         public bool IsKeyHeld(Key key)
         {
             return Keys.Contains(key);

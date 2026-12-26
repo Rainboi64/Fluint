@@ -278,6 +278,9 @@ public sealed class LevelMotion
     private long _moved;
     private bool _isInStep;
 
+    /// <summary>Whether a step is being made now. Then nothing else can have changed the level, and everybody shows where things are after it.</summary>
+    public bool IsInStep => _isInStep;
+
     internal LevelMotion()
     {
     }

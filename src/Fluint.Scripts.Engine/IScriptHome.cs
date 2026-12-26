@@ -31,6 +31,9 @@ internal interface IScriptHome
     /// <summary>What a joint does now, or null. Several may ask at once.</summary>
     ScriptJoint? Joint(string name);
 
+    /// <summary>Whether a joint has a motor, without reading what it does. Null when there is no such joint. Several may ask at once.</summary>
+    bool? HasMotor(string name);
+
     /// <summary>Whether a key is held for its object. Several may ask at once.</summary>
     bool IsKeyHeld(Key key);
 
