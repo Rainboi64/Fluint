@@ -104,8 +104,7 @@ internal static class KeyFilm
     {
         if (from != null)
         {
-            var numbers = from.Split(',').Select(text => float.Parse(text, CultureInfo.InvariantCulture)).ToArray();
-            return new LevelCamera(new Vector3(numbers[0], numbers[1], numbers[2]), new Vector3(numbers[3], numbers[4], numbers[5]), 50) { View = LevelView.Perspective };
+            return LookPictures.CameraFrom(from);
         }
 
         var bounds = lab.Document.Bounds()!.Value;
