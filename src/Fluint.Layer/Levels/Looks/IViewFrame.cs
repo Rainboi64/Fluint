@@ -84,6 +84,13 @@ public interface IViewFrame
     /// </summary>
     ILookTarget SmoothTarget(string name, Format format = Format.R8G8B8A8UNorm);
 
+    /// <summary>
+    ///     How much of the light from all around reaches each place: 1 on an open floor, less in corners and where something stands on something. Give it to a
+    ///     <see cref="FacePass" /> without a shader as its input, or read it in a shader of your own with <c>openness(input0, depth)</c>.
+    /// </summary>
+    /// <param name="surfaces">A target as large as the view in which <c>surface()</c> of a face pass has written.</param>
+    ILookTarget OpennessOf(ILookTarget surfaces);
+
     /// <summary>A depth buffer of its own for <see cref="FacePass.Depth" />, as large as the view. That of <see cref="Picture" /> also decides what of the selection is behind something.</summary>
     ILookTarget DepthTarget(string name);
 

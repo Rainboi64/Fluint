@@ -19,7 +19,7 @@ public sealed class MaterialsLook : IViewLook
 {
     private const string Limited = "vec3 limited(vec3 light)\n{\nreturn light * min(1.0, 4.0 / max(max(light.r, light.g), max(light.b, 1e-4)));\n}\n";
 
-    private const string Reflect = "vec3 base = to_light(color); Reflected seen = reflect_light(base, roughness, metalness, point, bent_normal, normal);";
+    private const string Reflect = "vec3 base = to_light(color); Reflected seen = reflect_light(base, roughness, metalness, point, bent_normal, normal, open);\n";
 
     /// <summary>What a pass without a shader of its own does. Glass comes last, over everything that is behind it.</summary>
     internal static readonly IReadOnlyList<FacePass> Faces = Of("to_screen");
@@ -27,17 +27,20 @@ public sealed class MaterialsLook : IViewLook
     /// <summary>The same as amounts of light. What is very bright is limited, or a small lamp in one of the samples of a pixel would fill all of it.</summary>
     internal static readonly IReadOnlyList<FacePass> Lit = Of("limited");
 
-    private static IReadOnlyList<FacePass> Of(string shown) =>
+    /// <summary>The same with darker corners. The first input says how open each place is.</summary>
+    internal static readonly IReadOnlyList<FacePass> LitInCorners = Of("limited", "openness(input0, depth)");
+
+    private static IReadOnlyList<FacePass> Of(string shown, string open = "1.0") =>
     [
         new()
         {
             Name = "materials", Which = LookFaces.Solid, WithImages = true, WithLight = true,
-            Functions = Limited, Shader = Reflect + $"out_color = vec4({shown}(seen.scattered + seen.mirrored + base * glow), 1.0);"
+            Functions = Limited, Shader = $"float open = {open};\n" + Reflect + $"out_color = vec4({shown}(seen.scattered + seen.mirrored + base * glow), 1.0);"
         },
         new()
         {
             Name = "materials to look through", Which = LookFaces.SeeThrough, WithImages = true, WithLight = true, Test = LookDepth.InFront, Blend = LookBlend.Over,
-            Functions = Limited, Shader = Reflect + $"""
+            Functions = Limited, Shader = "float open = 1.0;\n" + Reflect + $"""
                                float through = transparency * (1.0 - seen.share);
                                out_color = vec4({shown}((seen.scattered + base * glow) * (1.0 - transparency) + seen.mirrored), 1.0 - through);
                                """
@@ -47,7 +50,9 @@ public sealed class MaterialsLook : IViewLook
     public void Draw(IViewFrame frame)
     {
         var light = frame.SmoothTarget("light", Format.R16G16B16A16Float);
-        frame.DrawFaces(new FacePass { Into = [light] });
+        var surfaces = frame.Target("surfaces", Format.R32G32B32A32Float);
+        frame.DrawFaces(new FacePass { Name = "surfaces", Which = LookFaces.Solid, Into = [surfaces], Shader = "out_color = surface();" });
+        frame.DrawFaces(new FacePass { Into = [light], Inputs = [frame.OpennessOf(surfaces)] });
         frame.DrawScreen(new ScreenPass
         {
             Name = "from light to the screen", Inputs = [light], Blend = LookBlend.Mix,

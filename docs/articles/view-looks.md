@@ -119,6 +119,11 @@ The other looks stay simple and quick and do not know the light of the level.
 
 Fluint adds no colour: a white wall without a sun or lamp of the level has the same red, green and blue.
 
+**Corners are darker**, and what stands on something touches it. For each place Render looks in the picture itself how high the horizon is around it, up to 0.7 metres away, and
+how much light from all around comes in above that. A mirror in a corner shows less of the surroundings too. Only the light from all around gets weaker, not that of the sun and
+the lamps, which have shadows. After Jimenez and others, *Practical Real-Time Strategies for Accurate Indirect Occlusion* (2016). What the picture does not show, such as the back of
+something, takes no light away. Every look can ask for it with `frame.OpennessOf(surfaces)`.
+
 **From light to the screen.** Render adds up amounts of light, in numbers with 16 bits, and makes a picture of them at the very end. So what is behind glass and what is on
 the edge of a face are mixed as light mixes. What the screen can show comes out as it is. What is brighter is pressed together and goes softly over into white, without another
 hue. This is the bright half of the curve [Khronos PBR Neutral](https://github.com/KhronosGroup/ToneMapping/tree/main/PBR_Neutral). Its dark half is left out: it is made for a
@@ -128,7 +133,6 @@ What it does not do:
 
 - At most 16 lamps shine in a view, those that are brightest where the camera is. **From the fifth on they shine through walls.**
 - Things to look through throw no shadow, and several behind each other are not sorted.
-- Corners do not get darker by themselves.
 - Shadows are pictures of 2048 by 2048 points: one for the whole level, and a finer one for 48 by 48 metres around where a 3D view looks
   when the level is larger than 60 metres. Far away in a very large level they are coarse. A lamp has six pictures of 512 by 512.
 

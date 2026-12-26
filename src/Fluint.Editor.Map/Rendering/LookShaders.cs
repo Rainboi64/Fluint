@@ -179,6 +179,32 @@ internal static class LookShaders
             return mix(light * 12.92, 1.055 * pow(max(light, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), light));
         }
 
+        // The four places of a smaller picture around this pixel, and of them only those that are as far away. At the edge of something nothing of what is
+        // behind it comes through.
+        float openness(sampler2D from, float depth)
+        {
+            ivec2 last = textureSize(from, 0) - 1;
+            vec2 at = pixel / u_size.xy * vec2(last + 1) - 0.5;
+            ivec2 cell = ivec2(floor(at));
+            vec2 t = at - vec2(cell);
+            float room = metres(depth) * 4.0 + depth * 0.004;
+            vec2 all = vec2(0.0);
+            float nearest = 1e9;
+            float likely = 1.0;
+            for (int i = 0; i < 4; i++) {
+                ivec2 away = ivec2(i & 1, i >> 1);
+                vec2 there = texelFetch(from, clamp(cell + away, ivec2(0), last), 0).xy;
+                float apart = abs(there.y - depth);
+                float weight = (away.x == 1 ? t.x : 1.0 - t.x) * (away.y == 1 ? t.y : 1.0 - t.y) * max(1.0 - apart / room, 0.0);
+                all += vec2(there.x, 1.0) * weight;
+                if (apart < nearest) {
+                    nearest = apart;
+                    likely = there.x;
+                }
+            }
+            return all.y > 0.001 ? all.x / all.y : likely;
+        }
+
         // Half a step of the screen up or down, another one for each pixel, the same for red, green and blue. A wall in soft light has no bands then.
         vec3 with_grain(vec3 shown)
         {
@@ -368,7 +394,9 @@ internal static class LookShaders
         // The usual model (GGX, Smith, Schlick), and what is lost between the small mirrors of a rough face given back, so that a white
         // face in white light is white however rough it is. A light of 1 that falls on it straight makes it 1. Shadows belong to the face itself
         // and not to its bumps, so they ask for its own direction.
-        Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, vec3 face)
+        // Where only a part of the surroundings can be seen, light also comes from the faces around it, which most likely have the same colour (Jimenez).
+        // And a mirror there shows less of what is far away, the less the smoother it is (Lagarde and de Rousiers).
+        Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, vec3 face, float open)
         {
             vec3 view = frame_flat ? -u_forward.xyz : normalize(u_eye.xyz - point);
             float n_view = clamp(dot(normal, view), 0.001, 1.0);
@@ -386,8 +414,10 @@ internal static class LookShaders
 
             Reflected result;
             result.share = share;
-            result.scattered = scattering * surroundings(normal, 1.0);
-            result.mirrored = mirrored * mirrored_surroundings(reflect(-view, normal), roughness);
+            vec3 around = max(vec3(open), ((open * (2.0404 * color - 0.3324) + (0.6417 - 4.7951 * color)) * open + (2.7552 * color + 0.6903)) * open);
+            float in_mirror = clamp(pow(n_view + open, exp2(-16.0 * roughness - 1.0)) - 1.0 + open, 0.0, 1.0);
+            result.scattered = scattering * surroundings(normal, 1.0) * around;
+            result.mirrored = mirrored * mirrored_surroundings(reflect(-view, normal), roughness) * in_mirror;
             int count = int(u_sun_color.w) + 1;
             for (int i = 0; i < count; i++) {
                 vec3 to = to_sun;
@@ -413,6 +443,11 @@ internal static class LookShaders
                 result.mirrored += edge * again * (spread * hidden) * light;
             }
             return result;
+        }
+
+        Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, vec3 face)
+        {
+            return reflect_light(color, roughness, metalness, point, normal, face, 1.0);
         }
 
         """;

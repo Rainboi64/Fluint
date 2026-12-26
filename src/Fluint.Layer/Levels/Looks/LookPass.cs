@@ -85,6 +85,7 @@ public enum LookFaces
 ///         <item><term><c>vec3 to_light(vec3 color)</c></term><description>A colour of the screen as an amount of light.</description></item>
 ///         <item><term><c>vec3 to_screen(vec3 light)</c></term><description>The way back. What is brighter than the screen is pressed together and goes softly over into white, without another hue.</description></item>
 ///         <item><term><c>vec3 with_grain(vec3 color)</c></term><description>A colour of the screen, half a step brighter or darker in each pixel. For the last pass: soft light then has no bands.</description></item>
+///         <item><term><c>float openness(input0, float depth)</c></term><description>What <see cref="IViewFrame.OpennessOf" /> has found for this pixel, on what is at that depth.</description></item>
 ///         <item><term><c>float noise(vec3 at)</c></term><description>Soft noise from -1 to 1 that changes over a distance of about 1.</description></item>
 ///     </list>
 ///     <para>And when <see cref="WithLight" /> is set, the light of the level itself. All of it counts in amounts of light, not in the numbers of a screen:</para>
@@ -93,7 +94,7 @@ public enum LookFaces
 ///         <item><term><c>float sunlight(vec3 point, vec3 normal)</c></term><description>How much of the sun arrives at a face, from 0 in the shadow to 1. Only shadows, not the slant.</description></item>
 ///         <item><term><c>vec3 surroundings(vec3 direction, float softness)</c></term><description>The grey light from all around, 0 as in a mirror, 1 as on plaster.</description></item>
 ///         <item><term><c>vec3 mirrored_surroundings(vec3 direction, float roughness)</c></term><description>The same for what a face mirrors: there are white panels in it, as around a product that is photographed.</description></item>
-///         <item><term><c>Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, vec3 face)</c></term><description>What a material makes of all this light, that of the sun and of the lamps with their shadows: <c>normal</c> may be bent by bumps, <c>face</c> is the direction of the face itself. It gives back <c>scattered</c>, <c>mirrored</c>, and <c>share</c>, how much of the light is mirrored.</description></item>
+///         <item><term><c>Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, vec3 face, float open)</c></term><description>What a material makes of all this light, that of the sun and of the lamps with their shadows: <c>normal</c> may be bent by bumps, <c>face</c> is the direction of the face itself, and <c>open</c>, which can be left out, how much of the surroundings can be seen from there. It gives back <c>scattered</c>, <c>mirrored</c>, and <c>share</c>, how much of the light is mirrored.</description></item>
 ///     </list>
 /// </remarks>
 public abstract record LookPass
@@ -170,7 +171,7 @@ public abstract record LookPass
 ///     </list>
 ///     <para>
 ///         Without a <see cref="LookPass.Shader" /> it draws the materials in the light of the level. Into a target whose format has numbers above 1, such as
-///         <c>R16G16B16A16Float</c>, it draws the light itself, and a later pass makes a picture of it with <c>to_screen</c>.
+///         <c>R16G16B16A16Float</c>, it draws the light itself, and a later pass makes a picture of it with <c>to_screen</c>. With <see cref="IViewFrame.OpennessOf" /> as its input there, corners are darker.
 ///     </para>
 /// </remarks>
 public sealed record FacePass : LookPass
