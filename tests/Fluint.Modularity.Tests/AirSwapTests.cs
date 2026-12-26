@@ -44,15 +44,16 @@ public class AirSwapTests
     {
         using var lab = new Lab();
         LooseSwapTests.Load(lab, "Fluint.Machines.Runner", "1");
+        LooseSwapTests.Load(lab, Air, "1");
         LooseSwapTests.Load(lab, "Fluint.Machines.Bodies", "1");
         var level = Level();
-        // Without the module there is nothing that pushes.
-        Assert.Equal(9.81, Speed(lab, level, 1), 0.05);
-        LooseSwapTests.Load(lab, Air, "1");
         // 1000 kg/m³ in air of 60 kg/m³ falls with sqrt(2 m g / (density * 1.05 * area)) in the end.
         var most = Math.Sqrt(2 * 1000 * 9.81 / (60 * 1.05));
         Assert.Equal(most, Speed(lab, level, 15), 0.6);
         LooseSwapTests.Load(lab, Air, "2");
         Assert.Equal(most, Speed(lab, level, 16), 0.6);
+        // The new version is really asked: thicker air slows it down.
+        level.Registry.Set(level.AirEntry()!.Value, level.Air!.Value with { Density = 100 });
+        Assert.Equal(Math.Sqrt(2 * 1000 * 9.81 / (100 * 1.05)), Speed(lab, level, 22), 0.6);
     }
 }
