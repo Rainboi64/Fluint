@@ -3,6 +3,8 @@
 Things can be there several times: in a **row**, in a **grid**, **around** an axis, or once more on the other side of a **mirror**. The first
 one is real. All others show it, so changing the first changes all of them, and how many there are can be changed at any time.
 
+For a single copy there is also [copy and paste](copy.md).
+
 ![Nine columns around an axis, selected, with their numbers in Details](images/repeat-around.png)
 
 ## By hand

@@ -1,23 +1,45 @@
 # Fluint in a browser
 
-Fluint can be a page. For now that page is a player: it opens a level with its project, one looks around in it and walks through it, presses
-Play, and machines, scripts and loose things run. What moves can be taken with the mouse and thrown. There are no panels and no tools yet, so
-nothing of the level can be changed.
+Fluint can be a page. It is the whole editor: the same panels, tools, wheel and looks as on the desktop. One draws a block, puts a motor on
+a wheel, presses Play and undoes it all.
 
-![The engine in a page](images/browser/engine.png)
+![The editor in a page](images/browser/editor.png)
 
-It is Fluint itself and not a demo beside it: the same modules, wired by the container, with a page as their window. The view is the 3D view
-of the map editor, with its cameras, its walk mode, its shaders and every [look](view-looks.md): <http://127.0.0.1:47400/?open=engine&look=sketch>.
+It is Fluint itself and not a demo beside it: the same modules, wired by the container, with a page as their window. So this article only says what is
+different. Everything else is as in the other articles.
 
 Nothing is published. The page runs on your computer, and only there.
 
 | In the page | |
 |---|---|
-| Drag | turns the view. While the level plays, the pointer becomes a hand over everything that can be taken; let go to throw it |
-| Right button, wheel, two fingers on a touchpad | as in the 3D view of the editor |
-| One finger, two fingers on a screen | turn the view or take something; move and zoom |
-| **Walk** | on foot, from high above a few steps in front of what is in the middle of the picture. The page holds the pointer until `Esc`. Keys as in [the editor](moving-around.md) |
-| **Open…**, or drop a file | a `.level` file, or the folder of a project as a `.zip` file. It is unpacked into the memory of the page and sent nowhere |
+| **File → Open from this computer…**, or drop a file | a `.level` file, or the folder of a project as a `.zip` file. It is unpacked into the memory of the page and sent nowhere |
+| **File → Samples** | the projects in `samples`. <http://127.0.0.1:47400/?open=engine> begins with one of them |
+| **File → Download** | the level as it is now, as a file for your computer. **Export** gives its files in the same way |
+| **Save** | writes into the project in the page, not onto your computer |
+
+**What you do is still there when you close the tab.** A second and a half after you have changed something, the page keeps the project, with all open levels and what is
+not saved in them. The next time it opens that. It is one project, the last one, and the undo steps are not kept. The browser holds it, so it is gone when you delete
+the data of the page there. Download what matters to you. While something is not saved, the browser asks before the tab closes.
+
+### Keys that belong to the browser
+
+A page never hears some keys, and others do something in the browser that people rely on. These stay with the browser:
+
+| Keys | In the browser | In Fluint instead |
+|---|---|---|
+| Cmd or Ctrl+`N` | a new window | Alt+`N` for a new level. The menu shows it too |
+| Cmd or Ctrl+`W`, `T`, `Tab` | close, open and change tabs | Fluint does not use them |
+| Cmd or Ctrl+`R`, `L`, `Q`, `H`, `M`, `+`, `-` | load again, the address, end, hide, smaller, zoom | Fluint does not use them |
+
+Tab alone stays in the page and begins [Edit mode](edit-mode.md).
+
+[Copy and paste](copy.md) work with the clipboard of the computer, for objects and for text. A page only learns what is on it when you press the keys for it.
+So **Paste** in the menu brings what was copied in this page last.
+
+### On a screen for fingers
+
+Fingers look and play. One finger turns the view, or takes something that moves while the level plays. Two fingers move and zoom. On foot there are four keys on
+the screen. For drawing and moving, use a mouse or a touchpad.
 
 ## Try it
 
@@ -29,6 +51,7 @@ cp -R ~/.dotnet ~/.dotnet-browser
 DOTNET_ROOT=~/.dotnet-browser ~/.dotnet-browser/dotnet workload install wasm-tools
 
 browser/run.sh            # http://127.0.0.1:47400
+browser/run.sh --again    # after a change of C# or of the page: quicker
 browser/run.sh --aot      # takes about eleven minutes to build. What calculates a lot runs two to seven times as fast
 ```
 
@@ -38,14 +61,16 @@ browser/run.sh --aot      # takes about eleven minutes to build. What calculates
 |---|---|
 | `Fluint.Browser` | the page: what `Fluint.Editor.Runtime` is on the desktop |
 | `Fluint.Browser.Desktop` | lets a level run without pictures as the page does, to compare times and places |
-| `Fluint.Windowing.Browser` | a module: the canvas as a window, mouse, keys and fingers, and work in slices. No panels yet |
+| `Fluint.Windowing.Browser` | a module: the canvas as a window, mouse, keys and fingers, and work in slices |
+| `cimgui` | Dear ImGui as source, unchanged, in the version that the desktop has compiled. Only the page builds it |
 | `Fluint.Graphics.API.WebGL` | a module: the WebGL2 backend |
 | `Fluint.Browser.Smoke` | the [checks of the backends](https://github.com/Rainboi64/Fluint/tree/master/tests/Fluint.Graphics.Backend.Smoke), on the graphics card of a page |
 | `Fluint.Browser.Facts` | tries what a page can do: threads, modules from bytes, Roslyn, BepuPhysics, Dear ImGui. `Desktop` is the same for the desktop, to compare times |
 | `Modules.props` | which modules the page has |
 | `pack.py` | packs everything in `samples` for the page, each as a project in a `.zip` file |
 | `look.mjs` | looks at a page with a Chrome of its own, without a window: pictures, films, the console, and hands for mouse, keys and fingers |
-| `try.mjs` | tries the player with those hands |
+| `try.mjs` | tries the editor with those hands: files, the clipboard, closing and coming back, sharp screens, fingers |
+| `steps.txt`, `steps.py` | what somebody does in the editor. `try.mjs` plays it in the page and `steps.py` on the desktop, and the levels have to be the same |
 | `compare.py` | compares the places of two runs, to the last bit |
 
 The parts that are usual .NET have tests in `tests/Fluint.Browser.Tests`, which need no workload.
@@ -77,8 +102,15 @@ the others when somebody chooses them. All are unpacked into memory, and from th
 **Input.** A page hears at once what happens, and Fluint asks once per picture. `window.js` collects what the page hears, and `PageEvents` deals it out picture by picture. When a
 key goes down and up between two pictures, the second waits for the next one, so nothing is missed on a slow computer.
 
-**A level to look at.** `ILevelVisit` is the 3D view of the editor for whoever has no editor around it. `LevelVisit` implements it in `Fluint.Editor.Map`, with the same controller,
-renderer and overlays. Between it and the mouse is `VisitInput`: it turns the view where the left button would select something, and does not hear keys that change the level.
+**Fingers.** A finger is too thick to edit with. So between it and the editor is `VisitInput`: one finger turns the view where the left button would select something, and keys that
+change the level are not heard. `ILevelVisit` gives a program that only shows a level the same thing without the editor around it. No program uses it now.
+
+**Letters.** Some letters take several keys, such as ´ and e. While somebody types, a field that nobody sees has the keyboard, and the browser puts the letter together in it.
+
+**Files from outside.** The modules do not know that there is a page. A host that keeps the files of a project to itself registers `IOutsideFiles`. Then the menu has the entries for opening from the
+computer, samples and downloads. On the desktop nobody registers it, and nothing of it is seen.
+
+**When Fluint stops because of a mistake in it,** the page says so. What was kept until then is there after loading it again.
 
 **OpenGL.** WebGL2 is close to OpenGL 3.3, so the backend is `GLCommon` with a few calls replaced. OpenTK's class with the functions cannot start
 in a page. So `GLCommon` has a class `GL` of its own with the ninety functions Fluint uses, looked up by name. The desktop uses the same one.
@@ -104,7 +136,7 @@ console. `FLUINT_GL_VALIDATE=1` asks after every command, as on the desktop.
 - **`aot-runtime-wasm.c`** or `cookie`: .NET calls a native function with a shape that it did not know when the program was built. Add one to
   `WebGLShapes`. If the shape is there, delete `obj` of the program: the SDK does not always notice a new one.
 - **`function signature mismatch`**: a declaration in C# and the C function do not agree. Two reasons so far. C functions that take any number of
-  arguments, such as `ImGui.Text` and `ImGui.SetTooltip`, cannot be called. And a pointer has 32 bits here, so Dear ImGui has to be
+  arguments, such as `ImGui.Text` and `ImGui.SetTooltip`, cannot be called; `PanelDrawing` has other ones, and a test finds new calls. And a pointer has 32 bits here, so Dear ImGui has to be
   built with `#define ImTextureID void*`.
 - **`PlatformNotSupportedException`**: something starts a thread or waits.
 
@@ -148,16 +180,16 @@ ones, which round the last digit another way. Where many things push each other,
 Loose things differ because of SIMD, which has to be off when the page is compiled ahead. BepuPhysics adds up in another order then, and what falls over ends elsewhere.
 A desktop with `DOTNET_EnableHWIntrinsic=0` has exactly the places of the loose things in that page, to the last bit. The page itself gives the same each time.
 
-### What modules still do that a page cannot
+### What the editor cannot do in a page
 
-A player needs none of it. The editor in a page will:
-
-- **Panels and marks.** `Fluint.UI.Base` is not among the modules of the page, so there are no panels, no wheel, and no line from the hand to what it holds.
-- **Threads and waiting:** the work queue, chats, multiplayer, the MCP server, the files panel and its small pictures, the search of the commander, `RunPlayer` and `PacedRun`.
-- **Commands** that wait for a picture, such as `map-screenshot` and `window-input`.
-- **Waiting while something is closed or prepared:** `LookPipelines`, `FolderFileSystem.Dispose`, the start of scripts by a command in `LevelStage`.
-- **`Parallel.For`** in `OverlapCheck`, `Levels.Export`, `Rasterizer` and `SurfaceBatch` works, one after the other, with the page standing still.
-- **Old `.fluint` files**, which need SQLite, and building or swapping modules.
+| | What happens |
+|---|---|
+| Chat, agents, multiplayer, the work queue | they are not in the page. Asking the agent in the [Commander](commander.md) says that there is none |
+| A script that runs on its own, not on an object | says that it needs a thread. On objects it runs when the level plays. `IBackground.HasThreads` tells a module which of the two it is |
+| Commands that wait for a picture, such as `map-screenshot` | say why they cannot |
+| Old `.fluint` files, which need SQLite | the page says to save them on a computer first |
+| Building and swapping modules | not there |
+| Larger searches, the small pictures of files, shapes of living things, exports | work, but the page stands still for that moment. They use `Task.Run` or `Parallel.For`, for which there is only the one thread |
 
 ### Other things that were tried
 
