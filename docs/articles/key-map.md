@@ -2,7 +2,7 @@
 
 Press **/** and a keyboard shows what each key does at this moment.
 
-![The keyboard while a block is selected](images/key-map/selected.png)
+![The keyboard in Edit mode, with six faces picked](images/key-map/edit-mode.png)
 
 | | |
 |---|---|
@@ -25,6 +25,8 @@ It is also in the menu, on the [wheel](wheel.md) as `Q /`, in [Cmd+K](commander.
 A key that has no place on the picture, such as Page Up, is written below it. If a key ever means two things at once, a line below says so.
 
 When a panel has the keyboard, such as the [script panel](script-panel.md), the keys are those of the panel. Files and Objects have no keys of their own, so the keys of the view stay.
+
+On the [start screen](start-screen.md) they are those of that screen.
 
 Keys that you have changed are shown where they are now. The names on the keys are those of your keyboard layout, as far as the system tells them. A key belongs to its place: what is Q on an
 American keyboard is called A on a French one, here and on the wheel. On a German keyboard the key for this picture is the one with the minus. The key can be changed like the others; its action is `map.keys`.

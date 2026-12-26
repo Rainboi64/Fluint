@@ -124,6 +124,8 @@ public sealed class ActionsNowTests : IDisposable
         Look("walking");
         Assert.Contains("W", Named("Go forward").Way);
         Assert.Null(Named("Go forward").Condition);
+        Map.Session.Selection = LevelSelection.Empty;
+        _lab.Frame(2);
         Assert.Equal("Flying", Map.WheelOf(Map.State.ActiveView)?.Title);
 
         Assert.Empty(twice);
