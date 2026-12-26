@@ -7,6 +7,7 @@
 using System;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
@@ -20,7 +21,7 @@ public class AirSwapTests
 {
     private const string Air = "Fluint.Machines.Air";
 
-    private static LevelDocument Level()
+    private static LevelDocument Level(bool isOnRail)
     {
         var level = new LevelDocument();
         level.Registry.Set(level.Registry.Create(), Layer.Machines.Air.Usual with { Density = 60 });
@@ -29,6 +30,15 @@ public class AirSwapTests
         level.Registry.Set(entity, Pose.At(new(0, 1000, 0)));
         level.Registry.Set(entity, new SolidShape(Growth.BoxOf(new Piece(new PieceName("box"), Pose.Identity, Vector3.One, "", ""))));
         level.Registry.Set(entity, new Loose());
+        if (isOnRail)
+        {
+            // It slides straight down, so it falls like a free one, but the engine for joints moves it.
+            var rail = level.Registry.Create();
+            level.Registry.Set(rail, new ObjectName("rail"));
+            level.Registry.Set(rail, Pose.At(new(0, 1000, 0)));
+            level.Registry.Set(rail, new Joint(JointKind.Slider, level.IdOf(entity), StableId.None));
+        }
+
         return level;
     }
 
@@ -39,14 +49,16 @@ public class AirSwapTests
         return -level.Motion.PartOf(level.FindByName("box").Single())!.Speed.Y;
     }
 
-    [Fact]
-    public void ABoxGoesOnFallingThroughAirWithTheNewVersion()
+    [Theory]
+    [InlineData("Fluint.Machines.Bodies", false)]
+    [InlineData("Fluint.Machines.Engine", true)]
+    public void ABoxGoesOnFallingThroughAirWithTheNewVersion(string mover, bool isOnRail)
     {
         using var lab = new Lab();
         LooseSwapTests.Load(lab, "Fluint.Machines.Runner", "1");
         LooseSwapTests.Load(lab, Air, "1");
-        LooseSwapTests.Load(lab, "Fluint.Machines.Bodies", "1");
-        var level = Level();
+        LooseSwapTests.Load(lab, mover, "1");
+        var level = Level(isOnRail);
         // 1000 kg/m³ in air of 60 kg/m³ falls with sqrt(2 m g / (density * 1.05 * area)) in the end.
         var most = Math.Sqrt(2 * 1000 * 9.81 / (60 * 1.05));
         Assert.Equal(most, Speed(lab, level, 15), 0.6);
