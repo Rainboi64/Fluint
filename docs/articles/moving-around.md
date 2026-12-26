@@ -7,13 +7,19 @@ turn around something, hold the right button, or walk.
 
 | | Mouse | Touchpad |
 |---|---|---|
-| Turn around what is under the mouse | hold the middle button, or Alt with the right one | two fingers |
+| Turn around the selection, or the middle of the view | hold the middle button, or Alt with the right one | two fingers |
 | Drag the picture | Shift with the middle button | Shift with two fingers |
 | Zoom to what is under the mouse | wheel | pinch, or Cmd with two fingers |
 | Look around and fly for a moment | hold the right button, with W A S D, E up and Q down | |
 
-What is turned around stays under the mouse. While you turn, a small mark shows the point. With nothing under the mouse it is the last
-point.
+With something selected, the view turns around the middle of it. With several things selected it is the middle of the box around all of them.
+Otherwise the view turns around its own middle. Where the mouse is does not matter. While you turn, a small mark shows the point.
+
+- Selecting something does not move the picture. The view turns around it where it is, also when it is at the side.
+- A selection that is not in the view does not count, and neither does one that you are inside of or whose middle is behind you.
+- In [Edit mode](edit-mode.md) it is the block, or the corners, edges and faces that are picked.
+- Every view remembers how deep its middle is. **F** sets it, and dragging the picture takes it along. After zooming, flying or walking it is
+  as deep as what is in the middle then. With nothing there it stays as it was.
 
 Zooming goes to what is under the mouse, and gets slower as you come closer. In a doorway it goes on to what is behind the door. It stops
 shortly before a wall; one more turn of the wheel goes through the wall.
@@ -60,6 +66,8 @@ While a level plays, a 3D view can go along with something. Click a machine that
 - **Esc** ends it. **Stop** puts the view back where it was before, unless you have moved it since Esc.
 
 ## For agents
+
+`map-camera` reads and sets the camera of a view. In a 3D view its `target` is the point that the view turns around when nothing is selected.
 
 `map-follow <object> [--view]` lets a view of the person go along with something, and `map-follow` alone ends it.
 

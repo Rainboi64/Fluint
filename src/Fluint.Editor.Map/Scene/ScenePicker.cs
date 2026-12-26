@@ -892,6 +892,26 @@ public static class ScenePicker
         return true;
     }
 
+    /// <summary>Whether any part of a box is in the picture of a 3D view that is outside of the box, also when something is in front of it.</summary>
+    internal static bool IsPartlyIn(MapView view, LevelBounds box)
+    {
+        var corners = box.Corners();
+        for (var axis = 1; axis < 8; axis <<= 1)
+        {
+            for (var corner = 0; corner < 8; corner++)
+            {
+                var (from, to) = (corners[corner], corners[corner | axis]);
+                if ((corner & axis) == 0 && view.ClipToFront(ref from, ref to) && Crosses(view.ToScreen(from), view.ToScreen(to), Vector2.Zero, view.Size))
+                {
+                    return true;
+                }
+            }
+        }
+
+        // No line of it is in the picture, but one of its sides can fill all of it.
+        return MeetsBox(view.RayAt(view.Size / 2), box.Min, box.Max);
+    }
+
     private static bool MeetsBox(MapRay ray, Vector3 min, Vector3 max)
     {
         float start = 0, end = float.PositiveInfinity;
