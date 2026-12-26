@@ -45,8 +45,15 @@ public class AirSwapTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static double Speed(Lab lab, LevelDocument level, double time)
     {
-        lab.Packet.GetSingleton<ILevelRunner>().RunTo(level, time);
-        return -level.Motion.PartOf(level.FindByName("box").Single())!.Speed.Y;
+        // By where it is: a part on a joint does not say how fast it is.
+        const double shortly = 0.1;
+        return (Height(time - shortly) - Height(time)) / shortly;
+
+        double Height(double at)
+        {
+            lab.Packet.GetSingleton<ILevelRunner>().RunTo(level, at);
+            return level.Motion.PartOf(level.FindByName("box").Single())!.Motion.Moved(new Double3(0, 1000, 0)).Y;
+        }
     }
 
     [Theory]
