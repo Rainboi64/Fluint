@@ -1,13 +1,18 @@
 [
-{"op": "create_box", "name": "ground", "material": "grass", "min": [-20, -0.5, -15], "max": [90, 0, 15]},
-{"op": "create_box", "name": "hill", "material": "grass", "min": [-20, 0, -15], "max": [-1.2, 15.0, 15]},
-{"op": "create_prism", "name": "wing-left", "material": "foam", "points": [[0.0799, 15.3039, 0], [0.004, 15.32, 0], [-0.046, 15.3174, 0], [-0.1698, 15.2908, 0]], "by": [0, 0.09, -1]},
-{"op": "create_prism", "name": "wing-right", "material": "foam", "points": [[0.0799, 15.3039, 0], [0.004, 15.32, 0], [-0.046, 15.3174, 0], [-0.1698, 15.2908, 0]], "by": [0, 0.09, 1]},
+{"op": "create_box", "name": "ground", "material": "grass", "min": [-20, -0.5, -15], "max": [150, 0, 15]},
+{"op": "create_box", "name": "hill", "material": "grass", "min": [-20, 0, -15], "max": [5, 14.7, 15]},
+{"op": "create_prism", "name": "wing-left", "material": "foam", "points": [[0.1199, 15.3039, 0], [0.044, 15.32, 0], [-0.006, 15.3174, 0], [-0.1298, 15.2908, 0]], "by": [0, 0.09, -1]},
+{"op": "create_prism", "name": "wing-right", "material": "foam", "points": [[0.1199, 15.3039, 0], [0.044, 15.32, 0], [-0.006, 15.3174, 0], [-0.1298, 15.2908, 0]], "by": [0, 0.09, 1]},
 {"op": "create_box", "name": "body", "material": "wood", "min": [-0.95, 15.27, -0.012], "max": [0.35, 15.295, 0.012]},
-{"op": "create_box", "name": "nose", "material": "lead", "min": [0.35, 15.2625, -0.02], "max": [0.4, 15.3025, 0.02]},
+{"op": "create_box", "name": "nose", "material": "lead", "min": [0.35, 15.27, -0.02], "max": [0.38, 15.31, 0.02]},
 {"op": "create_prism", "name": "tail", "material": "foam", "points": [[-0.78, 15.2954, -0.3], [-0.8159, 15.302, -0.3], [-0.8399, 15.3024, -0.3], [-0.9, 15.2975, -0.3]], "by": [0, 0, 0.6]},
 {"op": "create_prism", "name": "fin", "material": "foam", "points": [[-0.8, 15.295, -0.003], [-0.95, 15.295, -0.003], [-0.95, 15.49, -0.003], [-0.88, 15.49, -0.003]], "by": [0, 0, 0.006]},
+{"op": "create_box", "name": "slide", "material": "ice", "min": [-1.1, 15.17, -0.1], "max": [7, 15.27, 0.1]},
+{"op": "create_box", "name": "rail-left", "material": "ice", "min": [-1.1, 15.27, -0.1], "max": [7, 15.286, -0.026]},
+{"op": "create_box", "name": "rail-right", "material": "ice", "min": [-1.1, 15.27, 0.026], "max": [7, 15.286, 0.1]},
 {"op": "group", "name": "glider", "objects": ["wing-left", "wing-right", "body", "nose", "tail", "fin"]},
+{"op": "group", "name": "ramp", "objects": ["slide", "rail-left", "rail-right"]},
+{"op": "rotate", "objects": ["glider", "ramp"], "axis": "z", "degrees": -25.0, "pivot": [7, 15.270000000000001, 0]},
 {"op": "set_loose", "objects": ["glider"]},
 {"op": "set_air"}
 ]
