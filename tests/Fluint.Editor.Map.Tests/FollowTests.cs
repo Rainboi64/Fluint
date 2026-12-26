@@ -175,11 +175,11 @@ public sealed class FollowTests : IDisposable
         Assert.NotEmpty(_map.Session.Selection.Objects);
         Assert.NotEmpty(Handles());
 
-        List<(Vector2, Vector2)> Handles()
+        List<(Vector3, Vector3)> Handles()
         {
             var paper = new OthersTests.Paper(_map.Map.ViewOf(_view)!);
             new SelectTool().Draw(_map.Map, paper);
-            return paper.OnScreen;
+            return paper.InLevel;
         }
     }
 
