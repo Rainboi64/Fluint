@@ -14,10 +14,10 @@ using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Showings;
 
-/// <summary>What is drawn over the window during a showing: the keys, the pointer with a name, and in the turn of the person the place where they go on.</summary>
+/// <summary>What is drawn over the window during a showing: the pointer with a name, and in the turn of the person the place where they go on.</summary>
 public sealed class Marks(IShowings showings, ILocalizationManager? texts = null) : IPanelOverlay
 {
-    private const float KeyHeight = 40, KeysAt = 78, Ring = 26;
+    private const float Ring = 26;
 
     // The upper left corner is where it points.
     private static readonly Vector2[] Arrow = [new(0, 0), new(0, 18), new(4.8f, 13.8f), new(12.6f, 13)];
@@ -28,7 +28,7 @@ public sealed class Marks(IShowings showings, ILocalizationManager? texts = null
 
     public string Id => "showings.marks";
 
-    public string Title => texts.Text("marks", "Keys and pointer of a showing");
+    public string Title => texts.Text("marks", "Pointer of a showing");
 
     public bool IsOpen => Player?.Now is { Phase: not ShowingPhase.Offered };
 
@@ -58,21 +58,17 @@ public sealed class Marks(IShowings showings, ILocalizationManager? texts = null
             player.Follow(); // Drawn once per frame. An agent that reads it changes nothing.
         }
 
-        ui.Canvas("marks", 0, canvas => Draw(canvas, player), texts.Text("marks", "Keys and pointer of a showing"));
+        ui.Canvas("marks", 0, canvas => Draw(canvas, player), texts.Text("marks", "Pointer of a showing"));
     }
 
     private void Draw(ICanvas canvas, Player player)
     {
-        var middle = new Vector2(canvas.Size.X / 2, KeysAt);
         if (player.Hand is { } hand)
         {
-            canvas.Keys(middle, [.. hand.Shown.Select((name, index) => (name, index < hand.Played - 1 || (index < hand.Played && !hand.IsKeyDown) ? KeyLook.Now
-                : index < hand.Played ? KeyLook.Down : KeyLook.Plain))], KeyHeight);
             Pointer(canvas, hand.Pointer - canvas.Position, hand.IsPressed, player.Name ?? "Fluint");
             return;
         }
 
-        canvas.Keys(middle, [.. player.TurnKeys.Select(name => (name, KeyLook.Now))], KeyHeight);
         if (player.Place is not { } at)
         {
             return;
@@ -102,7 +98,8 @@ public sealed class Marks(IShowings showings, ILocalizationManager? texts = null
         CanvasColor shadow = ThemeColor.Backdrop;
         Shape(canvas, around, shadow with { Opacity = 0.7f });
         Shape(canvas, [.. Arrow.Select(point => at + point * 1.15f)], ThemeColor.Accent);
-        canvas.Label(at + new Vector2(24 + canvas.WidthOf(name) / 2, 27), name, ThemeColor.AccentHover);
+        // What the tools write beside the mouse is below it.
+        canvas.Label(at + new Vector2(26 + canvas.WidthOf(name) / 2, -8), name, ThemeColor.AccentHover);
     }
 
     // It has a dent, so it is drawn in two parts.

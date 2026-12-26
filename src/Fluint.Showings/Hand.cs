@@ -48,7 +48,10 @@ internal sealed class Hand(Func<double> clock)
         private set;
     }
 
-    public bool IsKeyDown => _keys.Any(key => !Chord.IsModifier(key));
+    public bool IsKeyDown => IsPressed || _keys.Any(key => !Chord.IsModifier(key));
+
+    /// <summary>Whether everything that the step shows was done.</summary>
+    public bool HasPlayed => Shown.Count > 0 && Played >= Shown.Count && !IsKeyDown;
 
     /// <summary>How much quicker than for a person. For tests.</summary>
     public double Hurry
@@ -125,7 +128,7 @@ internal sealed class Hand(Func<double> clock)
     /// <summary>Types signs. In a view they are keys, and in a field they are text.</summary>
     public IEnumerable<bool> Type(string text)
     {
-        var hasKeys = Shown.Count > 0;
+        var hasKeys = !text.Any(char.IsLetter);
         foreach (var sign in text)
         {
             _keys = KeyOf(sign) is { } key ? [key] : [];
@@ -154,6 +157,7 @@ internal sealed class Hand(Func<double> clock)
         for (var i = 0; i < times; i++)
         {
             _buttons = [MouseButton.Left];
+            Played = Shown.Count;
             foreach (var frame in Rest(times > 1 ? 0.05 : Down))
             {
                 yield return frame;
@@ -182,6 +186,7 @@ internal sealed class Hand(Func<double> clock)
         }
 
         _buttons = [MouseButton.Left];
+        Played = Shown.Count;
         foreach (var frame in Rest(0.2).Concat(Go(to, 1.1)).Concat(Rest(0.2)))
         {
             yield return frame;

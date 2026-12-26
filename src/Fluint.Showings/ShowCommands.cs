@@ -6,6 +6,7 @@
 
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Showings;
@@ -45,7 +46,7 @@ public sealed class ShowingsCommand(IShowings? showings = null) : Command<Showin
 
 /// <summary>How an agent shows something instead of only writing about it.</summary>
 [Command("show", "Offers to show the person at the screen how something is done, with the real tools and keys in an example of its own. Give the id of a showing, or your own as JSON: " +
-                 "title, answer, stage (operations as for level-edit, as text; selected) and steps. A step has says, and any of: does (the id of an action from panel-wheel or a key binding; never a key), " +
+                 "title, answer, stage (operations as for level-edit; selected) and steps. A step has says, and any of: does (the id of an action from panel-wheel or a key binding; never a key), " +
                  "types, at [x,y,z], hand (points, click, double_click, drag, move), to, adds, scrolls. The command showings with an id shows an example. It plays when the person says yes.",
     Access = CommandAccess.Write)]
 public sealed class ShowCommand(IShowings? showings = null) : Command<ShowCommand.Arguments>
@@ -62,7 +63,7 @@ public sealed class ShowCommand(IShowings? showings = null) : Command<ShowComman
             var showing = arguments switch
             {
                 { Id: { } id, Showing: null } => showings.All.FirstOrDefault(one => one.Id == id) ?? throw new LevelEditException("not_found", $"There is no showing \"{id}\".", "The command showings lists them."),
-                { Id: null, Showing: { } json } => LevelJson.Deserialize<Showing>(WithId(json)),
+                { Id: null, Showing: { } json } => LevelJson.Deserialize<Showing>(Read(json)),
                 _ => throw new LevelEditException("what", "Give either an id or a showing of your own.")
             };
             if (showings.WhyNot() is { } reason)
@@ -84,12 +85,21 @@ public sealed class ShowCommand(IShowings? showings = null) : Command<ShowComman
         }
     }
 
-    // Nobody has to think of an id for something that is shown once.
-    private static string WithId(string json)
+    // Nobody has to think of an id for something that is shown once, and operations are written as everywhere.
+    private static string Read(string json)
     {
-        var fields = JsonSerializer.Deserialize<System.Collections.Generic.Dictionary<string, JsonElement>>(json) ?? [];
-        fields.TryAdd("id", JsonSerializer.SerializeToElement("own"));
-        return JsonSerializer.Serialize(fields);
+        if (JsonNode.Parse(json) is not JsonObject showing)
+        {
+            throw new JsonException("It has to be an object.");
+        }
+
+        showing["id"] ??= "own";
+        if (showing["stage"] is JsonObject stage && stage["operations"] is (JsonObject or JsonArray) and var operations)
+        {
+            stage["operations"] = operations.ToJsonString();
+        }
+
+        return showing.ToJsonString();
     }
 
     public sealed class Arguments
@@ -101,7 +111,7 @@ public sealed class ShowCommand(IShowings? showings = null) : Command<ShowComman
             init;
         }
 
-        [Parameter("A showing of your own, as JSON.")]
+        [Parameter("A showing of your own.", Json = true)]
         public string? Showing
         {
             get;

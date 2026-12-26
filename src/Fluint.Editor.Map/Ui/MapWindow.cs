@@ -78,7 +78,7 @@ public sealed class MapWindow : IDisposable
     private readonly Func<IReadOnlyList<PanelAction>> _windowActions;
     private IReadOnlyList<PanelAction>? _actionsInFrame;
     private readonly VisitInput _fingers;
-    private bool _hadPopup;
+    private bool _hadPopup, _wasOnStage;
     private string? _under;
     private LayoutChange? _layoutChange;
     private MaterialChange? _materialChange;
@@ -288,6 +288,14 @@ public sealed class MapWindow : IDisposable
     // The same for the layout, which has an undo of its own.
     private void FollowLayout()
     {
+        // An example turns a view and turns it back. There is nothing to tell and nothing to take back.
+        var isOnStage = _controller.State.Stage != null;
+        if (isOnStage || _wasOnStage)
+        {
+            (_layoutChange, _wasOnStage) = (_layout.LastChange, isOnStage);
+            return;
+        }
+
         if (_layout.LastChange is { } change && !ReferenceEquals(change, _layoutChange))
         {
             _layoutChange = change;

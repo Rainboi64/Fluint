@@ -67,6 +67,11 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
     /// <summary>The hand while it plays, or null.</summary>
     internal Hand? Hand => _run is { Leading: not null } run ? run.Hand : null;
 
+    /// <summary>The keys and what else the hand does, for the step that is shown now, and how each of them looks.</summary>
+    internal IReadOnlyList<(string Name, KeyLook Look)> Keys => Hand is { } hand
+        ? [.. hand.Shown.Select((name, index) => (name, index < hand.Played - 1 || (index < hand.Played && !hand.IsKeyDown) ? KeyLook.Now : index < hand.Played ? KeyLook.Down : KeyLook.Plain))]
+        : [.. TurnKeys.Select(name => (name, KeyLook.Now))];
+
     internal string? Name => (_run?.Showing ?? _offered)?.By;
 
     public IReadOnlyList<Showing> All => [.. _sources.Value.SelectMany(source => source.Showings).DistinctBy(showing => showing.Id)];
@@ -252,8 +257,26 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
         var room = box.Size * stage.Room;
         var middle = box.Center;
         var first = new MapView(LevelView.Perspective, new LevelCamera(middle + stage.From * 10, middle, 45), pane.Size, run.View);
-        run.Session.Cameras[run.View] = first.Framing(new LevelBounds(box.Min - room, box.Max + room));
+        run.Session.Cameras[run.View] = Fill(first.With(first.Framing(new LevelBounds(box.Min - room, box.Max + room))), new LevelBounds(box.Min - room, box.Max + room));
         run.IsFramed = true;
+    }
+
+    // As near as it can be when the keys above it and the line below it have their place. A box around it would leave most of the view empty.
+    private static LevelCamera Fill(MapView view, LevelBounds box)
+    {
+        const float part = 0.8f;
+        for (var i = 0; i < 4; i++)
+        {
+            var corners = Enumerable.Range(0, 8).Select(corner => view.ToScreen(new Vector3((corner & 1) == 0 ? box.Min.X : box.Max.X, (corner & 2) == 0 ? box.Min.Y : box.Max.Y, (corner & 4) == 0 ? box.Min.Z : box.Max.Z))).ToList();
+            var size = corners.Aggregate(Vector2.Max) - corners.Aggregate(Vector2.Min);
+            var (camera, scale) = (view.Camera, MathF.Max(size.X / view.Size.X, size.Y / view.Size.Y) / part);
+            view = view.With(camera with { Position = camera.Target + (camera.Position - camera.Target) * scale });
+        }
+
+        // The sentence is below it.
+        var place = view.Camera;
+        var down = view.Up * (Vector3.Distance(place.Position, place.Target) * 0.05f);
+        return place with { Position = place.Position - down, Target = place.Target - down };
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -391,15 +414,24 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
         }
     }
 
-    private static IReadOnlyList<string> ShownFor(IReadOnlyList<KeyStroke> strokes, ShowingStep step)
+    private IReadOnlyList<string> ShownFor(IReadOnlyList<KeyStroke> strokes, ShowingStep step)
     {
         // A number is keys. Words in a field can be read there.
         var typed = step.Types is { } text && !text.Any(char.IsLetter) ? text.Select(sign => sign.ToString()) : [];
         var pressed = step.Presses is { } key ? [key] : Array.Empty<string>();
-        return [.. strokes.Select(stroke => stroke.Name), .. typed, .. pressed];
+        var hand = step.Hand switch
+        {
+            ShowingHand.Click => texts.Text("click", "Click"),
+            ShowingHand.DoubleClick => texts.Text("double_click", "Double click"),
+            ShowingHand.Drag => texts.Text("drag", "Drag"),
+            ShowingHand.Move => texts.Text("move", "Move"),
+            _ => null
+        };
+        string[] mouse = hand == null ? [] : [step.Adds ? $"Shift+{hand}" : hand];
+        return [.. strokes.Select(stroke => stroke.Name), .. typed, .. pressed, .. mouse];
     }
 
-    // The way over the wheel when there is one, because there one sees where it is. Otherwise its own keys.
+    // The way over the wheel when there is one, because there one sees where it is. In the middle of something it is the key alone: that is how one ends it.
     private IReadOnlyList<KeyStroke> StrokesOf(Run run, ShowingStep step)
     {
         if (step.Does is not { } does)
@@ -411,7 +443,7 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
         return action.Binding?.StartsWith("map.file.", StringComparison.Ordinal) == true
             ? throw new LevelEditException("outside", texts.Text("outside", "{0} is about your files, and a showing leaves those alone.", action.Title))
             : action.Problem != null ? throw new LevelEditException("not_now", $"{action.Title}: {action.Problem}")
-            : action.OnWheel.Count > 0 ? [.. action.OnWheel.Select(name => new KeyStroke(name, Hand.Read(name)))]
+            : action.OnWheel.Count > 0 && (run.Session.History.Transaction == null || action.Keys.Count == 0) ? [.. action.OnWheel.Select(name => new KeyStroke(name, Hand.Read(name)))]
             : action.Keys.Count > 0 ? [action.Keys[0]]
             : throw new LevelEditException("no_keys", texts.Text("no_keys", "{0} has no key now.", action.Title));
     }
@@ -444,7 +476,7 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
     private void GiveTurn(Run run)
     {
         // Nothing to notice, nothing to try: it is only over.
-        var canTry = Facts.Differ(run.Facts[0], run.Facts[^1]);
+        var canTry = Enumerable.Range(0, run.Facts.Count - 1).Any(i => Facts.Differ(run.Facts[i], run.Facts[i + 1]));
         if (!canTry)
         {
             (run.Phase, run.Step) = (ShowingPhase.Done, run.Showing.Steps.Count - 1);
@@ -477,7 +509,19 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
         }
 
         var frames = Turn.SelectMany(step => Do(run, step).Concat(run.Hand.Rest(0.35))).GetEnumerator();
-        run.Leading = script!.Lead(() => Move(run, frames, _ => run.Hand.Show([])), () => run.Leading = null);
+        run.Leading = script!.Lead(() => Move(run, frames, Done), () => run.Leading = null);
+        return;
+
+        // Nobody can notice a question that was opened and closed again.
+        static void Done(Run run)
+        {
+            run.Hand.Show([]);
+            var steps = run.Showing.Steps.Count;
+            if (Enumerable.Range(run.Step, steps - run.Step).All(i => !Facts.Differ(run.Facts[i], run.Facts[i + 1])))
+            {
+                (run.Phase, run.Step, run.HasTried) = (ShowingPhase.Done, steps - 1, true);
+            }
+        }
     }
 
     internal void Accept()
@@ -517,17 +561,17 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
 
         Frame(run);
         var (now, steps) = (Facts.Of(run.Session, Map, run.View), run.Showing.Steps.Count);
-        // Also when a later one is done: then somebody knew another way.
+        // Also when a later one is done: then somebody knew another way. But not when it only leads back to how everything is already.
         for (var i = steps - 1; i >= run.Step; i--)
         {
-            if (Facts.Differ(run.Facts[i], run.Facts[i + 1]) && now.Has(run.Facts[i], run.Facts[i + 1]))
+            if (Facts.Differ(run.Facts[i], run.Facts[i + 1]) && now.Has(run.Facts[i], run.Facts[i + 1]) && !run.Facts[run.Step].Has(run.Facts[i], run.Facts[i + 1]))
             {
                 (run.Step, run.Keys) = (i + 1, null);
                 break;
             }
         }
 
-        if (Enumerable.Range(run.Step, steps - run.Step).All(i => !Facts.Differ(run.Facts[i], run.Facts[i + 1])))
+        if (run.Step >= steps)
         {
             (run.Phase, run.Step, run.HasTried) = (ShowingPhase.Done, steps - 1, true);
         }

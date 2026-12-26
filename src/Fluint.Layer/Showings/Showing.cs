@@ -85,7 +85,7 @@ public sealed record ShowingStage(string Operations)
     {
         get;
         init;
-    } = 0.15f;
+    } = 0.05f;
 }
 
 /// <summary>One step. What is given of it happens in this order: the pointer goes to a place, the keys are pressed, something is typed, and then the mouse is used.</summary>

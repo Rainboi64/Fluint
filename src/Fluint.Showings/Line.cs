@@ -7,15 +7,18 @@
 using System;
 using System.Linq;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Mathematics;
 using Fluint.Layer.Showings;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Showings;
 
-/// <summary>The line at the bottom during a showing: one sentence for the step, and what the person can do.</summary>
+/// <summary>The plate at the bottom during a showing: the keys, one sentence for the step below them, and what the person can do.</summary>
 public sealed class Line(IShowings showings, ILocalizationManager? texts = null) : IPanelOverlay
 {
+    private const float KeyHeight = 38, Margin = 4;
+
     private Player? Player => showings as Player;
 
     public string Id => "showings.line";
@@ -29,7 +32,7 @@ public sealed class Line(IShowings showings, ILocalizationManager? texts = null)
         get
         {
             var (now, problem) = (Player?.Now, Player?.Problem);
-            return new OverlayPlace(OverlayEdge.Bottom, 18, 0)
+            return new OverlayPlace(OverlayEdge.Bottom, 18, HasKeys(now) ? 520 : 0)
             {
                 Mark = problem != null ? ThemeColor.Problem : now?.Phase == ShowingPhase.Done ? ThemeColor.Pending : ThemeColor.Accent,
                 Fades = now == null ? TimeSpan.FromSeconds(10) : null, News = $"{now?.Showing.Id} {now?.Phase} {now?.Step} {problem} {Player?.Next}"
@@ -57,6 +60,11 @@ public sealed class Line(IShowings showings, ILocalizationManager? texts = null)
             return;
         }
 
+        if (HasKeys(player.Now))
+        {
+            ui.Canvas("keys", KeyHeight + Margin * 2, canvas => Draw(canvas, player), string.Join(' ', player.Keys.Select(key => key.Name)));
+        }
+
         using (ui.PersonOnly())
         using (ui.Line())
         {
@@ -73,6 +81,18 @@ public sealed class Line(IShowings showings, ILocalizationManager? texts = null)
                 ui.Text(next);
             }
         }
+    }
+
+    // Also while there are none for a moment, so that nothing jumps.
+    private static bool HasKeys(ShowingState? now)
+    {
+        return now is { Phase: ShowingPhase.Playing or ShowingPhase.Turn };
+    }
+
+    private static void Draw(ICanvas canvas, Player player)
+    {
+        var width = player.Keys.Sum(key => canvas.WidthOfKey(key.Name, KeyHeight) + KeyHeight * 0.2f) - KeyHeight * 0.2f;
+        canvas.Keys(new Vector2(width / 2, Margin + KeyHeight / 2), player.Keys, KeyHeight);
     }
 
     private void Draw(IPanelUi ui, Player player, ShowingState now)
@@ -94,7 +114,7 @@ public sealed class Line(IShowings showings, ILocalizationManager? texts = null)
             case ShowingPhase.Playing:
                 ui.Text(now.Showing.Steps[now.Step].Says);
                 // Any click and any key does it. This says so.
-                if (ui.Link("stop", texts.Text("stop", "Stop"), ThemeColor.Muted, texts.Text("stop.hint", "Any key or click stops it")))
+                if ((now.Step < now.Showing.Steps.Count - 1 || player.Hand is not { HasPlayed: true }) && ui.Link("stop", texts.Text("stop", "Stop"), ThemeColor.Muted, texts.Text("stop.hint", "Any key or click stops it")))
                 {
                     player.End();
                 }
