@@ -65,8 +65,9 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
         Runner.Follow(Level);
         var report = Machines.Inspect(Level);
         var things = loose?.Inspect(Level);
-        var text = first == null ? TextOf(report, things) : $"{first} {TextOf(report, things)}";
-        return Answer(new { report.State, report.Time, report.Message, report.Parts, report.Freedom, report.Joints, report.Problems, Loose = things }, text);
+        var air = Level.Air;
+        var text = first == null ? TextOf(report, things, air) : $"{first} {TextOf(report, things, air)}";
+        return Answer(new { report.State, report.Time, report.Message, report.Parts, report.Freedom, report.Joints, report.Problems, Loose = things, Air = air }, text);
     }
 
     /// <summary>Where an object is now.</summary>
@@ -178,7 +179,7 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
                 $"The joints are {string.Join(", ", Machines.Inspect(Level).Joints.Select(joint => joint.Name).DefaultIfEmpty("none"))}.");
     }
 
-    protected static string TextOf(MachineReport report, LooseReport? loose)
+    protected static string TextOf(MachineReport report, LooseReport? loose, Air? air)
     {
         var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture,
             $"{(report.State == MotionState.Stopped ? "Stopped" : report.State == MotionState.Playing ? "Playing" : "Paused")} at {report.Time:0.###} s. {report.Parts} moving parts, {report.Joints.Count} joints"));
@@ -191,6 +192,13 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
         if (loose is { Things: > 0 })
         {
             text.Append($" {loose.Things} loose {(loose.Things == 1 ? "thing" : "things")}{(report.State == MotionState.Stopped ? "" : $", {loose.Awake} of them moving")}.");
+        }
+
+        if (air is { } there)
+        {
+            var wind = report.State == MotionState.Stopped ? there.Wind : there.At(report.Time).Wind.ToVector3();
+            text.Append(string.Create(CultureInfo.InvariantCulture, $" There is air of {there.Density:0.####} kg/m³"));
+            text.Append(there.Wind == Vector3.Zero ? "." : string.Create(CultureInfo.InvariantCulture, $" with a wind of [{wind.X:0.##}, {wind.Y:0.##}, {wind.Z:0.##}] m/s{(there.Changes ? $" and gusts of {there.Gust:0.##} m/s more every {there.Every:0.##} s" : "")}."));
         }
 
         if (report.Message is { } message)

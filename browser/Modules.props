@@ -7,7 +7,7 @@
     <ItemGroup>
         <FluintModule Include="Configuration.Base;Diagnostics.Base;Jobs.Base;SDK.Base;Localization.Base;VirtualFileSystem.Base"/>
         <FluintModule Include="Levels.Editor;Levels.Queries;Levels.Operations;Levels.Blocks;Growing;Measuring"/>
-        <FluintModule Include="Machines.Engine;Machines.Bodies;Machines.Runner;Machines.Operations"/>
+        <FluintModule Include="Machines.Engine;Machines.Bodies;Machines.Runner;Machines.Air;Machines.Operations"/>
         <FluintModule Include="Scripts.Boxes;Scripts.Engine;Scripts.Operations;Scripts.Playing;Scripts.Shaders;Scripts.Materials"/>
         <!-- What has to do with pictures and hands. -->
         <FluintModule Include="Input.Base;Windowing.Base;Graphics.API.GLCommon;Levels.Looks;Levels.Rendering;Editor.Map;Machines.Editor" Condition="'$(WithoutWindow)' != 'true'"/>
