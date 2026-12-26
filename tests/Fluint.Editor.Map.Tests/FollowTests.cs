@@ -265,6 +265,20 @@ public sealed class FollowTests : IDisposable
     }
 
     [Fact]
+    public void WhoeverUsesAFingerDrivesToo()
+    {
+        var fingers = new VisitInput(_map.Map);
+        fingers.Follow(_map.Input, true);
+        _map.Input.Press(Key.B);
+        Assert.False(fingers.IsKeyHeld(Key.B)); // It would change the level.
+        _map.Input.Release(Key.B);
+        Begin();
+        _map.Input.Press(Key.B);
+        Assert.True(fingers.IsKeyHeld(Key.B));
+        _map.Input.Release(Key.B);
+    }
+
+    [Fact]
     public void AnAgentThatTakesSomethingElseEndsIt_AndTheViewStillGoesAlong()
     {
         Begin();
