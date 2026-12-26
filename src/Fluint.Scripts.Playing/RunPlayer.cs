@@ -33,7 +33,7 @@ namespace Fluint.Scripts.Playing;
 ///     played, the runs end and keep what they have made.
 /// </remarks>
 public sealed class RunPlayer(ICellGridFactory grids, ILevelEditor? editor = null, IMainThreadDispatcher? dispatcher = null, IConfigurationManager? configuration = null,
-    IPrefabs? prefabs = null)
+    IPrefabs? prefabs = null, IBackground? background = null)
     : IRunPlayer, IModuleUser, IDisposable
 {
     // How long the others may take to come to the end of their moment before one more joins them.
@@ -240,6 +240,11 @@ public sealed class RunPlayer(ICellGridFactory grids, ILevelEditor? editor = nul
 
     private PacedRun Begin(LevelRuns level, LevelSession session, RunStart start, IPlaySource source, IPlayProgram program, RunLimits limits, PacedRun? before)
     {
+        if (background is { HasThreads: false })
+        {
+            throw new LevelEditException("no_threads", $"A {source.Kind} cannot run on its own in a browser yet.", "Put it on an object, and it runs when the level plays.");
+        }
+
         session.Document.Sharing?.RequireBuild(session); // Said now and not when the run has ended.
         Settle(level);
         if (level.Stage is not { IsInUse: true } stage)

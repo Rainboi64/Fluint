@@ -85,6 +85,12 @@ public class Window : IWindow
         private set;
     }
 
+    public string Clipboard
+    {
+        get => _provider.Clipboard;
+        set => _provider.Clipboard = value;
+    }
+
     public bool VSync
     {
         get => _provider.WindowVSync;

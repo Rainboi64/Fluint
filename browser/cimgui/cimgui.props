@@ -1,0 +1,8 @@
+<Project>
+
+    <!-- Dear ImGui, linked into the program: there are no libraries beside a page. -->
+    <ItemGroup>
+        <NativeFileReference Include="$(MSBuildThisFileDirectory)cimgui.cpp"/>
+    </ItemGroup>
+
+</Project>

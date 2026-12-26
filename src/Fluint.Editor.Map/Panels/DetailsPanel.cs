@@ -15,6 +15,7 @@ using Fluint.Editor.Map.Ui;
 using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
+using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
@@ -768,7 +769,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             (Text("help.look", "Next look of the view"), keys.NameOf(MapKeys.NextLook)),
             (Text("help.section", "Cut the view open"), keys.NameOf(MapKeys.Section)),
             (Text("help.grid", "Grid size"), $"{keys.NameOf(MapKeys.GridSmaller)}  {keys.NameOf(MapKeys.GridLarger)}"));
-        if (OperatingSystem.IsMacOS())
+        if (CommandKey.IsMac)
         {
             ui.Heading(Text("help.touchpad", "On the touchpad"));
             Rows(

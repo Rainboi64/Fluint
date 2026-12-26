@@ -47,6 +47,15 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
             Entry("new_prefab", Text("file.new_prefab", "New prefab"), MapKeys.NewPrefab, files.NewPrefab),
             Entry("open", "Open...", MapKeys.Open, dialogs.Open)
         };
+        if (files.Outside is { } outside)
+        {
+            all.Add(Entry("open_outside", Text("file.open_outside", "Open from this computer..."), "", outside.AskForFile));
+            all.AddRange(outside.Samples.Select(sample => Entry($"sample.{sample.Id}", sample.Title, "", () => outside.AskForSample(sample.Id)) with
+            {
+                Submenu = Text("file.samples", "Samples")
+            }));
+        }
+
         if (workspace.Documents.Count > 1)
         {
             all.AddRange(workspace.Documents.Select((document, index) =>
@@ -68,6 +77,11 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
             Entry("save_as_prefab", Text("file.save_as_prefab", "Save as prefab..."), MapKeys.SaveAsPrefab, dialogs.SaveAsPrefab, !map.Document.IsPrefab),
             Entry("export", "Export...", MapKeys.Export, dialogs.Export, files.Formats.Count > 0, true)
         ]);
+        if (files.Outside != null)
+        {
+            all.Add(Entry("download", Text("file.download", "Download"), MapKeys.Download, files.Download));
+        }
+
         return all;
     }
 

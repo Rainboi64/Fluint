@@ -1,0 +1,83 @@
+# What somebody does in the editor, in the language of the command "window-input", for a window of 1600 x 900 points with the views only.
+# The page plays it with try.mjs, the program for the desktop with steps.py, and both have to end up with the same levels.
+#   level NAME     keeps what is in the level now
+#   picture NAME   keeps how it looks, in the page only
+
+# draw, move, undo, redo
+key B
+drag 300 250 460 330
+key Enter
+key Esc
+level drawn
+drag 380 270 460 270
+wait 5
+level moved
+key Cmd+Z
+level undone
+key Cmd+Shift+Z
+level redone
+# from the wheel: Turn
+move 460 285
+hold Q; wait 10; move 520 225; picture 1-wheel; release Q; wait 3
+picture 1b-turn
+move 560 285; move 560 330; wait 3
+click 560 330
+level turned
+# Edit mode: pull a face
+move 1211 290
+key Tab; wait 5
+key D3; wait 3
+click 1211 285; wait 3
+picture 2-face
+key E; move 1211 260; move 1211 230; wait 3
+picture 3-pull
+click 1211 230; wait 3
+level pulled
+key Tab
+# a value in Details
+key Cmd+D2; wait 20
+click 1272 272; click 1272 272; wait 3
+key Cmd+A
+text 1.5
+key Enter; wait 5
+picture 4-details
+level typed
+key Cmd+D2; wait 20
+# every look
+move 1300 400
+key L; wait 10; picture look-1
+key L; wait 10; picture look-2
+key L; wait 10; picture look-3
+key L; wait 10; picture look-4
+key L; wait 10; picture look-5
+key L; wait 10; picture look-6
+key L; wait 10; picture look-7
+key L; wait 10; picture look-8
+# a wheel with a motor, from both pages
+key Esc
+move 200 380
+hold Q; wait 10; move 280 380; picture 5-wheel; release Q; wait 5
+picture 6-cylinder
+drag 150 340 230 420; wait 3
+key Enter
+key Esc; wait 3
+level cylinder
+move 190 380
+hold Q; wait 5; release Q; wait 2
+hold Q; wait 10; picture 7-machine; move 190 300; wait 5; picture 7b-machine; release Q; wait 10
+picture 8-motor
+level motor
+# it runs, and stops where it was
+click 1200 50; wait 60
+picture 9-playing
+level playing
+click 1200 50; wait 10
+picture 9b-paused
+key Esc
+# all of it undone
+key Cmd+Z; key Cmd+Z; key Cmd+Z; key Cmd+Z; key Cmd+Z; key Cmd+Z; key Cmd+Z; key Cmd+Z; key Cmd+Z; key Cmd+Z; wait 5
+picture 10-undone
+level nothing
+# and done again
+key Cmd+Shift+Z; key Cmd+Shift+Z; key Cmd+Shift+Z; key Cmd+Shift+Z; key Cmd+Shift+Z; key Cmd+Shift+Z; key Cmd+Shift+Z; key Cmd+Shift+Z; wait 5
+level again

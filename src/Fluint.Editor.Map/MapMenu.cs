@@ -42,6 +42,9 @@ public sealed class MapMenu(MapController map, ILocalizationManager? texts, Acti
     /// <summary>For the menu Edit, below undo and redo.</summary>
     public IReadOnlyList<MapMenuEntry> Edit =>
     [
+        Entry("cut", "Cut", MapKeys.Cut, map.Actions.CutOut, map.Actions.HasSelection, isPersonOnly: true),
+        Entry("copy", "Copy", MapKeys.Copy, map.Actions.Copy, map.Actions.HasSelection, isPersonOnly: true),
+        Entry("paste", "Paste", MapKeys.Paste, map.Actions.Paste, !map.Edit.IsOn, isPersonOnly: true),
         Entry("duplicate", "Duplicate", MapKeys.Duplicate, map.Actions.Duplicate, map.Actions.HasSelection),
         Entry("delete", "Delete", MapKeys.Delete, map.Actions.Delete, map.Actions.HasSelection),
         Entry("select_all", "Select all", MapKeys.SelectAll, map.Actions.SelectAll),

@@ -8,7 +8,6 @@
 
 using System;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using Fluint.Layer.UI;
 using ImGuiNET;
 
@@ -28,21 +27,10 @@ internal sealed class PanelHandle(ITheme theme)
     // From here on it can be seen.
     private const float Near = 28;
 
-    // ImGui moves docked windows with functions that only its own tabs use.
-    private static readonly nint Library = NativeLibrary.Load("cimgui", typeof(ImGui).Assembly, null);
-    private readonly PointerFunction _window = Function<PointerFunction>("igGetCurrentWindowRead");
-    private readonly PointerFunction _node = Function<PointerFunction>("igGetWindowDockNode");
-    private readonly MoveFunction _move = Function<MoveFunction>("igStartMouseMovingWindowOrNode");
     private bool _isHot;
 
     // Whether it was dragged since it was pressed, so that letting go is no click.
     private bool _wasDragged;
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate nint PointerFunction();
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate void MoveFunction(nint window, nint node, [MarshalAs(UnmanagedType.I1)] bool undocks);
 
     /// <summary>Whether the mouse holds the one that was asked for last.</summary>
     public bool IsHeld
@@ -84,9 +72,9 @@ internal sealed class PanelHandle(ITheme theme)
         IsTaken |= _isHot || IsHeld;
         Below = at + new Vector2(0, Reach.Y);
         _wasDragged = !ImGui.IsItemActivated() && (_wasDragged || (IsHeld && ImGui.IsMouseDragging(ImGuiMouseButton.Left)));
-        if (IsHeld && ImGui.IsMouseDragging(ImGuiMouseButton.Left) && _node() is not 0 and var node)
+        if (IsHeld && ImGui.IsMouseDragging(ImGuiMouseButton.Left) && Internals.DockNode() is not 0 and var node)
         {
-            _move(_window(), node, true);
+            Internals.StartMoving(Internals.CurrentWindowRead(), node, true); // As its own tabs do.
         }
 
         ImGui.SetCursorScreenPos(before);
@@ -117,9 +105,4 @@ internal sealed class PanelHandle(ITheme theme)
     }
 
     private static Vector2 Corner => ImGui.GetWindowPos() + new Vector2(MathF.Round((ImGui.GetWindowSize().X - Reach.X) / 2), 0);
-
-    private static T Function<T>(string name) where T : Delegate
-    {
-        return Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(Library, name));
-    }
 }

@@ -5,6 +5,7 @@
 //
 
 using Fluint.Layer.Levels;
+using Fluint.Layer.VirtualFileSystem;
 using Fluint.Levels.Tests;
 using Xunit;
 
@@ -174,5 +175,66 @@ public sealed class MapFilesTests : IDisposable
         Assert.Contains("mine", File.ReadAllText(LevelFile));
         Assert.False(_files.Exists("house"));
         Assert.True(_files.Save());
+    }
+
+    private sealed class Outside : IOutsideFiles
+    {
+        public Action? Arrived;
+        public readonly List<(string Name, byte[] Content)> Given = [];
+
+        public IReadOnlyList<OutsideProject> Samples => [];
+
+        public void AskForFile()
+        {
+        }
+
+        public void AskForSample(string id)
+        {
+        }
+
+        public Action? TakeArrived()
+        {
+            return Interlocked.Exchange(ref Arrived, null);
+        }
+
+        public void Give(string name, byte[] content)
+        {
+            Given.Add((name, content));
+        }
+    }
+
+    [Fact]
+    public void WhatArrivesFromOutside_AsksAboutUnsavedWorkFirst()
+    {
+        var outside = new Outside();
+        var files = new MapFiles(_host.Workspace, _host.Documents, _host.Project, _host.Export, (_, _) => { }, null, outside);
+        var opened = 0;
+        files.FollowOutside();
+        outside.Arrived = () => opened++;
+        files.FollowOutside();
+        Assert.Equal(1, opened);
+
+        Edit("box");
+        outside.Arrived = () => opened++;
+        files.FollowOutside();
+        Assert.Equal(1, opened);
+        Assert.Same(Current, files.Question);
+        files.GoOn();
+        Assert.Equal(2, opened);
+    }
+
+    [Fact]
+    public void ADownloadHasTheLevelAsItIsNow_AndDoesNotCountAsSaved()
+    {
+        var outside = new Outside();
+        var files = new MapFiles(_host.Workspace, _host.Documents, _host.Project, _host.Export, (_, _) => { }, null, outside);
+        Edit("box");
+        files.Download();
+        var (name, content) = Assert.Single(outside.Given);
+        Assert.EndsWith(".level", name);
+        Assert.Single(_host.Documents.FromBytes(content).FindByName("box"));
+        Assert.True(Current.IsModified);
+        Assert.Equal("exports/house.glb", files.Export("house", "glb"));
+        Assert.Equal("house.glb", outside.Given[1].Name);
     }
 }

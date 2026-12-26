@@ -48,6 +48,18 @@ internal static partial class Page
     [JSImport("takeEvents", Module)]
     public static partial double[] TakeEvents();
 
+    /// <summary>Whether something would be lost when the page is closed, so that the browser asks first.</summary>
+    [JSImport("askBeforeLeaving", Module)]
+    public static partial void AskBeforeLeaving(bool asks);
+
+    /// <summary>Gives the browser something to paste elsewhere.</summary>
+    [JSImport("copy", Module)]
+    public static partial void Copy(string text);
+
+    /// <summary>What was copied or pasted last.</summary>
+    [JSImport("pasted", Module)]
+    public static partial string Pasted();
+
     /// <summary>Hides the pointer and lets it stay where it is, or lets it go.</summary>
     [JSImport("holdPointer", Module)]
     public static partial void HoldPointer(bool isHeld);

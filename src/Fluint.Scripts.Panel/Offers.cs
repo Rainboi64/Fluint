@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Layer.Input;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
@@ -194,7 +195,7 @@ internal sealed class Offers(Board board, ILocalizationManager? texts)
 
     private static string Keys(string key, bool command = false)
     {
-        return !command ? key : OperatingSystem.IsMacOS() ? $"Cmd+{key}" : $"Ctrl+{key}";
+        return !command ? key : $"{CommandKey.Name}+{key}";
     }
 
     private string Text(string name, string english, params object[] parts)

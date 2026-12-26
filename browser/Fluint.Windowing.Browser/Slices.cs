@@ -32,6 +32,8 @@ public sealed class Slices(TimeProvider? time) : IBackground
     /// <summary>How many have not ended yet.</summary>
     public int Count => _works.Count;
 
+    public bool HasThreads => false;
+
     public IBackgroundWork Start(string name, Func<bool> step, BackgroundKind kind = BackgroundKind.Usual)
     {
         ArgumentNullException.ThrowIfNull(step);
