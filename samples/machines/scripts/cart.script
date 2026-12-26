@@ -1,4 +1,4 @@
-{"fluint_script":1,"about":"You drive this cart. Click it while the level plays: W and S drive, A and D steer, Space brakes. It is on what carries the cart, and moves the joints of the cart by their names."}
+{"fluint_script":1,"about":"You drive this cart. Click it while the level plays: W and S drive, A and D steer, Space brakes. It is on what carries the cart, and points at the joints of the cart that it moves."}
 {"name":"angle","box":"times","set":{"b":26},"from":{"a":"left or right"},"at":[500,190]}
 {"name":"brake left","box":"set-property:joint_resistance.friction","set":{"to":300},"from":{"item":"my front-axle-left"},"at":[210,370],"then":"brake right"}
 {"name":"brake right","box":"set-property:joint_resistance.friction","set":{"to":300},"from":{"item":"my front-axle-right"},"at":[410,370]}

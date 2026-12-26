@@ -71,10 +71,6 @@ internal static partial class Page
     [JSImport("give", Module)]
     public static partial void Give(string name, [JSMarshalAs<JSType.Array<JSType.Number>>] byte[] content);
 
-    /// <summary>Keeps the whole project for the next time, in place of what was kept before. It stays in this browser.</summary>
-    [JSImport("keepProject", Module)]
-    public static partial void KeepProject([JSMarshalAs<JSType.Array<JSType.Number>>] byte[] content);
-
     /// <summary>Whether the person sits at a Mac.</summary>
     [JSImport("isMac", Module)]
     public static partial bool IsMac();

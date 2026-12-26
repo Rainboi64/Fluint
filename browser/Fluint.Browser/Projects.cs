@@ -11,12 +11,14 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Threading;
+using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Browser;
 
 /// <summary>
-///     Projects that came as one file: a <c>.zip</c> with the folder of a project, or a single <c>.level</c>. They are unpacked into the memory of the page, and are gone
-///     when it is closed.
+///     The project that is open, in the memory of the page. It came as one file, a <c>.zip</c> with the folder of a project or a single <c>.level</c>, or from what the
+///     browser keeps, or is new.
 /// </summary>
 internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documents, ILevelEditor editor, string folder)
 {
@@ -25,6 +27,9 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
 
     /// <summary>What the samples are: operations of the level editor that build a level.</summary>
     private const string Operations = "operations.json";
+
+    // Of a file, between two looks at the clock.
+    private const int Piece = 65536;
 
     private int _count;
 
@@ -41,16 +46,21 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
     /// <summary>Whether there is one at all.</summary>
     public bool IsOpen => _unpacked != null;
 
-    /// <summary>Unpacks it and opens its first level, or all that was open when it is what <see cref="Keeper" /> has kept.</summary>
+    /// <summary>The name of its folder, which is what the person calls it.</summary>
+    public string Title => Path.GetFileName(workspace.ProjectFolder);
+
+    /// <summary>Unpacks a file and opens its first level, or all that was open when it is what <see cref="Keeper" /> has kept.</summary>
+    /// <param name="name">Of the file.</param>
+    /// <param name="content">What is in it.</param>
+    /// <param name="free">Makes the name of the project another one when there is one of that name.</param>
     /// <returns>What shows it. Until then, and when something goes wrong, everything stays as it was.</returns>
     /// <exception cref="LevelEditException">It is something else, or is damaged. The message is for the person.</exception>
-    public Func<LevelDocument> Prepare(string name, byte[] content)
+    public Func<LevelDocument> Prepare(string name, byte[] content, Func<string, string>? free = null)
     {
-        var unpacked = Path.Combine(folder, (++_count).ToString(CultureInfo.InvariantCulture));
-        var root = unpacked;
-        var before = workspace.ProjectFolder;
-        try
+        return Prepare(name, unpacked =>
         {
+            var root = Path.Combine(unpacked, "project");
+            var title = Path.GetFileNameWithoutExtension(name);
             if (LevelFiles.IsLevel(name))
             {
                 var folderOfIt = Directory.CreateDirectory(Path.Combine(root, LevelFiles.Folder));
@@ -62,23 +72,96 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
             }
             else if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
-                root = Unpack(content, root, name == Keeper.Name);
+                var inside = Unpack(content, root, name == Keeper.Name);
+                (title, root) = (inside == Path.GetFullPath(root) ? title : Path.GetFileName(inside), inside);
             }
             else
             {
                 throw new LevelEditException("unknown_file", $"\"{name}\" is neither a level nor a project.", "Choose a .level file, or the folder of a project as a .zip file.");
             }
 
-            string[] found = [.. Directory.EnumerateFiles(root, "*" + LevelFiles.Extension, SearchOption.AllDirectories).Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')).Order(StringComparer.OrdinalIgnoreCase)];
+            title = name == Keeper.Name ? "project" : title;
+            return Named(root, unpacked, free?.Invoke(title) ?? title);
+        });
+    }
+
+    /// <summary>The same for one that the browser keeps, with the levels that were open.</summary>
+    /// <param name="project">Its name and its files.</param>
+    /// <param name="content">What is in all of them, one after the other.</param>
+    public Func<LevelDocument> Prepare(StoredProject project, byte[] content)
+    {
+        return Prepare("", unpacked =>
+        {
+            var root = Directory.CreateDirectory(Path.Combine(unpacked, project.Name)).FullName;
+            var at = 0;
+            foreach (var file in project.Files)
+            {
+                Write(root, file, content.AsSpan(at, file.Length));
+                at += file.Length;
+            }
+
+            return root;
+        });
+    }
+
+    /// <summary>Writes a file as the store or another program has it, with its time.</summary>
+    public static void Write(string root, StoredFile file, ReadOnlySpan<byte> content)
+    {
+        var path = Path.Combine(root, file.Path);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, content);
+        File.SetLastWriteTimeUtc(path, DateTime.UnixEpoch.AddMilliseconds(file.Changed));
+    }
+
+    /// <summary>The same for an empty project with an empty level.</summary>
+    public Func<LevelDocument> PrepareNew(string title)
+    {
+        return Prepare("", unpacked => Directory.CreateDirectory(Path.Combine(unpacked, title)).FullName);
+    }
+
+    /// <summary>Gives the project that is open another name.</summary>
+    public void Rename(string title)
+    {
+        if (title != Title)
+        {
+            workspace.ProjectFolder = Named(workspace.ProjectFolder, _unpacked!, title);
+        }
+    }
+
+    // A folder inside of the one that belongs to the project, which is deleted as a whole.
+    private static string Named(string root, string unpacked, string title)
+    {
+        var named = Path.Combine(unpacked, title);
+        if (Path.GetFullPath(root) != Path.GetFullPath(named))
+        {
+            var between = unpacked + "-name";
+            Directory.Move(root, between); // What it is called now can be in the way.
+            Delete(Path.Combine(unpacked, "project"));
+            Directory.Move(between, named);
+        }
+
+        return named;
+    }
+
+    private Func<LevelDocument> Prepare(string name, Func<string, string> fill)
+    {
+        var unpacked = Path.Combine(folder, (++_count).ToString(CultureInfo.InvariantCulture));
+        var before = workspace.ProjectFolder;
+        try
+        {
+            Directory.CreateDirectory(unpacked);
+            var root = fill(unpacked);
+            string[] found = [.. Directory.EnumerateFiles(root, "*" + LevelFiles.Extension, SearchOption.AllDirectories).Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+                .Where(path => !path.StartsWith('.')).Order(StringComparer.OrdinalIgnoreCase)];
             var operations = Path.Combine(root, Operations);
-            if (found.Length == 0 && !File.Exists(operations) && name != Keeper.Name)
+            if (found.Length == 0 && !File.Exists(operations) && name != "" && name != Keeper.Name)
             {
                 throw new LevelEditException("no_level", $"There is no level in \"{name}\".", "The .zip file should have the folder of a project in it, with a .level file somewhere.");
             }
 
             workspace.ProjectFolder = root;
-            var (levels, current) = name == Keeper.Name ? Keeper.Restore(documents, root)
-                : ([found.Length == 0 ? Build(File.ReadAllText(operations)) : documents.Open(found[0])], 0);
+            var (levels, current) = Keeper.IsIn(root) ? Keeper.Restore(documents, root)
+                : ([found.Length > 0 ? documents.Open(found[0]) : File.Exists(operations) ? Build(File.ReadAllText(operations)) : documents.Create()], 0);
             workspace.ProjectFolder = before;
             return () =>
             {
@@ -103,7 +186,7 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
         }
     }
 
-    /// <summary><see cref="Prepare" />, and shows it at once.</summary>
+    /// <summary><see cref="Prepare(string, byte[], Func{string, string})" />, and shows it at once.</summary>
     public LevelDocument Open(string name, byte[] content)
     {
         return Prepare(name, content)();
@@ -141,6 +224,67 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
         level.CloseSession(session); // Or the person would see somebody else in their level.
         level.SavedRevision = level.Revision; // Nobody has done anything yet that could be lost.
         return made.Ok ? level : throw new LevelEditException("operations", $"{made.Error?.Message} {made.Error?.Hint}");
+    }
+
+    /// <summary>
+    ///     The project that is open as one archive, a piece at a time: the folder that it is on a computer, with the open levels as they are at this moment. What was
+    ///     deleted is not in it.
+    /// </summary>
+    public Steps<byte[]> Pack()
+    {
+        var levels = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var document in workspace.Documents.Where(document => document.IsModified || document.Path == null))
+        {
+            var path = document.Path;
+            for (var i = 1; path == null || (document.Path == null && levels.ContainsKey(path)); i++)
+            {
+                var wanted = LevelFiles.PathFor(document, i == 1 ? "untitled" : $"untitled-{i}");
+                path = File.Exists(Path.Combine(workspace.ProjectFolder, wanted)) ? null : wanted;
+            }
+
+            levels[path] = documents.ToBytes(document);
+        }
+
+        return new Steps<byte[]>(Pieces(workspace.ProjectFolder, Title, levels));
+    }
+
+    private static IEnumerable<byte[]?> Pieces(string root, string title, Dictionary<string, byte[]> levels)
+    {
+        var pace = new Pace();
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, true))
+        {
+            var files = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+                .Where(path => !path.StartsWith(ProjectPaths.Trash + "/", StringComparison.Ordinal) && !path.StartsWith(Keeper.Folder + "/", StringComparison.Ordinal));
+            foreach (var path in files.Union(levels.Keys, StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal))
+            {
+                var at = Path.Combine(root, path);
+                if (!levels.TryGetValue(path, out var content))
+                {
+                    if (!File.Exists(at))
+                    {
+                        continue; // Deleted since.
+                    }
+
+                    content = File.ReadAllBytes(at);
+                }
+
+                var entry = archive.CreateEntry($"{title}/{path}", CompressionLevel.Fastest);
+                entry.LastWriteTime = levels.ContainsKey(path) ? DateTimeOffset.UtcNow : File.GetLastWriteTimeUtc(at);
+                using var to = entry.Open();
+                for (var from = 0; from < content.Length; from += Piece)
+                {
+                    to.Write(content, from, Math.Min(Piece, content.Length - from));
+                    if (pace.IsOver)
+                    {
+                        yield return null;
+                        pace.Begin();
+                    }
+                }
+            }
+        }
+
+        yield return stream.ToArray();
     }
 
     private static string Unpack(byte[] content, string root, bool isExact)

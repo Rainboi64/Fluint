@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- A module as those in src: it references Fluint.Layer and nothing else of Fluint. Only the page has it, because on a computer a project is a folder. -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
+    </ItemGroup>
+
+</Project>

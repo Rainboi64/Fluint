@@ -17,9 +17,37 @@ Nothing is published. The page runs on your computer, and only there.
 | **File → Download** | the level as it is now, as a file for your computer. **Export** gives its files in the same way |
 | **Save** | writes into the project in the page, not onto your computer |
 
-**What you do is still there when you close the tab.** A second and a half after you have changed something, the page keeps the project, with all open levels and what is
-not saved in them. The next time it opens that. It is one project, the last one, and the undo steps are not kept. The browser holds it, so it is gone when you delete
-the data of the page there. Download what matters to you. While something is not saved, the browser asks before the tab closes.
+### Projects
+
+**What you do is still there when you close the tab.** A second and a half after you have changed something, and when you close the tab, the browser keeps the project, with all open levels and what is
+not saved in them. The next time the page opens that. The undo steps are not kept. A sample becomes a project of yours with your first change.
+
+**File → Projects…** shows them all, with a picture and when each was changed.
+
+![Projects in a page](images/browser/projects.png)
+
+| | |
+|---|---|
+| **New**, or a double-click on another one | the one before is kept first. When that is not possible, it stays open and the page says why |
+| right-click | open, rename, copy, delete. Deleting asks first, because there is no way back |
+| **Open a file…** | a `.zip` or a `.level` becomes a project beside the others, and never takes the place of one |
+| **Download** | the project as a `.zip`, with everything as it is now. Unpack it, and the program on a computer opens the folder with `--project`. A `.zip` of such a folder opens here in the same way |
+| **Open a folder…** | only in browsers that can do it, such as Chrome and Edge. The page works on a folder of your computer, and Fluint there can work on the same one |
+
+An agent has the same with `projects`, `project-new`, `project-open`, `project-rename`, `project-copy`, `project-delete` and `project-download`.
+
+**In two tabs** only one can have a project open. The other says so, and can open a copy. If two have changed the same project after all, in a browser that cannot prevent it, the second is kept as
+a project of its own.
+
+**A folder of your computer** gets a file when you save it, not before. What is not saved stays in the browser. Every two seconds the page looks for what other programs have changed there. When both have
+changed the same file, theirs stays and yours goes beside it as `name (from the browser)`. A level that another program has changed is not written over, as on the desktop. After closing the tab the browser may ask you again
+whether the page may use the folder. Names that begin with a dot, such as `.git`, are not touched.
+
+**How much room there is** the panel says, as far as the browser knows it. Do not rely on the number: Chrome always claims to have a few GB more, even on a full disk. When something really does not fit,
+the page says that it is not kept, tries again every half a minute, and does not leave the project until it is kept or you have downloaded it.
+
+**A browser may throw away what it keeps** when the computer runs out of room, or after some weeks without a visit. The page asks it not to, and says in the panel when the browser has not agreed. It is also gone when you
+delete the data of the page. So download what matters to you.
 
 ### Keys that belong to the browser
 
@@ -62,6 +90,7 @@ browser/run.sh --aot      # takes about eleven minutes to build. What calculates
 | `Fluint.Browser` | the page: what `Fluint.Editor.Runtime` is on the desktop |
 | `Fluint.Browser.Desktop` | lets a level run without pictures as the page does, to compare times and places |
 | `Fluint.Windowing.Browser` | a module: the canvas as a window, mouse, keys and fingers, and work in slices |
+| `Fluint.Projects` | a module: the panel with the projects, and their commands |
 | `cimgui` | Dear ImGui as source, unchanged, in the version that the desktop has compiled. Only the page builds it |
 | `Fluint.Graphics.API.WebGL` | a module: the WebGL2 backend |
 | `Fluint.Browser.Smoke` | the [checks of the backends](https://github.com/Rainboi64/Fluint/tree/master/tests/Fluint.Graphics.Backend.Smoke), on the graphics card of a page |
@@ -70,6 +99,7 @@ browser/run.sh --aot      # takes about eleven minutes to build. What calculates
 | `pack.py` | packs everything in `samples` for the page, each as a project in a `.zip` file |
 | `look.mjs` | looks at a page with a Chrome of its own, without a window: pictures, films, the console, and hands for mouse, keys and fingers |
 | `try.mjs` | tries the editor with those hands: files, the clipboard, closing and coming back, sharp screens, fingers |
+| `projects.mjs`, `folder.mjs` | try projects: closing in the middle, two tabs, a full store, a zip and back, and a folder that another program changes |
 | `steps.txt`, `steps.py` | what somebody does in the editor. `try.mjs` plays it in the page and `steps.py` on the desktop, and the levels have to be the same |
 | `compare.py` | compares the places of two runs, to the last bit |
 
@@ -103,12 +133,20 @@ the others when somebody chooses them. All are unpacked into memory, and from th
 key goes down and up between two pictures, the second waits for the next one, so nothing is missed on a slow computer.
 
 **Fingers.** A finger is too thick to edit with. So between it and the editor is `VisitInput`: one finger turns the view where the left button would select something, and keys that
-change the level are not heard. `ILevelVisit` gives a program that only shows a level the same thing without the editor around it. No program uses it now.
+change the level are not heard.
 
 **Letters.** Some letters take several keys, such as ´ and e. While somebody types, a field that nobody sees has the keyboard, and the browser puts the letter together in it.
 
 **Files from outside.** The modules do not know that there is a page. A host that keeps the files of a project to itself registers `IOutsideFiles`. Then the menu has the entries for opening from the
 computer, samples and downloads. On the desktop nobody registers it, and nothing of it is seen.
+
+**Projects.** `IProjectShelf` in `Fluint.Layer` is the list and what can be done with it, apart from any panel. The page registers `Shelf`; on the desktop there is none. `Keeper` notices what has changed and sends only those files, and the
+levels that are not saved as `.kept/…`. `store.js` writes them into IndexedDB in one transaction, so there is all of a save or nothing. Each save says which version it follows, and a lock of the
+browser (`navigator.locks`) belongs to the tab that has the project open. A project in the memory of the page is a folder as on the desktop, and all of Fluint reads files as always.
+
+**Slow work with files** goes in small steps too, on the desktop and here: `Steps<T>` in `Fluint.Layer/Threading` is work that stops now and then to let others go on. An export, the
+small pictures of the Files panel, searching and looking for changes use it. The files of an export are the same to the last bit. Two things still take their time in one piece: the command `level-export`, because a command answers at
+once, and `machine-check` for bodies that are inside of each other.
 
 **When Fluint stops because of a mistake in it,** the page says so. What was kept until then is there after loading it again.
 

@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Layer.Levels;
 
@@ -197,4 +198,10 @@ public interface ILevelViewRenderer : IModule
 
     /// <summary>The picture as the contents of a PNG file.</summary>
     byte[] ToPng(LevelImage image);
+
+    /// <summary>The same in small pieces, for <see cref="IBackground" />.</summary>
+    Steps<byte[]> BeginPng(LevelImage image)
+    {
+        return new Steps<byte[]>(() => ToPng(image));
+    }
 }

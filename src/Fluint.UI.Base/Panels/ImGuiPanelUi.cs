@@ -1034,6 +1034,16 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             list.AddCircleFilled(new Vector2(to.X - 11, from.Y + 11), 3.5f, Color(mark.Color));
         }
 
+        if (look?.Note is { Length: > 0 } note)
+        {
+            // On the lower edge of the picture, with something behind it so that it can be read on any.
+            var font = ImGui.GetFontSize() * RowText;
+            var bottom = at + new Vector2(6, size.X * TilePicture);
+            var text = Shorten(note, (size.X - 24) / RowText);
+            list.AddRectFilled(bottom - new Vector2(0, font + 6), bottom + new Vector2(ImGui.CalcTextSize(text).X * RowText + 12, 0), Color(ThemeColor.Raised, 0.85f * opacity), theme[ThemeSize.FrameRounding].X);
+            list.AddText(ImGui.GetFont(), font, new Vector2(bottom.X + 6, MathF.Round(bottom.Y - font - 3)), Color(ThemeColor.Muted, opacity), text);
+        }
+
         var small = ImGui.GetFontSize() * RowText;
         var name = Shorten(label, (size.X - 10) / RowText);
         var width = ImGui.CalcTextSize(name).X * RowText;

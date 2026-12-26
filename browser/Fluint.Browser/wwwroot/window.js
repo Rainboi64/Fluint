@@ -1,7 +1,7 @@
 // The page's half of Fluint.Windowing.Browser: the canvas as a window, the frames, and what mouse, keys and fingers do.
 
 const canvas = document.getElementById('canvas');
-let request = 0;
+let request = 0, draw = () => { };
 
 // How long each frame took, for whoever measures: window.fluintTimes = [] begins.
 const times = { push: time => window.fluintTimes?.push(time) };
@@ -225,6 +225,7 @@ export const pageWindow = {
         if (isHeld) hold(); else if (isLocked()) document.exitPointerLock();
     },
     start: frame => {
+        draw = frame;
         const next = time => {
             request = requestAnimationFrame(next);
             try {
@@ -238,8 +239,11 @@ export const pageWindow = {
         };
         request = requestAnimationFrame(next);
     },
-    stop: () => cancelAnimationFrame(request)
+    stop: () => { draw = () => { }; cancelAnimationFrame(request); }
 };
+
+/** One frame now, for a page that nobody sees any more: the browser asks for none then. */
+export const frameNow = () => draw(performance.now());
 
 /** A button on the screen instead of a key, for whoever has no keyboard. */
 export function pressKey(code, isDown) {

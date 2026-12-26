@@ -8,10 +8,14 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
+using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 using Fluint.Layer.Windowing;
 using ImGuiNET;
@@ -22,10 +26,9 @@ namespace Fluint.Browser;
 internal sealed class Host : IPuppet
 {
     private readonly ILevelDocuments _documents;
-    private readonly Keeper _keeper;
     private readonly ILogger _logger;
-    private readonly OutsideFiles _outside;
     private readonly Projects _projects;
+    private readonly Shelf _shelf;
     private readonly ILevelRunner _runner;
     private readonly ILocalizationManager? _texts;
     private readonly LevelWorkspace _workspace;
@@ -35,11 +38,12 @@ internal sealed class Host : IPuppet
     private IWindow? _window;
 
     public Host(ILevelRunner runner, ILevelDocuments documents, ILevelEditor editor, LevelWorkspace workspace, ILogger logger, IVirtualFileSystem files, IOutsideFiles outside,
-        ILocalizationManager? texts = null)
+        IProjectShelf shelf, IBackground background, ModulePacket packet, ILocalizationManager? texts = null)
     {
-        (_runner, _documents, _workspace, _logger, _texts, _outside) = (runner, documents, workspace, logger, texts, (OutsideFiles)outside);
+        (_runner, _documents, _workspace, _logger, _texts, _shelf) = (runner, documents, workspace, logger, texts, (Shelf)shelf);
         _projects = new Projects(workspace, documents, editor, "/projects");
-        _keeper = new Keeper(workspace, documents, files, Page.KeepProject);
+        _shelf.Connect(workspace, _projects, new Keeper(workspace, documents, files, PageStore.Only), background, packet.CreateScoped<IGraphicsFactory>(), texts,
+            new Shelf.Surroundings(((OutsideFiles)outside).Arrive, StopRunning, Page.Opened, Page.Say, Page.Give));
     }
 
     public void SetPossessed(IWindow possessor)
@@ -68,10 +72,7 @@ internal sealed class Host : IPuppet
             Page.Walks(_told.Walks);
         }
 
-        if (_projects.IsOpen)
-        {
-            _keeper.Update(Stopwatch.GetElapsedTime(0));
-        }
+        _shelf.Update(Stopwatch.GetElapsedTime(0));
     }
 
     public void PreRender(double delay)
@@ -88,8 +89,32 @@ internal sealed class Host : IPuppet
         var level = _workspace.Current;
         switch (wish[0])
         {
-            case "file":
-                Arrived(wish[1], Page.TakeFile());
+            // Something of the person is kept at once, and a sample when they change it.
+            case "file" or "sample":
+                Arrived(wish[1], Page.TakeFile(), wish[0] == "file");
+                break;
+            case "shelf":
+                _shelf.Listed(Read<StoredList>(wish[1]));
+                break;
+            case "project":
+                if (!_shelf.Arrived(Read<StoredProject>(wish[1]), Page.TakeFile()))
+                {
+                    Page.Refused("");
+                }
+
+                break;
+            case "saved":
+                _shelf.Saved(Read<Saved>(wish[1]));
+                break;
+            case "outside":
+                _shelf.Changed(Read<ChangedOutside>(wish[1]), Page.TakeFile());
+                break;
+            case "picture":
+                var size = wish[1].Split(':');
+                _shelf.Pictured(size[0], int.Parse(size[1], CultureInfo.InvariantCulture), int.Parse(size[2], CultureInfo.InvariantCulture), Page.TakeFile());
+                break;
+            case "keep":
+                _shelf.KeepNow();
                 break;
             case "run":
                 Page.Result(Run.Measure(level!, _runner, double.Parse(wish[1], CultureInfo.InvariantCulture)));
@@ -103,22 +128,24 @@ internal sealed class Host : IPuppet
         }
     }
 
-    private void Arrived(string name, byte[] content)
+    private static T Read<T>(string text)
+    {
+        return JsonSerializer.Deserialize<T>(text, JsonSerializerOptions.Web)!;
+    }
+
+    private void StopRunning()
+    {
+        foreach (var document in _workspace.Documents)
+        {
+            _runner.Stop(document);
+        }
+    }
+
+    private void Arrived(string name, byte[] content, bool isWorth)
     {
         try
         {
-            var open = _projects.Prepare(name, content);
-            _outside.Arrive(() =>
-            {
-                foreach (var document in _workspace.Documents)
-                {
-                    _runner.Stop(document);
-                }
-
-                var opened = open();
-                _keeper.Begin();
-                Page.Opened(opened.Path ?? "");
-            });
+            _shelf.Bring(name, content, isWorth);
         }
         catch (LevelEditException exception)
         {

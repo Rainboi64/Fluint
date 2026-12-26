@@ -64,13 +64,8 @@ export default async hands => {
         await hands.key('Meta+KeyV');
         await hands.frames(5);
     };
-    await step('the question about unsaved work', async () => { await choose('second.level', empty); await wait(300); });
-    await hands.key('Escape');
-    await hands.frames(5);
-    sure(await level() === kept.get('again') && await look("document.getElementById('note').hidden"), 'nothing has changed');
-    await choose('second.level', empty);
-    await wait(300);
-    await opened(() => hands.play('click 785 490', () => { })); // "Do not save"
+    // What was there is kept as a project of its own, so nobody is asked anything.
+    await step('another file, right after a change', () => opened(() => choose('second.level', empty)));
     sure(await objects() === 0, 'the other level is open');
     await hands.play('key B; drag 300 250 460 330; key Enter; key Esc; click 380 270', () => { });
     await step('copy and paste', async () => {
@@ -103,7 +98,7 @@ export default async hands => {
     await step('it is kept', async () => { await until('window.fluintKept > 0', 20); await wait(2500); });
     const before = await level();
     await step('back again after closing', () => hands.again().then(() => until('window.fluintOpened', 60)));
-    sure(hands.questions.includes('beforeunload'), 'the browser asks before leaving');
+    sure(!hands.questions.includes('beforeunload'), 'the browser asks nothing when everything is kept');
     sure(await level() === before, 'everything is as it was');
 
     for (const [name, content, says] of [['photo.png', 'x', 'neither a level nor a project'], ['old.fluint', 'x', 'older version'], ['broken.zip', 'x', 'cannot be unpacked']]) {
