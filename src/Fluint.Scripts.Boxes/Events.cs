@@ -5,6 +5,7 @@
 //
 
 using System.Linq;
+using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Playing;
@@ -16,6 +17,9 @@ namespace Fluint.Scripts.Boxes;
 /// <summary>Where scripts begin.</summary>
 public sealed class Events : IScriptBoxes
 {
+    /// <summary>What people look for who want something to happen with keys.</summary>
+    public const string Keyboard = "press input keyboard button hold drive control W A S D Q E Space Up Down Left Right Shift arrow";
+
     private const string Seconds = "How many seconds from one time to the next. 0 is the beat of the script.";
 
     // As often as time in a run can tell apart.
@@ -84,6 +88,39 @@ public sealed class Events : IScriptBoxes
 
     [ScriptEvent("held", "Again and again while the script is held as a brush.", When = ScriptWhen.Signal, On = ScriptSignal.Held, Repeats = true, Gives = nameof(BrushOf))]
     public static bool Held(ScriptSignal signal)
+    {
+        return true;
+    }
+
+    [ScriptEvent("every-step", "In every step of the level's clock, 120 times in a second. For what follows a key or something that moves, without waiting for the next beat.", When = ScriptWhen.Signal, On = ScriptSignal.Step,
+        Repeats = true, Words = "tick update frame always")]
+    public static bool EveryStep(ScriptSignal signal)
+    {
+        return true;
+    }
+
+    [ScriptEvent("key", "When a key goes down or up, in the very step in which it does. It hears keys as long as somebody has taken over what the script is on: with a click, or with \"take-over\".",
+        When = ScriptWhen.Signal, On = ScriptSignal.Key, Repeats = true, Then = ["goes_down", "goes_up"], Way = nameof(WayOfKey), Words = Keyboard)]
+    public static bool Key(ScriptSignal signal, [Value("Such as W, Space, Up or 1. Not Esc.")] [KeyName] string key = "Space")
+    {
+        return KeyNames.TryParse(key, out var known) && KeyNames.Of(known) == signal.Text;
+    }
+
+    public static int WayOfKey(IScript script)
+    {
+        return script.Signal is { Number: > 0 } ? 0 : 1;
+    }
+
+    [ScriptEvent("taken-over", "When somebody takes over what the script is on, or the machine that it belongs to. From then on it hears their keys.", When = ScriptWhen.Signal, On = ScriptSignal.TakenOver, Repeats = true,
+        Words = "possess enter drive click keyboard input")]
+    public static bool TakenOver(ScriptSignal signal)
+    {
+        return true;
+    }
+
+    [ScriptEvent("given-back", "When it is given back: with Esc, with \"give-back\", or because something else is taken over. The keys that were held have gone up.", When = ScriptWhen.Signal, On = ScriptSignal.GivenBack, Repeats = true,
+        Words = "unpossess leave exit escape esc keyboard input")]
+    public static bool GivenBack(ScriptSignal signal)
     {
         return true;
     }

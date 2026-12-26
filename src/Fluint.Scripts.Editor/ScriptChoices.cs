@@ -90,7 +90,7 @@ internal sealed class ScriptChoices(ILocalizationManager? texts, IScriptRunner r
 
     private static ScriptChoice Choice(Found one, string pin)
     {
-        return new ScriptChoice(one.Info.Name, one.Title, one.Group, one.Info.About, pin);
+        return new ScriptChoice(one.Info.Name, one.Title, one.Group, one.Info.About, pin, one.Info.Words);
     }
 
     private Found Named(ScriptBoxInfo box)

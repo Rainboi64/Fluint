@@ -468,6 +468,26 @@ internal sealed class MachineRun
         return null;
     }
 
+    /// <summary>What the air does now to each machine that feels it.</summary>
+    public void AirOn(ICollection<AirTouch> touches)
+    {
+        if (IsStopped || _forces == null || _plan.Air is not { } air)
+        {
+            return;
+        }
+
+        foreach (var mechanism in _plan.Mechanisms)
+        {
+            // The part that carries it stands for it, or else the first.
+            var index = _plan.Parts.FindIndex(one => one.Mechanism == mechanism && one.Link.Base != null);
+            index = index < 0 ? _plan.Parts.FindIndex(one => one.Mechanism == mechanism) : index;
+            if (index >= 0)
+            {
+                _forces.AirOn(mechanism, air.At(_motion.Time), new MotionId(_plan.Parts[index].Part.Id), touches);
+            }
+        }
+    }
+
     /// <inheritdoc cref="LinkAir.Forget" />
     public void ForgetAir()
     {
@@ -747,9 +767,9 @@ internal sealed class MachineRun
 
     private void Set(PlannedJoint joint, double? own, double? to, bool isSet)
     {
-        if (own != null && _motors.TryGetValue(joint, out var same) && same.Speed == own && same.To == to && same.IsSet == isSet && !same.HasLetGo && to != null)
+        if (own != null && _motors.TryGetValue(joint, out var same) && same.Speed == own && same.To == to && same.IsSet == isSet && !same.HasLetGo)
         {
-            return; // It is on its way, or there.
+            return; // It does that already.
         }
 
         _drives = null;

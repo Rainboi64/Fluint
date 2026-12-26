@@ -507,9 +507,6 @@ internal static class LevelParts
             case MotorPlace goal:
                 Require(float.IsFinite(goal.To), "The motor has no place to go to.");
                 break;
-            case JointKeys keys:
-                Require(keys.Items.Length <= JointKeys.Most && keys.Items.All(key => JointKey.IsFree(key.Key) && Enum.IsDefined(key.Key) && Enum.IsDefined(key.Does) && float.IsFinite(key.Value)), "The joint has keys that do not exist.");
-                break;
             case JointLimits limits:
                 Require(float.IsFinite(limits.Least) && float.IsFinite(limits.Most), "The joint has no limits.");
                 break;

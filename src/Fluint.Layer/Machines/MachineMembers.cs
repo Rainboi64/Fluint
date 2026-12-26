@@ -18,6 +18,12 @@ namespace Fluint.Layer.Machines;
 /// <param name="Joints">All that join them, the oldest first.</param>
 public sealed record MachineMembers(IReadOnlyList<Entity> Parts, IReadOnlyList<Entity> Joints)
 {
+    /// <summary>All that belongs to it: the joints, the parts, what is in them, and the groups around them. Whoever takes the machine over has the scripts on all of these.</summary>
+    public IEnumerable<Entity> All(LevelDocument document)
+    {
+        return Parts.SelectMany(part => PartChoice.Around(document, part).Concat(document.AllMembersOf(part))).Concat(Joints).Distinct();
+    }
+
     /// <summary>Everything that is joined with an object. Two doors in one wall are two machines: what stands still joins nothing, unless it is that object.</summary>
     /// <param name="document">The level.</param>
     /// <param name="entity">A block, a group, or a joint.</param>

@@ -121,6 +121,15 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
         Forget();
     }
 
+    /// <summary>What the air does now to each thing.</summary>
+    public void AirOn(ICollection<AirTouch> touches)
+    {
+        if (_motion.State != MotionState.Stopped)
+        {
+            _world?.AirOn(_motion.Time, touches);
+        }
+    }
+
     /// <summary>Lets go of what the air sees of each thing. It is looked at again when it is needed.</summary>
     public void ForgetAir()
     {
