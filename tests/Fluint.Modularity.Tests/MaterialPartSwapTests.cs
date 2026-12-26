@@ -96,7 +96,7 @@ public sealed class MaterialPartSwapTests : IDisposable
         _lab.Swap(Module(Second));
         Assert.Equal("Burnable { Burns = 0.7, Seconds = 9 }", Component());
         Assert.Empty(_materials.Find("wood")!.Problems);
-        Assert.Equal(2, _materials.Parts[3].Values.Count);
+        Assert.Equal(2, _materials.Parts[2].Values.Count);
         _materials.Set("wood", [new("swapped.seconds", "4")], "Ann");
         Assert.Equal("Burnable { Burns = 0.7, Seconds = 4 }", Component());
 

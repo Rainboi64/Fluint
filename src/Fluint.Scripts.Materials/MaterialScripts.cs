@@ -8,9 +8,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Configuration;
+using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Modularity;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
@@ -27,10 +29,12 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
     private readonly MaterialCompiler? _compiler;
     private readonly Dictionary<string, Work> _known = new(StringComparer.Ordinal);
     private readonly IMaterials? _materials;
+    private readonly ModulePacket _packet;
     private readonly IVirtualFileSystem? _project;
     private readonly LevelWorkspace _workspace;
     private (long Files, long Materials)? _seen;
 
+    /// <param name="packet">Says when a module was replaced.</param>
     /// <param name="workspace">Keeps what was made, so that this module can be replaced.</param>
     /// <param name="background">Where they are compiled.</param>
     /// <param name="materials">Says which material has which script and settings.</param>
@@ -40,14 +44,16 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
     /// <param name="shaders">Makes shaders of them.</param>
     /// <param name="surfaces">Calculates them in .NET.</param>
     /// <param name="images">The pictures they look into.</param>
-    public MaterialScripts(LevelWorkspace workspace, IBackground background, IMaterials? materials = null, IVirtualFileSystem? project = null, IScriptFormat? format = null, IScriptChecker? checker = null,
+    public MaterialScripts(ModulePacket packet, LevelWorkspace workspace, IBackground background, IMaterials? materials = null, IVirtualFileSystem? project = null, IScriptFormat? format = null, IScriptChecker? checker = null,
         IScriptShaders? shaders = null, IScriptSurfaces? surfaces = null, IMaterialImages? images = null)
     {
-        (_workspace, _background, _materials, _project) = (workspace, background, materials, project);
+        (_packet, _workspace, _background, _materials, _project) = (packet, workspace, background, materials, project);
         if (project != null && format != null && checker != null && shaders != null && surfaces != null)
         {
             _compiler = new MaterialCompiler(project, format, checker, shaders, surfaces, images);
         }
+
+        _packet.ModulesChanged += CompileAgain;
     }
 
     private MaterialScriptLibrary Library => _workspace.MaterialScripts;
@@ -149,21 +155,48 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
 
     public void Dispose()
     {
+        _packet.ModulesChanged -= CompileAgain;
+
         // Compiling runs code of this module, which can only be unloaded once it has ended.
-        IBackgroundWork[] working;
-        lock (Library.Gate)
-        {
-            working = [.. _known.Values.Select(work => work.Task).OfType<IBackgroundWork>()];
-        }
+        WhenNothingRuns(_known.Clear);
+    }
 
-        foreach (var work in working)
+    // What calculates a material is code that a compiler made. It would keep a replaced compiler in memory, and the new one
+    // may make something else of the same script.
+    private void CompileAgain(object? sender, ModulesChangedEventArgs change)
+    {
+        WhenNothingRuns(() =>
         {
-            work.Wait(TimeSpan.MaxValue);
-        }
+            _compiler?.Forget();
+            foreach (var work in _known.Values)
+            {
+                (work.Looks, work.Seen) = (null, null);
+            }
 
-        lock (Library.Gate)
+            _seen = null;
+        });
+    }
+
+    /// <param name="act">Called with the lock held.</param>
+    private void WhenNothingRuns(Action act)
+    {
+        while (true)
         {
-            _known.Clear();
+            IBackgroundWork[] working;
+            lock (Library.Gate)
+            {
+                working = [.. _known.Values.Select(work => work.Task).OfType<IBackgroundWork>()];
+                if (working.Length == 0)
+                {
+                    act();
+                    return;
+                }
+            }
+
+            foreach (var work in working)
+            {
+                work.Wait(TimeSpan.MaxValue);
+            }
         }
     }
 

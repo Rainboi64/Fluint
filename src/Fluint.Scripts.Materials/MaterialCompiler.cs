@@ -30,15 +30,21 @@ internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Shared> _shared = new(StringComparer.Ordinal);
 
-    // A compiler that was replaced may make something else of the same script.
-    private readonly string _compilers = string.Join(' ', new object[] { checker, shaders, surfaces }.Select(module => module.GetType().Module.ModuleVersionId));
+    /// <summary>Checks and writes every script again.</summary>
+    public void Forget()
+    {
+        lock (_gate)
+        {
+            _shared.Clear();
+        }
+    }
 
     /// <summary>A fingerprint of everything that decides what comes out, and the scripts that were read for it.</summary>
     /// <exception cref="LevelEditException">A script is not there, or damaged.</exception>
     public (string Key, Sources Sources) KeyOf(string path, PropertyMap settings)
     {
         var scripts = new Dictionary<string, ScriptDocument>(StringComparer.Ordinal);
-        var text = new StringBuilder(_compilers);
+        var text = new StringBuilder();
         Add(path);
         var sources = new Sources(Fingerprint(text.ToString()), scripts);
         text.Append('\n').AppendJoin('\n', settings.Select(setting => $"{setting.Key}={setting.Value}"));
