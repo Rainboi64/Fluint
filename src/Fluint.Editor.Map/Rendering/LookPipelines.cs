@@ -107,7 +107,7 @@ internal sealed class LookPipelines(IGraphicsFactory factory, bool isCut = false
         Func<Shader, IPipeline> Create(string vertex, VertexType type, CullMode cull)
         {
             var stage = Shared(vertex, () => factory.CreateShader(ShaderStage.Vertex, vertex, type, []));
-            var sides = Shared(cull, () => factory.CreateRasterizerState(cull, FillMode.Solid, true, false, false, false));
+            var sides = Shared(cull, () => factory.CreateRasterizerState(cull, FillMode.Solid, true, false, true, false));
             return pixel => factory.CreatePipeline(stage, pixel, stage.InputLayout, blend, depth, sides, new Viewport(0, 0, 1, 1), PrimitiveTopology.TriangleList);
         }
     }
@@ -275,7 +275,7 @@ internal sealed class LookPipelines(IGraphicsFactory factory, bool isCut = false
         return Shared(depth, () => depth switch
         {
             LookDepth.Solid => factory.CreateDepthStencilState(true, true, ComparisonFunction.LessEqual),
-            LookDepth.InFront => factory.CreateDepthStencilState(true, false, ComparisonFunction.LessEqual),
+            LookDepth.InFront or LookDepth.Near => factory.CreateDepthStencilState(true, false, ComparisonFunction.LessEqual),
             LookDepth.Behind => factory.CreateDepthStencilState(true, false, ComparisonFunction.Greater),
             _ => factory.CreateDepthStencilState(false, false, ComparisonFunction.Always)
         });

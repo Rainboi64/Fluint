@@ -41,7 +41,8 @@ public static unsafe class GL
     private static delegate* unmanaged<int> _createProgram, _getError;
     private static delegate* unmanaged<byte, void> _depthMask;
     private static delegate* unmanaged<int, int, int, nint, void> _drawElements;
-    private static delegate* unmanaged<int, int, int, int, int, void> _framebufferTexture2D;
+    private static delegate* unmanaged<int, int, int, int, int, void> _framebufferTexture2D, _renderbufferStorageMultisample;
+    private static delegate* unmanaged<int, int, int, int, int, int, int, int, int, int, void> _blitFramebuffer;
     private static delegate* unmanaged<float, float, void> _polygonOffset;
     private static delegate* unmanaged<int, int, float, void> _samplerParameterf;
     private static delegate* unmanaged<int, int, int, int, int, int, int, int, nint, void> _texImage2D, _texSubImage2D;
@@ -85,6 +86,7 @@ public static unsafe class GL
         _bindVertexArray = (delegate* unmanaged<int, void>)Find("glBindVertexArray");
         _blendEquationSeparate = (delegate* unmanaged<int, int, void>)Find("glBlendEquationSeparate");
         _blendFuncSeparate = (delegate* unmanaged<int, int, int, int, void>)Find("glBlendFuncSeparate");
+        _blitFramebuffer = (delegate* unmanaged<int, int, int, int, int, int, int, int, int, int, void>)Find("glBlitFramebuffer");
         _bufferData = (delegate* unmanaged<int, nint, nint, int, void>)Find("glBufferData");
         _bufferSubData = (delegate* unmanaged<int, nint, nint, nint, void>)Find("glBufferSubData");
         _checkFramebufferStatus = (delegate* unmanaged<int, int>)Find("glCheckFramebufferStatus");
@@ -117,6 +119,7 @@ public static unsafe class GL
         _polygonOffset = (delegate* unmanaged<float, float, void>)Find("glPolygonOffset");
         _readBuffer = (delegate* unmanaged<int, void>)Find("glReadBuffer");
         _renderbufferStorage = (delegate* unmanaged<int, int, int, int, void>)Find("glRenderbufferStorage");
+        _renderbufferStorageMultisample = (delegate* unmanaged<int, int, int, int, int, void>)Find("glRenderbufferStorageMultisample");
         _samplerParameteri = (delegate* unmanaged<int, int, int, void>)Find("glSamplerParameteri");
         _samplerParameterf = (delegate* unmanaged<int, int, float, void>)Find("glSamplerParameterf");
         _scissor = (delegate* unmanaged<int, int, int, int, void>)Find("glScissor");
@@ -399,6 +402,19 @@ public static unsafe class GL
     public static void RenderbufferStorage(RenderbufferTarget target, RenderbufferStorage format, int width, int height)
     {
         _renderbufferStorage((int)target, (int)format, width, height);
+    }
+
+    public static void RenderbufferStorageMultisample(RenderbufferTarget target, int samples, RenderbufferStorage format, int width, int height)
+    {
+        _renderbufferStorageMultisample((int)target, samples, (int)format, width, height);
+    }
+
+    /// <summary>
+    ///     Copies the colours of the framebuffer that is bound for reading to the one that is bound for drawing. Both are equally large. Samples are averaged.
+    /// </summary>
+    public static void BlitColors(int width, int height)
+    {
+        _blitFramebuffer(0, 0, width, height, 0, 0, width, height, (int)ClearBufferMask.ColorBufferBit, (int)BlitFramebufferFilter.Nearest);
     }
 
     public static void SamplerParameter(int sampler, SamplerParameterName name, int value)

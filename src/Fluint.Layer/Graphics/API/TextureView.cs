@@ -42,4 +42,13 @@ public abstract class TextureView
         get;
         protected init;
     }
+
+    /// <summary>
+    ///     How many samples a pixel has while it is drawn into, see <see cref="ITextureFactory.CreateRenderTarget" />.
+    /// </summary>
+    public int Samples
+    {
+        get;
+        protected init;
+    } = 1;
 }
