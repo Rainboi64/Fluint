@@ -6,7 +6,7 @@
 
 using System;
 using System.Globalization;
-using Fluint.Editor.Map.Panels;
+using Fluint.Editor.Map.Start;
 using Fluint.Editor.Map.Ui;
 using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
@@ -14,7 +14,7 @@ using Fluint.Layer.Localization;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 
-namespace Fluint.Editor.Map.Start;
+namespace Fluint.Editor.Map.Panels;
 
 /// <summary>The start screen: begin something new, go on with what was open last, or play with a sample. See <see cref="StartScreen" />.</summary>
 public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) : MapPanel(packet, texts), IPanelOverlay

@@ -170,6 +170,24 @@ public sealed class StartScreenTests : IDisposable
         Assert.Equal("House with a garden", Path.GetFileName(_lab.Workspace.ProjectFolder));
         Assert.Empty(Start.Last);
 
+        // A picture that Fluint made of it is not the work of the person.
+        var folder = _lab.Workspace.ProjectFolder;
+        File.SetLastWriteTimeUtc(Path.Combine(folder, ".sample"), DateTime.UtcNow.AddMinutes(-1));
+        foreach (var file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Where(file => !file.EndsWith(".sample", StringComparison.Ordinal)))
+        {
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-2));
+        }
+
+        Directory.CreateDirectory(Path.Combine(folder, "pictures"));
+        File.WriteAllText(Path.Combine(folder, "pictures", "window.png"), "picture");
+        Show();
+        Start.Do(StartScreen.New);
+        Show();
+        Start.Do("sample.garden");
+        _lab.Frame(2);
+        Assert.Equal(folder, _lab.Workspace.ProjectFolder);
+        Assert.Empty(Start.Last);
+
         Build();
         File.SetLastWriteTimeUtc(Path.Combine(_lab.Workspace.ProjectFolder, ".sample"), DateTime.UtcNow.AddMinutes(-1));
         Assert.True(_lab.Window.Files.Save());

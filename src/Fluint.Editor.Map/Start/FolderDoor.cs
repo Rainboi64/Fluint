@@ -35,6 +35,9 @@ internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILeve
     /// <summary>In a copy of a sample: whatever was changed after this file was written, the person has changed.</summary>
     private const string Mark = ".sample";
 
+    /// <summary>Folders with what Fluint makes from a project. Nothing in them is work of the person.</summary>
+    private static readonly string[] Made = ["pictures", "exports"];
+
     private static readonly char[] Separators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
 
     private (IReadOnlyList<RecentLevel>? Of, IReadOnlyList<StartEntry> Entries) _last = (null, []);
@@ -301,6 +304,7 @@ internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILeve
     {
         var mark = new FileInfo(Path.Combine(folder, Mark));
         return !mark.Exists || new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories)
-            .Any(file => !Path.GetRelativePath(folder, file.FullName).StartsWith('.') && file.LastWriteTimeUtc > mark.LastWriteTimeUtc);
+            .Any(file => file.LastWriteTimeUtc > mark.LastWriteTimeUtc && Path.GetRelativePath(folder, file.FullName).Split(Separators)[0] is var first
+                && !first.StartsWith('.') && !Made.Contains(first));
     }
 }

@@ -94,7 +94,7 @@ public sealed class StartOpen(ModulePacket packet) : StartCommand<StartOpen.Argu
         var found = all.FirstOrDefault(entry => Same(entry.Title) || Same(entry.Hint) || Same(entry.Id))
                     ?? throw new LevelEditException("unknown", $"There is no \"{name}\" on the start screen.", $"There are: {string.Join(", ", all.Select(entry => entry.Title))}.");
         start.Run(found.Id);
-        return $"{found.Title} is open, or will be in a moment.";
+        return $"{found.Title}{(found.IsSample ? ", a copy of the sample," : found.Hint != null ? $", {found.Hint}," : "")} is open, or will be in a moment.";
 
         bool Same(string? other)
         {

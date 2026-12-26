@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Fluint.Editor.Map.Panels;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
