@@ -407,7 +407,8 @@ public sealed class ObjectTests : IDisposable
             {"name":"pressed","box":"when","from":{"is":"held"},"then":"count"}
             {"name":"held","box":"is-key-held","set":{"key":"E"}}
             {"name":"count","box":"set:Pressed","from":{"to":"more.result"}}
-            {"name":"more","box":"plus","from":{"a":"Pressed"},"set":{"b":1}}
+            {"name":"more","box":"plus","from":{"a":"so far"},"set":{"b":1}}
+            {"name":"so far","box":"get:Pressed"}
             """);
         Box("lamp", 0);
         Box("other", 5);
