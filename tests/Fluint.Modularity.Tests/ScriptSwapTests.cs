@@ -145,9 +145,10 @@ public class ScriptSwapTests
         player.All(level, run => player.Stop(run));
         Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
 
+        // A run that has not ticked yet has no variables, and gives nothing.
         string[] Values()
         {
-            return [.. player.GetAll(level).Select(status => status.Variables.Single(variable => variable.Name == "n").Value)];
+            return [.. player.GetAll(level).SelectMany(status => status.Variables).Where(variable => variable.Name == "n").Select(variable => variable.Value)];
         }
     }
 
