@@ -19,6 +19,7 @@ using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
 
@@ -36,13 +37,14 @@ public sealed class LevelVisit : ILevelVisit
 
     public LevelVisit(ModulePacket packet, IGraphicsFactory factory, LevelWorkspace workspace, ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator,
         IMaterialPalette materials, IPrefabs? prefabs = null, IMaterials? library = null, IMaterialImages? images = null, IMaterialScripts? scripts = null, ILevelLights? lights = null,
-        IBindingsManager? bindings = null, ITheme? theme = null, ILocalizationManager? texts = null)
+        IBindingsManager? bindings = null, ITheme? theme = null, ILocalizationManager? texts = null, ILevelKeys? keys = null)
     {
         _map = new MapController(workspace, editor, documents, triangulator, () => [], new MapKeys(bindings), prefabs, texts, library, images, scripts) { KnownOperations = () => [] };
         var forms = packet.ViewInstances<IReadOnlyList<EntityForm>>(modules => [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms)]);
         _map.FormOf = name => forms.Value.FirstOrDefault(form => form.ClassName == name);
         var overlays = packet.ViewInstances<IReadOnlyList<IMapOverlay>>(modules => [.. modules.OfType<IMapOverlay>()]);
         _map.Overlays = () => overlays.Value;
+        _map.Followed.Keys = keys;
         var looks = packet.ViewInstances<IReadOnlyList<ViewLookEntry>>(ViewLooks.Among);
         _map.Looks = new LookChoice(_map, () => looks.Value, null, texts) { OnlyShowsAll = true };
         _palette = new Palette(theme?.Current ?? new ThemeValues());
@@ -81,7 +83,7 @@ public sealed class LevelVisit : ILevelVisit
         }
     }
 
-    public string? Hint => _map.Walk.Hint;
+    public string? Hint => _map.Followed.Hint ?? _map.Walk.Hint;
 
     public bool CanTake
     {

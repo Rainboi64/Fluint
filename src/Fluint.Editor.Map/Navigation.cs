@@ -85,7 +85,7 @@ public sealed class Navigation(MapController map)
             zoom += map.Walk.IsOnFoot(view.Id) ? 0 : slid.Y * ZoomPerPoint;
             glides = fingers.GlideDelta != Vector2.Zero;
         }
-        else if (view.IsFlat || keys.IsShiftHeld())
+        else if (view.IsFlat || (keys.IsShiftHeld() && map.Followed.PointIn(view.Id) == null))
         {
             camera = slid == Vector2.Zero ? camera : view.Panned(slid);
         }
@@ -171,7 +171,9 @@ public sealed class Navigation(MapController map)
             var right = input.IsMouseButtonJustPressed(MouseButton.Right);
             var middle = input.IsMouseButtonJustPressed(MouseButton.Middle) && !map.Walk.IsOnFoot(view.Id);
             _mode = !right && !middle ? Mode.None
-                : view.IsFlat || (middle && raw.IsShiftHeld()) ? Mode.Pan
+                : view.IsFlat ? Mode.Pan
+                : map.Followed.PointIn(view.Id) != null ? Mode.Orbit
+                : middle && raw.IsShiftHeld() ? Mode.Pan
                 : middle || raw.IsAltHeld() ? Mode.Orbit
                 : Mode.Fly;
             _pivot = _mode == Mode.None ? _pivot : null;

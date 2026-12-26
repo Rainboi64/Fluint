@@ -589,6 +589,7 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.Hide, HideSelection);
         yield return (MapKeys.ShowAll, ShowAll);
         yield return (MapKeys.Frame, Frame);
+        yield return (MapKeys.Follow, map.Followed.Toggle);
         yield return (MapKeys.Maximise, () => map.Fill?.Invoke());
         yield return (MapKeys.NextLook, () => map.Looks?.Next(map.State.ActiveView));
         yield return (MapKeys.Section, () => map.Section?.Toggle(map.State.ActiveView));

@@ -96,6 +96,9 @@ public sealed class MapKeys
     /// <summary>In and out of walking through the 3D view. Meanwhile <see cref="FlyForward" /> and the like move without a mouse button, and these go up and down.</summary>
     public const string Walk = "map.walk", WalkUp = "map.walk.up", WalkDown = "map.walk.down";
 
+    /// <summary>The view goes along with the selection while the level runs, or no more.</summary>
+    public const string Follow = "map.follow";
+
     /// <summary>Done; and stop, put it back or throw it away.</summary>
     public const string Build = "map.build", Cancel = "map.cancel";
 
@@ -125,7 +128,7 @@ public sealed class MapKeys
         (SelectAll, [Key.LeftControl, Key.A], []), (SelectNothing, [Key.Escape], []),
         (Group, [Key.LeftControl, Key.G], []), (Ungroup, [Key.LeftControl, Key.LeftShift, Key.G], []),
         (Hide, [Key.H], []), (ShowAll, [Key.LeftAlt, Key.H], []),
-        (Frame, [Key.F], []), (Maximise, [Key.Space], []), (NextLook, [Key.L], []),
+        (Frame, [Key.F], []), (Follow, [Key.LeftShift, Key.F], []), (Maximise, [Key.Space], []), (NextLook, [Key.L], []),
         (Section, [Key.C], []), (SectionFace, [Key.LeftShift, Key.C], []),
         (GridSmaller, [Key.LeftBracket], []), (GridLarger, [Key.RightBracket], []), (Snap, [Key.LeftShift, Key.Tab], []),
         (Move, [Key.G], []), (Rotate, [Key.R], []), (Scale, [Key.S], []),
@@ -167,6 +170,18 @@ public sealed class MapKeys
     {
         get;
         set;
+    }
+
+    /// <summary>Whether the keyboard belongs to something in the level now, see <see cref="Following.FollowMode" />. Then only Esc and what has Cmd or Ctrl still mean something here.</summary>
+    public bool IsDriving
+    {
+        get;
+        set;
+    }
+
+    private bool IsForLevel(string action, Key[]? keys)
+    {
+        return IsDriving && action != Cancel && keys != null && !Array.Exists(keys, IsCommand);
     }
 
     /// <summary>What the key that most shortcuts begin with is called on this computer.</summary>
@@ -212,7 +227,8 @@ public sealed class MapKeys
     public bool IsPressed(IInputManager input, string action, bool anyModifiers = false)
     {
         return _actions.TryGetValue(action, out var binding)
-               && (IsPressed(input, binding.MainCombination, anyModifiers) || IsPressed(input, binding.SecondaryCombination, anyModifiers));
+               && ((!IsForLevel(action, binding.MainCombination) && IsPressed(input, binding.MainCombination, anyModifiers))
+                   || (!IsForLevel(action, binding.SecondaryCombination) && IsPressed(input, binding.SecondaryCombination, anyModifiers)));
     }
 
     // Every shortcut asks this on every frame, and almost always the answer is no. So it allocates nothing.
@@ -246,7 +262,8 @@ public sealed class MapKeys
     /// <summary>Whether the keys of an action are down.</summary>
     public bool IsHeld(IInputManager input, string action)
     {
-        return _actions.TryGetValue(action, out var binding) && (IsHeld(input, binding.MainCombination) || IsHeld(input, binding.SecondaryCombination));
+        return _actions.TryGetValue(action, out var binding) && ((!IsForLevel(action, binding.MainCombination) && IsHeld(input, binding.MainCombination))
+                                                                 || (!IsForLevel(action, binding.SecondaryCombination) && IsHeld(input, binding.SecondaryCombination)));
     }
 
     private static bool IsHeld(IInputManager input, Key[]? keys)

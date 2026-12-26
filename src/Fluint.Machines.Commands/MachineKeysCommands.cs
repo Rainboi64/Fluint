@@ -12,6 +12,7 @@ using Fluint.Layer.Commands;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Machines;
 
 namespace Fluint.Machines.Commands;
@@ -21,6 +22,9 @@ public abstract class KeysCommand<TArguments>(LevelWorkspace? workspace, IMachin
     : MachineCommand<TArguments>(workspace, machines, runner, loose) where TArguments : class
 {
     protected ILevelKeys Keys => keys ?? throw new LevelEditException("not_loaded", $"This needs {nameof(ILevelKeys)}, which no loaded module provides.");
+
+    /// <summary>What the person at the screen sees.</summary>
+    protected MapState Editor => workspace!.Map;
 
     protected CommandResult AnswerKeys()
     {
@@ -177,5 +181,39 @@ public sealed class MachinePress(LevelWorkspace? workspace = null, IMachines? ma
 
         [Parameter("In how many seconds from now.", Minimum = 0)]
         public double After { get; init; }
+    }
+}
+
+[Command("map-follow", "Lets a view of the person at the screen go along with an object while the level runs, from behind and around walls, or ends it. When the level stops, the view is where it was before. " +
+                       "The keyboard of the person stays with the editor; machine-take and machine-press drive.", Access = CommandAccess.Write)]
+public sealed class MapFollowCommand(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, ILevelKeys? keys = null) : KeysCommand<MapFollowCommand.Arguments>(workspace, machines, runner, loose, keys)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        var map = Editor;
+        if (!map.IsOpen)
+        {
+            throw new LevelEditException("no_map_editor", "No map editor is on the screen.", "Start Fluint with its window, showing the map editor.");
+        }
+
+        if (arguments.Object is not { } name)
+        {
+            // The editor puts the camera back when the level stops.
+            map.Follow = map.Follow is { Before: not null } now ? now with { IsOver = true, TakesKeys = false, Left = map.SessionIn(now.Document).Cameras.GetValueOrDefault(now.View) } : null;
+            return Answer(new { Object = (string?)null }, "No view goes along with anything.");
+        }
+
+        var view = map.FindView(arguments.View) ?? throw new LevelEditException("no_view", $"No view \"{arguments.View}\" is open.", "The command map lists them.");
+        map.GoAlong(Level, Find(name), view, false);
+        return Answer(new { Object = name, View = view }, $"View {view} goes along with {name}{(Level.Motion.State == MotionState.Stopped ? " as soon as the level runs" : "")}.");
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Name or id of an object, or the name of what a script has made. Left out, the view stays where it is.")]
+        public string? Object { get; init; }
+
+        [Parameter("The number of a view, as the command map lists them, or a direction such as 3d or top.")]
+        public string View { get; init; } = "3d";
     }
 }

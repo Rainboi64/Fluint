@@ -48,6 +48,9 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILevelHand? hand
     // Whether anything is marked as loose, and the revision of the level when that was looked up.
     private (LevelDocument? Document, long Revision, bool Is) _hasLoose;
 
+    // Whether any joint has keys, looked up at the same time.
+    private bool _hasKeys;
+
     // Whether a run can leave something behind that is not in the level.
     private bool _canKeep;
     private readonly MouseHand? _hand = hand == null ? null : new MouseHand(hand, clock ?? TimeProvider.System);
@@ -88,7 +91,8 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILevelHand? hand
         _barView = ViewOf(context);
         if (_hasLoose.Document != document || _hasLoose.Revision != document.ContentRevision)
         {
-            _hasLoose = (document, document.ContentRevision, HasLoose(document));
+            _hasLoose = (document, document.ContentRevision, HasAny<Loose>(document));
+            _hasKeys = HasAny<JointKeys>(document);
         }
 
         _canKeep = _hasLoose.Is || CanKeep(document, scripts);
@@ -152,9 +156,9 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILevelHand? hand
         return scripts?.HasAny(document) == true || motion.Things.Count > 0 || (motion.State != MotionState.Stopped && motion.Fields.Count + motion.Values.Count > 0);
     }
 
-    private static bool HasLoose(LevelDocument document)
+    private static bool HasAny<T>(LevelDocument document) where T : struct
     {
-        foreach (var _ in document.Registry.View<Loose>())
+        foreach (var _ in document.Registry.View<T>())
         {
             return true;
         }
@@ -208,10 +212,25 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILevelHand? hand
 
     public void Release(IMapContext context, Vector2 point)
     {
-        if (_hand?.Release(context, point) is { } hit && !context.IsFinished(context.View.Id) && !IsBusy(context) && context.Document.Registry.TryGetEntity(hit.Id, out var entity))
+        if (_hand?.Release(context, point) is not { } hit || (!context.IsFinished(context.View.Id) && IsBusy(context)))
+        {
+            return;
+        }
+
+        if (!context.IsFinished(context.View.Id) && context.Document.Registry.TryGetEntity(hit.Id, out var entity))
         {
             context.Session.Selection = LevelSelection.Of(OuterOf(context.Document, entity));
         }
+
+        if (hit.Mover is { Object.IsNone: false } what && context.Document.Registry.TryGetEntity(what.Object, out var part) && HasKeys(context.Document, part))
+        {
+            context.State.GoAlong(context.Document, what, context.View.Id, true);
+        }
+    }
+
+    private static bool HasKeys(LevelDocument document, Entity part)
+    {
+        return MachineMembers.Of(document, part).Joints.Any(document.Registry.Has<JointKeys>);
     }
 
     // What a click selects: the outermost group.
@@ -375,6 +394,12 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILevelHand? hand
             painter.Fill(middle + new Vector2(-1, -5.5f), middle + new Vector2(1, 0), ThemeColor.Text);
             painter.Triangle(middle + new Vector2(-4, -1), middle + new Vector2(4, -1), middle + new Vector2(0, 3), ThemeColor.Text);
             painter.Fill(middle + new Vector2(-5, 4.5f), middle + new Vector2(5, 6), ThemeColor.Text);
+        }
+
+        // Nobody would guess that one can get in.
+        if (hot < 0 && motion.State == MotionState.Playing && motion.Taken == null && _hasKeys && context.State.Follow is not { IsOver: false })
+        {
+            painter.Label(from + new Vector2(width / 2, Button + 14), texts.Text("keys.hint", "Click what has keys to drive it"), ThemeColor.Text);
         }
 
         painter.Text(from + new Vector2(Button * Buttons + Padding / 2, 6.5f), string.Create(CultureInfo.InvariantCulture, $"{motion.Time:0.0} s"), ThemeColor.Muted);

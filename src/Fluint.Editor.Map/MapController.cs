@@ -109,6 +109,7 @@ public sealed partial class MapController : IMapContext
         Edit = new EditMode(this, texts);
         Inside = new InsideGroup(this, texts);
         Walk = new Walking.WalkMode(this, texts);
+        Followed = new Following.FollowMode(this, texts);
         Transform = new KeyTransform(texts);
         Others = new OthersHere(this, texts);
         Drafts = new Drafts(this, prefabs);
@@ -167,6 +168,12 @@ public sealed partial class MapController : IMapContext
 
     /// <summary>Going through the 3D view with the keys, in the air or on foot.</summary>
     public Walking.WalkMode Walk
+    {
+        get;
+    }
+
+    /// <summary>A view goes along with something while the level runs.</summary>
+    public Following.FollowMode Followed
     {
         get;
     }
@@ -718,6 +725,7 @@ public sealed partial class MapController : IMapContext
             Section?.Draw(painter, true);
             _navigation.Draw(painter);
             Walk.Draw(painter);
+            Followed.Draw(painter);
             return;
         }
 
@@ -742,6 +750,7 @@ public sealed partial class MapController : IMapContext
 
         _navigation.Draw(painter);
         Walk.Draw(painter);
+        Followed.Draw(painter);
         Inside.Draw(painter); // Last, so that no arrow or handle covers it.
     }
 
@@ -812,6 +821,8 @@ public sealed partial class MapController : IMapContext
             Transform.Cancel(this); // A command shows other views.
         }
 
+        // While something in the level has the keyboard, only Cmd and Ctrl leave it to the editor.
+        keyboard &= !Followed.Update(input, keyboard && !IsWaiting, _held != null, time) || input.IsCommandHeld();
         Walk.Hold(input, IsWaiting || !keyboard ? null : over, time);
         if (IsWaiting)
         {
@@ -1030,6 +1041,7 @@ public sealed partial class MapController : IMapContext
         _activeTool?.Cancel(this);
         _activeTool = null;
         Walk.Close();
+        Keys.IsDriving = false;
         State.Panes.Clear();
     }
 
