@@ -22,9 +22,6 @@ internal sealed class JointMaker(IJointFinder? finder, IMatter? matter, ILocaliz
     // What a new motor does: slow enough to see how it turns, and fast enough to see that it does.
     public const float UsualTurns = 30, UsualSpeed = 0.3f;
 
-    // A new spring gives way this much under the weight of the part: metres, or degrees for a bar that is held at one end.
-    private const double Sag = 0.05, Bend = 10;
-
     /// <summary>What would happen to an object, or null when nothing can be found.</summary>
     public JointGuess? Find(LevelDocument document, MachineVerb verb, JointQuestion question)
     {
@@ -122,44 +119,8 @@ internal sealed class JointMaker(IJointFinder? finder, IMatter? matter, ILocaliz
         return kind == JointKind.Slider ? UsualSpeed : UsualTurns;
     }
 
-    /// <summary>A spring that suits the weight of the part, as a round number: N for each metre, or N·m for each degree.</summary>
-    public float StiffnessOf(LevelDocument document, JointGuess guess)
+    private float StiffnessOf(LevelDocument document, JointGuess guess)
     {
-        const double gravity = 9.81;
-        double kilograms = 0, reach = 0;
-        foreach (var piece in matter == null ? [] : document.AllMembersOf(guess.Part).Prepend(guess.Part).SelectMany(one => matter.PiecesOf(document, one)))
-        {
-            var mass = matter!.MassOf(piece);
-            kilograms += mass.Kilograms;
-            reach = Math.Max(reach, Double3.Cross(mass.Middle - guess.At, guess.Axis).Length);
-        }
-
-        var weight = kilograms * gravity;
-        var wanted = guess.Kind == JointKind.Slider ? weight / Sag : weight * Math.Max(reach, 0.05) / Bend;
-        return Round(wanted > 0 ? wanted : guess.Kind == JointKind.Slider ? 1000 : 1);
-    }
-
-    /// <summary>The nearest of 1, 2, 5, 10, 20 and so on.</summary>
-    public static float Round(double value)
-    {
-        return StepOf((int)Math.Round(StepsTo(value)));
-    }
-
-    /// <summary>The next one up or down in the row of 1, 2, 5, 10, 20 and so on.</summary>
-    public static float Next(double value, int steps)
-    {
-        var at = StepsTo(value);
-        return StepOf(steps > 0 ? (int)Math.Floor(at + 0.01) + steps : (int)Math.Ceiling(at - 0.01) + steps);
-    }
-
-    private static double StepsTo(double value)
-    {
-        return Math.Log10(Math.Max(value, 1e-3)) * 3;
-    }
-
-    private static float StepOf(int step)
-    {
-        var tens = Math.DivRem(step + 300, 3, out var part) - 100;
-        return (float)(Math.Pow(10, tens) * (part == 0 ? 1 : part == 1 ? 2 : 5));
+        return SpringChoice.StiffnessFor(document, matter, guess.Part, guess.Kind, guess.At, guess.Axis);
     }
 }

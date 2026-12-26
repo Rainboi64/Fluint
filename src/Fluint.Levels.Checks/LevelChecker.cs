@@ -13,7 +13,7 @@ using Fluint.Layer.Levels;
 namespace Fluint.Levels.Checks;
 
 /// <summary>Finds the rules of all modules and runs them.</summary>
-public sealed class LevelChecker(ModulePacket packet) : ILevelChecker
+public sealed class LevelChecker(ModulePacket packet, ILevelEditor? editor = null) : ILevelChecker
 {
     public IReadOnlyList<LevelRuleInfo> GetRules()
     {
@@ -59,6 +59,77 @@ public sealed class LevelChecker(ModulePacket packet) : ILevelChecker
         }
 
         return new LevelCheckReport(chosen.Select(rule => rule.Name).Except(failed.Select(text => text.Split(':')[0])).ToList(), findings, failed);
+    }
+
+    public IReadOnlyList<string> RulesForNotes(LevelDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return [.. packet.GetInstances<ILevelRule>().Where(rule => rule.IsForNotes(document)).Select(rule => rule.Name)];
+    }
+
+    public IReadOnlyList<LevelRepair> RepairsFor(LevelDocument document, LevelFinding finding)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(finding);
+        var able = finding.Code.Length == 0 || editor == null ? [] : packet.GetInstances<ILevelRepair>().Where(repair => repair.Codes.Contains(finding.Code)).OrderBy(repair => repair.GetType().FullName, StringComparer.Ordinal).ToList();
+        if (able.Count == 0 || Rules().Find(rule => rule.Name == finding.Rule) is not { } rule)
+        {
+            return [];
+        }
+
+        var trial = document.Copy();
+        var session = trial.OpenSession("check", LevelUserKind.Agent);
+        var before = Look();
+        var offered = new List<LevelRepair>();
+        foreach (var repair in able.SelectMany(one => FoundBy(one, document, finding)))
+        {
+            if (!offered.Exists(other => other.Id == repair.Id) && Works(repair))
+            {
+                offered.Add(repair);
+            }
+        }
+
+        return offered;
+
+        bool Works(LevelRepair repair)
+        {
+            try
+            {
+                if (!editor!.ExecuteJson(session, repair.Operations).Ok || session.History.Undo.Count == 0)
+                {
+                    return false;
+                }
+
+                var after = Look();
+                editor.Undo(session);
+                return !after.Exists(finding.IsSameAs) && after.TrueForAll(one => before.Exists(one.IsSameAs));
+            }
+            catch (Exception)
+            {
+                // Something of another module failed. Then the button would fail too, and the copy may be damaged.
+                trial = document.Copy();
+                session = trial.OpenSession("check", LevelUserKind.Agent);
+                return false;
+            }
+        }
+
+        List<LevelFinding> Look()
+        {
+            return [.. rule.Check(new LevelRuleContext(trial, rule.Settings.ToDictionary(setting => setting.Name, setting => setting.Default))).Select(one => one with { Rule = rule.Name })];
+        }
+    }
+
+    // Anybody can add repairs. A broken one must not take away those of the others.
+    private static IReadOnlyList<LevelRepair> FoundBy(ILevelRepair repair, LevelDocument document, LevelFinding finding)
+    {
+        try
+        {
+            return [.. repair.Find(document, finding)];
+        }
+        catch (Exception)
+        {
+            return [];
+        }
     }
 
     private List<ILevelRule> Rules()

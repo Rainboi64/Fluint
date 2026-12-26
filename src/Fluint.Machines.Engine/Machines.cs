@@ -30,7 +30,12 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         var motion = document.Motion;
         var (freedom, problems) = run.Plan.Findings ??= Look(document, run.Plan);
         var speeds = SpeedsOf(run);
-        return new MachineReport(motion.State, motion.Time, run.Plan.Parts.Count, freedom, [.. run.Plan.Joints.Select(joint => Reading(run, joint, speeds))], [.. problems, .. run.TooFast()])
+        if (run.Plan.Standing is not { } standing || standing.Revision != document.ContentRevision)
+        {
+            run.Plan.Standing = standing = (document.ContentRevision, [.. StandCheck.Look(document, run.Plan, queries)]);
+        }
+
+        return new MachineReport(motion.State, motion.Time, run.Plan.Parts.Count, freedom, [.. run.Plan.Joints.Select(joint => Reading(run, joint, speeds))], [.. problems, .. standing.Problems, .. run.TooFast()])
         {
             Message = motion.Message,
             Free = run.Plan.Mechanisms.Count(mechanism => mechanism.Base != null),
@@ -192,17 +197,28 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         {
             var (free, locked) = Diagnosis.Look(mechanism);
             freedom = free < 0 || freedom < 0 ? -1 : freedom + free;
-            problems.AddRange(locked.Select(one => new MachineProblem("locked", one.Message,
-                [.. plan.Joints.Where(joint => joint.Used is { } used && one.Joints.Contains(used)).Select(joint => joint.Id)])));
+            foreach (var (message, names, joints) in locked)
+            {
+                var own = plan.Joints.Where(joint => joint.Mechanism == mechanism && (joint.Used is { } used && joints.Contains(used) || names.Contains(joint.Name))).ToList();
+                problems.Add(new MachineProblem("locked", message, [.. own.Select(joint => joint.Id)])
+                {
+                    Part = own.FirstOrDefault()?.Joint.Part ?? StableId.None,
+                    Short = Says.That("locked", "{0} cannot move.", MachinePlan.List(own.Where(joint => joint.Joint.Carries).Select(joint => joint.PartName).Distinct())),
+                    Reason = Says.That("locked.why", "These hold each other: {0}.", MachinePlan.List(names))
+                });
+            }
         }
 
         foreach (var (part, link, mechanism) in plan.Parts.Where(part => plan.Weighed.Contains(part.Mechanism) && plan.WeightOf(part.Link).Kilograms <= 0))
         {
             var own = plan.Joints.Where(joint => joint.Mechanism == mechanism && joint.Used is { } used && used.Part == link).ToList();
-            problems.Add(new MachineProblem("no_weight", $"{own.FirstOrDefault()?.PartName ?? NameOf(part)} is open or as thin as nothing, so it has no weight in a machine that feels its weight.", [.. own.Select(joint => joint.Id)]));
+            var name = own.FirstOrDefault()?.PartName ?? NameOf(part);
+            problems.Add(new MachineProblem("no_weight", $"{name} is open or as thin as nothing, so it has no weight in a machine that feels its weight.", [.. own.Select(joint => joint.Id)])
+            {
+                Part = own.FirstOrDefault()?.Joint.Part ?? part.Id, Short = Says.That("no_weight", "{0} has no weight.", name), Reason = Says.That("no_weight.why", "It is open or as thin as nothing.")
+            });
         }
 
-        problems.AddRange(StandCheck.Look(document, plan));
         problems.AddRange(CamCheck.Look(plan));
         if (edges != null)
         {

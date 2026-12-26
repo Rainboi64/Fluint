@@ -19,13 +19,26 @@ public sealed class LooseRule(ILooseThings things) : ILevelRule
 
     public IReadOnlyList<LevelRuleSetting> Settings => [];
 
+    public bool IsForNotes(LevelDocument document)
+    {
+        foreach (var _ in document.Registry.View<Loose>())
+        {
+            return true;
+        }
+
+        return false;
+    }
+
     public IEnumerable<LevelFinding> Check(LevelRuleContext context)
     {
         var document = context.Document;
         foreach (var problem in things.Inspect(document).Problems)
         {
             var isThere = document.Registry.TryGetEntity(problem.Thing, out var entity);
-            yield return new LevelFinding(problem.Message, isThere ? [document.NameOf(entity)] : [], isThere ? document.BoundsOf(entity)?.Center : null);
+            yield return new LevelFinding(problem.Message, isThere ? [document.NameOf(entity)] : [], isThere ? document.BoundsOf(entity)?.Center : null)
+            {
+                Code = problem.Code, About = [problem.Thing], Short = problem.Short, Reason = problem.Reason
+            };
         }
     }
 }

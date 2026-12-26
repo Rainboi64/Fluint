@@ -47,6 +47,28 @@ public static class PartChoice
         return known is { } moves ? [moves] : around[..(wide + 1)];
     }
 
+    /// <summary>The joint that moves an object: its own or that of the nearest group around it. Null for what stands still.</summary>
+    public static Entity? MovedBy(LevelDocument document, StableId id)
+    {
+        if (!document.Registry.TryGetEntity(id, out var entity))
+        {
+            return null;
+        }
+
+        foreach (var part in Around(document, entity).Select(document.IdOf))
+        {
+            foreach (var row in document.Registry.View<Joint>())
+            {
+                if (row.Item1.Part == part && row.Item1.Carries)
+                {
+                    return row.Entity;
+                }
+            }
+        }
+
+        return null;
+    }
+
     // What moves already, and otherwise how far one can go outwards.
     private static (Entity? Known, int Wide) Look(LevelDocument document, List<Entity> around, Entity? other)
     {

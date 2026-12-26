@@ -11,6 +11,7 @@ using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
 
 namespace Fluint.Machines.Engine;
@@ -101,6 +102,13 @@ internal sealed class MachinePlan
 
     /// <summary>In how many ways the machines can move and all that is wrong with them, when somebody has asked for that already.</summary>
     public (int Freedom, IReadOnlyList<MachineProblem> Problems)? Findings
+    {
+        get;
+        set;
+    }
+
+    /// <summary>What stands on wheels that turn, and the revision of the level for which that was looked up: the ground is no part of the machine, and can come and go.</summary>
+    public (long Revision, IReadOnlyList<MachineProblem> Problems)? Standing
     {
         get;
         set;
@@ -233,7 +241,9 @@ internal sealed class MachinePlan
             {
                 Problem("same_part", part == 0
                     ? $"{joint.Name} joins {joint.PartName} and {joint.OnName}, and neither of them can move. Give at least one of them a hinge or a slider."
-                    : $"{joint.Name} joins {joint.PartName} and {joint.OnName}, which move as one part.", joint);
+                    : $"{joint.Name} joins {joint.PartName} and {joint.OnName}, which move as one part.",
+                    Says.That("same_part", "{0} does nothing.", joint.Name),
+                    part == 0 ? Says.That("same_part.still", "Neither {0} nor {1} can move.", joint.PartName, joint.OnName) : Says.That("same_part.why", "{0} and {1} move as one part.", joint.PartName, joint.OnName), joint);
                 continue;
             }
 
@@ -278,7 +288,9 @@ internal sealed class MachinePlan
             var (part, on) = (registry.TryGetEntity(joint.Joint.Part, out _), joint.Joint.On.IsNone || registry.TryGetEntity(joint.Joint.On, out _));
             if (!part || !on)
             {
-                Problem("missing_part", $"{joint.Name} joins something that is not there any more: {(part ? $"what {joint.PartName} moved on" : "the part that it moved")} is gone. Delete the joint, or give it another part with set_joint.", joint);
+                Problem("missing_part", $"{joint.Name} joins something that is not there any more: {(part ? $"what {joint.PartName} moved on" : "the part that it moved")} is gone. Delete the joint, or give it another part with set_joint.",
+                    Says.That("missing_part", "{0} holds on to something that is gone.", joint.Name),
+                    part ? Says.That("missing_part.on", "What {0} moved on is not there any more.", joint.PartName) : Says.That("missing_part.part", "What it moved is not there any more."), joint);
                 return false;
             }
 
@@ -290,7 +302,9 @@ internal sealed class MachinePlan
             };
             if (!isWhole)
             {
-                Problem("incomplete", $"{joint.Name} does not say how {(joint.Joint.Kind == JointKind.Gears ? "many teeth the gears have" : "the cable runs")}.", joint);
+                Problem("incomplete", $"{joint.Name} does not say how {(joint.Joint.Kind == JointKind.Gears ? "many teeth the gears have" : "the cable runs")}.",
+                    Says.That("incomplete", "{0} is not finished.", joint.Name),
+                    joint.Joint.Kind == JointKind.Gears ? Says.That("incomplete.gears", "It does not say how many teeth the gears have.") : Says.That("incomplete.cable", "It does not say how the cable runs."), joint);
             }
 
             return isWhole;
@@ -337,7 +351,9 @@ internal sealed class MachinePlan
             {
                 links[start].Parent = links[0];
                 var circle = ends.Where(pair => pair.Key.Joint.Carries && Find(pair.Value.Part) == Find(start)).Select(pair => pair.Key).ToArray();
-                Problem("nothing_holds", $"{List(circle.Select(joint => joint.PartName).Distinct())} are only joined to each other, and nothing joins them to the level. {_document.NameOf(bodies[start - 1])} stands still so that the others can move. Join it to the level, or mark it as loose so that the machine falls and rolls as a whole.", circle);
+                Problem("nothing_holds", $"{List(circle.Select(joint => joint.PartName).Distinct())} are only joined to each other, and nothing joins them to the level. {_document.NameOf(bodies[start - 1])} stands still so that the others can move. Join it to the level, or mark it as loose so that the machine falls and rolls as a whole.",
+                    Says.That("nothing_holds", "Nothing holds {0}.", List(circle.Select(joint => joint.PartName).Distinct())), Says.That("nothing_holds.why", "The parts are only joined to each other."), circle);
+                Problems[^1] = Problems[^1] with { Part = _document.IdOf(bodies[start - 1]) };
             }
 
             var waiting = new Queue<int>([start]);
@@ -485,7 +501,8 @@ internal sealed class MachinePlan
                 return gears;
             }
 
-            Problem("gear_axes", $"The gears {joint.PartName} and {joint.OnName} do not turn about parallel axes next to each other, so {joint.Name} cannot join them.", joint);
+            Problem("gear_axes", $"The gears {joint.PartName} and {joint.OnName} do not turn about parallel axes next to each other, so {joint.Name} cannot join them.",
+                Says.That("gear_axes", "{0} and {1} cannot turn each other.", joint.PartName, joint.OnName), Says.That("gear_axes.why", "They do not turn about parallel axes next to each other."), joint);
             return null;
         }
 
@@ -499,7 +516,9 @@ internal sealed class MachinePlan
 
         Problem(rule.Fits ? "cable_axes" : "cable_short", rule.Fits
             ? $"The cable {joint.Name} lies on a wheel, but something between its ends turns about another direction than that wheel."
-            : $"There is no room for the cable {joint.Name} between {joint.PartName} and {joint.OnName}.", joint);
+            : $"There is no room for the cable {joint.Name} between {joint.PartName} and {joint.OnName}.",
+            Says.That("cable", "The cable {0} cannot run.", joint.Name),
+            rule.Fits ? Says.That("cable_axes.why", "Something between its ends turns about another direction than its wheel.") : Says.That("cable_short.why", "There is no room for it between {0} and {1}.", joint.PartName, joint.OnName), joint);
         return null;
     }
 
@@ -535,7 +554,8 @@ internal sealed class MachinePlan
         var (own, other) = (OutlineOf(joint.Joint.Part, part), OutlineOf(joint.Joint.On, on));
         if (own == null || other == null)
         {
-            Problem("cam_outline", $"The plane of {joint.Name} does not cut {(own == null ? joint.PartName : joint.OnName)}, so there is no outline. Its position has to be where both are, and its axis at right angles to the outline.", joint);
+            Problem("cam_outline", $"The plane of {joint.Name} does not cut {(own == null ? joint.PartName : joint.OnName)}, so there is no outline. Its position has to be where both are, and its axis at right angles to the outline.",
+                Says.That("cam_outline", "{0} cannot ride on {1}.", joint.PartName, joint.OnName), Says.That("cam_outline.why", "The plane of {0} misses {1}.", joint.Name, own == null ? joint.PartName : joint.OnName), joint);
             return null;
         }
 
@@ -545,7 +565,8 @@ internal sealed class MachinePlan
             return cam;
         }
 
-        Problem("cam_axes", $"{joint.PartName} cannot ride on {joint.OnName}, because they do not stay in one plane: hinges have to turn about the axis of {joint.Name}, and sliders go at right angles to it.", joint);
+        Problem("cam_axes", $"{joint.PartName} cannot ride on {joint.OnName}, because they do not stay in one plane: hinges have to turn about the axis of {joint.Name}, and sliders go at right angles to it.",
+            Says.That("cam_axes", "{0} cannot ride on {1}.", joint.PartName, joint.OnName), Says.That("cam_axes.why", "They do not stay in one plane."), joint);
         return null;
 
         // Of what is named and moves with that link. A wheel in a group can have a hinge of its own.
@@ -701,9 +722,9 @@ internal sealed class MachinePlan
         return shapes;
     }
 
-    public void Problem(string code, string message, params ReadOnlySpan<PlannedJoint> joints)
+    private void Problem(string code, string message, LocalText inShort, LocalText reason, params PlannedJoint[] joints)
     {
-        Problems.Add(new MachineProblem(code, message, [.. joints.ToArray().Select(joint => joint.Id)]));
+        Problems.Add(new MachineProblem(code, message, [.. joints.Select(joint => joint.Id)]) { Part = joints is [var first, ..] ? first.Joint.Part : StableId.None, Short = inShort, Reason = reason });
     }
 
     public static string List(IEnumerable<string> names)

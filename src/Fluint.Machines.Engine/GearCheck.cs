@@ -40,11 +40,16 @@ internal static class GearCheck
             Double3 center = joint.Pose.Position;
             var (axis, line) = (joint.Pose.DirectionToWorld(new Double3(0, 1, 0)).Normalized(), joint.Pose.DirectionToWorld(pair.Other));
             var (own, other) = (TeethOf(document, members, edges, joint.Joint.Part, center, axis, pair.Teeth), TeethOf(document, members, edges, joint.Joint.On, center + line, axis, pair.OnTeeth));
-            foreach (var (teeth, wanted, name) in new[] { (own, pair.Teeth, joint.PartName), (other, pair.OnTeeth, joint.OnName) })
+            foreach (var (teeth, wanted, name, gear) in new[] { (own, pair.Teeth, joint.PartName, joint.Joint.Part), (other, pair.OnTeeth, joint.OnName, joint.Joint.On) })
             {
                 if (teeth is { } found && found.Count != wanted)
                 {
-                    yield return new MachineProblem("gear_teeth", $"{name} has {found.Count} teeth, but {joint.Name} counts with {wanted}.", [joint.Id]);
+                    yield return new MachineProblem("gear_teeth", $"{name} has {found.Count} teeth, but {joint.Name} counts with {wanted}.", [joint.Id])
+                    {
+                        Part = gear, Measured = new Dictionary<string, double> { ["teeth"] = found.Count },
+                        Short = Says.That("gear_teeth", "{0} turns at the wrong speed.", name),
+                        Reason = Says.That("gear_teeth.why", "It has {0} teeth, but {1} counts with {2}.", $"{found.Count}", joint.Name, $"{wanted}")
+                    };
                 }
             }
 
@@ -60,12 +65,23 @@ internal static class GearCheck
             if (Math.Abs(needed - distance) > height * 0.3)
             {
                 yield return new MachineProblem("gears_apart", string.Create(CultureInfo.InvariantCulture,
-                    $"The middles of {joint.PartName} and {joint.OnName} are {distance:0.###} m apart, but gears of this size with {pair.Teeth} and {pair.OnTeeth} teeth need about {needed:0.###} m."), [joint.Id]);
+                    $"The middles of {joint.PartName} and {joint.OnName} are {distance:0.###} m apart, but gears of this size with {pair.Teeth} and {pair.OnTeeth} teeth need about {needed:0.###} m."), [joint.Id])
+                {
+                    Part = joint.Joint.Part, Measured = new Dictionary<string, double> { ["distance"] = distance, ["needed"] = needed },
+                    // In a ring it is the other way round: there the small one has to go away from the middle to reach it.
+                    Short = distance > needed == !pair.Inside ? Says.That("gears_apart", "{0} and {1} do not reach each other.", joint.PartName, joint.OnName)
+                        : Says.That("gears_inside", "{0} and {1} are inside each other.", joint.PartName, joint.OnName),
+                    Reason = distance > needed == !pair.Inside ? Says.That("gears_apart.why", "They are {0} too far apart.", Says.Length(Math.Abs(needed - distance)))
+                        : Says.That("gears_inside.why", "They are {0} too close.", Says.Length(Math.Abs(needed - distance)))
+                };
             }
             else if (Math.Abs(small / pair.Teeth - large / pair.OnTeeth) > height * 0.3 / Math.Max(pair.Teeth, pair.OnTeeth))
             {
                 yield return new MachineProblem("gears_apart", string.Create(CultureInfo.InvariantCulture,
-                    $"The teeth of {joint.PartName} and {joint.OnName} are not the same size, so {pair.Teeth} and {pair.OnTeeth} teeth cannot run on each other."), [joint.Id]);
+                    $"The teeth of {joint.PartName} and {joint.OnName} are not the same size, so {pair.Teeth} and {pair.OnTeeth} teeth cannot run on each other."), [joint.Id])
+                {
+                    Part = joint.Joint.Part, Short = Says.That("gears_size", "{0} and {1} do not fit each other.", joint.PartName, joint.OnName), Reason = Says.That("gears_size.why", "Their teeth are not the same size.")
+                };
             }
         }
     }

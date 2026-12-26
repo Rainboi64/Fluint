@@ -139,6 +139,15 @@ public sealed class LevelSession
         set;
     }
 
+    /// <summary>
+    ///     The problems this user does not want to hear about, by <see cref="LevelFinding.Signature" />. A changed problem has another one, and whoever shows
+    ///     problems takes away what is not there any more, so that it is shown again when it comes back.
+    /// </summary>
+    public HashSet<string> LeftAlone
+    {
+        get;
+    } = [];
+
     public LevelSelection Selection
     {
         get;

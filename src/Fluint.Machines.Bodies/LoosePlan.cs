@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
 
 namespace Fluint.Machines.Bodies;
@@ -109,7 +110,9 @@ internal sealed class LoosePlan
             {
                 plan.Problem("no_volume", thing.Pieces.Count == 0
                     ? $"{thing.Name} is marked as loose, but it has no shape that could fall."
-                    : $"{thing.Name} is marked as loose, but it is open or as thin as nothing, so it has no weight. It stands still.", thing.Id);
+                    : $"{thing.Name} is marked as loose, but it is open or as thin as nothing, so it has no weight. It stands still.", thing.Id,
+                    new LocalText("problem.no_volume", "{0} cannot fall.", thing.Name),
+                    thing.Pieces.Count == 0 ? new LocalText("problem.no_volume.empty", "It has no shape.") : new LocalText("problem.no_volume.open", "It is open or as thin as nothing, so it has no weight."));
                 plan.Others.AddRange(thing.Pieces.Select(piece => (thing.Objects[0], piece)));
                 continue;
             }
@@ -155,13 +158,15 @@ internal sealed class LoosePlan
             var name = document.NameOf(repeat);
             if (first.Contains(null))
             {
-                plan.Problem("partly_loose_repeat", $"Only a part of what {name} repeats is loose. It falls from the first, and the others stand still. make_plain makes normal objects of all, and then it falls from each.", document.IdOf(repeat));
+                plan.Problem("partly_loose_repeat", $"Only a part of what {name} repeats is loose. It falls from the first, and the others stand still. make_plain makes normal objects of all, and then it falls from each.", document.IdOf(repeat),
+                    new LocalText("problem.partly_loose_repeat", "Only the first one in {0} falls.", name), new LocalText("problem.partly_loose_repeat.why", "The others stand still, because only a part of it is loose."));
                 return false;
             }
 
             if (loose > 1)
             {
-                plan.Problem("repeat_in_pieces", $"What {name} repeats is {loose} loose things. Those of the first fall one by one, and each of the others in one piece. make_plain makes normal objects of all, and then all fall one by one.", document.IdOf(repeat));
+                plan.Problem("repeat_in_pieces", $"What {name} repeats is {loose} loose things. Those of the first fall one by one, and each of the others in one piece. make_plain makes normal objects of all, and then all fall one by one.", document.IdOf(repeat),
+                    new LocalText("problem.repeat_in_pieces", "Only the first one in {0} falls apart.", name), new LocalText("problem.repeat_in_pieces.why", "Each of the others falls in one piece."));
             }
 
             return true;
@@ -200,8 +205,8 @@ internal sealed class LoosePlan
         return new StableId((mixed ^ (mixed >> 29)) | 1, (ulong)copy);
     }
 
-    private void Problem(string code, string message, StableId thing)
+    private void Problem(string code, string message, StableId thing, LocalText? inShort = null, LocalText? reason = null)
     {
-        Problems.Add(new LooseProblem(code, message, thing));
+        Problems.Add(new LooseProblem(code, message, thing) { Short = inShort, Reason = reason });
     }
 }

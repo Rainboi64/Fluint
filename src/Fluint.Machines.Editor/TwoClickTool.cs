@@ -174,29 +174,7 @@ public abstract class TwoClickTool : MachineTool
     /// <summary>The hinge that an object turns on: its own or that of the nearest group around it.</summary>
     private protected static Pose? HingeOf(LevelDocument document, StableId id)
     {
-        return MovedBy(document, id) is { } joint && document.Registry.Get<Joint>(joint).Kind == JointKind.Hinge ? document.PoseOf(joint) : null;
-    }
-
-    /// <summary>The joint that moves an object: its own or that of the nearest group around it.</summary>
-    internal static Entity? MovedBy(LevelDocument document, StableId id)
-    {
-        if (!document.Registry.TryGetEntity(id, out var entity))
-        {
-            return null;
-        }
-
-        foreach (var part in PartChoice.Around(document, entity).Select(document.IdOf))
-        {
-            foreach (var row in document.Registry.View<Joint>())
-            {
-                if (row.Item1.Part == part && row.Item1.Carries)
-                {
-                    return row.Entity;
-                }
-            }
-        }
-
-        return null;
+        return PartChoice.MovedBy(document, id) is { } joint && document.Registry.Get<Joint>(joint).Kind == JointKind.Hinge ? document.PoseOf(joint) : null;
     }
 
     /// <summary>How to make the joint that was found.</summary>
