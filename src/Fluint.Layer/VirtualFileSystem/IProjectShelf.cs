@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 
 namespace Fluint.Layer.VirtualFileSystem;
 
@@ -26,7 +27,7 @@ public interface IProjectShelf
     /// <summary>The id of the panel that shows them, when a module brings one.</summary>
     const string Panel = "projects";
 
-    /// <summary>What is kept, the one that was changed last first. The same object as long as nothing has changed.</summary>
+    /// <summary>What is kept, the one that was changed last first. Before all others comes the one that is open, or was open the last time. The same object as long as nothing has changed.</summary>
     IReadOnlyList<ShelvedProject> All
     {
         get;
@@ -68,6 +69,11 @@ public interface IProjectShelf
     /// <summary>Begins an empty project and opens it.</summary>
     /// <param name="name">Null for a name that is free.</param>
     void New(string? name = null);
+
+    /// <summary>Begins a project with these files and opens it, such as a copy of a <see cref="Sample" />. It is kept once somebody changes something.</summary>
+    /// <param name="name">What it is called. It gets a number when there is one of that name.</param>
+    /// <param name="files">With a level among them, or <see cref="LevelOperations.FileName" />.</param>
+    void Begin(string name, IReadOnlyList<ProjectFile> files);
 
     void Open(string id);
 

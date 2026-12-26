@@ -33,7 +33,20 @@ async function openSample(name) {
         await open(`${name}.zip`, new Uint8Array(await answer.arrayBuffer()), 'sample');
     } catch (error) {
         problem(error.message);
+        wish('nothing:');
     }
+}
+
+/** The pixels of the picture of a sample. Not before there is something to see: that must not wait for it. */
+async function showSample(name) {
+    await isSeen;
+    const answer = await fetch(`samples/${name}.jpg`);
+    if (!answer.ok) throw answer.status;
+    const image = await createImageBitmap(await answer.blob());
+    const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    canvas.drawImage(image, 0, 0);
+    files.push(new Uint8Array(canvas.getImageData(0, 0, image.width, image.height).data.buffer));
+    wish(`samplepicture:${name}:${image.width}:${image.height}`);
 }
 
 async function openFile(file) {
@@ -83,7 +96,7 @@ const told = (text, bytes) => {
 
 /** Saves before the page may be gone. */
 function keepNow() {
-    if (!window.fluintOpened) return;
+    if (!window.fluintFirstPicture) return;
     wish('keep');
     frameNow();
 }
@@ -91,26 +104,19 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) keepN
 window.addEventListener('pagehide', keepNow);
 window.addEventListener('beforeunload', keepNow);
 
-/** A folder of the computer needs the leave of the person once more, and the browser only asks after a click. */
-function askForLeave({ id, name }) {
-    note.hidden = true;
-    part('leave').hidden = false;
-    part('leave-text').textContent = `The project "${name}" is a folder of this computer. The browser asks you again whether Fluint may use it.`;
-    part('leave-yes').onclick = () => { part('leave').hidden = true; pageStore.read(id); canvas.focus(); };
-    part('leave-no').onclick = () => { part('leave').hidden = true; pageStore.release(id); openSample(samples[0].name); canvas.focus(); };
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // What Fluint says
 // ---------------------------------------------------------------------------------------------------------------------
 
-let saidUntil = 0, elsewhere = '';
+let saidUntil = 0, seen;
+const isSeen = new Promise(done => { seen = done; });
 const pageCalls = {
     address: () => document.baseURI,
     option: name => options.get(name) ?? '',
     firstPicture: () => {
         note.hidden = true;
         window.fluintFirstPicture = performance.now();
+        seen();
         console.log(`Fluint: first picture after ${window.fluintFirstPicture.toFixed(0)} ms`);
     },
     takeWishes: () => {
@@ -135,8 +141,6 @@ const pageCalls = {
     },
     opened: level => {
         part('said').hidden = note.hidden = true;
-        if (elsewhere) pageCalls.say(`"${elsewhere}" is open in another window, and only one can change it. This is a sample.`, false);
-        elsewhere = '';
         window.fluintOpened = (window.fluintOpened ?? 0) + 1;
         console.log(`Fluint: opened ${level || 'a sample'} after ${performance.now().toFixed(0)} ms`);
     },
@@ -146,8 +150,8 @@ const pageCalls = {
     isMac: () => /Mac|iPhone|iPad/.test(navigator.platform),
     types: isTyping => typeText(isTyping),
     walks: isWalking => document.body.classList.toggle('walks', isWalking),
-    refused: () => { if (!window.fluintOpened) openSample(samples[0].name); },
-    samples: () => samples.flatMap(sample => [sample.name, sample.title]),
+    samples: () => samples.flatMap(sample => [sample.name, sample.title, `${sample.place ?? ''}`]),
+    askForSamplePicture: name => { showSample(name).catch(error => console.warn(`Fluint: no picture of the sample "${name}". ${error}`)); },
     askForSample: name => { openSample(name); },
     askForFile: () => part('file').click(),
     give: (name, content) => {
@@ -181,19 +185,12 @@ window.fluintPlaces = () => ask('places');
 window.fluintLevel = () => ask('level');
 
 try {
-    // The sample comes at the same time as the program.
-    const listed = fetch('samples/samples.json').then(answer => answer.json());
+    // Without a name in the address the person is asked, and nothing is read before they have said what they want.
+    fetch('samples/samples.json').then(answer => answer.json()).then(all => { samples = all; }).catch(() => problem('The samples cannot be loaded.'));
     const first = options.get('open');
-    const before = await beginWith(told);
-    elsewhere = first ? '' : before.elsewhere ?? '';
-    if (first && before.id) pageStore.release(before.id);
-    if (!first && before.old) open('kept.zip', before.old);
-    else if (!first && before.id && !before.isAsking) { note.textContent = 'Opening what you had here…'; pageStore.read(before.id); }
-    listed.then(all => {
-        samples = all;
-        if (!first && before.isAsking) askForLeave(before);
-        else if (first || !(before.id || before.old)) openSample(first ?? samples[0].name);
-    }, () => problem('The samples cannot be loaded.'));
+    const old = await beginWith(told);
+    if (first) openSample(first);
+    else if (old) open('kept.zip', old);
     const runtime = await dotnet.withApplicationArguments(...options.getAll('arg')).create();
     runtime.setModuleImports('fluint.window', pageWindow);
     runtime.setModuleImports('fluint.page', pageCalls);

@@ -70,6 +70,24 @@ public sealed record OverlayPlace(OverlayEdge Edge, float Distance, float Width,
         init;
     }
 
+    /// <summary>
+    ///     Whether it covers everything below <see cref="Distance" />, down to the other edge. What is in it stands in the middle and is not wider than
+    ///     <see cref="Width" />. Nothing below hears the keyboard and the mouse, but a click beside it and Esc do not close it: it says itself when it is done.
+    ///     Dialogs and an overlay with the keyboard open above it.
+    /// </summary>
+    public bool Fills
+    {
+        get;
+        init;
+    }
+
+    /// <summary>With <see cref="Fills" />: how high everything in it is together, so that it stands in the middle of a higher window. 0 begins at the top.</summary>
+    public float Height
+    {
+        get;
+        init;
+    }
+
     /// <summary>What it says now. The time begins again whenever this is another text.</summary>
     public string News
     {

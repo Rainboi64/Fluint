@@ -51,17 +51,17 @@ internal static partial class Page
     [JSImport("keep", Module)]
     public static partial void Keep(string name, string text);
 
-    /// <summary>A file could not be opened.</summary>
-    [JSImport("refused", Module)]
-    public static partial void Refused(string name);
-
-    /// <summary>The samples that belong to the page: the name of one, its title, the name of the next one.</summary>
+    /// <summary>The samples that belong to the page: the name of one, its title, its place on the start screen or an empty text, the name of the next one.</summary>
     [JSImport("samples", Module)]
     [return: JSMarshalAs<JSType.Array<JSType.String>>]
     public static partial string[] Samples();
 
     [JSImport("askForSample", Module)]
     public static partial void AskForSample(string name);
+
+    /// <summary>The picture of a sample comes as the wish "samplepicture".</summary>
+    [JSImport("askForSamplePicture", Module)]
+    public static partial void AskForSamplePicture(string name);
 
     /// <summary>Lets the person choose a file.</summary>
     [JSImport("askForFile", Module)]

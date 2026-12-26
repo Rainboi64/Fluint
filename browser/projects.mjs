@@ -62,9 +62,13 @@ export default async first => {
     const draw = (x = 300, y = 250) => hands.play(`key B; drag ${x} ${y} ${x + 160} ${y + 80}; key Enter; key Esc`, () => { });
     const choose = (name, content) => { writeFileSync(join(files, name), content); return hands.choose('#file', [join(files, name)]); };
 
-    await hands.until('window.fluintOpened', 60);
+    // Loads the page and goes on with what was open last.
+    const back = async () => { await hands.until('window.fluintFirstPicture', 60); await opened(() => hands.key('Enter')); };
+
+    await hands.until('window.fluintFirstPicture', 60);
+    await hands.key('Escape');
     await isPanelOpen();
-    sure((await list()).length === 0, 'a sample is no project');
+    sure((await list()).length === 0, 'an empty level that nobody has touched is no project');
 
     await step('two projects', async () => {
         mkdirSync(join(files, 'town', 'levels'), { recursive: true });
@@ -98,7 +102,7 @@ export default async first => {
         hands.close(true).catch(() => { });
         await wait(600);
         hands = await first.tab(url);
-        await hands.until('window.fluintOpened', 60);
+        await back();
     });
     sure(await level() === town, 'the last change is there');
     for (const pause of [0, 3, 8, 20]) {
@@ -111,7 +115,7 @@ export default async first => {
             await wait(pause);
             await hands.close();
             hands = await first.tab(url);
-            await hands.until('window.fluintOpened', 60);
+            await back();
             const now = await level();
             sure(now === before || now === after, 'it is what was there before or what was there after');
             console.log(`      ${now === after ? 'with' : 'without'} the last change`);
@@ -135,7 +139,10 @@ export default async first => {
     const one = hands;
     await step('a second tab', async () => {
         hands = await first.tab(url);
-        await said('is open in another window');
+        await hands.until('window.fluintFirstPicture', 60);
+        await hands.frames(5);
+        if (pictures) await hands.picture(join(pictures, 'second-tab-start.png'));
+        await hands.key('Escape');
         await isPanelOpen().then(() => hands.frames(10));
     });
     await step('the same project in it', async () => { lower = 38; await twice('town 2'); lower = 76; await hands.frames(10); });

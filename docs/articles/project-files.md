@@ -16,7 +16,7 @@ house/
   .trash/             deleted files, ignored by Git
 ```
 
-`--project <folder>` chooses it. Without that it is `projects` next to the program.
+`--project <folder>` chooses it. Without that it is `projects` next to the program, and Fluint opens with the [start screen](start-screen.md).
 
 ## For modules: `IVirtualFileSystem`
 
