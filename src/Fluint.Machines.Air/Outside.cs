@@ -414,7 +414,8 @@ internal sealed class Outside
         foreach (var cell in all.Where(cell => cell.Free > 0))
         {
             var normal = cell.Area.Normalized();
-            places.Add(new Place(number, cell.Middle, normal, cell.Lies, isPlate ? BentOf(cells, cell) : null, cell.Area.Length * cell.Free, firsts[cell], OpenOf(cell, normal)));
+            places.Add(new Place(number, cell.Middle, normal, cell.Lies, isPlate ? BentOf(cells, cell) : null, cell.Area.Length * cell.Free, firsts[cell], OpenOf(cell, normal),
+                group.U * ((cell.U.Max - cell.U.Min) / 2), group.V * ((cell.V.Max - cell.V.Min) / 2)));
         }
 
         // Air that follows something bent goes on where that ends. So how its end lies counts most for how hard it is pushed, although the push itself is near the beginning. (For a thin
