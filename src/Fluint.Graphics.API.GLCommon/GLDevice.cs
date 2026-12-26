@@ -443,19 +443,26 @@ public abstract class GLDevice : GraphicsDeviceBase
             return;
         }
 
-        if (!_averaged.TryGetValue(view, out var into))
-        {
-            _averaged.Add(view, into = GL.GenFramebuffer());
-            GL.BindFramebuffer(FramebufferTarget.Framebuffer, into);
-            GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D, view.Name, 0);
-        }
-
+        var into = AveragedFramebuffer(view);
         var from = GetFramebuffer([view], null);
         GL.Disable(EnableCap.ScissorTest); // It would hold for the copy too.
         GL.BindFramebuffer(FramebufferTarget.ReadFramebuffer, from);
         GL.BindFramebuffer(FramebufferTarget.DrawFramebuffer, into);
         GL.BlitColors(view.Width, view.Height);
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, CurrentFramebuffer);
+    }
+
+    /// <summary>The framebuffer of the texture that the samples of a target are averaged into. Samples themselves cannot be read.</summary>
+    protected int AveragedFramebuffer(GLTextureView view)
+    {
+        if (!_averaged.TryGetValue(view, out var framebuffer))
+        {
+            _averaged.Add(view, framebuffer = GL.GenFramebuffer());
+            GL.BindFramebuffer(FramebufferTarget.Framebuffer, framebuffer);
+            GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D, view.Name, 0);
+        }
+
+        return framebuffer;
     }
 
     protected internal int GetFramebuffer(GLTextureView[] colors, GLTextureView depth)

@@ -7,6 +7,7 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using Fluint.Graphics.API.Common;
+using Fluint.Graphics.API.Common.Explicit;
 using Fluint.Graphics.API.Common.UI;
 using Fluint.Graphics.API.Common.Windowing;
 using Fluint.Editor.Map.Rendering;
@@ -233,6 +234,11 @@ internal sealed class Suite
         Check("a draw without its constant buffer is reported", MissingConstantBufferReported);
         Check("a shader that does not compile throws with the log", BadShaderThrows);
         Check("stages that do not fit together fail at pipeline creation", MismatchedStagesThrow);
+        if (_device is ExplicitDevice)
+        {
+            Check("using what was forgotten is reported", ForgottenReported);
+        }
+
         Check("using a disposed buffer is reported", DisposedBufferReported);
         Check("both viewport blend states leave premultiplied colour", ViewportTargetIsPremultiplied);
         Check("UI renderer composites a viewport image and leaves scene passes intact", UiRendererThenScene);
@@ -992,6 +998,49 @@ internal sealed class Suite
         if (_device.LiveResourceCount != before)
         {
             throw new Exception("the failed pipeline left a resource behind");
+        }
+    }
+
+    // OpenGL cannot be told to forget, so there nothing is lost.
+    private void ForgottenReported()
+    {
+        using var scene = new FlatScene(_factory, _viewport, null, null, null);
+        using var vertices = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1));
+        using var target = _factory.CreateSwapchain(new SwapChainDescriptor(Size, Size, false, false, SwapEffect.Discard));
+        Draw(true, true);
+        ExpectThrows<EngineApiException>(() => Draw(false, false), "drawing over what was forgotten");
+        Draw(true, false);
+        Draw(false, false);
+        Expect(Read(target), 32, 32, 255, 0, 0, 255, "cleared again");
+
+        void Draw(bool isCleared, bool isForgotten)
+        {
+            var list = _factory.CreateCommandList();
+            list.Begin("Forgotten", scene.Pipeline);
+            list.SetRenderTarget(target.TextureView, null);
+            if (isCleared)
+            {
+                list.ClearRenderTarget(target.TextureView, Blue);
+            }
+
+            list.SetConstantBuffer(scene.Constants, 0);
+            list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 1));
+            list.SetVertexBuffer(vertices);
+            list.Draw(6);
+            if (isForgotten)
+            {
+                list.Forget(target.TextureView);
+            }
+
+            list.End();
+            try
+            {
+                list.Submit();
+            }
+            finally
+            {
+                EndFrame();
+            }
         }
     }
 

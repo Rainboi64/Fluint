@@ -1386,7 +1386,11 @@ internal sealed class MapRenderer : IDisposable
             if (waiting.Count > 0)
             {
                 var ink = DrawInk();
-                _commands.Forget(ink);
+                if (isSmooth)
+                {
+                    _commands.Forget(ink); // Only its samples. What is read is the average.
+                }
+
                 Lay(ink, null, _laid);
             }
         }

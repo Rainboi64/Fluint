@@ -74,7 +74,12 @@ public sealed class LinesLook : IViewLook
                          vec2 middle = on_line / 4.0;
                          is_inside = texelFetch(input1, ivec2(middle + across * 1.5), 0).x == whole && texelFetch(input1, ivec2(middle - across * 1.5), 0).x == whole;
                      }
-                     Sight seen = is_inside && far >= 1.0 ? Sight(is_speck ? 1.0 : sight_at(input0, 0.0).x, 0.0, 0.0) : sight(input0);
+                     Sight seen;
+                     if (is_inside && far >= 1.0) {
+                         seen = Sight(is_speck ? 1.0 : sight_at(input0, 0.0).x, 0.0, 0.0);
+                     } else {
+                         seen = sight(input0);
+                     }
 
                      """ + (frame.ShowsHidden ? Hidden : "const float hidden = 0.0;\n") + """
                      float weight = is_seam ? 0.0 : seen.outline * (1.0 - 0.85 * seen.narrow); // Two strong lines would be all that is left of a bar.

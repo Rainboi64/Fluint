@@ -344,6 +344,17 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
     }
 
     /// <summary>
+    ///     A graphics card often still has what it was allowed to forget, so using it would go well until some day it does not.
+    /// </summary>
+    internal void ThrowIfLost(ExplicitTextureView view)
+    {
+        if (view?.IsLost == true)
+        {
+            throw new EngineApiException(BackendName, "a target is used after its content was forgotten; it has to be cleared first");
+        }
+    }
+
+    /// <summary>
     ///     Whether nobody needs what is in this target when the pass has ended.
     /// </summary>
     protected bool IsForgotten(ExplicitTextureView view)
@@ -400,9 +411,13 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
             return;
         }
 
-        foreach (var view in _colors)
+        for (var i = 0; i < _colors.Length; i++)
         {
-            view.ThrowIfDisposed();
+            _colors[i].ThrowIfDisposed();
+            if (_pendingColorClears[i] == null)
+            {
+                ThrowIfLost(_colors[i]);
+            }
         }
 
         _depth?.ThrowIfDisposed();
@@ -434,6 +449,10 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
         {
             IsPassOpen = false;
             EndPass();
+            foreach (var view in _colors)
+            {
+                view.IsLost = _forgotten.Contains(view);
+            }
         }
 
         _forgotten.Clear();
@@ -490,6 +509,7 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
     {
         if (_waitingClears.Remove(view, out var clear))
         {
+            view.IsLost = false;
             BeginPass(clear.Color is { } color ? new PassDescription([view], [color], null, null) : new PassDescription([], [], view, clear.Depth));
             EndPass();
         }
@@ -635,5 +655,15 @@ public abstract class ExplicitTextureView : BackendTextureView
     public uint NativeFormat
     {
         get;
+    }
+
+    /// <summary>
+    ///     Whether what was drawn into it is forgotten, and nothing has cleared it since. With several samples only those are gone, and the
+    ///     average can be read.
+    /// </summary>
+    internal bool IsLost
+    {
+        get;
+        set;
     }
 }

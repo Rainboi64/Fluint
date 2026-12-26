@@ -70,9 +70,14 @@ public sealed class BlueprintLook : IViewLook
                      Sight front = sight(input0);
                      float ink = cover((is_seam ? 0.7 : mix(1.0, 1.6, front.outline * (1.0 - 0.85 * front.narrow))) * frame_scale) * front.visible;
                      if (front.visible < 1.0) {
-                         float behind = mix(0.09, 0.16, sight(input3).visible);
-                         behind = mix(behind, 0.26, sight(input2).visible);
-                         behind = mix(behind, 0.42, sight(input1).visible);
+                         // Behind which layer it is. Most lines show in the second, and then nobody has to ask the others.
+                         float behind = 0.42;
+                         float second = sight_at(input1, 0.0).x;
+                         if (second < 1.0) {
+                             float third = sight_at(input2, 0.0).x;
+                             float deeper = third < 1.0 ? mix(0.09, 0.16, sight_at(input3, 0.0).x) : 0.0;
+                             behind = mix(mix(deeper, 0.26, third), 0.42, second);
+                         }
                          ink = max(ink, cover((is_seam ? 0.7 : 0.9) * frame_scale) * behind * (1.0 - front.visible));
                      }
                      ink *= (is_seam ? 0.45 : 1.0) * strength;
