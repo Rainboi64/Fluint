@@ -10,7 +10,6 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
-using Fluint.Layer.Machines;
 using Fluint.Editor.Map.Scene;
 
 namespace Fluint.Editor.Map.Catching;

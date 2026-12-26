@@ -7,20 +7,18 @@
 using System;
 using System.Collections.Concurrent;
 using System.Linq;
-using System.Threading;
-using Fluint.Layer.Configuration;
+using System.Runtime.CompilerServices;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
 
-using SurfaceCode = Func<ScriptFrame, int, ulong, PieceName, Pose, Pose, Pose, double, (ScriptColor Color, double Roughness, double Metalness, double Bumps, double Glow, double Transparency)>;
+using SurfaceCode = Func<IStrongBox[], Vector3, Vector3, Vector3, double, (ScriptColor Color, double Roughness, double Metalness, double Bumps, double Glow, double Transparency)>;
 
-/// <summary>Calculates surfaces with the same code as everything else in scripts.</summary>
-public sealed class ScriptSurfaceCompiler(ICoreScheduler scheduler, IConfigurationManager? configuration = null) : IScriptSurfaces
+/// <summary>Makes machine code of surfaces: <see cref="BodyCompiler" /> writes it, and .NET turns it into code as it does with C#.</summary>
+public sealed class ScriptSurfaceCompiler : IScriptSurfaces
 {
     public ScriptLooks Compile(CheckedScript script, PropertyMap settings, Func<string, ImagePixels?> imageOf)
     {
@@ -31,69 +29,54 @@ public sealed class ScriptSurfaceCompiler(ICoreScheduler scheduler, IConfigurati
             throw new ArgumentException($"\"{script.Path}\" has no surface.", nameof(script));
         }
 
-        var program = ScriptCompiler.Compile(script);
-        var code = (SurfaceCode)program.Functions[0];
-        var run = new ScriptSimulation(null!, null, 0, PropertyMap.Empty, RunLimits.For(null, configuration), scheduler, 1, CancellationToken.None);
-        var values = script.Variables.Select(variable => settings[variable.Name] is { } json && variable.IsSetting ? ScriptTypes.Read(variable.Type, json) ?? variable.Default : variable.Default).ToArray();
-
-        // Values of the level that nobody has there are what the script says they start with.
-        var defaults = values.Select(value => value switch
-        {
-            double number => number,
-            int whole => whole,
-            true => 1,
-            _ => 0.0
-        }).ToArray();
-        var once = Enumerable.Range(0, values.Length).Where(i => script.Variables[i] is { IsShared: true, Per: ScriptPer.Script }).ToArray();
+        object[] values = [.. script.Variables.Select(variable => settings[variable.Name] is { } json && variable.IsSetting ? ScriptTypes.Read(variable.Type, json) ?? variable.Default : variable.Default)];
+        var code = (SurfaceCode)new ScriptCode(script, values, imageOf).FunctionFor(script.Surface);
         var perRun = Enumerable.Range(0, values.Length).Where(i => script.Variables[i].Per == ScriptPer.Run).ToArray();
 
-        // A frame is for one thread at a time, and making one is not free.
-        var frames = new ConcurrentBag<ScriptFrame>();
-        return (points, looks, valueOf) =>
+        // The variables of a run are for one thread at a time.
+        var runs = new ConcurrentBag<IStrongBox[]>();
+        return (points, looks) =>
         {
-            if (!frames.TryTake(out var frame))
+            if (!runs.TryTake(out var run))
             {
-                var at = new Point();
-                frame = new ScriptFrame(run, program, [.. script.Variables.Select((variable, i) => Slot.For(variable.Type, values[i]))], new Array?[values.Length], new Array?[values.Length]) 
-                {
-                    Images = imageOf, At = at, AtPoint = variable => at.ValueOf?.Invoke(script.Variables[variable].Name, at.Place) ?? defaults[variable]
-                };
-            }
-
-            frame.At!.ValueOf = valueOf;
-            foreach (var variable in once)
-            {
-                frame.Slots[variable]!.Boxed = Typed(script.Variables[variable].Type, valueOf?.Invoke(script.Variables[variable].Name, default) ?? defaults[variable]);
+                run = [.. values.Select(value => (IStrongBox)Activator.CreateInstance(typeof(StrongBox<>).MakeGenericType(value.GetType()))!)];
             }
 
             for (var i = 0; i < points.Length; i++)
             {
-                frame.Begin(-1);
                 foreach (var variable in perRun)
                 {
-                    frame.Slots[variable]!.Boxed = values[variable];
+                    run[variable].Value = values[variable];
                 }
 
                 var point = points[i];
-                frame.At!.Place = point.At;
-                var (color, roughness, metalness, bumps, glow, transparency) = code(frame, -1, 0, default, Pose.At(point.At), Pose.At(new Vector3(point.On.X, point.On.Y, 0)), Pose.At(point.Facing), point.Time);
+                var (color, roughness, metalness, bumps, glow, transparency) = code(run, point.At, new Vector3(point.On, 0), point.Facing, point.Time);
                 looks[i] = new ScriptLook(color, roughness, metalness, bumps, glow, transparency);
             }
 
-            frame.At.ValueOf = null;
-            frames.Add(frame);
+            runs.Add(run);
         };
     }
+}
 
-    private static object Typed(ScriptType type, double value)
+/// <summary>A script while it becomes code, with the values that its settings have.</summary>
+internal sealed class ScriptCode(CheckedScript script, object[] values, Func<string, ImagePixels?> imageOf)
+{
+    private readonly Delegate?[] _functions = new Delegate?[script.Functions.Length];
+
+    public CheckedScript Script => script;
+
+    /// <summary>What every variable starts with.</summary>
+    public object[] Values => values;
+
+    /// <summary>The code of a function, after that of those it calls. None ever calls itself.</summary>
+    public Delegate FunctionFor(int index)
     {
-        return type == ScriptTypes.Truth ? value >= 0.5 : type == ScriptTypes.Whole ? ScriptMath.ToWhole(value) : value;
+        return _functions[index] ??= BodyCompiler.Compile(this, script.Functions[index]);
     }
 
-    /// <summary>Where a surface is looked at.</summary>
-    internal sealed class Point
+    public ImagePixels? ImageOf(string path)
     {
-        public Vector3 Place;
-        public Func<string, Vector3, double?>? ValueOf;
+        return imageOf(path);
     }
 }

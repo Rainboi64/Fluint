@@ -11,19 +11,16 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
-using Fluint.Layer.Configuration;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Scripts.Materials;
 
 /// <summary>Turns one script and the settings of one material into what draws it. Many threads can use it at once.</summary>
-internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat format, IScriptChecker checker, IScriptShaders shaders, IScriptSurfaces surfaces, IMaterialImages? images,
-    IConfigurationManager? configuration)
+internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat format, IScriptChecker checker, IScriptShaders shaders, IScriptSurfaces surfaces, IMaterialImages? images)
 {
     // Of each way that a face can look, for what a material looks like on the whole.
     private const int PointsOfAverage = 196;
@@ -118,7 +115,7 @@ internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat
                 return known;
             }
 
-            var script = checker.Check(path, scripts[path], other => scripts.GetValueOrDefault(other) ?? format.Read(other, Read(other)), RunLimits.For(null, configuration), out var problems);
+            var script = checker.Check(path, scripts[path], other => scripts.GetValueOrDefault(other) ?? format.Read(other, Read(other)), out var problems);
             ScriptShader? shader = null;
             if (script is { Surface: < 0 })
             {

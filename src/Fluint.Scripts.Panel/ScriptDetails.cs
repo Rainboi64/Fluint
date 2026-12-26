@@ -15,7 +15,6 @@ using System.Text.Json;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Nodes;
@@ -106,7 +105,7 @@ public sealed class ScriptDetails : ISelectionDetails
     private void DrawBox(IPanelUi ui, ScriptDrawing drawing, ScriptBox box)
     {
         var pins = drawing.Reading.PinsOf(box);
-        ui.Heading(ScriptWords.TitleOf(_texts, box.Kind, pins?.Title), true);
+        ui.Heading(ScriptWords.TitleOf(_texts, box.Kind), true);
         var about = pins is { About.Length: > 0 } ? pins.About : ScriptWords.AboutOf(_texts, drawing.Script, box.Kind);
         if (about.Length > 0)
         {
@@ -147,7 +146,7 @@ public sealed class ScriptDetails : ISelectionDetails
         if (box.From.FirstOrDefault(wire => wire.Input == input.Name) is { } wire)
         {
             var source = _board.BoxOf(wire.Box);
-            var from = source == null ? wire.Box : ScriptWords.TitleOf(_texts, source.Kind, drawing.Reading.PinsOf(source)?.Title);
+            var from = source == null ? wire.Box : ScriptWords.TitleOf(_texts, source.Kind);
             using (ui.Line())
             {
                 ui.Text(title, ThemeColor.Muted);
@@ -160,7 +159,7 @@ public sealed class ScriptDetails : ISelectionDetails
             return;
         }
 
-        if (ScriptFields.Of(input, title, drawing.Script.Variables) is not { } info)
+        if (ScriptFields.Of(input, title) is not { } info)
         {
             return; // Only a wire can lead there, and the drawing shows whether one does.
         }
@@ -248,48 +247,36 @@ public sealed class ScriptDetails : ISelectionDetails
             _board.Do(new SetScriptVariable(variable.Name, type));
         }
 
-        string[] whose = [Text("per.script.long", "The script"), Text("per.cell.long", "Every cell"), Text("per.run.long", "Every run of an event")];
-        ScriptPer[] pers = [ScriptPer.Script, ScriptPer.Cell, ScriptPer.Run];
+        string[] whose = [Text("per.script.long", "The script"), Text("per.run.long", "Every run")];
+        ScriptPer[] pers = [ScriptPer.Script, ScriptPer.Run];
         var per = whose[Array.IndexOf(pers, variable.Per)];
-        if (ui.Choice($"variable.per.{variable.Name}", ref per, whose, Text("per", "Belongs to"), hint: Text("per.hint", "The script has one, or every cell of the grid has its own, or it is new each time something happens.")))
+        if (ui.Choice($"variable.per.{variable.Name}", ref per, whose, Text("per", "Belongs to"), hint: Text("per.hint", "The script has one, or it is new for every point of the surface.")))
         {
             _board.Do(new SetScriptVariable(variable.Name, Per: pers[Array.IndexOf(whose, per)]));
         }
 
-        if (variable.IsShared || (variable.Per != ScriptPer.Run && ScriptTypes.Find(variable.Type) is { CanBeTyped: true }))
+        var info = ScriptFields.Of(variable.Type, "default", Text("default", "Starts with"), "", variable.Default);
+        var known = ScriptTypes.Find(variable.Type);
+        var json = ScriptFields.Shown(variable.Type, variable.Default) ?? (known == ScriptTypes.Truth ? "false" : known is { IsNumber: true } ? "0" : null);
+        if (ui.Value($"variable.default.{variable.Name}", info with { Min = variable.Min, Max = variable.Max }, ref json) && json != null)
         {
-            var isShared = variable.IsShared;
-            if (ui.Checkbox($"variable.shared.{variable.Name}", ref isShared, Text("shared", "Shared in the level"),
-                    Text("shared.hint", "All scripts of the level that share a variable of this name have the same one. Details of the level says which they are, when nothing is selected.")))
+            _board.Drag($"default/{variable.Name}", PanelValues.TextOf(json).Length == 0 && known != ScriptTypes.Text ? new SetScriptVariable(variable.Name, Unset: ["default"])
+                : new SetScriptVariable(variable.Name, Default: Element(ScriptFields.Read(variable.Type, json))), ui.IsContinuing);
+        }
+
+        if (variable.Per == ScriptPer.Script)
+        {
+            var isSetting = variable.IsSetting;
+            if (ui.Checkbox($"variable.setting.{variable.Name}", ref isSetting, Text("setting", "A setting"), Text("setting.hint", "It can be set in the material, without opening the script.")))
             {
-                _board.Do(new SetScriptVariable(variable.Name, Shared: isShared));
+                _board.Do(new SetScriptVariable(variable.Name, Setting: isSetting));
             }
         }
 
-        if (ScriptFields.Of(variable.Type, "default", Text("default", "Starts with"), "", variable.Default) is { } info)
+        if (known is { IsNumber: true })
         {
-            var known = ScriptTypes.Find(variable.Type);
-            var json = ScriptFields.Shown(variable.Type, variable.Default) ?? (known == ScriptTypes.Truth ? "false" : known is { IsNumber: true } ? "0" : null);
-            if (ui.Value($"variable.default.{variable.Name}", info with { Min = variable.Min, Max = variable.Max }, ref json) && json != null)
-            {
-                _board.Drag($"default/{variable.Name}", PanelValues.TextOf(json).Length == 0 && known != ScriptTypes.Text ? new SetScriptVariable(variable.Name, Unset: ["default"])
-                    : new SetScriptVariable(variable.Name, Default: Element(ScriptFields.Read(variable.Type, json))), ui.IsContinuing);
-            }
-
-            if (variable is { Per: ScriptPer.Script, IsShared: false })
-            {
-                var isSetting = variable.IsSetting;
-                if (ui.Checkbox($"variable.setting.{variable.Name}", ref isSetting, Text("setting", "A setting"), Text("setting.hint", "It can be set for every object that the script is on, without opening the script.")))
-                {
-                    _board.Do(new SetScriptVariable(variable.Name, Setting: isSetting));
-                }
-            }
-
-            if (known is { IsNumber: true })
-            {
-                DrawLimit(ui, variable, "min", Text("min", "At least"), variable.Min);
-                DrawLimit(ui, variable, "max", Text("max", "At most"), variable.Max);
-            }
+            DrawLimit(ui, variable, "min", Text("min", "At least"), variable.Min);
+            DrawLimit(ui, variable, "max", Text("max", "At most"), variable.Max);
         }
 
         var about = variable.About;
@@ -428,11 +415,6 @@ public sealed class ScriptDetails : ISelectionDetails
     private bool DrawType(IPanelUi ui, string id, ref string type, string? label = null)
     {
         var all = ScriptTypes.All.Select(known => known.Name).ToList();
-        if (!all.Contains(type))
-        {
-            all.Add(type); // A list of something.
-        }
-
         List<string> shown = [.. all.Select(one => ScriptWords.TypeOf(_texts, one))];
         var chosen = ScriptWords.TypeOf(_texts, type);
         if (!ui.Choice(id, ref chosen, shown, label ?? Text("type", "Type")))
@@ -461,95 +443,7 @@ public sealed class ScriptDetails : ISelectionDetails
         if (ScriptSurfaces.IsSurface(script))
         {
             ui.Text(Text("surface.about", "This script is a material. What you change here shows at once wherever it is used."), ThemeColor.Muted);
-            return; // It has no beat and no cells.
         }
-
-        var beat = script.Beat;
-        if (ui.Number($"beat.{drawing.Path}", ref beat, 0.000001, 1e6, Text("beat", "Beat"), Text("beat.hint", "The time between two beats."), 0.01, "s"))
-        {
-            _board.Drag("beat", new SetScript(Beat: Math.Round(beat, 6)), ui.IsContinuing);
-        }
-
-        ui.Heading(Text("grid", "Grid"));
-        var hasGrid = script.HasGrid;
-        if (ui.Checkbox($"grid.{drawing.Path}", ref hasGrid, Text("grid.has", "Has a grid"), Text("grid.hint", "Cells in the level, each with its own variables.")))
-        {
-            SetGrid(hasGrid ? FirstGrid : null, "");
-            return;
-        }
-
-        if (!hasGrid)
-        {
-            return;
-        }
-
-        var called = script.GridName;
-        if (ui.TextField($"grid.name.{drawing.Path}", ref called, Text("grid.name", "Name in the level"), Text("grid.name.none", "Only this script")) && called.Trim() != script.GridName)
-        {
-            SetGrid(called.Trim().Length == 0 ? script.Grid ?? FirstGrid : script.Grid, called.Trim());
-            return;
-        }
-
-        if (script.GridName.Length > 0)
-        {
-            var brings = script.Grid != null;
-            if (ui.Checkbox($"grid.brings.{drawing.Path}", ref brings, Text("grid.brings", "Brings it along"), Text("grid.brings.hint", "When the level has no grid of this name yet, this script makes it. Otherwise the one of the level is used.")))
-            {
-                SetGrid(brings ? FirstGrid : null, script.GridName);
-                return;
-            }
-        }
-
-        if (script.Grid is not { } grid)
-        {
-            return;
-        }
-
-        var size = new Vector3(grid.East, grid.Up, grid.South);
-        if (ui.Vector($"grid.size.{drawing.Path}", ref size, Text("grid.size", "Cells"), 1, 1))
-        {
-            SetGrid(grid with { East = (int)MathF.Round(size.X), Up = (int)MathF.Round(size.Y), South = (int)MathF.Round(size.Z) }, script.GridName, ui.IsContinuing);
-        }
-
-        var at = grid.At;
-        if (ui.Vector($"grid.at.{drawing.Path}", ref at, Text("grid.at", "From"), unit: "m"))
-        {
-            SetGrid(grid with { At = at }, script.GridName, ui.IsContinuing);
-        }
-
-        var cell = grid.CellSize;
-        if (ui.Number($"grid.cell.{drawing.Path}", ref cell, 0.001f, 1000, Text("grid.cell", "Size of a cell"), null, 0.05f, "m"))
-        {
-            SetGrid(grid with { CellSize = cell }, script.GridName, ui.IsContinuing);
-        }
-
-        var wraps = grid.Wraps;
-        if (ui.Checkbox($"grid.wraps.{drawing.Path}", ref wraps, Text("grid.wraps", "Goes around"), Text("grid.wraps.hint", "What leaves on one side comes back on the other.")))
-        {
-            SetGrid(grid with { Wraps = wraps }, script.GridName);
-        }
-    }
-
-    private static CellGridInfo FirstGrid => new(32, 1, 32, new Vector3(-16, 0, -16), 1, false, []);
-
-    /// <param name="grid">Null for one that somebody else brings, or without a name, for none.</param>
-    /// <param name="name">Empty for a grid that only this script has.</param>
-    /// <param name="isContinuing">Whether the mouse is still dragging it.</param>
-    private void SetGrid(CellGridInfo? grid, string name, bool isContinuing = false)
-    {
-        Dictionary<string, object> parts = [];
-        if (name.Length > 0)
-        {
-            parts["name"] = name;
-        }
-
-        if (grid != null)
-        {
-            (parts["size"], parts["at"]) = (new[] { grid.East, grid.Up, grid.South }, new[] { grid.At.X, grid.At.Y, grid.At.Z });
-            (parts["cell"], parts["edge"]) = (grid.CellSize, grid.Wraps ? "wrap" : "empty");
-        }
-
-        _board.Drag("grid", new SetScript(Grid: Element(parts.Count == 0 ? "false" : JsonSerializer.Serialize(parts))), isContinuing);
     }
 
     private static JsonElement Element(string json)

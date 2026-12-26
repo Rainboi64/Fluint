@@ -12,7 +12,6 @@ using System.Text;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Operations;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Measuring;
 
@@ -91,10 +90,10 @@ public sealed class Paste(ILevelDocuments? documents = null) : LevelOperation<Pa
                 context.Set(entity, new GroupMember(group));
             }
 
-            context.MapOn(entity, ids);
+            context.MapDimension(entity, ids);
             if (!HasEnds(entity))
             {
-                context.Warn($"{document.NameOf(entity)} was left out, because what it is on was not copied.");
+                context.Warn($"{document.NameOf(entity)} was left out, because what it measures was not copied.");
                 context.Delete(entity);
             }
         }
@@ -103,8 +102,7 @@ public sealed class Paste(ILevelDocuments? documents = null) : LevelOperation<Pa
 
         bool HasEnds(Entity entity)
         {
-            return !(registry.TryGet<Joint>(entity, out var joint) && !(IsHere(joint.Part) && IsHere(joint.On)))
-                && !(registry.TryGet<Dimension>(entity, out var dimension) && !(IsHere(dimension.From.Thing) && IsHere(dimension.To.Thing)));
+            return !registry.TryGet<Dimension>(entity, out var dimension) || (IsHere(dimension.From.Thing) && IsHere(dimension.To.Thing));
         }
 
         bool IsHere(StableId id)

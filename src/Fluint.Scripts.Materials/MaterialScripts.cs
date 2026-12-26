@@ -11,7 +11,6 @@ using Fluint.Layer.Configuration;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
@@ -41,14 +40,13 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
     /// <param name="shaders">Makes shaders of them.</param>
     /// <param name="surfaces">Calculates them in .NET.</param>
     /// <param name="images">The pictures they look into.</param>
-    /// <param name="configuration">The limits of scripts.</param>
     public MaterialScripts(LevelWorkspace workspace, IBackground background, IMaterials? materials = null, IVirtualFileSystem? project = null, IScriptFormat? format = null, IScriptChecker? checker = null,
-        IScriptShaders? shaders = null, IScriptSurfaces? surfaces = null, IMaterialImages? images = null, IConfigurationManager? configuration = null)
+        IScriptShaders? shaders = null, IScriptSurfaces? surfaces = null, IMaterialImages? images = null)
     {
         (_workspace, _background, _materials, _project) = (workspace, background, materials, project);
         if (project != null && format != null && checker != null && shaders != null && surfaces != null)
         {
-            _compiler = new MaterialCompiler(project, format, checker, shaders, surfaces, images, configuration);
+            _compiler = new MaterialCompiler(project, format, checker, shaders, surfaces, images);
         }
     }
 
@@ -131,7 +129,7 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
         return found.Distinct().ToArray();
     }
 
-    public bool Calculate(string material, ReadOnlySpan<ScriptPoint> points, Span<ScriptLook> looks, Func<string, Vector3, double?>? valueOf = null)
+    public bool Calculate(string material, ReadOnlySpan<ScriptPoint> points, Span<ScriptLook> looks)
     {
         Wait(material);
         ScriptLooks? code;
@@ -145,7 +143,7 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
             return false;
         }
 
-        code(points, looks, valueOf);
+        code(points, looks);
         return true;
     }
 
@@ -278,10 +276,6 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
         catch (LevelEditException exception)
         {
             problems = [new ScriptProblem("", exception.Message, exception.Hint)];
-        }
-        catch (ScriptException exception)
-        {
-            problems = [new ScriptProblem(exception.Box, exception.Message, exception.Hint)];
         }
         catch (Exception exception)
         {

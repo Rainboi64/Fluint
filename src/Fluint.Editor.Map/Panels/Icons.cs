@@ -27,10 +27,6 @@ internal static class Icons
     /// <summary>A block with a filled top: a copy of a prefab.</summary>
     public static readonly PanelIcon Copy = new("copy of a prefab", Block.Lines) { Areas = [Line((0, -8), (7, -4), (0, 0), (-7, -4))] };
 
-    /// <summary>A stem with two leaves: something that has grown.</summary>
-    public static readonly PanelIcon Living = new("living",
-        [Line((0, 8), (0, -1)), Loop((0, 1), (-1, -4), (-7, -6), (-6, -1)), Loop((0, -1), (1, -6), (7, -8), (6, -3))]);
-
     public static readonly PanelIcon Brush = new("brush", [Loop((8, -8), (0, 3), (-3, 0))]) { Areas = [Loop((-1, 4), (-4, 1), (-7, 4), (-8, 8), (-4, 7.5f))] };
 
     /// <summary>Two squares with what they share filled.</summary>
@@ -111,9 +107,6 @@ internal static class Icons
     /// <summary>A block with one round corner, and the corner that was there.</summary>
     public static readonly PanelIcon Round = new("round", [Loop((-7, -7), (-1, -7), (2.1f, -6.4f), (4.7f, -4.7f), (6.4f, -2.1f), (7, 1), (7, 7), (-7, 7)), Line((3.5f, -7), (7, -7), (7, -3.5f))]);
 
-    /// <summary>Two bars on one pin.</summary>
-    public static readonly PanelIcon Joint = new("joint", [Line((-8, 5), (-2, 1)), Line((2, 2), (7, 7)), Line((8, -7), (2, -2)), Arc(2.8f, 0, 360)]);
-
     /// <summary>A line on which things are put, between two others.</summary>
     public static readonly PanelIcon Guide = new("guide", [Line((-8, 5), (-4.5f, 2.8f)), Line((-1.75f, 1.1f), (1.75f, -1.1f)), Line((4.5f, -2.8f), (8, -5))]);
 
@@ -121,7 +114,10 @@ internal static class Icons
     public static readonly PanelIcon Dimension = new("dimension", [Line((-7, -5), (-7, 5)), Line((7, -5), (7, 5)), Line((-7, 0), (7, 0)), Line((-9, 2), (-5, -2)), Line((5, 2), (9, -2))]);
 
     /// <summary>Two hills, seen from the side.</summary>
-    public static readonly PanelIcon Surface = new("surface", [Line((-8, 3), (-5, -2), (-2.5f, -4), (0, -1), (2, 1), (4.5f, -1), (8, 2)), Line((-8, 7), (8, 7)), Line((-8, 3), (-8, 7)), Line((8, 2), (8, 7))]);
+    public static readonly PanelIcon Ground = new("ground", [Line((-8, 3), (-5, -2), (-2.5f, -4), (0, -1), (2, 1), (4.5f, -1), (8, 2)), Line((-8, 7), (8, 7)), Line((-8, 3), (-8, 7)), Line((8, 2), (8, 7))]);
+
+    /// <summary>A hill that is pulled up.</summary>
+    public static readonly PanelIcon Sculpt = new("sculpt", [Line((-8, 7), (-5, 6), (-2, 2.5f), (0, 1), (2, 2.5f), (5, 6), (8, 7)), Line((0, -1), (0, -8)), Line((-2.5f, -5), (0, -8), (2.5f, -5))]);
 
     public static PanelIcon Of(ElementKind kind)
     {
@@ -141,11 +137,9 @@ internal static class Icons
             LevelObjectKind.Repeat => Repeat,
             LevelObjectKind.Layer => Layer,
             LevelObjectKind.Copy => Copy,
-            LevelObjectKind.Living => Living,
-            LevelObjectKind.Joint => Joint,
             LevelObjectKind.Guide => Guide,
             LevelObjectKind.Dimension => Dimension,
-            LevelObjectKind.Surface when entity == null => Surface,
+            LevelObjectKind.Ground => Ground,
             _ => entity == null ? Block : Entity
         };
     }

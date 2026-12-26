@@ -17,7 +17,7 @@ using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Scripts.Panel;
 
-/// <summary>Shows a script in the panel, beside the 3D view, so that one sees what it does in the level.</summary>
+/// <summary>Shows a script in the panel, beside the 3D view, so that one sees the material in the level.</summary>
 internal static class Opening
 {
     /// <param name="workspace">Has what is open.</param>
@@ -92,7 +92,7 @@ public sealed class ScriptOpenCommand(LevelWorkspace workspace, IScriptEditor? e
 
     public sealed class Arguments
     {
-        [Parameter("The script: \"fire\" is scripts/fire.script. Left out, the panel shows the list of all.")]
+        [Parameter("The script: \"wood\" is materials/wood.script. Left out, the panel shows the list of all.")]
         public string? Script { get; init; }
 
         [Parameter("A function of it to look into.")]

@@ -11,7 +11,6 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Measuring;
 
@@ -20,42 +19,6 @@ namespace Fluint.Levels.Operations;
 /// <summary>Checks that several operations share.</summary>
 internal static class OperationHelpers
 {
-    /// <summary>The mark that a member gets when its loose group goes away, or null when it has one or could not fall.</summary>
-    public static Loose? MarkFor(this LevelDocument document, Entity member, Loose group)
-    {
-        var kind = document.KindOf(member);
-        return document.Registry.Has<Loose>(member) || kind is not (LevelObjectKind.Solid or LevelObjectKind.Copy or LevelObjectKind.Group or LevelObjectKind.Repeat or LevelObjectKind.Living) ? null
-            : new Loose(group.Apart && kind is (LevelObjectKind.Group or LevelObjectKind.Repeat));
-    }
-
-    /// <summary>Whether everything in a level that has a shape is loose. A copy of it as a prefab is loose too.</summary>
-    public static bool IsLoose(this LevelDocument document)
-    {
-        var any = false;
-        foreach (var entity in document.Objects())
-        {
-            if (document.KindOf(entity) is not (LevelObjectKind.Solid or LevelObjectKind.Copy or LevelObjectKind.Living))
-            {
-                continue;
-            }
-
-            var isLoose = false;
-            for (Entity? around = entity; around is { } one && !isLoose; around = document.GroupOf(one))
-            {
-                isLoose = document.Registry.Has<Loose>(one);
-            }
-
-            if (!isLoose)
-            {
-                return false;
-            }
-
-            any = true;
-        }
-
-        return any;
-    }
-
     /// <summary>The box between two corners on the user's grid.</summary>
     /// <exception cref="LevelEditException">It is flat.</exception>
     public static LevelBounds SnapBox(this IEditContext context, Vector3 min, Vector3 max)
@@ -128,35 +91,51 @@ internal static class OperationHelpers
         }
     }
 
-    /// <summary>The objects that are meant, without surfaces: those have no place of their own.</summary>
+    /// <summary>The objects that are meant and have a place of their own.</summary>
+    /// <param name="context">The edit.</param>
+    /// <param name="references">What was named.</param>
+    /// <param name="onlyMoves">Ground can be moved, but not turned or stretched.</param>
     /// <exception cref="LevelEditException">There is nothing else.</exception>
-    public static IReadOnlyList<Entity> FindMovable(this IEditContext context, IReadOnlyList<string> references)
+    public static IReadOnlyList<Entity> FindMovable(this IEditContext context, IReadOnlyList<string> references, bool onlyMoves = false)
     {
-        var members = context.FindMembers(references);
-        if (members.Any(context.Document.Registry.Has<Dimension>))
+        var (members, registry) = (context.FindMembers(references), context.Document.Registry);
+        if (members.Any(registry.Has<Dimension>))
         {
             // It is where the things are that it measures.
-            members = [.. members.Where(entity => !context.Document.Registry.Has<Dimension>(entity))];
+            members = [.. members.Where(entity => !registry.Has<Dimension>(entity))];
             if (members.Count == 0)
             {
                 throw new LevelEditException("not_movable", "A dimension is where the things are that it measures.", "Move those, or say with set_dimension where its line is.");
             }
         }
 
-        var surfaces = members.Where(entity => context.Document.KindOf(entity) == LevelObjectKind.Surface).ToList();
-        if (surfaces.Count == 0)
+        if (onlyMoves || members.Where(registry.Has<Ground>).ToList() is not { Count: > 0 } grounds)
         {
             return members;
         }
 
-        var names = string.Join(", ", surfaces.Select(context.Document.NameOf));
-        if (surfaces.Count == members.Count)
+        var names = string.Join(", ", grounds.Select(context.Document.NameOf));
+        if (grounds.Count == members.Count)
         {
-            throw new LevelEditException("not_movable", $"{names} is where its grid is, and as high as its value says.", "shape_surface raises and lowers parts of it, and set_grid says which part of the level its grid covers.");
+            throw new LevelEditException("not_movable", $"{names} is ground, which can only be moved.", "shape_ground raises and lowers parts of it.");
         }
 
-        context.Warn($"{names} stayed, because a surface is where its grid is.");
-        return [.. members.Except(surfaces)];
+        context.Warn($"{names} stayed, because ground can only be moved.");
+        return [.. members.Except(grounds)];
+    }
+
+    /// <summary>After objects were copied: a dimension measures the copies of what the original measures, and the same as before where there is none.</summary>
+    public static void MapDimension(this IEditContext context, Entity copy, IReadOnlyDictionary<StableId, StableId> ids)
+    {
+        if (context.Document.Registry.TryGet<Dimension>(copy, out var dimension))
+        {
+            context.Set(copy, dimension with { From = Mapped(dimension.From), To = Mapped(dimension.To) });
+        }
+
+        DimensionEnd Mapped(in DimensionEnd end)
+        {
+            return end with { Thing = ids.GetValueOrDefault(end.Thing, end.Thing) };
+        }
     }
 
     /// <summary>The middle of the box around all objects, for operations without a pivot.</summary>
@@ -173,7 +152,7 @@ internal static class OperationHelpers
 
     public static Solid SolidOf(this IEditContext context, Entity entity)
     {
-        return context.Document.KindOf(entity) is LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece or LevelObjectKind.Repeat ? throw LevelPrefabs.RefuseInside(context.Document, entity)
+        return context.Document.KindOf(entity) is LevelObjectKind.Copy or LevelObjectKind.Repeat ? throw LevelPrefabs.RefuseInside(context.Document, entity)
             : context.Document.TryGetSolid(entity, out var solid) ? solid
             : throw new LevelEditException("not_a_solid", $"{context.Document.NameOf(entity)} is not a solid.",
                 "This works on blocks only.");
@@ -243,36 +222,6 @@ internal static class OperationHelpers
         {
             var volume = solid.SignedVolume();
             return solid.Topology.IsClosed && Math.Abs(volume) > 1e-9 && volume > 0 != (solid.Orientation == SolidOrientation.Outward);
-        }
-    }
-
-    /// <summary>Deletes the joints that would hold on to nothing when something goes, and says so.</summary>
-    /// <param name="gone">All that goes.</param>
-    /// <param name="isExpected">Which joints nobody has to be told about.</param>
-    public static void DeleteJointsOf(this IEditContext context, IEnumerable<Entity> gone, Func<Entity, Joint, bool>? isExpected = null)
-    {
-        var document = context.Document;
-        var joints = document.Objects().Where(document.Registry.Has<Joint>).ToList();
-        if (joints.Count == 0)
-        {
-            return;
-        }
-
-        var ids = gone.Select(document.IdOf).ToHashSet();
-        foreach (var entity in joints)
-        {
-            document.Registry.TryGet<Joint>(entity, out var joint);
-            if (!ids.Contains(joint.Part) && !ids.Contains(joint.On))
-            {
-                continue;
-            }
-
-            if (isExpected?.Invoke(entity, joint) != true)
-            {
-                context.Warn($"The joint {document.NameOf(entity)} was deleted too, because something that it joined is gone.");
-            }
-
-            context.Delete(entity);
         }
     }
 }

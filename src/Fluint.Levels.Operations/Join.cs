@@ -57,6 +57,6 @@ public sealed class Join(ISolidCombiner combiner) : LevelOperation<JoinRequest>
         }
 
         context.SetCutShape(first, before, joined.Parts[0]);
-        context.MergeInto(first, others);
+        others.ForEach(context.Delete);
     }
 }

@@ -84,12 +84,6 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
         return Shown(view)?.About.IsFinished == true;
     }
 
-    /// <summary>Whether marks stand out in a view. See <see cref="IMapContext.HasClearMarks" />.</summary>
-    public bool HasClearMarks(string view)
-    {
-        return Shown(view)?.About.HasClearMarks == true;
-    }
-
     /// <summary>For somebody who tries to work in a finished picture: that this cannot be, and how to come to a view where it can.</summary>
     internal string OnlyShows(string view)
     {

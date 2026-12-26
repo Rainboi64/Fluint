@@ -3,7 +3,7 @@
     python3 pack.py <samples folder> <folder for the packed ones>
 
 Every sample becomes the .zip file of a whole project, the same as a person can drop into the page. A folder with levels already is one. A
-.json file has operations of the level editor instead of a level, and gets the materials, images and scripts whose names are in it.
+.json file has operations of the level editor instead of a level, and gets the materials and images whose names are in it.
 """
 import json, pathlib, re, sys, zipfile
 
@@ -26,7 +26,7 @@ def needed(first):
     while waiting:
         for name in set(re.findall(r'"([^"\\]+)"', waiting.pop().read_text())):
             for path, file in ((f"materials/{name}.material", materials / "materials" / f"{name}.material"), (f"materials/{name}.script", materials / "materials" / f"{name}.script"),
-                               (f"scripts/{name}.script", samples / "scripts" / f"{name}.script"), (name, materials / name)):
+                               (name, materials / name)):
                 if file.is_file() and path not in files:
                     files[path] = file
                     if file.suffix in (".material", ".script"):
@@ -35,9 +35,8 @@ def needed(first):
 
 
 listed = []
-for folder in ("machines", "loose", "scripts", "levels"):
-    for file in sorted((samples / folder).glob("*.json")):
-        listed.append(write(file.stem, {"operations.json": file, **needed(file)}))
+for file in sorted((samples / "levels").glob("*.json")):
+    listed.append(write(file.stem, {"operations.json": file, **needed(file)}))
 for folder in sorted(samples.iterdir()):
     if folder.is_dir() and list(folder.glob("levels/*.level")):
         listed.append(write(folder.name, {str(file.relative_to(folder)): file for file in folder.rglob("*") if file.is_file() and not file.name.startswith(".")}))

@@ -165,7 +165,7 @@ internal sealed class Gathering(ScriptEdits edits)
     {
         var outputs = ScriptEdits.Find(script, function, wire.Box) is { } source ? reading.PinsOf(source)?.Outputs : null;
         var type = (wire.Output.Length == 0 ? outputs?.FirstOrDefault() : outputs?.FirstOrDefault(pin => pin.Name == wire.Output))?.Type;
-        return type is null or ScriptInput.Any or ScriptInput.ListOfAny ? throw Refused($"It is not known yet what \"{wire.Box}\" gives.", "Take its mistake away first.") : type;
+        return type is null or ScriptInput.Any ? throw Refused($"It is not known yet what \"{wire.Box}\" gives.", "Take its mistake away first.") : type;
     }
 
     private static string Free(string wanted, IEnumerable<string> taken)

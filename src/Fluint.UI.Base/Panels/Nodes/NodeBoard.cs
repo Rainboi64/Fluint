@@ -29,14 +29,14 @@ internal sealed class NodeBoard
         (_hand, _painter) = (new NodeHand(_sheet, texts), new NodePainter(_sheet, texts));
     }
 
-    public IReadOnlyList<NodeAction> Show(IPanelUi ui, string id, NodeGraph graph, NodeView view, NodeLive? live)
+    public IReadOnlyList<NodeAction> Show(IPanelUi ui, string id, NodeGraph graph, NodeView view, IReadOnlyDictionary<string, float>? touched)
     {
         List<NodeAction> actions = [];
         _sheet.Take(graph);
         ui.Canvas(id, 0, canvas =>
         {
             actions = _hand.Update(canvas, view);
-            _painter.Draw(canvas, view, live, _hand.Scene);
+            _painter.Draw(canvas, view, touched, _hand.Scene);
         }, DescriptionOf(graph));
         ShowEntry(ui, id, view, actions);
         return actions;

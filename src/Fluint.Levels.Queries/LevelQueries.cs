@@ -5,7 +5,6 @@
 //
 
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Ecs;
@@ -30,9 +29,9 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
                 materials[face.Material] = materials.GetValueOrDefault(face.Material) + 1;
             }
 
-            if (document.Registry.TryGet<HeightSurface>(entity, out var surface))
+            if (document.Registry.TryGet<Ground>(entity, out var ground))
             {
-                materials[surface.Material] = materials.GetValueOrDefault(surface.Material) + 1;
+                materials[ground.Material] = materials.GetValueOrDefault(ground.Material) + 1;
             }
         }
 
@@ -51,7 +50,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         var registry = document.Registry;
         var kind = document.KindOf(entity);
         var pose = document.PoseOf(entity);
-        var hasPose = registry.Has<Pose>(entity) || kind == LevelObjectKind.Piece;
+        var hasPose = registry.Has<Pose>(entity);
         var isEntity = registry.TryGet<EntityClass>(entity, out var data);
         var info = new LevelObjectInfo
         {
@@ -81,7 +80,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
 
         if (!document.TryGetSolid(entity, out var solid))
         {
-            return registry.TryGet<HeightSurface>(entity, out var surface) ? info with { Height = surface.Value, Materials = [surface.Material] } : info;
+            return registry.TryGet<Ground>(entity, out var ground) ? info with { Materials = [ground.Material] } : info;
         }
 
         var report = Validate(solid);
@@ -124,7 +123,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
                 continue;
             }
 
-            if (document.Values.SurfaceOf(entity) is { } ground && ground.Raycast(origin, direction, out var away, out var facing) && away * ((Double3)direction).Length is var far && far <= maxDistance)
+            if (document.GroundOf(entity) is { } ground && ground.Raycast(origin, direction, out var away, out var facing) && away * ((Double3)direction).Length is var far && far <= maxDistance)
             {
                 hits.Add(new LevelRayHit(document.IdOf(entity), document.NameOf(entity), 0, LevelAxes.Nearest(facing), Rounded(origin + direction * away), Rounded(facing), Math.Round(far, 5)));
             }
@@ -163,7 +162,6 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
                 }
             }
         }
-
     }
 
     public IReadOnlyList<Entity> InBox(LevelDocument document, LevelBounds box, bool whole = false)
@@ -173,7 +171,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         return document.Objects().Where(entity =>
         {
             if (document.IsHidden(entity)
-                || document.KindOf(entity) is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece or LevelObjectKind.Surface or LevelObjectKind.Repeat)
+                || document.KindOf(entity) is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Ground or LevelObjectKind.Repeat)
                 || document.BoundsOf(entity) is not { } bounds)
             {
                 return false;
@@ -184,7 +182,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
                 return true;
             }
 
-            if (document.Values.SurfaceOf(entity) is { } ground)
+            if (document.GroundOf(entity) is { } ground)
             {
                 return !whole && ground.RangeIn(box) is { } heights && heights.Least <= box.Max.Y && heights.Most >= box.Min.Y;
             }
@@ -230,52 +228,6 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         {
             return LevelBounds.Around(solid.Vertices.Select(vertex => pose.ToWorld(vertex.Position).ToVector3()))!.Value;
         }
-    }
-
-    public double SharedVolume(Solid first, Pose firstPose, Solid second, Pose secondPose)
-    {
-        ArgumentNullException.ThrowIfNull(first);
-        ArgumentNullException.ThrowIfNull(second);
-        return first.Topology.IsClosed && second.Topology.IsClosed ? SharedVolume(SurfaceOf(first), firstPose, SurfaceOf(second), secondPose) : 0;
-    }
-
-    public double SharedVolume(SolidSurface first, Pose firstPose, SolidSurface second, Pose secondPose)
-    {
-        ArgumentNullException.ThrowIfNull(first);
-        ArgumentNullException.ThrowIfNull(second);
-        if (!first.IsClosed || !second.IsClosed)
-        {
-            return 0;
-        }
-
-        var pool = ArrayPool<Triangle>.Shared;
-        var (a, b) = (pool.Rent(first.Triangles.Count), pool.Rent(second.Triangles.Count));
-        try
-        {
-            return SharedVolume(Placed(first, firstPose, a), Placed(second, secondPose, b)) is { } volume ? Math.Round(volume, 6) : 0;
-        }
-        finally
-        {
-            pool.Return(a);
-            pool.Return(b);
-        }
-    }
-
-    public SolidSurface SurfaceOf(Solid solid)
-    {
-        ArgumentNullException.ThrowIfNull(solid);
-        var triangles = new List<SurfaceTriangle>();
-        foreach (var face in solid.Faces)
-        {
-            var corners = solid.Corners(face);
-            var indices = triangulator.Triangulate(solid, face);
-            for (var i = 0; i < indices.Length; i += 3)
-            {
-                triangles.Add(new SurfaceTriangle(corners[indices[i]], corners[indices[i + 1]], corners[indices[i + 2]], face.Id));
-            }
-        }
-
-        return new SolidSurface([.. triangles], solid.Topology.IsClosed);
     }
 
     private static double? SharedVolume(ReadOnlySpan<Triangle> a, ReadOnlySpan<Triangle> b)
@@ -356,46 +308,17 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
             names.Add($"and {pieces.Count - mostNames} more");
         }
 
-        var problems = content.Problems;
-        if (document.Registry.TryGet<Grown>(entity, out var grown))
-        {
-            var growth = document.Growths.Of(info.Id);
-            var from = document.Registry.TryGet<GrownFrom>(entity, out var own) ? own : GrownFrom.Point;
-            info = info with
-            {
-                Living = new LivingInfo(grown.Script, grown.Seed, grown.Settings, from, growth.Pieces.Length, growth.IsGrowing ? Math.Round(growth.Progress, 2) : null,
-                    growth.Lost.Count > 0 ? [.. growth.Lost.Select(name => name.Path)] : null)
-                {
-                    On = document.Registry.TryGet<GrownOn>(entity, out var on) && on.Things.Any(id => document.Registry.TryGetEntity(id, out _))
-                        ? [.. on.Things.Where(id => document.Registry.TryGetEntity(id, out _)).Select(id => document.Registry.TryGetEntity(id, out var below) ? document.NameOf(below) : "")] : null
-                }
-            };
-            problems = document.Growths.GoneText(entity) is { } gone ? [.. problems, gone] : problems;
-            problems = document.Growths.LostText(entity) is { } lost ? [.. problems, lost] : problems;
-        }
-        else if (document.Registry.TryGet<ByHand>(entity, out var by))
-        {
-            info = info with { Piece = by.Piece.Path, PieceState = document.Growths.StateOf(entity) switch
-                {
-                    ChangeState.Lost => "lost",
-                    ChangeState.Removed => "removed",
-                    ChangeState.RemovedWithParent => "removed with what it grows on",
-                    _ => null
-                } };
-        }
-
         return info with
         {
             Prefab = link.Path,
             Size = link.Size,
             Parts = names,
-            PrefabProblem = problems.Count > 0 ? string.Join(" ", problems) : null,
+            PrefabProblem = content.Problems.Count > 0 ? string.Join(" ", content.Problems) : null,
             Materials = solids.SelectMany(solid => solid.Faces).Select(face => face.Material).Distinct().Order(StringComparer.Ordinal).ToList(),
             FaceCount = solids.Sum(solid => solid.Faces.Length),
             VertexCount = solids.Sum(solid => solid.Vertices.Length)
         };
     }
-
 
     /// <summary>Whether a ray goes through a box. Much cheaper than looking at every triangle in it.</summary>
     private static bool Meets(Double3 origin, Double3 along, double maxDistance, LevelBounds box)
@@ -458,21 +381,18 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
 
     private Triangle[] Triangles(Solid solid, Pose pose)
     {
-        var surface = SurfaceOf(solid);
-        var result = new Triangle[surface.Triangles.Count];
-        Placed(surface, pose, result);
-        return result;
-    }
-
-    private static ReadOnlySpan<Triangle> Placed(SolidSurface surface, Pose pose, Span<Triangle> result)
-    {
-        for (var i = 0; i < surface.Triangles.Count; i++)
+        var result = new List<Triangle>();
+        foreach (var face in solid.Faces)
         {
-            var (a, b, c, face) = surface.Triangles[i];
-            result[i] = new Triangle(pose.ToWorld(a), pose.ToWorld(b), pose.ToWorld(c), face);
+            var corners = solid.Corners(face).Select(pose.ToWorld).ToArray();
+            var indices = triangulator.Triangulate(solid, face);
+            for (var i = 0; i < indices.Length; i += 3)
+            {
+                result.Add(new Triangle(corners[indices[i]], corners[indices[i + 1]], corners[indices[i + 2]], face.Id));
+            }
         }
 
-        return result[..surface.Triangles.Count];
+        return [.. result];
     }
 
     /// <summary>What two things are compared by.</summary>

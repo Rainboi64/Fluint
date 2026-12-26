@@ -27,7 +27,7 @@ namespace Fluint.Editor.Map.Rendering;
 ///         same in both, what is only there while somebody works, and what is only in a finished picture.
 ///     </para>
 ///     <para>
-///         Copies, living things and the parts of machines that run are not in chunks. There can be very many of them, and many look the same, so they are in
+///         Copies are not in chunks. There can be very many of them, and many look the same, so they are in
 ///         <see cref="Things" />.
 ///     </para>
 /// </remarks>
@@ -48,11 +48,8 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
     private int _materialVersion = -1;
     private int _paletteVersion = -1;
     private ThingBatch? _things;
-    private readonly SurfaceBatch _surfaces = new(factory, textures);
+    private readonly GroundBatch _grounds = new(factory);
     private int _version = -1;
-    private int _motions = -1;
-    // Around everything that no machine moves: all of it, and what is solid.
-    private (LevelBounds? All, LevelBounds? Solid) _still;
 
     /// <summary>How many chunks were copied in total. For measuring and tests.</summary>
     public int Uploads
@@ -61,29 +58,19 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         private set;
     }
 
-    /// <summary>How many times only the places of moving parts were sent.</summary>
-    public int Moves
-    {
-        get;
-        private set;
-    }
-
-    /// <summary>Goes up whenever something that is drawn was sent, for whatever reason.</summary>
-    public int Changes => Uploads + Moves;
-
     /// <summary>The blocks by hand that a view may see something of.</summary>
     /// <param name="cut">The view.</param>
     /// <param name="isFinished">Whether for a finished picture. Shadows are always those of one.</param>
     public IEnumerable<BlockBatch> BlocksIn(ViewCut cut, bool isFinished)
     {
         return _chunks.Where(chunk => chunk.Bounds is { } box && cut.Sees(box.Min, box.Max))
-            .SelectMany(chunk => (BlockBatch[])[chunk.Always, isFinished ? chunk.Finished : chunk.Working]).Concat(_surfaces.LinesIn(cut));
+            .SelectMany(chunk => (BlockBatch[])[chunk.Always, isFinished ? chunk.Finished : chunk.Working]).Concat(_grounds.LinesIn(cut));
     }
 
-    /// <summary>The grounds.</summary>
-    public SurfaceBatch Surfaces => _surfaces;
+    /// <summary>All ground.</summary>
+    public GroundBatch Grounds => _grounds;
 
-    /// <summary>The copies and living things.</summary>
+    /// <summary>The copies.</summary>
     public ThingBatch Things => _things ??= new ThingBatch(_shapes, factory);
 
     /// <summary>The shapes of those, and of whatever else is drawn from them.</summary>
@@ -95,7 +82,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
     /// <summary>The colours of these materials on the graphics card, and how they reflect light.</summary>
     public IStructuredBuffer? Looks => _looks;
 
-    /// <summary>The number of a material in <see cref="ShapeStore.Materials" />, and its image. No number when no copy and nothing living has it.</summary>
+    /// <summary>The number of a material in <see cref="ShapeStore.Materials" />, and its image. No number when no copy has it.</summary>
     public (int Number, MaterialImage? Image) ImageFor(string material)
     {
         return (Math.Max(_shapes.Materials.IndexOf(material), 0), ImageOf(material));
@@ -143,52 +130,8 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         {
             Fill(scene, palette, isRecoloured);
         }
-        else if (scene.Motions != _motions)
-        {
-            Move(scene, palette);
-        }
-
-        if (_surfaces.Update(scene, palette))
-        {
-            Uploads++;
-        }
 
         textures.Update(scene.Document, SkinMaterials, isRecoloured);
-    }
-
-    // A machine runs: nothing is sent but where its parts are.
-    private void Move(MapScene scene, Palette palette)
-    {
-        _motions = scene.Motions;
-        (Bounds, SolidBounds) = _still;
-        foreach (var item in scene.Moving)
-        {
-            if (!_placed.TryGetValue(item, out var known))
-            {
-                continue; // Hidden, or nothing that can be seen.
-            }
-
-            Include(item);
-            if (known.Version != item.Version)
-            {
-                Things.Set(known.Place, ThingOf(item, palette)!.Value);
-                _placed[item] = known with { Version = item.Version };
-            }
-        }
-
-        foreach (var item in scene.Surfaces.Where(item => !item.IsHidden))
-        {
-            Include(item);
-        }
-
-        Things.Upload();
-        Moves++;
-    }
-
-    private void Include(SceneObject item)
-    {
-        Bounds = LevelBounds.Union(Bounds, item.DrawnBounds);
-        SolidBounds = item.IsMark ? SolidBounds : LevelBounds.Union(SolidBounds, item.DrawnBounds);
     }
 
     private void Fill(MapScene scene, Palette palette, bool isRecoloured)
@@ -199,7 +142,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
             _materialImages.Clear();
         }
 
-        (_version, _paletteVersion, _materialVersion, _motions) = (scene.Version, palette.Version, scene.MaterialVersion, scene.Motions);
+        (_version, _paletteVersion, _materialVersion) = (scene.Version, palette.Version, scene.MaterialVersion);
         Assign(scene);
         foreach (var chunk in _chunks)
         {
@@ -211,22 +154,15 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         }
 
         (Bounds, SolidBounds) = (null, null);
-        var moving = scene.Moving.Concat(scene.Surfaces).ToHashSet();
-        var grounds = scene.Surfaces.Where(item => !item.IsHidden).Select(item => item.SurfaceMaterial).ToHashSet(StringComparer.Ordinal);
-        // First what stands still, and then what moves, so that only the second has to be done again.
-        foreach (var item in scene.Shown.Where(item => item is { HasGeometry: true, IsHidden: false } && !moving.Contains(item)))
+        foreach (var item in scene.Shown.Where(item => item is { HasGeometry: true, IsHidden: false }))
         {
-            Include(item);
+            Bounds = LevelBounds.Union(Bounds, item.DrawnBounds);
+            SolidBounds = item.IsMark ? SolidBounds : LevelBounds.Union(SolidBounds, item.DrawnBounds);
         }
 
-        _still = (Bounds, SolidBounds);
-        foreach (var item in moving.Where(item => item is { HasGeometry: true, IsHidden: false }))
-        {
-            Include(item);
-        }
-
+        Uploads += _grounds.Update(scene, palette) ? 1 : 0;
         Place(scene, palette, isRecoloured);
-        foreach (var material in grounds)
+        foreach (var material in _grounds.Materials)
         {
             _shapes.NumberOf(material);
         }
@@ -238,10 +174,10 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         Things.AddMaterials(_shownMaterials);
         OtherMaterials = new HashSet<string>(_chunks.SelectMany(chunk => chunk.Always.Skins.Materials.Concat(chunk.Finished.Skins.Materials))
             .Concat(_shownMaterials.Where(number => _hasImage[number]).Select(number => _shapes.Materials[number]!)), StringComparer.Ordinal);
-        SkinMaterials = new SortedSet<string>(OtherMaterials.Concat(grounds.Where(material => ImageOf(material) != null)), StringComparer.Ordinal);
+        SkinMaterials = new SortedSet<string>(OtherMaterials.Concat(_grounds.Materials.Where(material => ImageOf(material) != null)), StringComparer.Ordinal);
     }
 
-    /// <summary>A copy or something living with its usual colours, or null for a block.</summary>
+    /// <summary>A copy with its usual colours, or null for a block.</summary>
     public static Thing? ThingOf(SceneObject item, Palette palette)
     {
         var hasClass = item.Class != null;
@@ -351,7 +287,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         }
 
         _things?.Dispose();
-        _surfaces.Dispose();
+        _grounds.Dispose();
         _shapes.Dispose();
         _looks?.Dispose();
     }
@@ -360,7 +296,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
     private void Assign(MapScene scene)
     {
         _present.Clear();
-        _present.UnionWith(scene.Objects.Where(item => item is { HasGeometry: true, Shape: null, Surface: null }));
+        _present.UnionWith(scene.Objects.Where(item => item is { HasGeometry: true, Shape: null, Ground: null }));
         foreach (var gone in _slots.Keys.Where(item => !_present.Contains(item)).ToList())
         {
             var slot = _slots[gone];

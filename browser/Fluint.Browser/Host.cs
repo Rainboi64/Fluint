@@ -14,7 +14,6 @@ using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 using Fluint.Layer.Windowing;
@@ -29,7 +28,6 @@ internal sealed class Host : IPuppet
     private readonly ILogger _logger;
     private readonly Projects _projects;
     private readonly Shelf _shelf;
-    private readonly ILevelRunner _runner;
     private readonly ILocalizationManager? _texts;
     private readonly LevelWorkspace _workspace;
     private bool _isConnected;
@@ -37,13 +35,13 @@ internal sealed class Host : IPuppet
     private (bool Types, bool Walks) _told;
     private IWindow? _window;
 
-    public Host(ILevelRunner runner, ILevelDocuments documents, ILevelEditor editor, LevelWorkspace workspace, ILogger logger, IVirtualFileSystem files, IOutsideFiles outside,
+    public Host(ILevelDocuments documents, ILevelEditor editor, LevelWorkspace workspace, ILogger logger, IVirtualFileSystem files, IOutsideFiles outside,
         IProjectShelf shelf, IBackground background, ModulePacket packet, ILocalizationManager? texts = null)
     {
-        (_runner, _documents, _workspace, _logger, _texts, _shelf) = (runner, documents, workspace, logger, texts, (Shelf)shelf);
+        (_documents, _workspace, _logger, _texts, _shelf) = (documents, workspace, logger, texts, (Shelf)shelf);
         _projects = new Projects(workspace, documents, editor, "/projects");
         _shelf.Connect(workspace, _projects, new Keeper(workspace, documents, files, PageStore.Only), background, packet.CreateScoped<IGraphicsFactory>(), texts,
-            new Shelf.Surroundings(((OutsideFiles)outside).Arrive, StopRunning, Page.Opened, Page.Say, Page.Give));
+            new Shelf.Surroundings(((OutsideFiles)outside).Arrive, Page.Opened, Page.Say, Page.Give));
     }
 
     public void SetPossessed(IWindow possessor)
@@ -116,12 +114,6 @@ internal sealed class Host : IPuppet
             case "keep":
                 _shelf.KeepNow();
                 break;
-            case "run":
-                Page.Result(Run.Measure(level!, _runner, double.Parse(wish[1], CultureInfo.InvariantCulture)));
-                break;
-            case "places":
-                Page.Result(Run.Places(level!));
-                break;
             case "level":
                 Page.Result(Encoding.UTF8.GetString(_documents.ToBytes(level!)));
                 break;
@@ -131,14 +123,6 @@ internal sealed class Host : IPuppet
     private static T Read<T>(string text)
     {
         return JsonSerializer.Deserialize<T>(text, JsonSerializerOptions.Web)!;
-    }
-
-    private void StopRunning()
-    {
-        foreach (var document in _workspace.Documents)
-        {
-            _runner.Stop(document);
-        }
     }
 
     private void Arrived(string name, byte[] content, bool isWorth)

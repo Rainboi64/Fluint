@@ -77,7 +77,7 @@ public sealed class Overlap(ISolidCombiner combiner) : LevelOperation<OverlapReq
 
         if (!request.Keep)
         {
-            context.MergeInto(first, others);
+            others.ForEach(context.Delete);
         }
     }
 }

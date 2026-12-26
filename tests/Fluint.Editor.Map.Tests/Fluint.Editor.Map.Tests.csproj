@@ -21,20 +21,13 @@
         <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
         <!-- The modules these tests know from the inside: the editor, what shows its panels, and the format of the key settings. The level modules behind it are loaded like the program does. -->
         <ProjectReference Include="..\..\src\Fluint.Editor.Map\Fluint.Editor.Map.csproj"/>
-        <ProjectReference Include="..\..\src\Fluint.Machines.Editor\Fluint.Machines.Editor.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Measuring.Editor\Fluint.Measuring.Editor.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Measuring\Fluint.Measuring.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Commander\Fluint.Commander.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.UI.Base\Fluint.UI.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Input.Base\Fluint.Input.Base.csproj"/>
-        <ProjectReference Include="..\..\src\Fluint.Growing\Fluint.Growing.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Scripts.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Machines.Engine\Fluint.Machines.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Machines.Runner\Fluint.Machines.Runner.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Machines.Air\Fluint.Machines.Air.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Machines.Bodies\Fluint.Machines.Bodies.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Machines.Operations\Fluint.Machines.Operations.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Jobs.Base\Fluint.Jobs.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
@@ -42,20 +35,13 @@
         <!-- Not used by the tests. These two need a graphics card, so they are started by hand, but they use the renderer from the inside. Whoever changes it builds them here. -->
         <ProjectReference Include="..\Fluint.Graphics.Backend.Smoke\Fluint.Graphics.Backend.Smoke.csproj" ReferenceOutputAssembly="false"/>
         <ProjectReference Include="..\Fluint.Editor.Map.Speed\Fluint.Editor.Map.Speed.csproj" ReferenceOutputAssembly="false"/>
-        <Content Include="..\..\samples\scripts\*.*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
-        <Content Include="..\..\samples\machines\*.json" LinkBase="samples/machines" CopyToOutputDirectory="PreserveNewest"/>
         <Compile Include="..\Fluint.Levels.Tests\TestHost.cs" Link="TestHost.cs"/>
         <Compile Include="..\Fluint.Levels.Tests\OldLevelFile.cs" Link="OldLevelFile.cs"/>
         <Compile Include="..\..\src\Fluint.Graphics.API.Common\ImageReader.cs" Link="ImageReader.cs"/>
         <Compile Include="..\Fluint.Implementation.Geometry.Tests\Support\ScriptedInput.cs" Link="ScriptedInput.cs"/>
     </ItemGroup>
     <Target Name="CopyModules" AfterTargets="Build">
-        <!-- The library behind the loose things. -->
-        <ItemGroup>
-            <Library Include="..\..\src\Fluint.Machines.Bodies\bin\$(Configuration)\net11.0\Bepu*.dll"/>
-        </ItemGroup>
-        <Copy SourceFiles="@(Library)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
         <Copy SourceFiles="@(LevelModule)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
-        <Copy SourceFiles="@(Library);@(LevelModule);@(ExtensionModule)" DestinationFolder="$(OutDir)base-extended" SkipUnchangedFiles="true"/>
+        <Copy SourceFiles="@(LevelModule);@(ExtensionModule)" DestinationFolder="$(OutDir)base-extended" SkipUnchangedFiles="true"/>
     </Target>
 </Project>

@@ -133,8 +133,7 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
     private static string? ProblemOf(MapController map, SceneObject item)
     {
         return item.Kind == LevelObjectKind.Repeat ? map.Document.Repeats.Of(item.Entity)?.Problem
-            : item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Living) ? null
-            : map.Document.ContentOf(item.Entity)?.Problem ?? (item.Kind == LevelObjectKind.Living ? map.Document.Growths.LostText(item.Entity) : null);
+            : item.Kind == LevelObjectKind.Copy ? map.Document.ContentOf(item.Entity)?.Problem : null;
     }
 
     private void Do(MapController map, RowAction action, int row)

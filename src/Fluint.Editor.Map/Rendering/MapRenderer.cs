@@ -69,14 +69,12 @@ internal sealed class MapRenderer : IDisposable
     private readonly IConstantBuffer _lineConstants;
     private readonly ThingBatch _insideThings;
     private readonly ThingBatch _marks;
-    private readonly ThingBatch _outlined;
     private readonly List<IDisposable> _owned = [];
     private readonly ISampler _repeating;
-    private readonly IConstantBuffer _surfaceConstants;
+    private readonly IConstantBuffer _groundConstants;
     private readonly IConstantBuffer _thingConstants;
     private readonly Dictionary<string, Target> _targets = [];
     private readonly MaterialTextures _textures;
-    private readonly LineBatch _boxes;
     private readonly EditorPipelines _usual;
     private readonly IConstantBuffer _sectionConstants;
     private CutPipelines? _cut;
@@ -87,15 +85,12 @@ internal sealed class MapRenderer : IDisposable
     private StableId _inside;
     private (int Scene, int Materials, int Palette, StableId Inside) _blockOf;
     private string _highlightsOf = "";
-    private float _outlineDepth;
     private Palette _palette;
     private MapScene? _scene;
     private int _lastNumber;
     private IReadOnlyList<ViewLookEntry>? _knownLooks;
     private int _sceneVersion = -1;
-    private int _motions = -1;
     private int _texturesVersion;
-    private readonly List<(SceneObject Item, int Place)> _insideMoving = [];
 
     public MapRenderer(IGraphicsFactory factory, IMaterialPalette materials, Palette palette, IMaterialImages? images = null, IMaterials? library = null, ILevelLights? lights = null, IMaterialScripts? scripts = null)
     {
@@ -108,8 +103,6 @@ internal sealed class MapRenderer : IDisposable
         _block = new BlockBatch(factory);
         _insideThings = new ThingBatch(_geometry.Shapes, factory);
         _marks = new ThingBatch(_geometry.Shapes, factory, true);
-        _outlined = new ThingBatch(_geometry.Shapes, factory, true);
-        _boxes = new LineBatch(factory);
         _commands = factory.CreateCommandList();
         _faceConstants = Own(factory.CreateConstantBuffer(new FaceConstants()));
         _lineConstants = Own(factory.CreateConstantBuffer(new LineConstants()));
@@ -120,7 +113,7 @@ internal sealed class MapRenderer : IDisposable
         _lookPipelines = Own(new LookPipelines(factory) { ScriptFailed = Refused });
         _light = Own(new LevelLight(factory, _geometry, _lookPipelines, lights));
         _clamped = Own(factory.CreateSampler(TextureAddressMode.Clamp, TextureAddressMode.Clamp, Filter.Linear, ComparisonFunction.Never));
-        _surfaceConstants = Own(factory.CreateConstantBuffer(new SurfaceConstants()));
+        _groundConstants = Own(factory.CreateConstantBuffer(new GroundConstants()));
         _thingConstants = Own(factory.CreateConstantBuffer(new ThingConstants()));
         _repeating = Own(factory.CreateSampler(TextureAddressMode.Wrap, TextureAddressMode.Wrap, Filter.Anisotropic, ComparisonFunction.Never));
 
@@ -185,7 +178,7 @@ internal sealed class MapRenderer : IDisposable
     /// <summary>How many views were really drawn and how many chunks copied. For measuring.</summary>
     public (int Views, int Chunks) Work => (_drawn, _geometry.Uploads);
 
-    /// <summary>The copies and living things on the graphics card. For measuring and tests.</summary>
+    /// <summary>The copies on the graphics card. For measuring and tests.</summary>
     internal LevelGeometry Geometry => _geometry;
 
     /// <summary>The sun, its shadows and the lamps. For measuring and tests.</summary>
@@ -230,10 +223,9 @@ internal sealed class MapRenderer : IDisposable
     /// <param name="others">What everybody else has selected.</param>
     /// <param name="hovered">What a click would take.</param>
     /// <param name="edited">In Edit mode: the block that is edited, with what is picked and what a click would pick.</param>
-    /// <param name="piece">The piece of something living that the person has picked.</param>
     /// <param name="inside">The group that the person is inside of. Everything else fades.</param>
     public void Update(MapScene scene, Palette palette, IReadOnlyCollection<StableId> selected, IReadOnlyCollection<StableId> others, StableId hovered,
-        (SceneObject Block, LevelSelection Picked, IReadOnlyList<SolidElement> Hovered)? edited = null, (StableId Thing, PieceName Name)? piece = null, StableId inside = default)
+        (SceneObject Block, LevelSelection Picked, IReadOnlyList<SolidElement> Hovered)? edited = null, StableId inside = default)
     {
         _frame++;
         foreach (var (id, target) in _targets.Where(pair => _frame - pair.Value.DrawnAt > Forgotten).ToList())
@@ -260,34 +252,20 @@ internal sealed class MapRenderer : IDisposable
 
         _lookPipelines.Follow(_textures.Scripts.SelectMany(script => script.Versions));
         _cut?.Looks.Follow(_textures.Scripts.SelectMany(script => script.Versions));
-        var key = $"{palette.Version}|{scene.MaterialVersion}|{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}|{piece}|{inside}{(edited is { } now ? $"|{now.Block.Id}:{string.Join(',', now.Picked.Picked)}|{now.Picked.Editing}|{string.Join(',', now.Hovered)}" : "")}";
+        var key = $"{palette.Version}|{scene.MaterialVersion}|{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}|{inside}{(edited is { } now ? $"|{now.Block.Id}:{string.Join(',', now.Picked.Picked)}|{now.Picked.Editing}|{string.Join(',', now.Hovered)}" : "")}";
         if (scene.Version == _sceneVersion && key == _highlightsOf)
         {
-            if (scene.Motions == _motions)
-            {
-                return;
-            }
-
-            FollowInside(scene, palette);
-            if (selected.Count == 0 && others.Count == 0 && hovered.IsNone && piece == null && edited == null)
-            {
-                _motions = scene.Motions;
-                return; // Nothing stands out that could have moved.
-            }
+            return;
         }
 
-        (_sceneVersion, _highlightsOf, _motions) = (scene.Version, key, scene.Motions);
+        (_sceneVersion, _highlightsOf) = (scene.Version, key);
         _highlightVersion++;
         _highlights.Clear();
         _marks.Clear();
-        _outlined.Clear();
-        _boxes.Clear();
-        _outlineDepth = 0;
         (_isEditing, _inside) = (edited != null, inside);
         if (edited != null || inside.IsNone)
         {
             _insideThings.Clear();
-            _insideMoving.Clear();
             _blockOf = default;
         }
 
@@ -300,18 +278,17 @@ internal sealed class MapRenderer : IDisposable
         }
         else if (!inside.IsNone && _blockOf != (scene.Version, scene.MaterialVersion, palette.Version, inside))
         {
-            // Not again for every other thing under the mouse: it can be a tree with thousands of pieces.
+            // Not again for every other thing under the mouse: there can be thousands in it.
             _blockOf = (scene.Version, scene.MaterialVersion, palette.Version, inside);
             _block.Clear();
             _insideThings.Clear();
-            _insideMoving.Clear();
             var number = 0;
             var group = new HashSet<StableId> { inside };
             foreach (var item in scene.Shown.Where(item => item is { HasGeometry: true, IsHidden: false } && scene.IsIn(item, group)))
             {
                 if (LevelGeometry.ThingOf(item, palette) is { } thing)
                 {
-                    _insideMoving.Add((item, _insideThings.Add(thing)));
+                    _insideThings.Add(thing);
                     continue;
                 }
 
@@ -322,13 +299,6 @@ internal sealed class MapRenderer : IDisposable
         }
 
         var (mine, theirs) = (selected.ToHashSet(), others.ToHashSet());
-        var pieces = scene.Objects.Where(item => item.Kind == LevelObjectKind.Piece && mine.Contains(item.Id)).Select(item => (item.Group, item.Piece)).ToList();
-        if (piece is { } picked)
-        {
-            pieces.Add(picked);
-        }
-
-        AddOutlines(scene, mine, theirs);
         var pointed = hovered.IsNone ? [] : new HashSet<StableId> { hovered };
         _sectionMarks = new SectionMarks(_highlightVersion, mine, pointed, edited is { } block ? [block.Block.Id] : inside.IsNone ? [] : [inside]);
         foreach (var item in scene.Shown)
@@ -340,21 +310,7 @@ internal sealed class MapRenderer : IDisposable
 
             var isMine = mine.Count > 0 && scene.IsIn(item, mine);
             var isPointed = pointed.Count > 0 && scene.IsIn(item, pointed);
-            var isAlive = item.Kind is LevelObjectKind.Living or LevelObjectKind.Piece;
-            foreach (var (thing, name) in isAlive ? pieces : [])
-            {
-                if (thing == item.Id || thing == item.Group)
-                {
-                    AddPiece(item, scene.Document!.Growths.Of(thing), name);
-                }
-            }
-
-            if (isMine && isAlive)
-            {
-                continue; // It has an outline, or was one of the pieces.
-            }
-
-            if (!isMine && !isAlive && theirs.Count > 0 && scene.IsIn(item, theirs))
+            if (!isMine && theirs.Count > 0 && scene.IsIn(item, theirs))
             {
                 AddMark(item, Palette.Other, 1.3f, Vector4.Zero);
             }
@@ -366,11 +322,9 @@ internal sealed class MapRenderer : IDisposable
         }
 
         _highlights.Upload();
-        _boxes.Upload();
         _geometry.Shapes.Upload();
         _insideThings.Upload();
         _marks.Upload();
-        _outlined.Upload();
     }
 
     /// <summary>What is not in the level yet and drawn over it. Call it once per frame, after <see cref="Update" />.</summary>
@@ -382,23 +336,6 @@ internal sealed class MapRenderer : IDisposable
         {
             _highlightVersion++;
         }
-    }
-
-    // What a machine moves inside of the group that somebody works in.
-    private void FollowInside(MapScene scene, Palette palette)
-    {
-        if (_insideMoving.Count == 0)
-        {
-            return;
-        }
-
-        var moving = scene.Moving.ToHashSet();
-        foreach (var (item, place) in _insideMoving.Where(one => moving.Contains(one.Item)))
-        {
-            _insideThings.Set(place, LevelGeometry.ThingOf(item, palette)!.Value);
-        }
-
-        _insideThings.Upload();
     }
 
     // The lines of an object in a colour, and its faces tinted when that colour can be seen at all.
@@ -415,114 +352,6 @@ internal sealed class MapRenderer : IDisposable
         foreach (var face in tint.W > 0 ? item.Faces : [])
         {
             LevelGeometry.AddFace(_highlights, item, face, tint);
-        }
-    }
-
-    // The accent colour on every edge would hide a tree with thousands of them. So something living gets a line around what can be
-    // seen of it, and a box. The line is drawn as all edges, wide and behind the whole thing: what is left to see is around it.
-    private void AddOutlines(MapScene scene, HashSet<StableId> mine, HashSet<StableId> theirs)
-    {
-        if (mine.Count == 0 && theirs.Count == 0)
-        {
-            return;
-        }
-
-        foreach (var group in scene.Objects.Where(item => item is { HasGeometry: true, IsHidden: false, Kind: LevelObjectKind.Living or LevelObjectKind.Piece })
-                     .GroupBy(item => item.Kind == LevelObjectKind.Living ? item.Id : item.Group))
-        {
-            LevelBounds? box = null;
-            var color = 0u;
-            foreach (var item in group)
-            {
-                // A piece that is selected itself is shown as a piece.
-                if (item.Kind == LevelObjectKind.Piece && mine.Contains(item.Id))
-                {
-                    continue;
-                }
-
-                var isMine = scene.IsIn(item, mine);
-                if (!isMine && !scene.IsIn(item, theirs))
-                {
-                    continue;
-                }
-
-                color = isMine ? Palette.Accent : Palette.Other;
-                box = LevelBounds.Union(box, item.Bounds);
-                if (item.Shape is { } shape)
-                {
-                    _outlined.Add(new Thing(shape, item.Pose, color, isMine ? 4 : 3, ThingLook.Plain, Vector4.Zero)); // The faces only for the depth, in the flat views.
-                }
-            }
-
-            if (box is { } around)
-            {
-                _outlineDepth = Math.Max(_outlineDepth, around.Size.Length() + 0.1f);
-                var corners = around.Corners().ToArray();
-                for (var i = 0; i < corners.Length; i++)
-                {
-                    foreach (var axis in (int[])[1, 2, 4])
-                    {
-                        if ((i & axis) == 0)
-                        {
-                            _boxes.Line(corners[i], corners[i | axis], color, 1.2f);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // The piece in the colour of the selection, and what is on it a little weaker.
-    private void AddPiece(SceneObject item, Growth growth, PieceName name)
-    {
-        const byte own = 2, on = 1;
-        if (item.Shape is not { } shape)
-        {
-            // A changed piece that is a block of its own.
-            if (LookOf(item.Piece) is not 0 and var look)
-            {
-                AddMark(item, ColorOf(look), WidthOf(look), TintOf(look));
-            }
-
-            return;
-        }
-
-        var looks = new byte[shape.Parts];
-        for (var i = 0; i < looks.Length; i++)
-        {
-            looks[i] = LookOf(new PieceName(shape.NameOf(i)));
-        }
-
-        foreach (var look in (byte[])[own, on])
-        {
-            if (shape.Only(part => looks[part] == look) is { } lit)
-            {
-                _marks.Add(new Thing(lit, item.Pose, ColorOf(look), WidthOf(look), ThingLook.Plain, TintOf(look)));
-            }
-        }
-
-        return;
-
-        byte LookOf(PieceName part)
-        {
-            return part == name || (part.IsOn(name) && growth.PieceOf(part.Path) == name) ? own
-                : part.IsOn(name) || item.Piece.IsOn(name) ? on
-                : item.Piece == name ? own : (byte)0; // Something in a prefab that has taken the place of the piece.
-        }
-
-        uint ColorOf(byte look)
-        {
-            return look == own ? Palette.Accent : Palette.Between(Palette.Accent, Palette.Wire);
-        }
-
-        static float WidthOf(byte look)
-        {
-            return look == own ? 1.7f : 1.1f;
-        }
-
-        Vector4 TintOf(byte look)
-        {
-            return new Vector4(Palette.Rgb(Palette.Accent), look == own ? 0.3f : 0.1f);
         }
     }
 
@@ -594,7 +423,7 @@ internal sealed class MapRenderer : IDisposable
             var isFinished = entry?.About.IsFinished == true;
             // Colours and images of materials come from files, so they can change while the level stays the same.
             // What is selected and how large the grid is cannot be seen in a finished picture.
-            var shows = (view.Camera, view.Size, _sceneVersion, isFinished ? 0 : _highlightVersion, Palette.Version, _geometry.Changes, _textures.Version + _lookPipelines.Version + (_cut?.Looks.Version ?? 0), isFinished ? 0 : gridSize, number, view.Section, showsHidden);
+            var shows = (view.Camera, view.Size, _sceneVersion, isFinished ? 0 : _highlightVersion, Palette.Version, _geometry.Uploads, _textures.Version + _lookPipelines.Version + (_cut?.Looks.Version ?? 0), isFinished ? 0 : gridSize, number, view.Section, showsHidden);
             if (target.Shows == shows && !target.IsMoving)
             {
                 return target.Picture.TextureView;
@@ -645,7 +474,7 @@ internal sealed class MapRenderer : IDisposable
             if (step.Pass is { Shader: not null } pass)
             {
                 (pass is ScreenPass ? _lookPipelines : pipelines).Of(pass, isFinished);
-                if (pass is FacePass && _geometry.Surfaces.Materials.Count > 0)
+                if (pass is FacePass && _geometry.Grounds.Materials.Count > 0)
                 {
                     pipelines.Of(pass, isFinished, true);
                 }
@@ -736,10 +565,8 @@ internal sealed class MapRenderer : IDisposable
 
         _insideThings.Dispose();
         _marks.Dispose();
-        _outlined.Dispose();
         _geometry.Dispose();
         _block.Dispose();
-        _boxes.Dispose();
         _ghosts.Dispose();
         _highlights.Dispose();
         foreach (var resource in Enumerable.Reverse(_owned))
@@ -781,12 +608,11 @@ internal sealed class MapRenderer : IDisposable
         {
             _insideThings.Look(cut, _geometry.HasImage, closer != null, false, closer != null);
             _marks.Look(cut, _geometry.HasImage, true, false);
-            _outlined.Look(cut, _geometry.HasImage, view.IsFlat, false);
             _ghosts.Things.Look(cut, _geometry.HasImage, true, false);
         }
 
         var cleared = new HashSet<LookTarget>();
-        var hasDepth = Run(steps, new Part(_geometry.BlocksIn(cut, isFinished).ToList(), _geometry.Things, _geometry.Surfaces));
+        var hasDepth = Run(steps, new Part(_geometry.BlocksIn(cut, isFinished).ToList(), _geometry.Things, _geometry.Grounds));
         Section(frame.SectionStyle, false);
         if (isFinished)
         {
@@ -833,19 +659,10 @@ internal sealed class MapRenderer : IDisposable
                 Faces("Map: selected faces", editor.Tint, [_highlights], _marks);
             }
 
-            if (_outlined.Count > 0)
-            {
-                Faces("Map: in front of the outlines", editor.Veiled, [], _outlined);
-                Lines("Map: outlines", editor.Spatial, 1, 0, [], _outlined, push: _outlineDepth);
-            }
-
             Lines("Map: highlights", editor.Lines, 1, 0, [_highlights], _marks);
             return;
         }
 
-        Lines("Map: outlines", editor.Spatial, 1, 0, [], _outlined, push: _outlineDepth);
-        Lines("Map: boxes", editor.Spatial, 0.8f, 0, [_boxes]);
-        Lines("Map: hidden boxes", editor.Hidden, 0.22f, 0, [_boxes]);
         Faces("Map: selected faces", editor.Tint, [_highlights], _marks);
         Lines("Map: hidden highlights", editor.Hidden, 0.22f, Pull, [_highlights], _marks);
         Lines("Map: highlights", editor.Spatial, 1, Pull * 1.5f, [_highlights], _marks);
@@ -1043,9 +860,9 @@ internal sealed class MapRenderer : IDisposable
             {
                 Hand(null, batch => batch.DrawAll(_commands), part.Blocks.SelectMany(blocks => (SkinBatch[])[blocks.Plain, blocks.Skins]));
                 part.Things.DrawAllFaces(_commands, () => Things(set.Boxes, of), () => Things(set.Others, of));
-                if (part.Surfaces?.Materials.Count > 0)
+                if (part.Grounds?.Materials.Count > 0)
                 {
-                    Ground(part.Surfaces, null, null, default);
+                    Ground(part.Grounds, null, null, default);
                 }
 
                 return;
@@ -1092,7 +909,7 @@ internal sealed class MapRenderer : IDisposable
                 target.IsMoving |= isSeen && script?.Shader.UsesTime == true;
             }
 
-            foreach (var material in part.Surfaces?.Materials ?? [])
+            foreach (var material in part.Grounds?.Materials ?? [])
             {
                 var texture = _geometry.SkinMaterials.Contains(material) ? _textures.Of(material) : none;
                 (set, begin, script) = (usual.Set, usual.Begin, null);
@@ -1107,32 +924,32 @@ internal sealed class MapRenderer : IDisposable
                 }
 
                 var image = _geometry.ImageFor(material).Image;
-                var isSeen = Ground(part.Surfaces!, material, texture, image == null ? default : new Vector4(ReferenceEquals(image, MaterialTextures.Calculated) ? 0 : image.Width, image.Height, 0, 0),
+                var isSeen = Ground(part.Grounds!, material, texture, image == null ? default : new Vector4(ReferenceEquals(image, MaterialTextures.Calculated) ? 0 : image.Width, image.Height, 0, 0),
                     image == null ? default : texture.Tint with { W = 1 });
                 target.IsMoving |= isSeen && script?.Shader.UsesTime == true;
             }
 
             return;
 
-            bool Ground(SurfaceBatch surfaces, string? material, MaterialTexture? image, Vector4 size, Vector4 tint = default)
+            bool Ground(GroundBatch grounds, string? material, MaterialTexture? image, Vector4 size, Vector4 tint = default)
             {
                 begin(script == null ? pipelines.Of(pass, isFinished, true).Hand : set.Hand);
-                _commands.SetConstantBuffer(_surfaceConstants, 0);
+                _commands.SetConstantBuffer(_groundConstants, 0);
                 _commands.SetStructuredBuffer(_geometry.Looks, 3);
                 Bind(image);
-                var isAny = surfaces.Draw(_commands, cut, material, _surfaceConstants, new SurfaceConstants { View = constants.View, Projection = constants.Projection, Image = size, Tint = tint, Cut = plane },
+                var isAny = grounds.Draw(_commands, cut, material, _groundConstants, new GroundConstants { View = constants.View, Projection = constants.Projection, Image = size, Tint = tint, Cut = plane },
                     _geometry.Shapes.NumberOf);
                 _commands.End();
                 return isAny;
             }
 
             // The newest version that is ready. When none ever was, the colour that it has on the whole.
-            MaterialTexture Choose(DrawnScript drawn, MaterialTexture texture, bool isSurface)
+            MaterialTexture Choose(DrawnScript drawn, MaterialTexture texture, bool isGround)
             {
                 var (colors, behind) = into ??= TargetsOf(pass, (LookTarget?)pass.Depth ?? LookTarget.Picture);
                 foreach (var version in drawn.Versions)
                 {
-                    if (pipelines.Of(pass, isFinished, version.Shader, colors, behind, isSurface) is not { } ready)
+                    if (pipelines.Of(pass, isFinished, version.Shader, colors, behind, isGround) is not { } ready)
                     {
                         continue;
                     }
@@ -1180,18 +997,10 @@ internal sealed class MapRenderer : IDisposable
             {
                 if (script != null)
                 {
-                    if (script.Settings.Length > 0 || script.Shader.Shared.Length > 0)
+                    if (script.Settings.Length > 0)
                     {
                         var settings = new ScriptConstants();
                         script.Settings.CopyTo(settings);
-                        for (var i = 0; i < script.Shader.Shared.Length; i++)
-                        {
-                            // What is no ground knows only the values that the level has one of.
-                            var value = script.Shader.Shared[i];
-                            var own = value.IsPerCell ? null : _scene?.Document?.Values.ValueOf(value.Name);
-                            settings[Layer.Scripts.ScriptShader.MostSettings + i / 4][i % 4] = own == null ? value.Default : (float)LevelValues.NumberOf(own);
-                        }
-
                         _commands.SetConstantBuffer(_scriptConstants, LookShaders.Settings);
                         _commands.UpdateConstantBuffer(_scriptConstants, in settings);
                     }
@@ -1384,7 +1193,7 @@ internal sealed class MapRenderer : IDisposable
         }
 
         // Room for what is drawn a little before or behind the level.
-        var margin = 1 + _outlineDepth + (farthest - nearest) * 0.01f;
+        var margin = 1 + (farthest - nearest) * 0.01f;
         (nearest, farthest) = (nearest - margin, farthest + margin);
         var half = view.Size * (view.Camera.Zoom * 0.5f);
         eye += view.Forward * nearest;
@@ -1470,7 +1279,7 @@ internal sealed class MapRenderer : IDisposable
     }
 
     /// <summary>What a look draws: the level, or what the person is inside of.</summary>
-    private readonly record struct Part(IReadOnlyList<BlockBatch> Blocks, ThingBatch Things, SurfaceBatch? Surfaces = null);
+    private readonly record struct Part(IReadOnlyList<BlockBatch> Blocks, ThingBatch Things, GroundBatch? Grounds = null);
 
     private sealed record LookNumber(int Value);
 

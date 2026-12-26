@@ -229,7 +229,7 @@ public sealed record LinePass : LookPass
     } = 1;
 
     /// <summary>
-    ///     Whether there is a line where something round ends at a flat face and where a round edge ends at a round corner, as on the plans of machines. A look
+    ///     Whether there is a line where something round ends at a flat face and where a round edge ends at a round corner, as on technical drawings. A look
     ///     without light needs that, or a rounded block is only an outline. The line fades where there is little room to the next one. Of anything else that is round there is only ever the outline.
     /// </summary>
     public bool WithSeams

@@ -6,7 +6,7 @@
 
 using System;
 using System.Globalization;
-using Fluint.Layer.Levels;
+using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Shaders;
@@ -116,7 +116,7 @@ internal static class ShaderMath
             int whole => whole == int.MinValue ? "(-2147483647 - 1)" : whole.ToString(CultureInfo.InvariantCulture),
             double number => Number(number),
             ScriptColor color => $"vec3({Number(color.Red)}, {Number(color.Green)}, {Number(color.Blue)})",
-            Pose place => $"vec3({Number(place.Position.X)}, {Number(place.Position.Y)}, {Number(place.Position.Z)})",
+            Vector3 place => $"vec3({Number(place.X)}, {Number(place.Y)}, {Number(place.Z)})",
             _ => throw new ArgumentException($"There is no text for {value}.", nameof(value))
         };
     }

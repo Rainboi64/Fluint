@@ -125,7 +125,7 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
         return new WheelSlice(id, place, title, run) { Problem = problem };
     }
 
-    // Also in a group. What is in a copy belongs to its prefab, and what has grown to its script.
+    // Also in a group. What is in a copy belongs to its prefab.
     private static bool HasBlocks(MapController map)
     {
         var ids = map.Session.Selection.Objects.ToHashSet();

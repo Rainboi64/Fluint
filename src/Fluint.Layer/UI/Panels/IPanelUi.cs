@@ -334,9 +334,9 @@ public interface IPanelUi
     /// <param name="id">Unique in the panel.</param>
     /// <param name="graph">What there is. The same object as before when nothing has changed.</param>
     /// <param name="view">What is seen and selected.</param>
-    /// <param name="live">What is going on in it, or null.</param>
+    /// <param name="touched">The boxes that somebody else has just changed, and how fresh that is: 1 at first, and then less. Null for none.</param>
     /// <returns>What the person has done in this frame. Mostly nothing.</returns>
-    IReadOnlyList<NodeAction> Nodes(string id, NodeGraph graph, NodeView view, NodeLive? live = null);
+    IReadOnlyList<NodeAction> Nodes(string id, NodeGraph graph, NodeView view, IReadOnlyDictionary<string, float>? touched = null);
 
     /// <summary>
     ///     Puts the control that follows onto the canvas that was shown last, until the result is disposed: a number that belongs to a

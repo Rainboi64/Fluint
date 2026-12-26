@@ -30,16 +30,9 @@ namespace Fluint.Levels.Commands;
 /// </remarks>
 /// <param name="workspace">The open levels. Registered by the host, so it outlives every module.</param>
 /// <param name="prefabs">For commands that look at what is in copies: it is up to date then, also after a Git checkout.</param>
-/// <param name="dispatcher">For commands on the thread of their caller. They wait there for what still grows, and <see cref="Execute" /> is on the main thread again unless <see cref="IsSlow" /> says otherwise.</param>
+/// <param name="dispatcher">For commands on the thread of their caller. <see cref="Execute" /> is on the main thread again unless <see cref="IsSlow" /> says otherwise.</param>
 public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefabs? prefabs = null, IMainThreadDispatcher? dispatcher = null) : Command<TArguments> where TArguments : class
 {
-    // Most things are grown by then, and whoever asks for a picture of a tree does not want half of one.
-    // Not longer, because this can be the main thread of a window.
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
-
-    // About a picture of a window.
-    private static readonly TimeSpan Look = TimeSpan.FromMilliseconds(15);
-
     /// <summary>
     ///     True for a command on the thread of its caller that takes long: <see cref="Execute" /> stays on that thread, and takes what it needs from
     ///     the level with <see cref="OnMain" />, best a <see cref="LevelDocument.CopyToRead" />.
@@ -72,13 +65,7 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefa
         {
             if (dispatcher is { IsBound: true, IsMainThread: false })
             {
-                WaitForGrowth(dispatcher);
                 return IsSlow ? Execute(arguments) : OnMain(() => Execute(arguments));
-            }
-
-            if (workspace?.Current is { } level)
-            {
-                prefabs?.Update(level, Patience);
             }
 
             return Execute(arguments);
@@ -86,34 +73,6 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefa
         catch (LevelEditException exception)
         {
             return Failed(LevelError.From(exception));
-        }
-    }
-
-    // The window goes on meanwhile, and takes over what has grown.
-    private void WaitForGrowth(IMainThreadDispatcher main)
-    {
-        if (prefabs == null)
-        {
-            return;
-        }
-
-        var clock = Stopwatch.StartNew();
-        while (main.Invoke(IsGrowing) && clock.Elapsed < Patience)
-        {
-            Context.Cancellation.WaitHandle.WaitOne(Look);
-            Context.Cancellation.ThrowIfCancellationRequested();
-        }
-
-        bool IsGrowing()
-        {
-            if (workspace?.Current is not { } level)
-            {
-                return false;
-            }
-
-            prefabs.Update(level);
-            // Something may live in the prefabs too.
-            return level.Growths.Unfinished.Count > 0 || level.Prefabs.Contents.Values.Any(content => content.Source?.Growths.Unfinished.Count > 0);
         }
     }
 

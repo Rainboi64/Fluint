@@ -85,14 +85,8 @@ internal sealed class Parts(Board board, ILocalizationManager? texts)
 
     private string NoteOf(ScriptVariable variable)
     {
-        if (variable.IsShared)
-        {
-            return variable.Per == ScriptPer.Cell ? texts.Text("shared.cell", "level, each cell") : texts.Text("shared.one", "level");
-        }
-
         return variable.Per switch
         {
-            ScriptPer.Cell => texts.Text("per.cell", "each cell"),
             ScriptPer.Run => texts.Text("per.run", "each run"),
             _ => variable.Default is { } json ? PanelValues.TextOf(ScriptFields.Shown(variable.Type, json)!) : ""
         };

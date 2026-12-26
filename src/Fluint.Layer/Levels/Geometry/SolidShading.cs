@@ -22,7 +22,7 @@ namespace Fluint.Layer.Levels.Geometry;
 /// </param>
 public readonly record struct SoftSolidEdge(int Number, Double3 Left, Double3 Right, double Room)
 {
-    /// <summary>Whether a drawing without light shows this edge with a thin line, as the plans of machines do.</summary>
+    /// <summary>Whether a drawing without light shows this edge with a thin line, as technical drawings do.</summary>
     public bool IsSeam => Room > 0;
 }
 

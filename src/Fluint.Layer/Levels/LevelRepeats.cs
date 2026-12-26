@@ -125,7 +125,6 @@ public sealed class LevelRepeats
         foreach (var (member, _) in Inside(repeat))
         {
             weight += registry.TryGet<PrefabLink>(member, out var link) ? prefabs.GetValueOrDefault(link.Path ?? "")?.Weight ?? 1
-                : registry.Has<Grown>(member) ? _document.Growths.WeightOf(_document.IdOf(member), prefabs)
                 : registry.Has<Repeat>(member) ? depth < 8 ? WeightOf(member, prefabs, depth + 1) : RepeatContent.MostPieces : 1;
         }
 
@@ -272,9 +271,9 @@ public sealed class LevelRepeats
                     found.Add((member, isHidden));
                 }
 
-                if (isGroup || registry.Has<Grown>(member))
+                if (isGroup)
                 {
-                    waiting.Enqueue((member, isHidden)); // What was changed by hand is an object of its own.
+                    waiting.Enqueue((member, isHidden));
                 }
             }
         }

@@ -8,7 +8,6 @@ using System;
 using System.ComponentModel;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Operations;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Operations;
@@ -85,11 +84,6 @@ public sealed class PlaceCopy(IPrefabs prefabs) : LevelOperation<PlaceCopyReques
         var entity = context.Create(request.Name, LevelFiles.PrefabNameOf(path));
         context.Set(entity, new Pose(context.Snap(request.Position), Pose.RotationFromDegrees(request.Rotation)));
         context.Set(entity, new PrefabLink(path).WithFactor(factor));
-        if (context.Document.ContentOf(entity)?.Source is { } source && source.IsLoose())
-        {
-            context.Set(entity, new Loose());
-        }
-
         context.PutInGroup(entity, request.Group);
     }
 }

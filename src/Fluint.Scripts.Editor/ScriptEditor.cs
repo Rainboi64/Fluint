@@ -14,7 +14,6 @@ using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI.Nodes;
 using Fluint.Layer.VirtualFileSystem;
@@ -22,13 +21,12 @@ using Fluint.Layer.VirtualFileSystem;
 namespace Fluint.Scripts.Editor;
 
 /// <summary>Reads and changes the files of scripts, and keeps their histories in <see cref="LevelWorkspace.Scripts" />.</summary>
-public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, IScriptFormat format, IScriptRunner runner, IRunPlayer? player = null, IVirtualFileSystem? project = null,
+public sealed class ScriptEditor(LevelWorkspace workspace, IScriptFormat format, IProjectScripts scripts, IVirtualFileSystem? project = null,
     ILocalizationManager? texts = null, ILogger? logger = null) : IScriptEditor
 {
     private const int MostSteps = 200;
     private readonly ScriptGraphs _graphs = new(texts);
-    private readonly InstancedView<object> _swaps = packet.ViewInstances(_ => new object());
-    private KnownBoxes? _boxes;
+    private (long Revision, IReadOnlyList<ScriptBoxInfo> Boxes)? _boxes;
 
     private ScriptDesk Desk => workspace.Scripts;
     private IVirtualFileSystem Project => project ?? throw new LevelEditException("not_loaded", $"This needs {nameof(IVirtualFileSystem)}, which no loaded module provides.");
@@ -37,10 +35,10 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
     {
         get
         {
-            var (revision, swaps) = (project?.Revision ?? 0, _swaps.Value);
-            if (_boxes is not { } known || known.Revision != revision || !ReferenceEquals(known.Swaps, swaps))
+            var revision = project?.Revision ?? 0;
+            if (_boxes is not { } known || known.Revision != revision)
             {
-                _boxes = known = new KnownBoxes(revision, swaps, runner.GetBoxes());
+                _boxes = known = (revision, scripts.GetBoxes());
             }
 
             return known.Boxes;
@@ -60,7 +58,6 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
         if (hasChanged)
         {
             Tell($"\"{path}\" was changed outside of Fluint.");
-            PassOn(path);
         }
 
         return drawing;
@@ -79,7 +76,7 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
         {
             var open = Whole(path);
             var before = open.Drawing.Script;
-            edits = new ScriptEdits(path, open.Drawing, Boxes, runner, format, _graphs);
+            edits = new ScriptEdits(path, open.Drawing, Boxes, scripts, _graphs);
             var after = changes.Aggregate(before, edits.Apply);
             if (Same(before, after))
             {
@@ -109,11 +106,6 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
             Tell($"{by}: {step.Info.Label} in \"{path}\".");
         }
 
-        if (!onlyPlaces)
-        {
-            PassOn(path);
-        }
-
         foreach (var rename in edits.Elsewhere)
         {
             Follow(rename, by);
@@ -137,7 +129,7 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
         ArgumentNullException.ThrowIfNull(path);
         if (!ScriptFiles.IsScript(path) || string.IsNullOrWhiteSpace(ScriptFiles.TitleOf(path)))
         {
-            throw new LevelEditException("invalid_path", $"\"{path}\" cannot be the path of a script.", $"It ends in {ScriptFiles.Extension}, such as \"scripts/life.script\".");
+            throw new LevelEditException("invalid_path", $"\"{path}\" cannot be the path of a script.", $"It ends in {ScriptFiles.Extension}, such as \"materials/wood.script\".");
         }
 
         if (Project.Find(path) != null)
@@ -166,7 +158,7 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
     {
         ArgumentNullException.ThrowIfNull(drawing);
         ArgumentNullException.ThrowIfNull(function);
-        var problem = new ScriptEdits(drawing.Path, drawing, Boxes, runner, format, _graphs).WhyNot(drawing.Script, function, ScriptEdits.WireOf(from, to));
+        var problem = new ScriptEdits(drawing.Path, drawing, Boxes, scripts, _graphs).WhyNot(drawing.Script, function, ScriptEdits.WireOf(from, to));
         return problem == null ? null : $"{problem.Message} {problem.Hint}".TrimEnd();
     }
 
@@ -174,7 +166,7 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
     {
         ArgumentNullException.ThrowIfNull(drawing);
         ArgumentNullException.ThrowIfNull(function);
-        return new ScriptChoices(texts, runner).Of(drawing, function, Boxes, pulled);
+        return new ScriptChoices(texts, scripts).Of(drawing, function, Boxes, pulled);
     }
 
     /// <summary>What is known about a script, after a look at its file.</summary>
@@ -184,17 +176,17 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
     private OpenScript Follow(string path, bool isSure, out bool hasChanged)
     {
         hasChanged = false;
-        var (revision, boxes) = (project?.Revision ?? 0, Boxes);
+        var revision = project?.Revision ?? 0;
         if (!Desk.Files.TryGetValue(path, out var open))
         {
             var bytes = ReadFile(path);
             var script = format.Read(path, bytes);
-            open = new OpenScript { Bytes = bytes, Drawing = Draw(path, 1, script, null, null), SeenProject = revision, SeenBoxes = new WeakReference(boxes) };
+            open = new OpenScript { Bytes = bytes, Drawing = Draw(path, 1, script, null, null), SeenProject = revision };
             Desk.Files.Add(path, open);
             return open;
         }
 
-        if (!isSure && open.SeenProject == revision && ReferenceEquals(open.SeenBoxes?.Target, boxes))
+        if (!isSure && open.SeenProject == revision)
         {
             return open;
         }
@@ -224,7 +216,7 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
 
         // Another file can have a function that is used here, so the check is done again.
         var isSameScript = !hasChanged && drawing.Damage == open.Drawing.Damage;
-        if (!isSameScript || open.SeenProject != revision || !ReferenceEquals(open.SeenBoxes?.Target, boxes))
+        if (!isSameScript || open.SeenProject != revision)
         {
             var next = Draw(path, drawing.Version + 1, drawing.Script, drawing.Damage, open) with { Touched = hasChanged ? Touched(before, drawing.Script) : open.Drawing.Touched };
             if (!isSameScript || !SameReading(next.Reading, open.Drawing.Reading))
@@ -233,7 +225,7 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
             }
         }
 
-        (open.SeenProject, open.SeenBoxes) = (revision, new WeakReference(boxes));
+        open.SeenProject = revision;
         return open;
     }
 
@@ -241,14 +233,14 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
     {
         return a.Problems.SequenceEqual(b.Problems) && a.Boxes.Count == b.Boxes.Count && a.Boxes.All(pair => b.Boxes.TryGetValue(pair.Key, out var other)
             && pair.Value.Acts == other.Acts && pair.Value.Begins == other.Begins && pair.Value.Then.SequenceEqual(other.Then) && pair.Value.Outputs.SequenceEqual(other.Outputs)
-            && pair.Value.Inputs.Count == other.Inputs.Count && pair.Value.Inputs.Zip(other.Inputs).All(both => both.First with { Choices = null } == both.Second with { Choices = null }));
+            && pair.Value.Inputs.SequenceEqual(other.Inputs));
     }
 
     private byte[] ReadFile(string path)
     {
         if (!ScriptFiles.IsScript(path))
         {
-            throw new LevelEditException("invalid_path", $"\"{path}\" does not end in {ScriptFiles.Extension}.", "A script is a file like \"scripts/life.script\".");
+            throw new LevelEditException("invalid_path", $"\"{path}\" does not end in {ScriptFiles.Extension}.", "A script is a file like \"materials/wood.script\".");
         }
 
         return Project.Find(path) is { IsFolder: false } ? Project.Read(path)
@@ -257,7 +249,7 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
 
     private ScriptDrawing Draw(string path, long version, ScriptDocument script, string? damage, OpenScript? open, ScriptReading? reading = null)
     {
-        return new ScriptDrawing(path, version, script, reading ?? runner.Read(path, script))
+        return new ScriptDrawing(path, version, script, reading ?? scripts.Read(path, script))
         {
             Damage = damage, Undo = (open?.Undo ?? []).Select(step => step.Info).ToArray(), Redo = (open?.Redo ?? []).Select(step => step.Info).ToArray()
         };
@@ -287,7 +279,6 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
         }
 
         Tell($"{by} {past}: {step.Info.Label} in \"{path}\".");
-        PassOn(path);
         return drawing;
     }
 
@@ -358,63 +349,6 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
             }
         }
     }
-
-    /// <summary>Gives the new rules to every run that uses the script. They count from its next moment on.</summary>
-    private void PassOn(string path)
-    {
-        foreach (var level in workspace.Documents.ToArray())
-        {
-            foreach (var status in player?.GetAll(new RunTarget(level, Kind: "script")).Where(status => !status.HasEnded && IsIn(path, status.Path)).ToList() ?? [])
-            {
-                var run = new RunTarget(level, status.Name, "script");
-                if (player!.SourceOf(run) is not { IsUnsaved: false })
-                {
-                    continue;
-                }
-
-                try
-                {
-                    runner.Change(run);
-                }
-                catch (LevelEditException exception)
-                {
-                    Tell($"\"{status.Name}\" goes on as it was: {exception.Message}");
-                }
-            }
-        }
-    }
-
-    private bool IsIn(string path, string outer)
-    {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { outer };
-        var open = new Queue<string>([outer]);
-        while (open.TryDequeue(out var next))
-        {
-            if (string.Equals(next, path, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            try
-            {
-                foreach (var box in format.Read(next, ReadFile(next)).Boxes)
-                {
-                    if (ScriptFiles.IsFunctionElsewhere(box.Kind, out var other, out _) && seen.Add(other))
-                    {
-                        open.Enqueue(other);
-                    }
-                }
-            }
-            catch (LevelEditException)
-            {
-                // Then it uses nothing that could be found.
-            }
-        }
-
-        return false;
-    }
-
-    private sealed record KnownBoxes(long Revision, object Swaps, IReadOnlyList<ScriptBoxInfo> Boxes);
 }
 
 /// <summary>A function of another script has another name now, or one of its pins has. Not for JSON.</summary>

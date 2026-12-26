@@ -18,12 +18,6 @@ namespace Fluint.Layer.Levels.Map;
 [Initialization(InitializationMethod.Instanced)]
 public interface IMapOverlay : IModule
 {
-    /// <summary>
-    ///     Whether it also has something for a finished picture, see <see cref="IMapContext.IsFinished" />, such as buttons for what one watches there.
-    ///     Otherwise it is not asked for those views. No marks there, and nothing that is always to be seen: only what is needed, while the mouse is near it.
-    /// </summary>
-    bool IsForFinished => false;
-
     /// <summary>Called once for every picture, before the editor looks at what has changed.</summary>
     void Update(IMapContext context)
     {
@@ -36,20 +30,6 @@ public interface IMapOverlay : IModule
     bool TakesClick(IMapContext context, Vector2 point)
     {
         return false;
-    }
-
-    /// <summary>Whether scrolling at a point of <see cref="IMapContext.View" /> is for this and moves neither the view nor what the active tool makes.</summary>
-    bool TakesScroll(IMapContext context, Vector2 point)
-    {
-        return false;
-    }
-
-    /// <summary>It was scrolled where <see cref="TakesScroll" /> said so.</summary>
-    /// <param name="context">The editor.</param>
-    /// <param name="point">Where the mouse is.</param>
-    /// <param name="steps">As in <see cref="IMapContext.Scroll" />, and never 0.</param>
-    void Scroll(IMapContext context, Vector2 point, int steps)
-    {
     }
 
     /// <summary>The left button was pressed where <see cref="TakesClick" /> said so.</summary>

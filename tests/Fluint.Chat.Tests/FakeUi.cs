@@ -208,7 +208,7 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
         throw new NotSupportedException();
     }
 
-    public IReadOnlyList<NodeAction> Nodes(string id, NodeGraph graph, NodeView view, NodeLive? live = null)
+    public IReadOnlyList<NodeAction> Nodes(string id, NodeGraph graph, NodeView view, IReadOnlyDictionary<string, float>? touched = null)
     {
         throw new NotSupportedException();
     }

@@ -684,7 +684,7 @@ internal static class MapShaders
         }
         """;
 
-    /// <summary>The hatching. Every material has one of eight, as in a drawing of a machine; the first one is for what has no material.</summary>
+    /// <summary>The hatching. Every material has one of eight, as in a drawing of a workshop; the first one is for what has no material.</summary>
     public const string SectionPixel = Section +
         """
         VARYING(0) in vec2 v_place;

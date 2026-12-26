@@ -32,7 +32,7 @@ public sealed class Resize : LevelOperation<ResizeRequest>
                     "Use scale, or bring the prefab back first.");
             }
 
-            // A joint in it goes along, but it takes no room.
+            // A guide in it goes along, but it takes no room.
             bounds = context.Document.IsHelper(entity) ? bounds : LevelBounds.Union(bounds, context.Document.BoundsOf(entity));
         }
 

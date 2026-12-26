@@ -112,8 +112,6 @@ public sealed class SelectTool : IMapTool
             _ when context is MapController { Actions.SelectedPrefab: not null } => $"{ByKey()}   Double click: open the prefab, to change all copies",
             _ when Selected(context) is { Kind: LevelObjectKind.Group } => $"{ByKey()}   Double click: go inside, to select one item   Alt+click: only that one",
             _ when Selected(context) is { Kind: LevelObjectKind.Repeat } => $"{ByKey()}   {keys.NameOf(MapKeys.Counts)}: how many   Drag a round or square handle: how far apart   Double click: go inside, to change the first and with it all others",
-            _ when Inside(context) is { Kind: LevelObjectKind.Living } thing => $"Inside of {thing.Name}   Click: choose a piece   {keys.NameOf(MapKeys.SelectNothing)} or a click beside it: out",
-            _ when Selected(context) is { Kind: LevelObjectKind.Living } => $"{ByKey()}   Double click: go inside, to choose one piece",
             _ when Inside(context) is { } inside => $"{ByKey()}   {keys.NameOf(MapKeys.SelectNothing)} or a click beside it: out of {inside.Name}",
             _ => context.View.IsFlat
                 ? $"{ByKey()}   Drag to move   Alt+drag: copy   Arrow keys: one grid step   Click again: what is underneath"
@@ -200,7 +198,7 @@ public sealed class SelectTool : IMapTool
             return;
         }
 
-        if (BoundsFor(context) is not { } box)
+        if (context.SelectionBounds is not { } box)
         {
             return;
         }
@@ -266,12 +264,6 @@ public sealed class SelectTool : IMapTool
     // Hovering and clicking
     // ---------------------------------------------------------------------------------------------------------
 
-    // Where the handles are. Whoever drives the selection needs none.
-    private static LevelBounds? BoundsFor(IMapContext context)
-    {
-        return context.State.Follow is { Drives: true } follow && follow.Document == context.Document ? null : context.SelectionBounds;
-    }
-
     private void Hover(IMapContext context, InputFrame input)
     {
         (_hotHandle, _hotKnob, _hotPart) = (null, false, null);
@@ -280,7 +272,7 @@ public sealed class SelectTool : IMapTool
             return;
         }
 
-        if (BoundsFor(context) is { } box)
+        if (context.SelectionBounds is { } box)
         {
             if (context.View.IsFlat)
             {
@@ -362,10 +354,8 @@ public sealed class SelectTool : IMapTool
         _lastClick = _pressPoint;
         if (map != null)
         {
-            // A piece is no object that could be selected, so Details offers what can be done with it.
             map.Desk.Show(SelectionDesk.Level); // Also when it was selected before.
             map.Desk.Place = PlaceOf(context, _pressHits.Find(hit => Choices(context, [hit], input.Raw.IsAltHeld()).Contains(choice)));
-            map.Piece = !adds && (input.Raw.IsAltHeld() || map.Inside.Current?.Kind == LevelObjectKind.Living) && _pressHits.Find(hit => hit.Id == choice) is { Piece: { } piece } ? (choice, piece) : null;
         }
 
         session.Selection = !adds ? LevelSelection.Of(choice)

@@ -62,7 +62,6 @@ public sealed partial class MapController : IMapContext
     private long _frame;
     private string? _materialProblem;
     private LevelDocument? _materialDocument;
-    private (LevelDocument? Document, long Revision, IReadOnlyList<string> Texts) _goneOf = (null, -1, []);
     private long _imageVersion;
     private long _materialVersion;
     private string? _prefabProblem;
@@ -101,15 +100,13 @@ public sealed partial class MapController : IMapContext
         Documents = documents;
         Scene = new MapScene(triangulator)
         {
-            FormOf = name => FormOf(name), HasImage = images == null && scripts == null ? null
-                : material => material.Length > 0 && (materials?.Find(material)?.Script != null || images?.Find(material) != null)
+            FormOf = name => FormOf(name)
         };
         Actions = new MapActions(this);
         Texts = texts;
         Edit = new EditMode(this, texts);
         Inside = new InsideGroup(this, texts);
         Walk = new Walking.WalkMode(this, texts);
-        Followed = new Following.FollowMode(this, texts);
         Transform = new KeyTransform(texts);
         Others = new OthersHere(this, texts);
         Drafts = new Drafts(this, prefabs);
@@ -172,12 +169,6 @@ public sealed partial class MapController : IMapContext
         get;
     }
 
-    /// <summary>A view goes along with something while the level runs.</summary>
-    public Following.FollowMode Followed
-    {
-        get;
-    }
-
     /// <summary>Working inside of one block.</summary>
     public EditMode Edit
     {
@@ -188,29 +179,6 @@ public sealed partial class MapController : IMapContext
     public InsideGroup Inside
     {
         get;
-    }
-
-    /// <summary>The piece of something living that was clicked inside of it or with Alt, while that object is selected.</summary>
-    public (StableId Thing, string Name)? Piece
-    {
-        get => field is { } piece && Session.Selection.Objects is [var only] && only == piece.Thing ? field : null;
-        set;
-    }
-
-    /// <summary>The same as a piece that has grown, with the living object it is a part of. Null when it is what is selected anyway.</summary>
-    public (StableId Thing, PieceName Name)? ChosenPiece
-    {
-        get
-        {
-            if (Piece is not { } piece || !Document.Registry.TryGetEntity(piece.Thing, out var entity))
-            {
-                return null;
-            }
-
-            var isChanged = Document.Registry.TryGet<ByHand>(entity, out var by);
-            var thing = isChanged && Document.GroupOf(entity) is { } whole ? Document.IdOf(whole) : piece.Thing;
-            return Document.Growths.Of(thing).PieceOf(piece.Name) is { } name && !(isChanged && name == by.Piece) ? (thing, name) : null;
-        }
     }
 
     /// <summary>What follows the mouse after G, R, S and the like.</summary>
@@ -475,8 +443,8 @@ public sealed partial class MapController : IMapContext
         {
             // Asked for several times per frame, also in the middle of a drag, so the scene is brought up to date first.
             Scene.Update(Document);
-            var now = (Scene.Changes, (LevelSelection?)Session.Selection);
-            if (!ReferenceEquals(now.Item2, _selectionBoundsOf.Item2) || now.Changes != _selectionBoundsOf.Item1)
+            var now = (Scene.Version, (LevelSelection?)Session.Selection);
+            if (!ReferenceEquals(now.Item2, _selectionBoundsOf.Item2) || now.Version != _selectionBoundsOf.Item1)
             {
                 _selectionBoundsOf = now;
                 _selectionBounds = Edit.IsOn ? Edit.Bounds : Scene.BoundsOf(Session.Selection.Objects);
@@ -529,12 +497,6 @@ public sealed partial class MapController : IMapContext
     {
         Scene.Update(Document);
         return ScenePicker.Surface(Scene, View, point, counts);
-    }
-
-    public MapHit? PickMover(Vector2 point)
-    {
-        Scene.Update(Document);
-        return ScenePicker.Mover(Scene, View, point);
     }
 
     public IReadOnlyList<StableId> PickInside(Vector2 from, Vector2 to, bool whole)
@@ -615,36 +577,10 @@ public sealed partial class MapController : IMapContext
         _materialProblem = problem;
     }
 
-    // Whoever deletes something that others grow on should hear about it at once, and not find it out later.
-    private void SayWhatIsGone()
-    {
-        if (ReferenceEquals(_goneOf.Document, Document) && _goneOf.Revision == Document.Revision)
-        {
-            return;
-        }
-
-        var texts = new List<string>();
-        foreach (var row in Document.Registry.View<GrownOnGone>())
-        {
-            if (Document.Growths.GoneText(row.Entity) is { } text)
-            {
-                texts.Add(text);
-            }
-        }
-
-        if (ReferenceEquals(_goneOf.Document, Document) && texts.Except(_goneOf.Texts).ToList() is { Count: > 0 } added)
-        {
-            Say(added.Count == 1 ? added[0] : $"{added[0]} {added.Count - 1} more like this.", true);
-        }
-
-        _goneOf = (Document, Document.Revision, texts);
-    }
-
     // Somebody else removed or broke a file, so nothing the person just did explains the placeholders.
     private void SayPrefabProblem()
     {
-        var problems = Document.PrefabProblems().Select(item => item.Problem)
-            .Concat(Document.Objects().Where(Document.Registry.Has<Grown>).Select(Document.Growths.LostText).OfType<string>()).Distinct().ToList();
+        var problems = Document.PrefabProblems().Select(item => item.Problem).Distinct().ToList();
         if (problems.Count > 0)
         {
             Say(problems.Count == 1 ? problems[0] : $"{problems[0]} {problems.Count - 1} more problems like this.", true);
@@ -701,11 +637,6 @@ public sealed partial class MapController : IMapContext
         return Looks?.IsFinished(view) == true;
     }
 
-    public bool HasClearMarks(string view)
-    {
-        return Looks?.HasClearMarks(view) == true;
-    }
-
     /// <summary>Whether somebody can work in the view that was used last. If not, the person is told, because they have just tried it.</summary>
     internal bool CanWork()
     {
@@ -724,22 +655,14 @@ public sealed partial class MapController : IMapContext
         return IsFinished(State.ActiveView) ? Looks!.OnlyShows(State.ActiveView) : null;
     }
 
-    /// <summary>Draws the marks of whoever has the input over one view. Over a finished picture there is only what an <see cref="IMapOverlay" /> has for it.</summary>
+    /// <summary>Draws the marks of whoever has the input over one view.</summary>
     public void Draw(IMapPainter painter)
     {
         if (Looks is { } looks && looks.IsFinished(painter.View.Id))
         {
-            ForOverlays(overlay =>
-            {
-                if (overlay.IsForFinished)
-                {
-                    overlay.Draw(this, painter);
-                }
-            });
             Section?.Draw(painter, true);
             _navigation.Draw(painter);
             Walk.Draw(painter);
-            Followed.Draw(painter);
             return;
         }
 
@@ -761,10 +684,8 @@ public sealed partial class MapController : IMapContext
             CatchMark.Draw(painter, caught, painter.View.Id == View.Id, Texts);
         }
 
-
         _navigation.Draw(painter);
         Walk.Draw(painter);
-        Followed.Draw(painter);
         Inside.Draw(painter); // Last, so that no arrow or handle covers it.
     }
 
@@ -824,7 +745,6 @@ public sealed partial class MapController : IMapContext
         {
             Edit.Check();
             Inside.Check();
-            SayWhatIsGone();
         }
 
         ChooseTool();
@@ -835,8 +755,6 @@ public sealed partial class MapController : IMapContext
             Transform.Cancel(this); // A command shows other views.
         }
 
-        // While something in the level has the keyboard, only Cmd and Ctrl leave it to the editor.
-        keyboard &= !Followed.Update(input, keyboard && !IsWaiting, _held != null, time) || input.IsCommandHeld();
         Walk.Hold(input, IsWaiting || !keyboard ? null : over, time);
         if (IsWaiting)
         {
@@ -898,26 +816,8 @@ public sealed partial class MapController : IMapContext
 
         // With Command, scrolling always zooms. While flying, the wheel sets the speed.
         var canTake = HasPointer && under == View.Id && keyboard && !input.IsCommandHeld() && !_navigation.IsBusy;
-        var scrolled = canTake && !Transform.IsRunning ? OverlayThatScrolls() : null;
-        var takesScroll = canTake && (Transform.IsRunning || scrolled != null || Ask(tool => tool.TakesScroll(this) ? "yes" : "") == "yes");
+        var takesScroll = canTake && (Transform.IsRunning || Ask(tool => tool.TakesScroll(this) ? "yes" : "") == "yes");
         Scroll = _scroll.Update(takesScroll, frame, fingers);
-        if (scrolled != null)
-        {
-            if (Scroll != 0)
-            {
-                var steps = Scroll;
-                ForOverlays(overlay =>
-                {
-                    if (overlay == scrolled)
-                    {
-                        overlay.Scroll(this, Pointer, steps);
-                    }
-                });
-            }
-
-            Scroll = 0; // Nothing of it is for the tool.
-        }
-
         if (_scroll.IsTaken)
         {
             fingers = fingers with { PanDelta = Vector2.Zero, GlideDelta = Vector2.Zero, IsTouchpadScroll = false, IsScrollInverted = false };
@@ -1015,7 +915,7 @@ public sealed partial class MapController : IMapContext
                 Section.Click(View, Pointer);
             }
         }
-        else if (isFree && IsForOverlay(isFinished, isClicked))
+        else if (isFree && !isFinished && IsForOverlay(isClicked))
         {
             frame.ConsumeMouse();
         }
@@ -1055,7 +955,6 @@ public sealed partial class MapController : IMapContext
         _activeTool?.Cancel(this);
         _activeTool = null;
         Walk.Close();
-        Keys.IsDriving = false;
         State.Panes.Clear();
     }
 
@@ -1202,20 +1101,13 @@ public sealed partial class MapController : IMapContext
         }
     }
 
-    private IMapOverlay? OverlayThatScrolls()
-    {
-        IMapOverlay? found = null;
-        ForOverlays(overlay => found ??= overlay.TakesScroll(this, Pointer) ? overlay : null);
-        return found;
-    }
-
-    // The first one that wants a click gets it. In a finished picture only those that have something for it are asked.
-    private bool IsForOverlay(bool isFinished, bool isClicked)
+    // The first one that wants a click gets it.
+    private bool IsForOverlay(bool isClicked)
     {
         var isTaken = false;
         ForOverlays(overlay =>
         {
-            if (isTaken || (isFinished && !overlay.IsForFinished) || !overlay.TakesClick(this, Pointer))
+            if (isTaken || !overlay.TakesClick(this, Pointer))
             {
                 return;
             }

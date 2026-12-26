@@ -7,62 +7,66 @@
 #nullable enable
 
 using System;
-using System.Threading;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Levels;
 
-/// <summary>The form of a <see cref="HeightSurface" />. Whoever draws it, stands on it or collides with it asks here, so all of them mean the same.</summary>
+/// <summary>The form of <see cref="Ground" /> where it lies. Whoever draws it, stands on it or measures it asks here, so all of them mean the same.</summary>
 /// <remarks>
-///     <para>
-///         It has a corner over the middle of every cell, exactly as high as the cell says, and one more row on each side at the edge of the grid. Corners are counted from 0 to <see cref="East" /> and
-///         <see cref="South" />. Between four of them are two triangles, cut from the north-west to the south-east.
-///     </para>
-///     <para>It reads the cells as they are at that moment, so it is not asked while they are changed.</para>
+///     It has a corner over the middle of every cell, exactly as high as the cell says, and one more row on each side at the edge. Corners are counted from
+///     0 to <see cref="East" /> and <see cref="South" />. Between four of them are two triangles, cut from the north-west to the south-east.
 /// </remarks>
-public sealed class HeightField
+public sealed class HeightField : ISurface
 {
-    private readonly float _bottom;
-    private readonly float[]? _numbers;
-    private readonly (long Version, float Least, float Most)[] _ranges;
-    private readonly Lock _gate = new(); // Several scripts can ask at once.
-    private Range? _range;
-
-    /// <param name="field">Of a flat grid.</param>
-    public HeightField(LevelField field)
+    /// <param name="heights">How high it is.</param>
+    /// <param name="place">Its middle, at height 0.</param>
+    public HeightField(GroundHeights heights, Vector3 place)
     {
-        ArgumentNullException.ThrowIfNull(field);
-        if (field.Info.Up != 1)
+        ArgumentNullException.ThrowIfNull(heights);
+        (Heights, Place) = (heights, place);
+        At = place - new Vector3(heights.East, 0, heights.South) * (heights.CellSize / 2);
+        var (least, most) = (float.MaxValue, float.MinValue);
+        foreach (var tile in heights.Tiles)
         {
-            throw new ArgumentException("Only a flat grid can be a surface.", nameof(field));
+            (least, most) = (Math.Min(least, tile.Least), Math.Max(most, tile.Most));
         }
 
-        (Field, _bottom, _numbers) = (field, field.Info.At.Y, field.Cells as float[]);
-        _ranges = new (long, float, float)[field.Tiles.Count];
-        Array.Fill(_ranges, (-1, 0, 0));
+        Bounds = new LevelBounds(new Vector3(XOf(0), At.Y + least, ZOf(0)), new Vector3(XOf(East), At.Y + most, ZOf(South)));
     }
 
-    public LevelField Field
+    public GroundHeights Heights
+    {
+        get;
+    }
+
+    /// <summary>Its middle, at height 0.</summary>
+    public Vector3 Place
+    {
+        get;
+    }
+
+    /// <summary>The corner in the north-west, at height 0.</summary>
+    public Vector3 At
+    {
+        get;
+    }
+
+    /// <summary>The box around it.</summary>
+    public LevelBounds Bounds
     {
         get;
     }
 
     /// <summary>The number of the last corner to the east. There is one more than this.</summary>
-    public int East => Field.Info.East + 1;
+    public int East => Heights.East + 1;
 
     /// <summary>The number of the last corner to the south.</summary>
-    public int South => Field.Info.South + 1;
+    public int South => Heights.South + 1;
 
-    /// <summary>The cell that a corner has its values from.</summary>
-    public int CellOf(int east, int south)
-    {
-        return Math.Clamp(east - 1, 0, Field.Info.East - 1) + Field.Info.East * Math.Clamp(south - 1, 0, Field.Info.South - 1);
-    }
-
+    /// <summary>In the level, not above its place.</summary>
     public float HeightOf(int east, int south)
     {
-        var cell = CellOf(east, south);
-        return _bottom + (_numbers != null ? _numbers[cell] : (float)Field[cell]);
+        return At.Y + Heights[Math.Clamp(east - 1, 0, Heights.East - 1), Math.Clamp(south - 1, 0, Heights.South - 1)];
     }
 
     public Vector3 CornerAt(int east, int south)
@@ -72,12 +76,12 @@ public sealed class HeightField
 
     public float XOf(int east)
     {
-        return Field.Info.At.X + Along(east, Field.Info.East) * Field.Info.CellSize;
+        return At.X + Along(east, Heights.East) * Heights.CellSize;
     }
 
     public float ZOf(int south)
     {
-        return Field.Info.At.Z + Along(south, Field.Info.South) * Field.Info.CellSize;
+        return At.Z + Along(south, Heights.South) * Heights.CellSize;
     }
 
     /// <summary>Where the surface looks at a corner, smooth over the ones around it.</summary>
@@ -86,53 +90,6 @@ public sealed class HeightField
         var (west, right) = (Math.Max(east - 1, 0), Math.Min(east + 1, East));
         var (north, below) = (Math.Max(south - 1, 0), Math.Min(south + 1, South));
         return Vector3.Normalize(new Vector3((HeightOf(west, south) - HeightOf(right, south)) / (XOf(right) - XOf(west)), 1, (HeightOf(east, north) - HeightOf(east, below)) / (ZOf(below) - ZOf(north))));
-    }
-
-    /// <summary>The box around it.</summary>
-    public LevelBounds Bounds
-    {
-        get
-        {
-            var range = Volatile.Read(ref _range);
-            if (range?.Version != Field.Version)
-            {
-                var (least, most) = (float.MaxValue, float.MinValue);
-                for (var tile = 0; tile < _ranges.Length; tile++)
-                {
-                    var (low, high) = RangeOf(tile);
-                    (least, most) = (Math.Min(least, low), Math.Max(most, high));
-                }
-
-                Volatile.Write(ref _range, range = new Range(Field.Version, least, most));
-            }
-
-            return new LevelBounds(new Vector3(XOf(0), range.Least, ZOf(0)), new Vector3(XOf(East), range.Most, ZOf(South)));
-        }
-    }
-
-    /// <summary>The lowest and the highest cell of a tile, in metres in the level. Calculated again only when something in the tile has changed.</summary>
-    public (float Least, float Most) RangeOf(int tile)
-    {
-        lock (_gate)
-        {
-            if (_ranges[tile].Version != Field.Tiles[tile])
-            {
-                var (least, most) = (float.MaxValue, float.MinValue);
-                var (east, south, width, depth) = Field.RangeOf(tile);
-                for (var z = south; z < south + depth; z++)
-                {
-                    for (var cell = east + Field.Info.East * z; cell < east + width + Field.Info.East * z; cell++)
-                    {
-                        var height = _numbers != null ? _numbers[cell] : (float)Field[cell];
-                        (least, most) = (Math.Min(least, height), Math.Max(most, height));
-                    }
-                }
-
-                _ranges[tile] = (Field.Tiles[tile], _bottom + least, _bottom + most);
-            }
-
-            return (_ranges[tile].Least, _ranges[tile].Most);
-        }
     }
 
     /// <summary>The lowest and the highest place of the surface above and below a box, or null when the box is beside it.</summary>
@@ -146,10 +103,10 @@ public sealed class HeightField
         }
 
         var (least, most) = (float.MaxValue, float.MinValue);
-        TryCorner(west, Field.Info.At.X, Field.Info.East, out var first, out _);
-        TryCorner(east, Field.Info.At.X, Field.Info.East, out var last, out _);
-        TryCorner(north, Field.Info.At.Z, Field.Info.South, out var top, out _);
-        TryCorner(south, Field.Info.At.Z, Field.Info.South, out var bottom, out _);
+        TryCorner(west, At.X, Heights.East, out var first, out _);
+        TryCorner(east, At.X, Heights.East, out var last, out _);
+        TryCorner(north, At.Z, Heights.South, out var top, out _);
+        TryCorner(south, At.Z, Heights.South, out var bottom, out _);
 
         // Every corner in the box, and where the lines between corners go out of it.
         for (var z = top; z <= bottom + 1; z++)
@@ -164,10 +121,10 @@ public sealed class HeightField
         return (least, most);
     }
 
-    /// <summary>The place of the surface straight above or below a point, and where it looks there. Null beside the grid.</summary>
+    /// <summary>The place of the surface straight above or below a point, and where it looks there. Null beside it.</summary>
     public SurfacePoint? Under(Vector3 point)
     {
-        if (!TryCorner(point.X, Field.Info.At.X, Field.Info.East, out var east, out var right) || !TryCorner(point.Z, Field.Info.At.Z, Field.Info.South, out var south, out var down))
+        if (!TryCorner(point.X, At.X, Heights.East, out var east, out var right) || !TryCorner(point.Z, At.Z, Heights.South, out var south, out var down))
         {
             return null;
         }
@@ -180,7 +137,7 @@ public sealed class HeightField
     }
 
     /// <summary>As <see cref="ISurface.Find" />: the nearest place, or the one straight ahead or behind that faces a direction.</summary>
-    public SurfacePoint? Find(Vector3 point, Vector3 along)
+    public SurfacePoint? Find(Vector3 point, Vector3 along = default)
     {
         if (along == Vector3.Zero)
         {
@@ -211,9 +168,9 @@ public sealed class HeightField
         var inside = new Vector3(Math.Clamp(point.X, XOf(0), XOf(East)), point.Y, Math.Clamp(point.Z, ZOf(0), ZOf(South)));
         var best = Under(inside)!.Value;
         var distance = (best.Position - point).Length();
-        TryCorner(inside.X, Field.Info.At.X, Field.Info.East, out var middle, out _);
-        TryCorner(inside.Z, Field.Info.At.Z, Field.Info.South, out var row, out _);
-        for (var ring = 0; ring <= Math.Max(East, South) && (ring - 1.5f) * Field.Info.CellSize < distance; ring++)
+        TryCorner(inside.X, At.X, Heights.East, out var middle, out _);
+        TryCorner(inside.Z, At.Z, Heights.South, out var row, out _);
+        for (var ring = 0; ring <= Math.Max(East, South) && (ring - 1.5f) * Heights.CellSize < distance; ring++)
         {
             for (var south = Math.Max(0, row - ring); south <= Math.Min(South - 1, row + ring); south++)
             {
@@ -306,8 +263,8 @@ public sealed class HeightField
         for (var guard = 0; guard <= 2 * (East + South) + 4 && at <= far; guard++)
         {
             var inside = at + 1e-7 * Math.Max(1, at);
-            TryCorner((float)Math.Clamp(from.X + inside * direction.X, box.Min.X, box.Max.X), Field.Info.At.X, Field.Info.East, out var east, out _);
-            TryCorner((float)Math.Clamp(from.Z + inside * direction.Z, box.Min.Z, box.Max.Z), Field.Info.At.Z, Field.Info.South, out var south, out _);
+            TryCorner((float)Math.Clamp(from.X + inside * direction.X, box.Min.X, box.Max.X), At.X, Heights.East, out var east, out _);
+            TryCorner((float)Math.Clamp(from.Z + inside * direction.Z, box.Min.Z, box.Max.Z), At.Z, Heights.South, out var south, out _);
             var next = Math.Min(Leaves(from.X, direction.X, XOf(east), XOf(east + 1)), Leaves(from.Z, direction.Z, ZOf(south), ZOf(south + 1)));
             var best = double.MaxValue;
             for (var half = 0; half < 2; half++)
@@ -370,7 +327,7 @@ public sealed class HeightField
     // The square between two rows of corners that a coordinate is in, and how far into it from 0 to 1.
     private bool TryCorner(float value, float start, int count, out int corner, out float part)
     {
-        var cells = ((double)value - start) / Field.Info.CellSize;
+        var cells = ((double)value - start) / Heights.CellSize;
         corner = Math.Clamp((int)Math.Floor(cells + 0.5), 0, count);
         var (from, to) = (Along(corner, count), Along(corner + 1, count));
         part = (float)Math.Clamp((cells - from) / (to - from), 0, 1);
@@ -394,6 +351,4 @@ public sealed class HeightField
     {
         return Math.Abs(along) < 1e-12 ? double.MaxValue : ((along > 0 ? most : least) - from) / along;
     }
-
-    private sealed record Range(long Version, float Least, float Most);
 }

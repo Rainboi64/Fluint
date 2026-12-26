@@ -55,7 +55,6 @@ public sealed class Duplicate : LevelOperation<DuplicateRequest>
 
         // An object that is inside a chosen group is copied with it.
         var inside = chosen.SelectMany(document.AllMembersOf).ToHashSet();
-        context.RefusePieces(chosen.Where(entity => !inside.Contains(entity)));
         var copies = Enumerable.Range(0, request.Count).Select(_ => new Dictionary<StableId, StableId>()).ToArray();
         foreach (var original in chosen.Where(entity => !inside.Contains(entity)))
         {
@@ -65,14 +64,14 @@ public sealed class Duplicate : LevelOperation<DuplicateRequest>
             }
         }
 
-        // Only now, because something can come before what it grows on.
+        // Only now, because something can come before what it measures.
         foreach (var ids in copies)
         {
             foreach (var copy in ids.Values)
             {
                 if (document.Registry.TryGetEntity(copy, out var entity))
                 {
-                    context.MapOn(entity, ids);
+                    context.MapDimension(entity, ids);
                 }
             }
         }

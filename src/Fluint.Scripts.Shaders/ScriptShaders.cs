@@ -6,7 +6,6 @@
 
 using System;
 using System.Collections.Generic;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Shaders;

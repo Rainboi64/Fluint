@@ -20,16 +20,8 @@
         <ProjectReference Include="..\..\src\Fluint.Graphics.API.Metal\Fluint.Graphics.API.Metal.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Graphics.API.VK\Fluint.Graphics.API.VK.csproj"/>
         <!-- Built but not referenced, and found by scanning a folder, as in the program. -->
-        <ProjectReference Include="..\..\src\Fluint.Growing\Fluint.Growing.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Scripts.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Machines.Engine\Fluint.Machines.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Machines.Runner\Fluint.Machines.Runner.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Machines.Air\Fluint.Machines.Air.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Machines.Bodies\Fluint.Machines.Bodies.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Machines.Commands\Fluint.Machines.Commands.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Machines.Editor\Fluint.Machines.Editor.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Machines.Operations\Fluint.Machines.Operations.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Chat\Fluint.Chat.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Jobs.Base\Fluint.Jobs.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
@@ -45,11 +37,6 @@
     </ItemGroup>
 
     <Target Name="CopyModules" AfterTargets="Build">
-        <!-- The library behind the loose things. -->
-        <ItemGroup>
-            <Library Include="..\..\src\Fluint.Machines.Bodies\bin\$(Configuration)\net11.0\Bepu*.dll"/>
-        </ItemGroup>
-        <Copy SourceFiles="@(Library)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
         <Copy SourceFiles="@(LevelModule)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
     </Target>
 

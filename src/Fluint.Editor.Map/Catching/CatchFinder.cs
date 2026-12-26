@@ -9,8 +9,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Editor.Map.Scene;
 

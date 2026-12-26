@@ -11,7 +11,6 @@ using System.Collections.Generic;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI.Panels;
 
@@ -182,9 +181,6 @@ public interface IMapContext
     /// </summary>
     bool IsFinished(string view);
 
-    /// <summary>Whether marks for what has no shape of its own, such as joints, should stand out in a view. See <see cref="Looks.ViewLookAttribute.HasClearMarks" />.</summary>
-    bool HasClearMarks(string view);
-
     /// <summary>The distance between two places the mouse can put something, in metres; 0 while snapping is off.</summary>
     float GridStep
     {
@@ -255,12 +251,6 @@ public interface IMapContext
     /// <param name="counts">Which objects count. One looks through all others.</param>
     MapHit PickSurface(Vector2 point, Func<StableId, bool>? counts = null);
 
-    /// <summary>
-    ///     What a hand can take under a point of <see cref="View" /> while the level runs, or null: <see cref="MapHit.Mover" /> says what it is. Also what only a script has
-    ///     made. In 3D it has to be what one sees there; in a flat view it is the nearest one that moves.
-    /// </summary>
-    MapHit? PickMover(Vector2 point);
-
     /// <summary>The visible objects in a rectangle of <see cref="View" />.</summary>
     /// <param name="from">One corner.</param>
     /// <param name="to">The opposite corner.</param>
@@ -327,20 +317,6 @@ public interface IMapContext
 /// <param name="OnLine">Whether one of its lines is there, and not only the area between them.</param>
 public readonly record struct MapHit(StableId Id, Vector3 Point, bool OnLine)
 {
-    /// <summary>For something that has grown: the name of the <see cref="Levels.Piece" /> there. Null for everything else.</summary>
-    public string? Piece
-    {
-        get;
-        init;
-    }
-
-    /// <summary>What it moves with, when a hand can move it. Only known from <see cref="IMapContext.PickMover" />.</summary>
-    public MotionId? Mover
-    {
-        get;
-        init;
-    }
-
     /// <summary>Away from the surface there, with length 1. Only known in 3D and from <see cref="IMapContext.PickSurface" />.</summary>
     public Vector3 Direction
     {

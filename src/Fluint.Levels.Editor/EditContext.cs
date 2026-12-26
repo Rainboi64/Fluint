@@ -14,7 +14,6 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Measuring;
 using Fluint.Layer.Mathematics;
 
@@ -127,11 +126,6 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
             AddMembers(entity, members);
         }
 
-        // A changed piece without a place of its own goes where its living object goes, or the changed piece that it is on.
-        var all = members.ToHashSet();
-        var carried = all.Where(Registry.Has<ByHand>).SelectMany(Document.Growths.ChangesOn).ToHashSet();
-        members.RemoveAll(entity => Registry.Has<ByHand>(entity) && !Registry.Has<Pose>(entity) && Document.GroupOf(entity) is { } thing
-                                      && (all.Contains(thing) || carried.Contains(entity)));
         return members.Count > 0
             ? members.Distinct().ToList()
             : throw new LevelEditException("empty_group", $"There is nothing in {string.Join(", ", references)}.");
@@ -141,7 +135,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
     {
         var members = FindMembers(references);
         var solids = members.Where(entity => Document.KindOf(entity) == LevelObjectKind.Solid).ToList();
-        if (members.Where(IsWhole).ToList() is { Count: > 0 } copies)
+        if (members.Where(Registry.Has<PrefabLink>).ToList() is { Count: > 0 } copies)
         {
             // One that was named is meant. One that happens to be in a group is not a reason to refuse the rest.
             var named = FindAll(references);
@@ -150,7 +144,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
                 throw LevelPrefabs.RefuseInside(Document, copies.Find(named.Contains) is { IsNull: false } first ? first : copies[0]);
             }
 
-            Warn($"{string.Join(", ", copies.Take(5).Select(Document.NameOf))}{(copies.Count > 5 ? $" and {copies.Count - 5} more" : "")} stayed as they are, because they are copies of prefabs or have grown.");
+            Warn($"{string.Join(", ", copies.Take(5).Select(Document.NameOf))}{(copies.Count > 5 ? $" and {copies.Count - 5} more" : "")} stayed as they are, because they are copies of prefabs.");
         }
 
         return solids.Count > 0
@@ -161,7 +155,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
 
     public IReadOnlyList<int> FindFaces(Entity solid, FaceSelector faces)
     {
-        if (IsWhole(solid))
+        if (Registry.Has<PrefabLink>(solid))
         {
             throw LevelPrefabs.RefuseInside(Document, solid);
         }
@@ -269,7 +263,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
         }
 
         SetName(entity, CheckedName(name));
-        if (!Registry.Has<GroupMarker>(entity) && !Registry.Has<Grown>(entity))
+        if (!Registry.Has<GroupMarker>(entity))
         {
             return;
         }
@@ -340,7 +334,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
     public void Delete(Entity entity)
     {
         LeaveDimensions([entity, .. Document.AllMembersOf(entity)]);
-        if (Registry.Has<GroupMarker>(entity) || Registry.Has<Grown>(entity) || HasJoints())
+        if (Registry.Has<GroupMarker>(entity))
         {
             foreach (var member in Document.AllMembersOf(entity))
             {
@@ -463,38 +457,10 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
                 }
 
                 break;
-            case LevelObjectKind.Living:
-                members.Add(entity);
-                members.AddRange(Document.MembersOf(entity));
-                break;
             default:
                 members.Add(entity);
-                members.AddRange(JointsIn(entity));
                 break;
         }
-    }
-
-    // A joint goes where its part goes.
-    private IEnumerable<Entity> JointsIn(Entity entity)
-    {
-        return HasJoints() ? Document.MembersOf(entity).Where(Registry.Has<Joint>) : [];
-    }
-
-    // Looking for members means looking at every object, which most levels need not pay for.
-    private bool HasJoints()
-    {
-        foreach (var _ in Registry.View<Joint>())
-        {
-            return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>Whether its parts are no objects of the level, because it is a copy of a prefab or alive.</summary>
-    private bool IsWhole(Entity entity)
-    {
-        return Registry.Has<PrefabLink>(entity) || Registry.Has<Grown>(entity) || Registry.Has<ByHand>(entity);
     }
 
     /// <summary>The copy that "door-1/leaf" is about. Null when there is none, so the name is only wrong.</summary>
@@ -502,7 +468,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
     {
         for (var slash = reference.LastIndexOf('/'); slash > 0; slash = reference.LastIndexOf('/', slash - 1))
         {
-            if (Document.FindByName(reference[..slash]).FirstOrDefault(entity => IsWhole(entity) || Registry.Has<Repeat>(entity)) is { IsNull: false } copy)
+            if (Document.FindByName(reference[..slash]).FirstOrDefault(entity => Registry.Has<PrefabLink>(entity) || Registry.Has<Repeat>(entity)) is { IsNull: false } copy)
             {
                 return copy;
             }

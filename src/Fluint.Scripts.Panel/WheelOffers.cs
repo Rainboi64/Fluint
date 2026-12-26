@@ -50,15 +50,12 @@ internal sealed class WheelOffers(Board board, Hand hand, Offers offers, ILocali
     {
         var none = drawing.Script.Variables.IsEmpty ? texts.Text("wheel.no_variables", "The script has no variables yet.") : null;
         yield return Box("if", WheelPlace.Up, texts.Text("wheel.if", "If"));
-        yield return Box("for-each", WheelPlace.UpRight, texts.Text("wheel.for_each", "For each"));
+        yield return Box("repeat", WheelPlace.UpRight, texts.Text("wheel.repeat", "Repeat"));
         yield return List("set", WheelPlace.Right, texts.Text("wheel.set", "Set"), choice => choice.Kind.StartsWith(ScriptKinds.Set, StringComparison.Ordinal), none);
         yield return List("get", WheelPlace.DownRight, texts.Text("wheel.get", "Get"), choice => choice.Kind.StartsWith(ScriptKinds.Get, StringComparison.Ordinal), none);
         var maths = ScriptWords.Fetch(texts, "group.maths", "Work something out");
         yield return List("maths", WheelPlace.Down, texts.Text("wheel.maths", "Maths"), choice => choice.Group == maths);
         yield return List("call", WheelPlace.DownLeft, texts.Text("wheel.call", "Call"), choice => choice.Kind.StartsWith(ScriptKinds.Call, StringComparison.Ordinal) || ScriptFiles.IsFunctionElsewhere(choice.Kind, out _, out _));
-        var events = ScriptWords.Fetch(texts, "group.events", "When it happens");
-        yield return List("event", WheelPlace.Left, texts.Text("wheel.event", "Event"), choice => choice.Group == events,
-            board.Function.Length > 0 ? texts.Text("wheel.no_events", "Nothing begins in a function. It is called.") : null);
         yield return List("search", WheelPlace.UpLeft, texts.Text("wheel.search", "Search"), null);
 
         WheelSlice Box(string kind, WheelPlace place, string title)

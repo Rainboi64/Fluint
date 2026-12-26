@@ -17,11 +17,10 @@ namespace Fluint.Layer.Scripts;
 /// <summary>The words that a person reads for what files call boxes, pins and types. The same in the drawing, in lists and in the Details.</summary>
 public static class ScriptWords
 {
-    /// <summary>What a box is, in words: <c>is-a-cell</c> is "Is a cell", and <c>set:Fire</c> is "Set Fire".</summary>
+    /// <summary>What a box is, in words: <c>round-down</c> is "Round down", and <c>set:Fire</c> is "Set Fire".</summary>
     /// <param name="texts">The translations.</param>
     /// <param name="kind">See <see cref="ScriptKinds" />.</param>
-    /// <param name="english">See <see cref="ScriptBoxInfo.Title" />.</param>
-    public static string TitleOf(ILocalizationManager? texts, string kind, string? english = null)
+    public static string TitleOf(ILocalizationManager? texts, string kind)
     {
         ArgumentNullException.ThrowIfNull(kind);
         if (ScriptKinds.VariableOf(kind) is { } variable)
@@ -34,7 +33,7 @@ public static class ScriptWords
             : ScriptFiles.IsFunctionElsewhere(kind, out _, out var function) ? function
             : kind == ScriptKinds.Return ? Fetch(texts, "title.return", "Give back")
             : kind == ScriptKinds.Function ? Fetch(texts, "title.function", "Function")
-            : Fetch(texts, $"box.{kind}", english ?? ValueInfo.InWords(kind.Replace('-', ' ')));
+            : Fetch(texts, $"box.{kind}", ValueInfo.InWords(kind.Replace('-', ' ')));
     }
 
     /// <summary>What is written beside a pin.</summary>
