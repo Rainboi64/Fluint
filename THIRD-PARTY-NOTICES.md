@@ -17,6 +17,13 @@ without a licence file of their own, so they are named here.
 Licensed under the Apache License, Version 2.0:
 <https://www.apache.org/licenses/LICENSE-2.0>.
 
+## Images of the Sponza courtyard (sample)
+
+**Files:** `samples/start/sponza/textures/`.
+
+**Source:** <https://polyhaven.com>, under CC0 1.0, which asks for no notice.
+`samples/start/sponza/CREDITS.md` names the page and the authors of each image.
+
 ## SharpDX.Mathematics and SlimMath
 
 **Files:** everything in `src/Fluint.Layer/Mathematics/` except `Timeline.cs`,

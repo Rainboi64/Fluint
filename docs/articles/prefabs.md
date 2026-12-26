@@ -37,6 +37,20 @@ A click with the right button opens the menu in every view and in Objects; a dra
 
 With commands, the same is `level-new --prefab`, `level-save house.prefab --copy`, `level-open door.prefab`, and the operations below.
 
+## A whole building
+
+![The Sponza courtyard](images/sponza/courtyard.jpg)
+
+`samples/start/sponza` is a project with one level, a courtyard with two floors of arches. Open it with `--project samples/start/sponza` and `level-open sponza`. It is made of 16 prefabs:
+a column, an arch, a vault, a curtain and so on. Only one long side and one short side were built, and [repeats](repeat.md) mirror them. So a change of `column.prefab` changes every column:
+
+![The column before and after a change, and the gallery with it](images/sponza/column.jpg)
+
+Everything in it can be edited. The stone of the columns is calculated by a [script](scripts.md), and the light comes from the sun and four lanterns.
+
+It is our own model after the courtyard of the Sponza Palace in Dubrovnik, and not the well-known one of Crytek or Intel. The images are from [Poly Haven](https://polyhaven.com), under CC0.
+`CREDITS.md` in its folder names each of them.
+
 ## The files
 
 A copy is one line in the level, whatever the prefab contains:
