@@ -217,6 +217,7 @@ Rules:
   stay cheap by themselves.
 - **Ask only about lines that may be seen.** A pass whose shader looks by itself whether a line is hidden takes `Test = LookDepth.Near`. Then the
   graphics card leaves out what is well behind something. `LookDepth.Any` is for looks that show hidden lines.
+- **Do with one pass over the faces when `frame.IsCrowded`.** Then the level has more than 20,000 things. The colours of the faces have steps there, but lines are over nearly all of them.
 - **Give lines a `Fading`** when all edges are drawn. Lines that are short on the screen are then not even sent to the graphics card.
 - **Only read `frame.Time` if something moves.** A view whose picture stays the same is not drawn again, and one that asked for the time
   always is.
@@ -252,10 +253,9 @@ A line on a screen is easily a stair, or it flickers when the camera turns. Thes
 - **Where lines meet or lie on each other the strongest counts**, and they are not added. A corner has no knot, and the edge between two blocks that touch is one line. For this,
   the lines of the editor (selection, handles in the level, outlines) are drawn into a picture of their own, which is then laid over the view.
 - **Whether a line is hidden changes softly.** It is asked at the place of the line and on both of its sides, and each time between two pixels.
-- **An outline is stronger than an inner edge**, and one goes over into the other. Something narrow, such as the bar of a railing, has two outlines beside each other. Those are weaker, so the
-  bar is not one thick stroke.
-- **The grid on the ground is one square.** Each of its pixels calculates how far the next lines are. Where they would come closer together than about four pixels they fade, so there is no pattern at the
-  horizon. After Ben Golus, *The Best Darn Grid Shader (Yet)* (2023).
+- **An outline is stronger than an inner edge**, and one goes over into the other. Something narrow, such as the bar of a railing, has two outlines beside each other. In Lines those are weaker
+  and in Sketch finer, so the bar is not one thick stroke. Whether something is narrow is asked a little before and after the place, so a rail stays even where a bar meets it.
+- **The grid on the ground is one square.** Each of its pixels calculates how far the next lines are. Where they come close together they go over into an even tone, and at the horizon that fades too. So there is no pattern. After Ben Golus, *The Best Darn Grid Shader (Yet)* (2023).
 - **Faces have four samples in every pixel** in every look. The graphics card averages them. Metal, Vulkan, OpenGL and the page in the browser all can.
 - **What is drawn over the views** (handles, measures, joint marks, the wheel) has a soft border of one pixel, not one point, so it is as sharp as the text on a sharp screen. Circles have as many sides as
   their size needs.
@@ -263,6 +263,9 @@ A line on a screen is easily a stair, or it flickers when the camera turns. Thes
 A large level has more edges than the screen has pixels. Lines does three things about it: edges shorter than a few points are left out;
 of a tree or a copy that is far away the inside fades, and it gets a line around it instead; and where lines are still close together,
 each of them is weaker.
+
+The edges of leaves are only a few points long on the screen. For them the depth buffer decides what is hidden, and they are not asked whether they are outlines. Above 20,000 things all other
+lines ask at three places instead of up to ten. That is most of what a forest costs.
 
 ![Lines in a forest of a hundred thousand pieces, from above](images/looks/lines-forest.png)
 

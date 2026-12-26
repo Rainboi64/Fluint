@@ -86,7 +86,7 @@ internal sealed class BodyCompiler
         var index = Expression.Variable(typeof(int), "index");
         var region = new Region(Expression.Variable(typeof(ulong), "chance"), []);
         FindGiven(one);
-        var work = Begin(region);
+        var work = Begin(region, one.Way);
         var needsFrame = _compiler.Tells || _body.Boxes.Any(box => box.Kind is CheckedKind.Method or CheckedKind.Call or CheckedKind.Set or CheckedKind.Increase || IsLoop(box));
         var (head, next, end) = (Expression.Label("head"), region.End, Expression.Label("end"));
         var ids = one.Each == ScriptEach.Block ? Hold("ids", Expression.Field(_frame, nameof(ScriptFrame.Ids))) : null;
@@ -102,7 +102,7 @@ internal sealed class BodyCompiler
                 _ => index
             })
         };
-        if (needsFrame || one.Gives != null)
+        if (needsFrame || one.Gives != null || one.Way != null)
         {
             run.Add(Expression.Assign(Expression.Field(_frame, nameof(ScriptFrame.Box)), label));
             run.Add(Call(_frame, nameof(ScriptFrame.Begin), _own));
@@ -247,26 +247,41 @@ internal sealed class BodyCompiler
     // ---------------------------------------------------------------------------------------------------------
 
     /// <summary>Everything that comes after the beginning of an event or a function.</summary>
-    private Expression Begin(Region region)
+    /// <param name="region">Where it is.</param>
+    /// <param name="way">For one that can go several ways: what says which one.</param>
+    private Expression Begin(Region region, MethodInfo? way = null)
     {
         var (entry, given) = (_body.Boxes[0], _given.Where(pair => pair.Key.Box == 0).OrderBy(pair => pair.Key.Output));
-        var work = From(entry.Then[0].Box, region);
+        var work = way == null ? From(entry.Then[0].Box, region) : From([.. entry.Then.Select(step => step.Box)], region, to => Expression.Block(typeof(void),
+        [
+            .. entry.Then.Select((step, index) => Expression.IfThen(Expression.Equal(Expression.Call(way, _frame), Expression.Constant(index)), Expression.Block(typeof(void), Went(entry, step), to(step.Box)))),
+            Expression.Goto(region.End)
+        ]));
         return !_compiler.Tells ? work
-            : Expression.Block(typeof(void), [.. given.Select(pair => Gave(entry, pair.Key.Output, pair.Value)), Went(entry, entry.Then[0]), work]);
+            : Expression.Block(typeof(void), [.. given.Select(pair => Gave(entry, pair.Key.Output, pair.Value)), way == null ? Went(entry, entry.Then[0]) : Expression.Empty(), work]);
     }
 
     /// <summary>Everything from this box on. It ends by jumping to the end of the region.</summary>
     private Expression From(int start, Region region)
     {
         RuntimeHelpers.EnsureSufficientExecutionStack();
-        if (start < 0)
-        {
-            return Expression.Goto(region.End);
-        }
+        return start < 0 ? Expression.Goto(region.End) : From([start], region, null);
+    }
 
-        var order = OrderFrom(start);
+    /// <summary>The same for several beginnings. What several of them lead to is there once.</summary>
+    /// <param name="starts">Where it can begin. -1 for the end of the region.</param>
+    /// <param name="region">Where it is.</param>
+    /// <param name="choose">Makes what comes first, which goes to one of them. Null to begin with the only one.</param>
+    private Expression From(IReadOnlyList<int> starts, Region region, Func<Func<int, Expression>, Expression>? choose)
+    {
+        var order = OrderFrom(starts);
         var labels = order.ToDictionary(box => box, box => Expression.Label(_body.Boxes[box].Name));
         var code = new List<Expression>();
+        if (choose != null)
+        {
+            code.Add(choose(box => Expression.Goto(box < 0 ? region.End : labels[box])));
+        }
+
         foreach (var index in order)
         {
             var box = _body.Boxes[index];
@@ -279,10 +294,24 @@ internal sealed class BodyCompiler
     }
 
     /// <summary>The boxes that come after this one, without what is inside of loops, so that every box comes before those it leads to.</summary>
-    private List<int> OrderFrom(int start)
+    private List<int> OrderFrom(IReadOnlyList<int> starts)
     {
         var order = new List<int>();
-        var seen = new HashSet<int> { start };
+        var seen = new HashSet<int>();
+        foreach (var start in starts)
+        {
+            if (start >= 0 && seen.Add(start))
+            {
+                Follow(start, seen, order);
+            }
+        }
+
+        order.Reverse();
+        return order;
+    }
+
+    private void Follow(int start, HashSet<int> seen, List<int> order)
+    {
         var way = new Stack<(int Box, int Next)>([(start, 0)]);
         while (way.TryPop(out var at))
         {
@@ -300,9 +329,6 @@ internal sealed class BodyCompiler
                 way.Push((next, 0));
             }
         }
-
-        order.Reverse();
-        return order;
     }
 
     private static bool IsLoop(CheckedBox box)

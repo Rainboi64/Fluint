@@ -19,11 +19,5 @@
 {"op": "create_box", "name": "jaw-right", "material": "light", "min": [5.6, 0.95, 0.15], "max": [5.7, 1.5, 0.65]},
 {"op": "create_joint", "kind": "slider", "name": "grip-left", "part": "jaw-left", "on": "head", "at": [4.35, 1.5, 0.4], "axis": [1, 0, 0], "speed": 0.5, "strongest": 6000, "to": 0.3},
 {"op": "create_joint", "kind": "slider", "name": "grip-right", "part": "jaw-right", "on": "head", "at": [5.65, 1.5, 0.4], "axis": [-1, 0, 0], "speed": 0.5, "strongest": 6000, "to": 0.3},
-{"op": "set_key", "joints": ["turn"], "key": "A", "speed": 3},
-{"op": "set_key", "joints": ["turn"], "key": "D", "speed": -3},
-{"op": "set_key", "joints": ["out"], "key": "W", "speed": 1},
-{"op": "set_key", "joints": ["out"], "key": "S", "speed": -1},
-{"op": "set_key", "joints": ["hoist"], "key": "Up", "speed": 1},
-{"op": "set_key", "joints": ["hoist"], "key": "Down", "speed": -1},
-{"op": "set_key", "joints": ["grip-left", "grip-right"], "key": "Space", "place": 0}
+{"op": "add_script", "objects": ["boom"], "script": "crane"}
 ]

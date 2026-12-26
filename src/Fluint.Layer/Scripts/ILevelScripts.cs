@@ -7,7 +7,9 @@
 #nullable enable
 
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using Fluint.Layer.Ecs;
+using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Playing;
@@ -55,6 +57,16 @@ public interface ILevelScripts : IModule, IMover
     /// <summary>Whether any script is on an object of the level, or on one in a copy of a prefab. Cheap enough to ask for every picture.</summary>
     bool HasAny(LevelDocument document);
 
+    /// <summary>All scripts of the level that listen to the keyboard, on its objects and in its copies, in their order. Found out without running them.</summary>
+    IReadOnlyList<KeyListener> ListenersIn(LevelDocument document);
+
+    /// <summary>
+    ///     The keys that do something when a thing is taken over: those of the scripts on it, on its machine, and on the groups around it. A script says them itself, in its
+    ///     boxes or as a setting. While the level plays, what scripts have made can be asked for too.
+    /// </summary>
+    /// <returns>Null when no script there listens to the keyboard.</returns>
+    IReadOnlyList<Key>? KeysOf(LevelDocument document, MotionId what);
+
     /// <summary>What scripts have made while the level plays, and which of its objects they have moved, removed or changed. Nothing when it is stopped.</summary>
     IReadOnlyList<StageChange> ChangesIn(LevelDocument document);
 
@@ -95,6 +107,13 @@ public interface ILevelScripts : IModule, IMover
 /// <param name="Value">What it is now, as JSON. Null for the default.</param>
 /// <param name="IsOwn">Whether it was set here, and not in the prefab or in the script.</param>
 public sealed record ActorSetting(string Object, int Number, string Script, ScriptVariable Variable, string? Value, bool IsOwn);
+
+/// <summary>A script on an object that listens to the keyboard. Who takes the object over, or anything of its machine, drives it.</summary>
+/// <param name="Object">The object of the level that it is on, or the copy that this is in.</param>
+/// <param name="Name">The name of that.</param>
+/// <param name="Script">The file.</param>
+/// <param name="Keys">Which keys, with the settings that it has there.</param>
+public sealed record KeyListener(StableId Object, string Name, string Script, ImmutableArray<Key> Keys);
 
 /// <summary>A value that belongs to a level, and who has to do with it.</summary>
 /// <param name="Value">What it is.</param>

@@ -1034,6 +1034,16 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             list.AddCircleFilled(new Vector2(to.X - 11, from.Y + 11), 3.5f, Color(mark.Color));
         }
 
+        if (look?.Note is { Length: > 0 } note)
+        {
+            // On the lower edge of the picture, with something behind it so that it can be read on any.
+            var font = ImGui.GetFontSize() * RowText;
+            var bottom = at + new Vector2(6, size.X * TilePicture);
+            var text = Shorten(note, (size.X - 24) / RowText);
+            list.AddRectFilled(bottom - new Vector2(0, font + 6), bottom + new Vector2(ImGui.CalcTextSize(text).X * RowText + 12, 0), Color(ThemeColor.Raised, 0.85f * opacity), theme[ThemeSize.FrameRounding].X);
+            list.AddText(ImGui.GetFont(), font, new Vector2(bottom.X + 6, MathF.Round(bottom.Y - font - 3)), Color(ThemeColor.Muted, opacity), text);
+        }
+
         var small = ImGui.GetFontSize() * RowText;
         var name = Shorten(label, (size.X - 10) / RowText);
         var width = ImGui.CalcTextSize(name).X * RowText;
@@ -1223,13 +1233,14 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             ImGui.SetKeyboardFocusHere();
         }
 
+        const int NotFound = 5;
         var typed = memory.Search;
         ImGui.SetNextItemWidth(-1);
         var isEntered = ImGui.InputTextWithHint("##search", search, ref typed, LongestText, ImGuiInputTextFlags.EnterReturnsTrue);
         memory.Search = typed;
         var words = typed.Trim();
         IReadOnlyList<PanelMenuItem> found = words.Length == 0 ? items
-            : [.. items.Select(item => (item, rank: RankOf(item, words))).Where(pair => pair.rank < 3).OrderBy(pair => pair.rank).Select(pair => pair.item)];
+            : [.. items.Select(item => (item, rank: RankOf(item, words))).Where(pair => pair.rank < NotFound).OrderBy(pair => pair.rank).Select(pair => pair.item)];
         chosen = isEntered ? found.FirstOrDefault(item => item.IsEnabled)?.Id : null;
         if (isEntered)
         {
@@ -1240,9 +1251,13 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
         static int RankOf(PanelMenuItem item, string words)
         {
-            return item.Label.StartsWith(words, StringComparison.CurrentCultureIgnoreCase) ? 0
-                : item.Label.Contains(words, StringComparison.CurrentCultureIgnoreCase) ? 1
-                : item.Hint?.Contains(words, StringComparison.CurrentCultureIgnoreCase) == true ? 2 : 3;
+            var others = item.Words.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            // Somebody who types the whole of another word for it means it: "press", or "W" for a key.
+            return item.Label.Equals(words, StringComparison.CurrentCultureIgnoreCase) || others.Any(word => word.Equals(words, StringComparison.CurrentCultureIgnoreCase)) ? 0
+                : item.Label.StartsWith(words, StringComparison.CurrentCultureIgnoreCase) ? 1
+                : item.Label.Contains(words, StringComparison.CurrentCultureIgnoreCase) ? 2
+                : others.Any(word => word.StartsWith(words, StringComparison.CurrentCultureIgnoreCase)) ? 3
+                : item.Hint?.Contains(words, StringComparison.CurrentCultureIgnoreCase) == true ? 4 : NotFound;
         }
     }
 

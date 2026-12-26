@@ -57,30 +57,6 @@ public sealed class MachineDetailsTests : IDisposable
     }
 
     [Fact]
-    public void KeysAreGivenChangedAndTakenAwayInDetails()
-    {
-        var joint = Document.FindByName("shoulder").Single();
-        Press("keys.");
-        Assert.Equal(["W 5", "S -5"], Keys());
-        Set("key.value.0.", "12");
-        Set("key.1.", "Down");
-        Assert.Equal(["Down -5", "W 12"], Keys().Order(StringComparer.Ordinal));
-        Press("key.add.");
-        Assert.Equal(3, Keys().Count);
-        for (var i = 0; i < 3; i++)
-        {
-            Press("key.remove.0.");
-        }
-
-        Assert.False(Document.Registry.Has<JointKeys>(joint));
-
-        List<string> Keys()
-        {
-            return [.. Document.Registry.Get<JointKeys>(joint).Items.Select(key => $"{Layer.Input.KeyNames.Of(key.Key)} {key.Value}")];
-        }
-    }
-
-    [Fact]
     public void WhileItRuns_ItSaysWhatTheMotorGives()
     {
         Set("strongest.", "100000");
@@ -116,6 +92,14 @@ public sealed class MachineDetailsTests : IDisposable
         Set("air.gust", "3");
         Set("air.every", "9");
         Assert.Equal((0.5f, 3f, 9f), (Document.Air!.Value.Density, Document.Air.Value.Gust, Document.Air.Value.Every));
+        // What is shown of it belongs to the person and not to the level.
+        var before = Document.Revision;
+        Set("air.arrows", "true");
+        Set("air.smoke", "true");
+        Assert.Equal(AirMarks.Arrows | AirMarks.Smoke, _lab.Map.State.Air);
+        Set("air.arrows", "false");
+        Set("air.colours", "true");
+        Assert.Equal((AirMarks.Colours | AirMarks.Smoke, before), (_lab.Map.State.Air, Document.Revision));
         Set("air", "false");
         Assert.Null(Document.Air);
         Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));

@@ -16,6 +16,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Levels.Export;
 
@@ -29,10 +30,16 @@ namespace Fluint.Levels.Export;
 /// <param name="prefabs">Makes sure that everything is grown.</param>
 /// <param name="scripts">Calculates the materials that are scripts. Null when no loaded module does.</param>
 /// <param name="renderer">Writes pictures of those.</param>
+/// <param name="grower">Lets living objects grow. Null when no loaded module does.</param>
 public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries queries, IMaterialPalette palette, ModulePacket packet, IMaterials? library = null,
-    IMaterialImages? images = null, IPrefabs? prefabs = null, IMaterialScripts? scripts = null, ILevelViewRenderer? renderer = null)
+    IMaterialImages? images = null, IPrefabs? prefabs = null, IMaterialScripts? scripts = null, ILevelViewRenderer? renderer = null, IGrower? grower = null)
     : ILevelExport
 {
+    // Pictures of how rough and metallic something is have no kind of their own, because no material brings one.
+    private const MaterialImageKind Reflections = (MaterialImageKind)(-1);
+
+    private const int HashedAtOnce = 65536;
+
     public IReadOnlyList<LevelExportFormat> GetFormats()
     {
         return packet.GetInstances<ILevelExporter>().Select(exporter => exporter.Format)
@@ -40,6 +47,17 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
     }
 
     public LevelExportResult Export(LevelDocument document, string format, LevelExportOptions? options = null)
+    {
+        return Begin(document, format, options, false).ToEnd();
+    }
+
+    public Steps<LevelExportResult> Begin(LevelDocument document, string format, LevelExportOptions? options = null)
+    {
+        return Begin(document, format, options, true);
+    }
+
+    // In one go every row of a picture is done at the same time, as many as there are threads.
+    private Steps<LevelExportResult> Begin(LevelDocument document, string format, LevelExportOptions? options, bool inPieces)
     {
         ArgumentNullException.ThrowIfNull(document);
         options ??= new LevelExportOptions();
@@ -54,7 +72,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             .Where(exporter => string.Equals(exporter.Format.Name, format, StringComparison.OrdinalIgnoreCase)).ToList();
         return matches.Count switch
         {
-            1 => Finish(BuildScene(document, options)),
+            1 => new Steps<LevelExportResult>(Pieces()),
             0 => throw new LevelEditException("unknown_format", $"There is no exporter for \"{format}\".",
                 $"There are: {string.Join(", ", GetFormats().Select(known => known.Name))}."),
             _ => throw new LevelEditException("ambiguous_format",
@@ -62,22 +80,48 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
                 "Deactivate all but one of them in the module manifest.")
         };
 
-        LevelExportResult Finish(ExportScene scene)
+        IEnumerable<LevelExportResult?> Pieces()
         {
+            var building = Build(document, options, inPieces);
+            while (building.Next())
+            {
+                yield return null;
+            }
+
+            var scene = building.Result;
+            yield return null;
             var result = matches[0].Export(scene, options);
             var problems = document.PrefabProblems().Where(item => options.IncludeHidden || !document.IsHidden(item.Copy))
                 .GroupBy(item => item.Problem).Select(group => $"{group.Count()} {(group.Count() == 1 ? "copy is" : "copies are")} not complete in the file. {group.Key}").ToList();
             problems.AddRange(scene.Materials.SelectMany(name => new[] { scene.Images.ContainsKey(name) ? null : images?.Load(name)?.Problem, scene.Normals.ContainsKey(name) ? null : images?.Load(name, MaterialImageKind.Normal)?.Problem }).OfType<string>().Distinct());
             problems.AddRange(scene.Notes);
-            return problems.Count > 0 ? result with { Warnings = [.. problems, .. result.Warnings] } : result;
+            yield return problems.Count > 0 ? result with { Warnings = [.. problems, .. result.Warnings] } : result;
         }
     }
 
     public ExportScene BuildScene(LevelDocument document, LevelExportOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(document);
+        return Build(document, options, false).ToEnd();
+    }
+
+    private Steps<ExportScene> Build(LevelDocument document, LevelExportOptions? options, bool inPieces)
+    {
         document.Sharing?.RequireSave();
-        prefabs?.Update(document, TimeSpan.MaxValue); // Half a tree in a file is worse than waiting for it.
+        return new Steps<ExportScene>(ScenePieces(document, options, inPieces));
+    }
+
+    private IEnumerable<ExportScene?> ScenePieces(LevelDocument document, LevelExportOptions? options, bool inPieces)
+    {
+        // Half a tree in a file is worse than waiting for it.
+        prefabs?.Update(document, inPieces ? default : TimeSpan.MaxValue);
+        while (inPieces && grower != null && document.Growths.HasAny && !grower.Wait(document, TimeSpan.FromMilliseconds(5)))
+        {
+            yield return null;
+        }
+
+        prefabs?.Update(document, TimeSpan.MaxValue);
+        var pace = new Pace();
         var includeHidden = options?.IncludeHidden ?? false;
         var nodes = new List<ExportNode>();
         var added = new HashSet<Entity>();
@@ -87,40 +131,81 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
 
         // Scripts become pictures. A material that looks different on floors than on walls becomes several.
         var drawing = scripts == null || renderer == null ? null : new ScriptPictures(scripts);
-        var drawn = new Dictionary<string, (string Of, ScriptPicture Picture)?>(StringComparer.Ordinal);
+        // They are drawn when it is known which are needed.
+        var drawn = new Dictionary<string, (string Of, int Way, MaterialScript Script)?>(StringComparer.Ordinal);
 
         // Objects outside of any group first, and the members of a group right after it.
         var children = document.Objects().ToLookup(document.GroupOf);
-        foreach (var entity in children[null])
+        foreach (var _ in children[null].SelectMany(entity => Add(entity, -1, null)).Where(_ => pace.IsOver))
         {
-            Add(entity, -1, null);
+            yield return null;
+            pace.Begin();
         }
 
         // Groups that two users put into each other are in no list above. Export them flat rather than not at all.
-        foreach (var entity in document.Objects().Where(entity => !added.Contains(entity)))
+        foreach (var _ in document.Objects().Where(entity => !added.Contains(entity)).SelectMany(entity => Add(entity, -1, null)).Where(_ => pace.IsOver))
         {
-            Add(entity, -1, null);
+            yield return null;
+            pace.Begin();
+        }
+
+        var made = new Dictionary<string, ScriptPicture>(StringComparer.Ordinal);
+        foreach (var (name, of) in drawn)
+        {
+            if (of is { } one)
+            {
+                var steps = drawing!.Draw(one.Script, one.Of, one.Way, inPieces);
+                while (steps.Next())
+                {
+                    yield return null;
+                }
+
+                made.Add(name, steps.Result);
+            }
         }
 
         var materials = nodes.Where(node => node.Mesh != null).SelectMany(node => node.Mesh!.Polygons)
             .Select(polygon => polygon.Material).Distinct().Order(StringComparer.Ordinal).ToList();
-        var own = materials.Where(name => drawn.GetValueOrDefault(name) != null).SelectMany(name =>
+        var files = new List<((string, MaterialImageKind) Of, MaterialImageFile File)>();
+        foreach (var name in materials.Where(made.ContainsKey))
         {
-            var made = drawn[name]!.Value.Picture;
-            return new[] { (MaterialImageKind.Color, "", made.Color), (MaterialImageKind.Normal, "-bumps", made.Normals), ((MaterialImageKind)(-1), "-reflections", made.Reflections) }
-                .Where(one => one.Item3 != null).Select(one => ((name, one.Item1), new MaterialImageFile(name.Replace('/', '-') + one.Item2, ".png", renderer!.ToPng(one.Item3!))));
-        });
-        var pictures = PicturesOf(own.Concat(Enum.GetValues<MaterialImageKind>().SelectMany(kind => materials.Where(name => SkinOf(name, kind) != null).Select(name => ((name, kind), SkinOf(name, kind)!.Value.File)))));
-        var calculated = materials.Where(name => drawn.GetValueOrDefault(name) != null).ToDictionary(name => name, name => drawn[name]!.Value);
-        return new ExportScene(nodes, materials)
+            var picture = made[name];
+            foreach (var (kind, ending, image) in new[] { (MaterialImageKind.Color, "", picture.Color), (MaterialImageKind.Normal, "-bumps", picture.Normals), (Reflections, "-reflections", picture.Reflections) })
+            {
+                if (image == null)
+                {
+                    continue;
+                }
+
+                var writing = renderer!.BeginPng(image);
+                while (writing.Next())
+                {
+                    yield return null;
+                }
+
+                files.Add(((name, kind), new MaterialImageFile(name.Replace('/', '-') + ending, ".png", writing.Result)));
+            }
+        }
+
+        files.AddRange(Enum.GetValues<MaterialImageKind>().SelectMany(kind => materials.Where(name => SkinOf(name, kind) != null).Select(name => ((name, kind), SkinOf(name, kind)!.Value.File))));
+        yield return null;
+        var naming = new Steps<Dictionary<(string Material, MaterialImageKind Kind), ExportImage>>(PicturesOf(files));
+        while (naming.Next())
         {
-            Colors = materials.ToDictionary(name => name, name => calculated.TryGetValue(name, out var made) ? palette.TintOf(document, made.Of) : SkinOf(name) == null ? palette.ColorOf(document, name) : palette.TintOf(document, name)),
+            yield return null;
+        }
+
+        var pictures = naming.Result;
+        var calculated = materials.Where(made.ContainsKey).ToDictionary(name => name, name => (drawn[name]!.Value.Of, Picture: made[name], drawn[name]!.Value.Script.Shader));
+        yield return new ExportScene(nodes, materials)
+        {
+            Colors = materials.ToDictionary(name => name, name => calculated.TryGetValue(name, out var one) ? palette.TintOf(document, one.Of) : SkinOf(name) == null ? palette.ColorOf(document, name) : palette.TintOf(document, name)),
             Images = PicturesOfKind(MaterialImageKind.Color),
             Normals = PicturesOfKind(MaterialImageKind.Normal),
-            Reflections = PicturesOfKind((MaterialImageKind)(-1)),
-            Surfaces = materials.Select(name => (Name: name, Surface: calculated.TryGetValue(name, out var made) ? made.Picture.Surface : library?.Find(name)?.Surface)).Where(one => one.Surface != null)
+            Reflections = PicturesOfKind(Reflections),
+            Surfaces = materials.Select(name => (Name: name, Surface: calculated.TryGetValue(name, out var one) ? one.Picture.Surface : library?.Find(name)?.Surface)).Where(one => one.Surface != null)
                 .ToDictionary(one => one.Name, one => one.Surface!.Value),
-            Parts = materials.Select(name => (Name: name, library?.Find(calculated.TryGetValue(name, out var made) ? made.Of : name)?.Parts)).Where(one => one.Parts?.Count > 0)
+            Parts = materials.Select(name => (Name: name, library?.Find(calculated.TryGetValue(name, out var one) ? one.Of : name)?.Parts)).Where(one => one.Parts?.Count > 0)
                 .ToDictionary(one => one.Name, one => one.Parts!),
             Notes = NotesOn()
         };
@@ -128,9 +213,8 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
         List<string> NotesOn()
         {
             var notes = new List<string>();
-            foreach (var (material, picture) in calculated.Values.DistinctBy(made => made.Of).OrderBy(made => made.Of, StringComparer.Ordinal))
+            foreach (var (material, picture, script) in calculated.Values.DistinctBy(one => one.Of).OrderBy(one => one.Of, StringComparer.Ordinal))
             {
-                var script = scripts!.Load(material)!.Shader;
                 notes.Add($"\"{material}\" is calculated by a script, which other programs cannot run. The file has pictures of {ScriptPictures.Size} x {ScriptPictures.Size} m of it instead, and they repeat."
                           + (script.UsesTime ? " It does not move in them." : "") + (picture.Surface is { Glow: > 0 } or { Transparency: > 0 } ? " How much it glows and how see-through it is, is the same everywhere." : ""));
             }
@@ -154,12 +238,12 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
 
             var way = drawing.WayOf(material, normal);
             var name = $"{material} {ScriptPictures.Ways[way].Name}".TrimEnd();
-            if (!drawn.TryGetValue(name, out var made))
+            if (!drawn.TryGetValue(name, out var known))
             {
-                drawn.Add(name, made = drawing.Draw(material, way) is { } picture ? (material, picture) : null);
+                drawn.Add(name, known = scripts!.Load(material) is { } script ? (material, way, script) : null);
             }
 
-            return made == null ? (material, null) : (name, new MaterialImage(name, ScriptPictures.Size, ScriptPictures.Size));
+            return known == null ? (material, null) : (name, new MaterialImage(name, ScriptPictures.Size, ScriptPictures.Size));
         }
 
         Dictionary<string, ExportImage> PicturesOfKind(MaterialImageKind kind)
@@ -167,20 +251,21 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             return pictures.Where(picture => picture.Key.Kind == kind).ToDictionary(picture => picture.Key.Material, picture => picture.Value);
         }
 
-        void Add(Entity entity, int parent, Pose? around)
+        // Something for each object that was added, so that there can be a pause.
+        IEnumerable<int> Add(Entity entity, int parent, Pose? around)
         {
             var kind = document.KindOf(entity);
             if (!added.Add(entity) || kind is LevelObjectKind.Layer or LevelObjectKind.Joint or LevelObjectKind.Guide or LevelObjectKind.Dimension or LevelObjectKind.Material or LevelObjectKind.Other
                                    || (!includeHidden && document.IsHidden(entity)))
             {
-                return;
+                yield break;
             }
 
             var pose = kind == LevelObjectKind.Group ? Pose.Identity : document.PoseOf(entity);
             var content = document.ContentOf(entity);
             if (kind == LevelObjectKind.Piece && content is { Pieces.Length: 0 })
             {
-                return; // Removed by hand, or lost.
+                yield break; // Removed by hand, or lost.
             }
 
             var isEntity = document.Registry.TryGet<EntityClass>(entity, out var data);
@@ -215,9 +300,10 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
                 }
             }
 
-            foreach (var member in children[entity])
+            yield return index;
+            foreach (var below in children[entity].SelectMany(member => Add(member, index, kind is LevelObjectKind.Living or LevelObjectKind.Repeat ? pose : null)))
             {
-                Add(member, index, kind is LevelObjectKind.Living or LevelObjectKind.Repeat ? pose : null);
+                yield return below;
             }
 
             foreach (var part in content?.Pieces.Where(part => !part.IsPlaceholder && (includeHidden || !part.IsHidden)) ?? [])
@@ -235,6 +321,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
                     Properties = part.Role?.Properties ?? PropertyMap.Empty,
                     Mesh = part.Solid != null ? SharedMesh(part.Solid, part.TexturePose) : null
                 });
+                yield return index;
             }
         }
 
@@ -267,12 +354,24 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
     }
 
     // In the order of the materials, so that the names stay the same as long as the materials do.
-    private static Dictionary<(string Material, MaterialImageKind Kind), ExportImage> PicturesOf(IEnumerable<((string, MaterialImageKind) Of, MaterialImageFile File)> files)
+    private static IEnumerable<Dictionary<(string Material, MaterialImageKind Kind), ExportImage>?> PicturesOf(IEnumerable<((string, MaterialImageKind) Of, MaterialImageFile File)> files)
     {
         var (images, byContent, names) = (new Dictionary<(string, MaterialImageKind), ExportImage>(), new Dictionary<string, ExportImage>(), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        var pace = new Pace();
         foreach (var (of, file) in files)
         {
-            var hash = Convert.ToHexString(SHA256.HashData(file.Content));
+            using var sum = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            for (var at = 0; at < file.Content.Length; at += HashedAtOnce)
+            {
+                sum.AppendData(file.Content, at, Math.Min(HashedAtOnce, file.Content.Length - at));
+                if (pace.IsOver)
+                {
+                    yield return null;
+                    pace.Begin();
+                }
+            }
+
+            var hash = Convert.ToHexString(sum.GetHashAndReset());
             if (!byContent.TryGetValue(hash, out var image))
             {
                 // Some readers of OBJ and glTF stumble over spaces and letters with accents.
@@ -289,7 +388,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             images.Add(of, image);
         }
 
-        return images;
+        yield return images;
     }
 
     // Other programs struggle with some million triangles, and so does a file made of text.

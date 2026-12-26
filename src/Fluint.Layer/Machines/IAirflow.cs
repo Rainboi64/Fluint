@@ -40,6 +40,16 @@ public interface IAirShape
     /// <remarks>In still air it never does anything but take energy: every place is pushed against the way that it goes itself.</remarks>
     AirPush PushOn(in AirFlow flow, in RigidMotion motion, Double3 about, Double3 speed, Double3 turning);
 
+    /// <summary>The same place by place, for whoever shows it. The sum of these is <see cref="PushOn" />.</summary>
+    /// <param name="flow">The air at this moment.</param>
+    /// <param name="motion">From where the pieces were to where they are.</param>
+    /// <param name="about">A point in the world.</param>
+    /// <param name="speed">How fast the thing moves at that point, in metres per second.</param>
+    /// <param name="turning">How it turns, in radians per second.</param>
+    /// <param name="what">What moves, for <see cref="AirTouch.Of" />.</param>
+    /// <param name="touches">They are added here.</param>
+    void TouchesOn(in AirFlow flow, in RigidMotion motion, Double3 about, Double3 speed, Double3 turning, MotionId what, ICollection<AirTouch> touches);
+
     /// <summary>How strongly that depends on the speed. Rather too much than too little.</summary>
     AirHold HoldOn(in AirFlow flow, in RigidMotion motion, Double3 about, Double3 speed, Double3 turning);
 }

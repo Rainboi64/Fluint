@@ -161,4 +161,5 @@ public sealed record ScriptBoxPins(IReadOnlyList<ScriptInput> Inputs, IReadOnlyL
 /// <param name="Group">What it belongs to, for the screen.</param>
 /// <param name="About">What it does.</param>
 /// <param name="Pin">Where the pulled wire goes, as the end of a wire for <see cref="ConnectScript" />: empty for a white one without a name.</param>
-public sealed record ScriptChoice(string Kind, string Title, string Group, string About, string Pin = "");
+/// <param name="Words">Other words that people look for it with.</param>
+public sealed record ScriptChoice(string Kind, string Title, string Group, string About, string Pin = "", string Words = "");

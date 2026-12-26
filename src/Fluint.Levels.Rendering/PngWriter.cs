@@ -6,21 +6,38 @@
 
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Levels.Rendering;
 
 /// <summary>Writes the PNG picture format: a signature and a few "chunks", the pixels compressed with zlib.</summary>
 internal static class PngWriter
 {
-    public static byte[] Write(int width, int height, ReadOnlySpan<byte> rgba)
+    private static readonly uint[] Checksums = [.. Enumerable.Range(0, 256).Select(value => Enumerable.Range(0, 8).Aggregate((uint)value, (crc, _) => (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1))];
+
+    public static byte[] Write(int width, int height, byte[] rgba)
+    {
+        return Begin(width, height, rgba).ToEnd();
+    }
+
+    public static Steps<byte[]> Begin(int width, int height, byte[] rgba)
     {
         if (rgba.Length != width * height * 4)
         {
             throw new ArgumentException("The number of pixels does not match the size.", nameof(rgba));
         }
+
+        return new Steps<byte[]>(Pieces(width, height, rgba));
+    }
+
+    private static IEnumerable<byte[]?> Pieces(int width, int height, byte[] rgba)
+    {
+        var pace = new Pace();
 
         using var file = new MemoryStream();
         file.Write([0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]);
@@ -48,12 +65,17 @@ internal static class PngWriter
                 }
 
                 zlib.Write(row);
+                if (pace.IsOver)
+                {
+                    yield return null;
+                    pace.Begin();
+                }
             }
         }
 
         WriteChunk(file, "IDAT", compressed.ToArray());
         WriteChunk(file, "IEND", []);
-        return file.ToArray();
+        yield return file.ToArray();
     }
 
     private static void WriteChunk(Stream file, string type, byte[] content)
@@ -76,11 +98,7 @@ internal static class PngWriter
         var crc = uint.MaxValue;
         foreach (var value in bytes)
         {
-            crc ^= value;
-            for (var bit = 0; bit < 8; bit++)
-            {
-                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
-            }
+            crc = Checksums[(byte)(crc ^ value)] ^ (crc >> 8);
         }
 
         return ~crc;
