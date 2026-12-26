@@ -210,8 +210,8 @@ public class ToolWheelTests
         var slices = map.Map.WheelOf(map.Map.State.ActiveView)!.Slices;
         var content = map.Map.Wheel();
         Assert.True(content.Ring.Count > 0, where);
-        Assert.Equal(slices.Where(slice => slice.Place != null).Select(slice => slice.Id), slices.Where(slice => slice.Place != null).DistinctBy(slice => slice.Place).Select(slice => slice.Id));
-        foreach (var ring in content.Ring.Select(slice => content.BehindOf(slice.Id)).Prepend(content.Ring))
+        Assert.Equal(slices.Where(slice => slice is { Place: not null, IsAside: false }).Select(slice => slice.Id), slices.Where(slice => slice is { Place: not null, IsAside: false }).DistinctBy(slice => slice.Place).Select(slice => slice.Id));
+        foreach (var ring in content.First.Select(slice => content.BehindOf(slice.Id)).Prepend(content.First))
         {
             // One that was taken away because another has it is Unknown here.
             Assert.All(ring, slice => Assert.True(slice.Letter != Key.Unknown, $"{where}: {slice.Id} has no letter of its own"));

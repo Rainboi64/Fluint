@@ -31,7 +31,7 @@ public sealed class ToolSource(ModulePacket packet, ILocalizationManager texts) 
     {
         List<Line> lines =
         [
-            .. window.ActionsNow.Where(action => action.Id.StartsWith(MainMenu.Tool, StringComparison.Ordinal)).Select(action => Line.Of(action, action.Id[MainMenu.Tool.Length..], action.Icon, null))
+            .. window.ActionsInFrame.Where(action => action.Id.StartsWith(MainMenu.Tool, StringComparison.Ordinal)).Select(action => Line.Of(action, action.Id[MainMenu.Tool.Length..], action.Icon, null))
         ];
         if (_seen is { } seen && seen.Lines.SequenceEqual(lines))
         {

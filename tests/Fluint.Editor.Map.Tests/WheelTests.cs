@@ -473,7 +473,7 @@ public sealed class WheelTests : IDisposable
         Assert.Equal(CommandStatus.Success, answer.Status);
         var slices = JsonSerializer.SerializeToElement(answer.Data).GetProperty("slices");
         Assert.Equal(("up", "Move"), (slices[0].GetProperty("place").GetString(), slices[0].GetProperty("title").GetString()));
-        Assert.Equal(7, slices.GetArrayLength());
+        Assert.Equal(["below", "below"], slices.EnumerateArray().Skip(7).Select(slice => slice.GetProperty("place").GetString()));
         Assert.Equal("Q G", string.Join(' ', slices[0].GetProperty("keys").EnumerateArray().Select(key => key.GetString())));
         Assert.Equal("Block selected", JsonSerializer.SerializeToElement(answer.Data).GetProperty("for").GetString());
     }

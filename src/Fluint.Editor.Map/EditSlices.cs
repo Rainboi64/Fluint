@@ -83,7 +83,7 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
         }
 
         yield return new WheelSlice(CutId, Text("cut", "Cut"), Key.C, map.Actions.Cut) { Place = WheelPlace.DownLeft, Problem = map.WhyNotWork() ?? blocks, OtherWords = Text("cut.words", "hole carve") };
-        yield return Follow(map, MapKeys.Round, Key.O) with { Behind = CutId };
+        yield return Round(map) with { Behind = CutId };
         // With one block alone it asks for the other one.
         yield return map.Tools.Any(tool => tool.Id == CombineTool.ToolId)
             ? new WheelSlice(CombineTool.ToolId, Text("combine", "Combine"), Key.J, () => map.Actions.Combine()) { Behind = CutId, Action = MapKeys.Combine, Problem = map.WhyNotWork() } : null;
@@ -99,7 +99,7 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
 
         if (map.Edit.Kind != ElementKind.Faces)
         {
-            yield return map.Edit.Kind == ElementKind.Edges ? Follow(map, MapKeys.Round, Key.O) with { Place = WheelPlace.DownLeft } : null;
+            yield return map.Edit.Kind == ElementKind.Edges ? Round(map) with { Place = WheelPlace.DownLeft } : null;
             yield break;
         }
 
@@ -134,6 +134,12 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
         yield return Follow(map, MapKeys.Move, Key.G) with { Place = WheelPlace.Up };
         yield return Follow(map, MapKeys.Rotate, Key.R) with { Place = WheelPlace.UpRight };
         yield return Follow(map, MapKeys.Scale, Key.S) with { Place = WheelPlace.Right };
+    }
+
+    // The menu says what becomes round. Here there is only room for the word.
+    private WheelSlice Round(MapController map)
+    {
+        return Follow(map, MapKeys.Round, Key.O) with { Title = Text("round", "Round") };
     }
 
     private static WheelSlice Follow(MapController map, string key, Key letter)

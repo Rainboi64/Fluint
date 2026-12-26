@@ -78,7 +78,9 @@ public sealed class MachineToolTests : IDisposable
         return _map.Document.IdOf(Assert.Single(_map.Document.FindByName(name)));
     }
 
-    private List<Entity> Joints => [.. _map.Document.Objects().Where(_map.Document.Registry.Has<Joint>)];
+    private List<Entity> Joints => With<Joint>();
+
+    private List<Entity> With<T>() where T : struct => [.. _map.Document.Objects().Where(_map.Document.Registry.Has<T>)];
 
     private (JointKind Kind, string Part, string? On) Tell(Entity entity)
     {
@@ -491,13 +493,13 @@ public sealed class MachineToolTests : IDisposable
         _map.Frame(2);
     }
 
-    private Motor OnlyMotor => Assert.Single(_map.Document.Registry.View<Motor>().ToArray().Select(_map.Document.Registry.Get<Motor>));
+    private Motor OnlyMotor => _map.Document.Registry.Get<Motor>(Assert.Single(With<Motor>()));
 
     [Fact]
     public void ASelectedJointHasAWheelOfItsOwn()
     {
         Do("""{"op": "create_joint", "part": "wheel"}""");
-        _map.Session.Selection = LevelSelection.Of(_map.Document.IdOf(Assert.Single(_map.Document.Registry.View<Joint>().ToArray())));
+        _map.Session.Selection = LevelSelection.Of(_map.Document.IdOf(Assert.Single(Joints)));
         Wheel(null);
         Assert.Equal("Hinge selected", _map.Map.Wheel().Title);
         Assert.Equal(["Motor", "Sits on", "Machine", "Remove"], _map.Map.Wheel().Ring.Select(slice => slice.Title));
@@ -518,12 +520,12 @@ public sealed class MachineToolTests : IDisposable
     public void AJointWithAMotorAndASpringHasRoomForBoth()
     {
         Do("""{"op": "create_joint", "part": "wheel", "speed": 30, "stiffness": 50}""");
-        _map.Session.Selection = LevelSelection.Of(_map.Document.IdOf(Assert.Single(_map.Document.Registry.View<Joint>().ToArray())));
+        _map.Session.Selection = LevelSelection.Of(_map.Document.IdOf(Assert.Single(Joints)));
         Wheel(null);
         Assert.Equal(8, _map.Map.Wheel().Ring.Count);
-        var before = _map.Document.Registry.Get<JointSpring>(_map.Document.Registry.View<JointSpring>().ToArray().Single()).Stiffness;
+        var before = _map.Document.Registry.Get<JointSpring>(With<JointSpring>().Single()).Stiffness;
         Type(Key.T, Key.T);
-        Assert.True(_map.Document.Registry.Get<JointSpring>(_map.Document.Registry.View<JointSpring>().ToArray().Single()).Stiffness > before);
+        Assert.True(_map.Document.Registry.Get<JointSpring>(With<JointSpring>().Single()).Stiffness > before);
     }
 
     [Fact]

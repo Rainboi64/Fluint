@@ -75,6 +75,7 @@ public sealed class MapWindow : IDisposable
     private readonly OpenViews _views;
     private readonly IWheel? _wheel;
     private readonly Func<IReadOnlyList<PanelAction>> _windowActions;
+    private IReadOnlyList<PanelAction>? _actionsInFrame;
     private readonly VisitInput _fingers;
     private bool _hadPopup;
     private string? _under;
@@ -168,6 +169,9 @@ public sealed class MapWindow : IDisposable
     /// <summary>What can be done now, in the view that was used last. The search has everything from here.</summary>
     internal IReadOnlyList<PanelAction> ActionsNow => _panels.ActionsOf(MapViews.PanelOf(_controller.State.ActiveView));
 
+    /// <summary>The same for several who ask in one frame, with nothing done in between: every letter in the search asks more than once.</summary>
+    internal IReadOnlyList<PanelAction> ActionsInFrame => _actionsInFrame ??= ActionsNow;
+
     /// <summary>Whether the person can take back what the last message is about.</summary>
     internal bool CanTakeBack => _controller.Message.Text.Length > 0 && _controller.Message.Text == _undoable?.Text && !_controller.Transform.IsRunning;
 
@@ -229,6 +233,7 @@ public sealed class MapWindow : IDisposable
     public void Draw(IWindow window)
     {
         var start = Stopwatch.GetTimestamp();
+        _actionsInFrame = null;
         FollowTheme();
         FollowLayout();
         FollowNote();

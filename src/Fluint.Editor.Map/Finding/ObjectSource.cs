@@ -157,9 +157,10 @@ public sealed class ObjectSource(ModulePacket packet, ILocalizationManager texts
             }
         }
 
-        // Right below the one that Enter takes.
+        // Right below the one that Enter takes, also when all the others fit just as well.
+        var best = found[0].Score;
         return ids.Count < 2 ? found
-            : [found[0], new Found(All, words.All.Replace("\n", ids.Count.ToString(CultureInfo.CurrentCulture)), found[0].Score - 1e-6) { IsForAll = true, Keys = ["Shift+Enter"], Icon = Icons.Of(LevelObjectKind.Group, null) }, .. found.Skip(1)];
+            : [found[0] with { Score = best + 2e-6 }, new Found(All, words.All.Replace("\n", ids.Count.ToString(CultureInfo.CurrentCulture)), best + 1e-6) { IsForAll = true, Keys = ["Shift+Enter"], Icon = Icons.Of(LevelObjectKind.Group, null) }, .. found.Skip(1)];
 
         string NameOf(Thing thing)
         {

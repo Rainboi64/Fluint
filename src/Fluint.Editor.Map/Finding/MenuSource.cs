@@ -32,7 +32,7 @@ public sealed class MenuSource(ModulePacket packet, ILocalizationManager texts) 
 
     internal override Func<FindRequest, IReadOnlyList<Found>> Look(MapWindow window)
     {
-        List<Line> lines = [.. Actions(window).Select(action => Line.Of(action, action.Id, action.Icon ?? Icon, action.Place))];
+        List<Line> lines = [.. Actions(window.ActionsInFrame).Select(action => Line.Of(action, action.Id, action.Icon ?? Icon, action.Place))];
         if (_seen is { } seen && seen.Lines.SequenceEqual(lines))
         {
             return seen.Look;
@@ -48,15 +48,15 @@ public sealed class MenuSource(ModulePacket packet, ILocalizationManager texts) 
     }
 
     // Without what other sources find: the tools, the panels and the search itself. And without what only a hand on a key can do.
-    private static IEnumerable<PanelAction> Actions(MapWindow window)
+    private static IEnumerable<PanelAction> Actions(IReadOnlyList<PanelAction> all)
     {
-        return window.ActionsNow.Where(action => action.Run != null && action.Id != "search"
+        return all.Where(action => action.Run != null && action.Id != "search"
                                                                     && !action.Id.StartsWith(MainMenu.Tool, StringComparison.Ordinal) && !action.Id.StartsWith(MainMenu.Panel, StringComparison.Ordinal));
     }
 
     internal override Task<FoundOutcome> Choose(MapWindow window, Found found, FoundChoice choice)
     {
-        if (Actions(window).FirstOrDefault(action => action.Id == found.Id) is not { Run: { } run } action)
+        if (Actions(window.ActionsNow).FirstOrDefault(action => action.Id == found.Id) is not { Run: { } run } action)
         {
             return Refuse(Text("find.not_now", "Not possible now"));
         }

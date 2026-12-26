@@ -122,7 +122,7 @@ public sealed class CommanderTests : IDisposable
 
         // By an agent it is the same row, without the keyboard.
         Ask("panel-set", new { panel = "commander", control = "words", value = "wall" });
-        var all = _lab.Panels.Read(IPanelOverlays.Commander).Controls.Single(control => control.Label == "Select all 7");
+        var all = ForAgent().Single(control => control.Label == "Select all 7");
         Assert.Equal(["Shift+Enter"], all.Look!.Keys);
         Map.Session.Selection = LevelSelection.Empty;
         Assert.Equal(CommandStatus.Success, Ask("panel-press", new { panel = "commander", control = all.Id }).Status);
@@ -134,12 +134,12 @@ public sealed class CommanderTests : IDisposable
         Assert.DoesNotContain(_lab.Panels.Read(IPanelOverlays.Commander).Controls, control => control.Label.StartsWith("Select all", StringComparison.Ordinal));
 
         Ask("panel-set", new { panel = "commander", control = "words", value = "tower" });
-        var tower = _lab.Panels.Read(IPanelOverlays.Commander).Controls.First(control => control.Label == "tower");
+        var tower = ForAgent().First(control => control.Label == "tower");
         Ask("panel-press", new { panel = "commander", control = tower.Id, action = "add" });
         Assert.Equal(8, Selected().Length);
         Ask("panel-press", new { panel = "commander", control = tower.Id, action = "add" });
         Assert.Equal(7, Selected().Length);
-        Assert.Contains(_lab.Panels.Read(IPanelOverlays.Commander).Controls, control => control.Label == "7 selected");
+        Assert.Contains(ForAgent(), control => control.Label == "7 selected");
     }
 
     [Fact]
@@ -342,7 +342,7 @@ public sealed class CommanderTests : IDisposable
 
         // The menus are the person's.
         Ask("panel-set", new { panel = "commander", control = "words", value = "undo" });
-        var undo = _lab.Panels.Read(IPanelOverlays.Commander).Controls;
+        var undo = ForAgent();
         Assert.All(undo.Where(control => control.Id?.StartsWith("map.menu/", StringComparison.Ordinal) == true), control => Assert.True(control.IsPersonOnly));
     }
 
@@ -414,6 +414,15 @@ public sealed class CommanderTests : IDisposable
         var start = Stopwatch.GetTimestamp();
         action();
         return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    }
+
+    // An agent has a page of its own in the box, which is not the one on the screen.
+    private IReadOnlyList<PanelControl> ForAgent()
+    {
+        using (_lab.As(CommandCaller.Agent("claude", "1")))
+        {
+            return _lab.Panels.Read(IPanelOverlays.Commander).Controls;
+        }
     }
 
     private CommandResult Ask(string command, object arguments)
