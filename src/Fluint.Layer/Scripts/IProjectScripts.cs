@@ -15,7 +15,7 @@ namespace Fluint.Layer.Scripts;
 [Initialization(InitializationMethod.Singleton)]
 public interface IProjectScripts : IModule
 {
-    /// <summary>The boxes that every script can have, and the functions of all scripts, which are called by their file: <c>shapes.script:Arch</c>.</summary>
+    /// <summary>The boxes that every script can have, and the functions of all scripts, which are called by their file: <c>materials/patterns.script:Bricks</c>.</summary>
     IReadOnlyList<ScriptBoxInfo> GetBoxes();
 
     /// <exception cref="LevelEditException">There is no such script, or it is damaged.</exception>

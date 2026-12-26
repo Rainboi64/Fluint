@@ -212,12 +212,12 @@ internal sealed class GroundBatch(IGraphicsFactory factory) : IDisposable
 
             var wanted = Tiles.Where(tile => isElsewhere || tile.IsOther(before!.Heights, form.Heights)).ToList();
             Parallel.ForEach(wanted, tile => tile.Calculate(form));
-            foreach (var tile in wanted)
+            foreach (var tile in wanted.Where(tile => tile.IsChanged))
             {
                 tile.Send(makes);
+                sent++;
             }
 
-            sent = wanted.Count;
             return true;
         }
 
@@ -277,6 +277,13 @@ internal sealed class GroundBatch(IGraphicsFactory factory) : IDisposable
             get;
         }
 
+        /// <summary>Whether <see cref="Calculate" /> found something else than what was sent.</summary>
+        public bool IsChanged
+        {
+            get;
+            private set;
+        } = true;
+
         public Vector3 Low
         {
             get;
@@ -311,7 +318,9 @@ internal sealed class GroundBatch(IGraphicsFactory factory) : IDisposable
                 {
                     var (height, normal) = (form.HeightOf(east, south), form.NormalAt(east, south));
                     (least, most) = (Math.Min(least, height), Math.Max(most, height));
-                    _corners[i++] = new Vector4(height, normal.X, normal.Z, 0);
+                    var corner = new Vector4(height, normal.X, normal.Z, 0);
+                    IsChanged |= _corners[i] != corner;
+                    _corners[i++] = corner;
                 }
             }
 
@@ -322,6 +331,7 @@ internal sealed class GroundBatch(IGraphicsFactory factory) : IDisposable
         {
             Buffer ??= factory.CreateStructuredBuffer();
             Buffer.UpdateData(_corners, _corners.Length);
+            IsChanged = false;
         }
     }
 }

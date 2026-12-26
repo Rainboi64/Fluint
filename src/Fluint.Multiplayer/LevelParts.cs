@@ -502,6 +502,7 @@ internal static class LevelParts
                 break;
             case Ground ground:
                 RequireText(ground.Material, "The material");
+                Require(ground.Heights != null && ground.Heights.Tiles.All(tile => tile.Least >= -Limits.Farthest && tile.Most <= Limits.Farthest), "The ground has heights that are not allowed.");
                 break;
         }
     }

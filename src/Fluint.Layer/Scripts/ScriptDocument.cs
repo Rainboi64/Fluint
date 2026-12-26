@@ -217,7 +217,7 @@ public static class ScriptFiles
         return project.List(folder).SelectMany(entry => entry.IsFolder ? In(project, entry.Path) : IsScript(entry.Name) ? [entry] : []);
     }
 
-    /// <summary>A function of another script: <c>scripts/shapes.script:Arch</c>.</summary>
+    /// <summary>A function of another script: <c>materials/patterns.script:Bricks</c>.</summary>
     public static bool IsFunctionElsewhere(string kind, out string path, out string function)
     {
         var end = kind.IndexOf(Extension + ":", StringComparison.OrdinalIgnoreCase);

@@ -385,7 +385,7 @@ internal sealed class Checking(string path, ScriptDocument script, Func<string, 
         }
         else
         {
-            Say(box.Label, $"There is no box \"{kind}\".", Similar(kind, ScriptOperations.All.Select(known => known.Name)) ?? "script-boxes lists all there are.");
+            Say(box.Label, $"There is no box \"{kind}\".", Similar(kind, ScriptBoxInfo.All.Select(known => known.Name)) ?? "script-boxes lists all there are.");
         }
     }
 
@@ -618,7 +618,8 @@ internal sealed class Checking(string path, ScriptDocument script, Func<string, 
         {
             if (box.Box.Set[input.Name] is { } json)
             {
-                any ??= ScriptTypes.All.Where(type => type != ScriptTypes.Whole).FirstOrDefault(type => ScriptTypes.Read(type, json) != null);
+                // A colour is written as a text, and a whole number can be half of one as well.
+                any ??= new[] { ScriptTypes.Truth, ScriptTypes.Number, ScriptTypes.Color, ScriptTypes.Place, ScriptTypes.Text }.FirstOrDefault(type => ScriptTypes.Read(type, json) != null);
                 isWhole &= any != ScriptTypes.Whole || ScriptTypes.Read(ScriptTypes.Whole, json) != null;
             }
         }
