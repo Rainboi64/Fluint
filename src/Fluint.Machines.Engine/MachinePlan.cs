@@ -679,6 +679,11 @@ internal sealed class MachinePlan
             return null;
         }
 
+        return new LinkAir(() => ShapesOf(mechanism, _airflow, _matter));
+    }
+
+    private IAirShape?[] ShapesOf(Mechanism mechanism, IAirflow airflow, IMatter matter)
+    {
         var links = mechanism.Links;
         var shapes = new IAirShape?[links.Length];
         for (var i = 0; i < links.Length; i++)
@@ -689,11 +694,11 @@ internal sealed class MachinePlan
                 continue;
             }
 
-            var shape = _airflow.ShapeOf([.. links.Where(link => link.Path.AsSpan().SequenceEqual(links[i].Path) && _objectsOf.ContainsKey(link)).SelectMany(link => _objectsOf[link]).SelectMany(entity => _matter.PiecesOf(_document, entity))]);
+            var shape = airflow.ShapeOf([.. links.Where(link => link.Path.AsSpan().SequenceEqual(links[i].Path) && _objectsOf.ContainsKey(link)).SelectMany(link => _objectsOf[link]).SelectMany(entity => matter.PiecesOf(_document, entity))]);
             shapes[i] = shape.Places > 0 ? shape : null;
         }
 
-        return new LinkAir(shapes);
+        return shapes;
     }
 
     public void Problem(string code, string message, params ReadOnlySpan<PlannedJoint> joints)

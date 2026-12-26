@@ -146,6 +146,15 @@ internal sealed class MachineForces
         all.AddRange(hands);
     }
 
+    /// <inheritdoc cref="LinkAir.Forget" />
+    public void ForgetAir()
+    {
+        foreach (var machine in _machines)
+        {
+            machine.ForgetAir();
+        }
+    }
+
     /// <summary>The same in the same movement, with other motors.</summary>
     public MachineForces With(IReadOnlyList<MovingPart> parts, Func<PlannedJoint, JointWish> wishOf, Func<Mechanism, bool> isTaken)
     {

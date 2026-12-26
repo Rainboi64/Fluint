@@ -32,6 +32,15 @@ internal sealed partial class World
     private readonly Blown _blown = new();
     private Air? _air;
 
+    /// <summary>Lets go of the shapes that the air module has made, because another version of it comes.</summary>
+    public void ForgetAir()
+    {
+        foreach (var body in _bodies)
+        {
+            body.Outside = null;
+        }
+    }
+
     private void Blow(Air? air, double time)
     {
         air = _airflow == null ? null : air;

@@ -121,6 +121,12 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
         Forget();
     }
 
+    /// <summary>Lets go of what the air sees of each thing. It is looked at again when it is needed.</summary>
+    public void ForgetAir()
+    {
+        _world?.ForgetAir();
+    }
+
     private void Forget()
     {
         _world?.Dispose();

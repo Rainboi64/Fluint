@@ -468,6 +468,13 @@ internal sealed class MachineRun
         return null;
     }
 
+    /// <inheritdoc cref="LinkAir.Forget" />
+    public void ForgetAir()
+    {
+        _forces?.ForgetAir();
+        _coasting?.ForgetAir();
+    }
+
     private MachineForces? ForcesOf(Mechanism mechanism)
     {
         return _forces?.Has(mechanism) == true ? _forces : _coasting?.Has(mechanism) == true ? _coasting : null;

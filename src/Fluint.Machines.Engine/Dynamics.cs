@@ -62,10 +62,19 @@ internal sealed class ForceJoint(MechanismJoint joint)
 }
 
 /// <summary>The air around the links of a machine.</summary>
-/// <param name="shapes">For each link its outside, or null. When several are fixed to each other, the first of them has that of all, because together they are one shape.</param>
-internal sealed class LinkAir(IAirShape?[] shapes)
+/// <param name="look">Looks at the links. It is asked again after <see cref="Forget" />.</param>
+internal sealed class LinkAir(Func<IAirShape?[]> look)
 {
-    public IAirShape?[] Shapes => shapes;
+    private IAirShape?[]? _shapes;
+
+    /// <summary>For each link its outside, or null. When several are fixed to each other, the first of them has that of all, because together they are one shape.</summary>
+    public IAirShape?[] Shapes => _shapes ??= look();
+
+    /// <summary>Lets go of the shapes that the air module has made, because another version of it comes.</summary>
+    public void Forget()
+    {
+        _shapes = null;
+    }
 
     /// <summary>What the air does now.</summary>
     public AirFlow Flow;
@@ -1070,6 +1079,12 @@ internal sealed class Dynamics
     {
         IsAsleep = true;
         Array.Clear(Speeds);
+    }
+
+    /// <inheritdoc cref="LinkAir.Forget" />
+    public void ForgetAir()
+    {
+        _air?.Forget();
     }
 
     public void Wake()
