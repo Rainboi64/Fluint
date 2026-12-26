@@ -6,7 +6,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using Fluint.Layer.Graphics.API;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Browser;
@@ -14,10 +16,30 @@ namespace Fluint.Browser;
 /// <summary>Files come and go through the browser. The editor asks for them, and <see cref="Host" /> says when one has arrived.</summary>
 internal sealed class OutsideFiles : IOutsideFiles
 {
+    private readonly Dictionary<string, ITexture?> _pictures = [];
     private Action? _arrived;
+    private IReadOnlyList<OutsideProject> _samples = [];
 
-    // The page has fetched the list by the time that somebody opens a menu. It is a name and a title, again and again.
-    public IReadOnlyList<OutsideProject> Samples => [.. Page.Samples().Chunk(2).Select(sample => new OutsideProject(sample[0], sample[1]))];
+    // The page fetches the list beside the program. It is a name, a title and a place on the start screen or nothing, again and again.
+    public IReadOnlyList<OutsideProject> Samples => _samples.Count > 0 ? _samples : _samples =
+        [.. Page.Samples().Chunk(3).Select(sample => new OutsideProject(sample[0], sample[1]) { Place = int.TryParse(sample[2], CultureInfo.InvariantCulture, out var place) ? place : null })];
+
+    public TextureView? PictureOf(string id)
+    {
+        if (!_pictures.TryGetValue(id, out var picture))
+        {
+            _pictures[id] = null;
+            Page.AskForSamplePicture(id);
+        }
+
+        return picture?.View;
+    }
+
+    /// <summary>The picture of a sample has come.</summary>
+    public void Pictured(string id, ITexture picture)
+    {
+        _pictures[id] = picture;
+    }
 
     public void AskForFile()
     {

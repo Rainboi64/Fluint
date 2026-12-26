@@ -11,6 +11,7 @@ using System.IO;
 using System.Linq;
 using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Rendering;
+using Fluint.Editor.Map.Start;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Approvals;
 using Fluint.Layer.DependencyInjection;
@@ -45,7 +46,8 @@ namespace Fluint.Editor.Map.Ui;
 /// </remarks>
 public sealed class MapWindow : IDisposable
 {
-    private const float LineHeight = 30, TextSize = 14;
+    internal const float LineHeight = 30;
+    private const float TextSize = 14;
     private const int LongestName = 32;
 
     private const string StoredIn = "editor.map", WalkerKey = "walker";
@@ -95,7 +97,8 @@ public sealed class MapWindow : IDisposable
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
         IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null, IWheel? wheel = null,
-        IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null, ILevelKeys? keys = null, ILevelScripts? actors = null, IKeyMap? keyMap = null)
+        IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null, ILevelKeys? keys = null, ILevelScripts? actors = null, IImageReader? reader = null, IWindowCapture? capture = null, ILevelViewRenderer? renderer = null,
+        ILevelRunner? runner = null, IKeyMap? keyMap = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -133,7 +136,7 @@ public sealed class MapWindow : IDisposable
         _controller.Slices = () => slices.Value;
         _panelKeys = new PanelKeys(_controller.Keys, layout, panels, Quietly);
         _menus = new MainMenu(_controller, _files, _dialogs, layout, panels, overlays, Menu, _panelKeys, workspace, () => _entities.Value, Try, texts);
-        _panels.WindowActions = _windowActions = new ActionList(_controller, _menus, texts).Now;
+        _panels.WindowActions = _windowActions = new ActionList(_controller, _menus, () => Start, texts).Now;
         var placers = packet.ViewInstances<IReadOnlyList<IFilePlacer>>(modules => [.. modules.OfType<IFilePlacer>()]);
         Placing = new FilePlacing(_controller, () => placers.Value, texts);
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
@@ -149,6 +152,8 @@ public sealed class MapWindow : IDisposable
         };
         _fingers = new VisitInput(_controller);
         _storage = storage;
+        Start = StartScreen.For(packet, workspace, new SmallPictures(factory, background, reader), _files, _controller, texts, outside, shelf,
+            storage == null ? null : new RecentLevels(workspace, storage.State, capture, renderer, background), documents, editor, runner, _dialogs.Open);
         RecallWalker();
         workspace.Map.IsOpen = true;
         _note = workspace.Map.Note;
@@ -161,6 +166,14 @@ public sealed class MapWindow : IDisposable
     }
 
     internal MapController Controller => _controller;
+
+    internal MapFiles Files => _files;
+
+    /// <summary>What to work on, before anything is open.</summary>
+    internal StartScreen Start
+    {
+        get;
+    }
 
     internal MapRenderer Renderer => _renderer;
 
@@ -252,6 +265,7 @@ public sealed class MapWindow : IDisposable
 
     public void Dispose()
     {
+        Start.Dispose();
         if (_panels.WheelKeys == _controller.Keys)
         {
             _panels.WheelKeys = null;
@@ -407,6 +421,7 @@ public sealed class MapWindow : IDisposable
 
         // Before the input is handed out, so that Cmd+S is not also "S".
         var io = ImGui.GetIO();
+        Start.Follow(!IsAsking && !_hadPopup, screen.Size);
         FollowKeys(window.InputManager, io);
         if (!io.WantTextInput && !IsAsking && !_controller.IsDragging && !_controller.IsWaiting)
         {
@@ -464,7 +479,19 @@ public sealed class MapWindow : IDisposable
     {
         var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right) || input.IsMouseButtonHeld(MouseButton.Middle);
         var isFree = !IsAsking && !isHeld && _wheel is not { IsOpen: true };
-        _panelKeys.Update(input, io.DeltaTime, isFree, io.WantTextInput);
+        // Looking at the keys never gives up what somebody is in the middle of. All other keys do what they always do.
+        var isLookedAt = _keyMap is { IsOpen: true } && _overlays is not { HasBox: true } && _wheel is not { IsOpen: true } && input.IsKeyJustPressed(Key.Escape);
+        if (isLookedAt)
+        {
+            _keyMap!.Close();
+        }
+
+        if (Start.IsOpen && !isLookedAt && isFree && !_hadPopup && !io.WantTextInput)
+        {
+            Start.Update(input);
+        }
+
+        _panelKeys.Update(input, io.DeltaTime, isFree && !Start.IsOpen, io.WantTextInput);
         // On the wheel too, which then goes away.
         if ((isFree || _wheel is { IsOpen: true }) && _controller.Keys.IsPressed(input, MapKeys.Commander))
         {
@@ -472,13 +499,7 @@ public sealed class MapWindow : IDisposable
         }
 
         // Also on the frame on which it closes, so that the click or the key that closed it does nothing else.
-        _controller.IsWaiting = _overlays is { HasKeyboard: true } || _wheel is { IsOpen: true };
-        // Looking at the keys never gives up what somebody is in the middle of. All other keys do what they always do.
-        if (_keyMap is { IsOpen: true } && !_controller.IsWaiting && input.IsKeyJustPressed(Key.Escape))
-        {
-            _keyMap.Close();
-            _controller.IsWaiting = true;
-        }
+        _controller.IsWaiting = _overlays is { HasKeyboard: true } || _wheel is { IsOpen: true } || isLookedAt;
     }
 
     // Last, when the editor knows where the mouse is and everything below is drawn. Whoever has the keyboard has the wheel, like all other keys.
@@ -505,10 +526,10 @@ public sealed class MapWindow : IDisposable
     }
 
     // Whether a key can open something over the window.
-    private bool IsFree(IInputManager input, ImGuiIOPtr io)
+    private bool IsFree(IInputManager input, ImGuiIOPtr io, bool isOnStart = false)
     {
         var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right) || input.IsMouseButtonHeld(MouseButton.Middle);
-        return !isHeld && !io.WantTextInput && !_controller.IsWaiting && _panels.Dragged == null && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
+        return !isHeld && !io.WantTextInput && !(isOnStart ? _overlays is { HasBox: true } : _controller.IsWaiting) && _panels.Dragged == null && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
     }
 
     // After the wheel, so that a slice of it can open this.
@@ -522,13 +543,13 @@ public sealed class MapWindow : IDisposable
         var isOpen = _keyMap.IsOpen;
         var screen = ImGui.GetMainViewport();
         _keyMap.Draw(new KeyMapFrame(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y),
-            _panels.Keyboard ?? MapViews.PanelOf(_controller.State.ActiveView))
+            Start.IsOpen ? StartPanel.PanelId : _panels.Keyboard ?? MapViews.PanelOf(_controller.State.ActiveView))
         {
-            IsPressed = (isOpen || IsFree(input, io)) && _controller.Keys.IsPressed(input, MapKeys.KeyMap, isOpen),
+            IsPressed = (isOpen || IsFree(input, io, Start.IsOpen)) && _controller.Keys.IsPressed(input, MapKeys.KeyMap, isOpen),
             IsHeld = _controller.Keys.IsHeld(input, MapKeys.KeyMap),
             Modifiers = (input.IsCommandHeld() ? KeyModifiers.Command : 0) | (input.IsAltHeld() ? KeyModifiers.Alt : 0) | (input.IsShiftHeld() ? KeyModifiers.Shift : 0),
             IsOtherPressed = isOpen && Array.Exists(AllKeys, input.IsKeyJustPressed),
-            IsGivenUp = IsAsking || _overlays is { HasKeyboard: true },
+            IsGivenUp = IsAsking || _overlays is { HasBox: true },
             Uncovered = _overlays?.Lines
         });
     }
@@ -638,6 +659,12 @@ public sealed class MapWindow : IDisposable
         var right = at.X + ImGui.GetContentRegionAvail().X;
         DrawMenu();
         DrawKeysButton();
+        if (Start.IsOpen)
+        {
+            _approval.DrawButton(); // It has to be seen also there.
+            return;
+        }
+
         DrawName();
         DrawTool();
         _approval.DrawButton();

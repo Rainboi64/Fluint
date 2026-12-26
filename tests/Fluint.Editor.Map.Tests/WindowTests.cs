@@ -637,9 +637,9 @@ public sealed class WindowTests : IDisposable
     [Fact]
     public void NoLayoutChangeAndNoPanelButton_ReachesTheQuestion()
     {
-        _approvals.Ask(new ApprovalQuestion { Kind = "module", Subject = "My.Sample", AskedBy = Agent, Facts = "New.", Words = "Sample", Warning = "Real code.", Changes = [] }, () => throw new InvalidOperationException());
+        _approvals.Ask(new ApprovalQuestion { Kind = "module", Subject = "My.Unusual", AskedBy = Agent, Facts = "New.", Words = "Unusual", Warning = "Real code.", Changes = [] }, () => throw new InvalidOperationException());
         _lab.Frame(4);
-        Assert.DoesNotContain(_lab.Panels.Panels, panel => _lab.Panels.Read(panel.Id).Controls.Any(control => control.Label.Contains("Sample")));
+        Assert.Empty(_lab.Panels.Panels.SelectMany(panel => _lab.Panels.Read(panel.Id).Controls.Where(control => control.Label.Contains("Unusual")).Select(control => $"{panel.Id}: {control.Label}")));
         for (var x = 200f; x < 700 && !IsOnTop(); x += 40)
         {
             _lab.Click(new Vector2(x, 15));

@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Editor.Map.Start;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
@@ -18,7 +19,7 @@ namespace Fluint.Editor.Map.Ui;
 
 /// <summary>What the editor can do now, with the keys that do it at this moment: everything in the menus, and what has a key but no line in a menu.</summary>
 /// <remarks>Together with the wheel this is <see cref="IPanelHost.ActionsOf" />, which the search and everybody else ask who wants to show keys.</remarks>
-internal sealed class ActionList(MapController map, MainMenu menus, ILocalizationManager? texts)
+internal sealed class ActionList(MapController map, MainMenu menus, Func<StartScreen> start, ILocalizationManager? texts)
 {
     // These work whichever panel has the keyboard, and those for the panels too.
     private static readonly HashSet<string> OfWindow = [MapKeys.Commander, MapKeys.Wheel, MapKeys.KeyMap, MapKeys.OnlyViews, MapKeys.NextWorkspace];
@@ -40,6 +41,13 @@ internal sealed class ActionList(MapController map, MainMenu menus, ILocalizatio
     /// <param name="isTaken">Whether a panel has the keyboard for itself, such as one with boxes and wires.</param>
     public IReadOnlyList<PanelAction> Now(bool isTaken)
     {
+        if (start().IsOpen)
+        {
+            // Nothing else has a key behind it.
+            return [.. Starting(), .. menus.All.SelectMany(menu => menu.Entries().Select(entry => Of(entry, menu.Title))).Concat(Groups())
+                .Select(action => action.Binding is MapKeys.New or MapKeys.Open or MapKeys.Commander or MapKeys.KeyMap ? action : action with { Keys = [] })];
+        }
+
         var (own, isAll) = isTaken ? ([], true) : map.OwnActions();
         var ownKeys = own.SelectMany(action => action.Keys).Select(KeyMapContent.PlaceOf).ToHashSet();
         // What waits for a click with no button held leaves the window its keys, and the view can be moved.
@@ -130,6 +138,23 @@ internal sealed class ActionList(MapController map, MainMenu menus, ILocalizatio
                  ])
         {
             yield return Of($"go.{binding[(binding.LastIndexOf('.') + 1)..]}", title, binding) with { IsForNow = isWalking, Condition = isWalking ? null : Text("fly.held", "with the right mouse button") };
+        }
+    }
+
+    private IEnumerable<PanelAction> Starting()
+    {
+        var screen = start();
+        yield return Of("start.new", Text("start.new", "Begin a new level"), MapKeys.StartNew, () => screen.Do(StartScreen.New)) with { IsForNow = true, Short = Text("short.start_new", "New") };
+        yield return Of("start.open", Text("start.open", "Choose what to open"), MapKeys.StartOpen, () => screen.Do(StartScreen.Choose)) with { IsForNow = true, Short = Text("short.start_open", "Open") };
+        yield return Of("done", Text("start.chosen", "Open what is chosen"), MapKeys.Build, () => screen.Do(screen.Chosen)) with { IsForNow = true, Short = Text("short.start_chosen", "Open it") };
+        yield return Of("escape", Text("start.leave", "Leave the start screen"), MapKeys.Cancel, screen.Hide) with { IsForNow = true, Short = Text("short.leave", "Leave") };
+        foreach (var (key, title, name, right, down) in ((Key, string, string, int, int)[])
+                 [
+                     (Key.Left, Text("start.left", "Choose the one on the left"), Text("short.left", "Left"), -1, 0), (Key.Right, Text("start.right", "Choose the one on the right"), Text("short.right", "Right"), 1, 0),
+                     (Key.Up, Text("start.up", "Choose the one above"), Text("short.up", "Up"), 0, -1), (Key.Down, Text("start.down", "Choose the one below"), Text("short.down", "Down"), 0, 1)
+                 ])
+        {
+            yield return new PanelAction($"start.{key}", title, () => screen.Move(right, down)) { Keys = [KeyStroke.Of(key)], Short = name, IsForNow = true };
         }
     }
 

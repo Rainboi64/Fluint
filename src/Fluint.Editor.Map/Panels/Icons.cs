@@ -92,6 +92,8 @@ internal static class Icons
 
     public static readonly PanelIcon Hidden = new("hidden", [Eye(), Line((-6, 6), (6, -6))]);
 
+    public static readonly PanelIcon Add = new("add", [Line((-6, 0), (6, 0)), Line((0, -6), (0, 6))]);
+
     public static readonly PanelIcon Remove = new("remove", [Line((-4, -4), (4, 4)), Line((-4, 4), (4, -4))]);
 
     public static readonly PanelIcon Frame = new("show", [Corner(-1, -1), Corner(1, -1), Corner(1, 1), Corner(-1, 1)]) { Areas = [Arc(2.4f, 0, 330)] };

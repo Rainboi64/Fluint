@@ -77,6 +77,13 @@ public sealed class ActionsNowTests : IDisposable
         var seen = new HashSet<string>();
         var twice = new List<string>();
         Look("nothing");
+        _lab.Window.Start.Show();
+        _lab.Frame(2);
+        Look("the start screen");
+        Assert.Equal(["N"], Named("Begin a new level").Way);
+        Assert.Empty(Named("Turn").Keys); // Nothing behind it has a key.
+        _lab.Window.Start.Hide();
+        _lab.Frame(2);
         Box("crate", new V3(0, 0, 0), new V3(2, 2, 2));
         Look("an object");
         foreach (var tool in Map.Tools.Where(tool => !tool.IsForElements))
@@ -117,7 +124,7 @@ public sealed class ActionsNowTests : IDisposable
         Look("walking");
         Assert.Contains("W", Named("Go forward").Way);
         Assert.Null(Named("Go forward").Condition);
-        Assert.Equal("Flying", Map.WheelOf(MapViews.PanelOf(LevelView.Perspective))?.Title);
+        Assert.Equal("Flying", Map.WheelOf(Map.State.ActiveView)?.Title);
 
         Assert.Empty(twice);
         // Those of modules that are not in this window have no tool here. Everything else that is known has a key at some moment.

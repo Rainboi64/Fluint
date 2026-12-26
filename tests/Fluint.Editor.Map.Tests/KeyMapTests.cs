@@ -145,6 +145,27 @@ public sealed class KeyMapTests : IDisposable
     }
 
     [Fact]
+    public void OverTheStartScreenItShowsTheKeysThere_AndEscLeavesOnlyThePicture()
+    {
+        _lab.Window.Start.Show();
+        _lab.Frame(3);
+        Tap();
+        Assert.True(Keys.IsOpen);
+        Assert.Equal(("New", "Open it", "Leave", "Up"), (On(Key.N)?.Short, On(Key.Enter)?.Short, On(Key.Escape)?.Short, On(Key.Up)?.Short));
+        Assert.Null(On(Key.B));
+        Assert.Empty(Keys.Last.Content.Clashes);
+
+        _lab.Press(Key.Escape, ImGuiKey.Escape);
+        Assert.False(Keys.IsOpen);
+        Assert.True(_lab.Window.Start.IsOpen);
+
+        Tap();
+        _lab.Click(Keys.Last!.MiddleOf(Key.Escape)!.Value);
+        Assert.False(Keys.IsOpen);
+        Assert.False(_lab.Window.Start.IsOpen);
+    }
+
+    [Fact]
     public void WhileSomethingIsTypedTheKeyIsALetter_AndItIsAlsoInTheMenuAndOnTheWheel()
     {
         Assert.True(_lab.Packet.GetSingleton<IPanelOverlays>().Toggle(IPanelOverlays.Commander));

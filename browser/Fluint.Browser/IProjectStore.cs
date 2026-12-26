@@ -77,4 +77,5 @@ internal sealed record StoredRoom(double Used, double Limit, bool IsSafe);
 /// <param name="Projects">Those of all tabs.</param>
 /// <param name="Room">Null when the browser does not say.</param>
 /// <param name="KeepsNothing">When it has no store at all.</param>
-internal sealed record StoredList(IReadOnlyList<StoredEntry> Projects, StoredRoom? Room, bool KeepsNothing = false);
+/// <param name="Last">The id of the one that was open last, in this tab or else in any. Null when nobody knows.</param>
+internal sealed record StoredList(IReadOnlyList<StoredEntry> Projects, StoredRoom? Room, bool KeepsNothing = false, string? Last = null);
