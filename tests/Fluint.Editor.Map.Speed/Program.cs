@@ -34,6 +34,20 @@ internal static class Program
             return 0;
         }
 
+        if (Text("--edges") is { } edges)
+        {
+            using var lab = new Lab(backend);
+            EdgePictures.Take(lab, edges, Text("--look") ?? "sketch,lines,materials");
+            return 0;
+        }
+
+        if (Text("--turn") is { } turn)
+        {
+            using var lab = new Lab(backend);
+            EdgePictures.Turn(lab, turn, Text("--look") ?? "sketch", Number("--frames", 200));
+            return 0;
+        }
+
         if (args.Contains("--white"))
         {
             using var lab = new Lab(backend);
