@@ -389,11 +389,11 @@ public sealed class ItemTests : IDisposable
         Box("one", 5);
         Box("two", 9);
         Hinge("turn", "wheel", 0, ""","speed":30""");
-        _host.Write("scripts/all.script", $$"""
+        _host.Write("scripts/all.script", $$$"""
             {"fluint_script":1}
             {"name":"start","box":"start","then":"speed"}
-            {"name":"turn","box":"item","set":{{Point("turn")}} }
-            {"name":"one","box":"item","set":{{Point("one")}} }
+            {"name":"turn","box":"item","set":{{{Point("turn")}}} }
+            {"name":"one","box":"item","set":{{{Point("one")}}} }
             {"name":"speed","box":"set-property:motor.speed","from":{"item":"turn"},"set":{"to":12},"then":"high"}
             {"name":"high","box":"set-property:high","from":{"item":"one"},"set":{"to":3},"then":"hide"}
             {"name":"hide","box":"set-property:visible","from":{"item":"one"},"set":{"to":false}}
