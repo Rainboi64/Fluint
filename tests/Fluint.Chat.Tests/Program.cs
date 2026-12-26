@@ -245,10 +245,11 @@ internal sealed class Program : IDisposable
         return Gateway.Invoke(caller ?? CommandCaller.Console, name, JsonSerializer.SerializeToElement(arguments ?? new { }));
     }
 
+    /// <summary>The chats that are written. While one is being written there is another file beside them, which gets its name at the end.</summary>
     public string[] ChatFiles()
     {
         var folder = Path.Combine(Folder, "chats");
-        return Directory.Exists(folder) ? Directory.GetFiles(folder) : [];
+        return Directory.Exists(folder) ? Directory.GetFiles(folder, "*.chat") : [];
     }
 
     public async Task<string> Saved()
