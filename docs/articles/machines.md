@@ -121,6 +121,8 @@ While it runs, Details, the panel "Machine", `machine-status` and `machine-read`
 
 A script or a program that sets the speed of a motor does not make it stronger. It gets to the new speed as fast as its strongest force allows.
 
+When the level has [air](air.md), such a machine feels that too: a propeller pulls, a windmill turns, and a pendulum swings less and less.
+
 ### Free machines
 
 ![A cart rolls down a hill towards a pile of crates](images/free-rolling.png)
@@ -436,6 +438,7 @@ So a library is the wrong tool for machines and the right one for [loose things]
 
 ## What it does not do yet
 
+- One part of a machine does not shelter another one from the [air](air.md). The load of parts that are fixed to each other is told without the push of the air on each.
 - Parts of one machine do not touch each other, except where a cam says so. A machine that is joined to the level touches only loose things and free machines, not the level.
 - A free machine that pushes into a heap touches so much at once that a step can take ten times as long as before. A cart in fifty crates takes 3 ms, and 6 ms in the moment of the hit. With more than 53 points at once the pushes are only found nearly.
 - A wheel grips fully or slides. Rubber that creeps a little before it slides, and grips a little less when it does, is not there.

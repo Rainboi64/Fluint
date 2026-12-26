@@ -1,6 +1,6 @@
 # Loose things
 
-What is marked as **loose** falls when the level runs. It collides, stacks, topples and slides, and [machines](machines.md) and [scripts](#together-with-scripts) push it. Everything else stands still and is what it falls on. Stop puts everything back. Running never changes the level.
+What is marked as **loose** falls when the level runs. It collides, stacks, topples and slides, and [machines](machines.md) and [scripts](#together-with-scripts) push it. Everything else stands still and is what it falls on. When the level has [air](air.md), it is slowed, carried and blown away by it as its shape says. Stop puts everything back. Running never changes the level.
 
 ![A wall of bricks, a weight that a motor swings and dominoes on a table, at rest](images/loose-rest.png)
 

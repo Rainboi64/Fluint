@@ -109,7 +109,7 @@ internal static class PressureRule
         return 1 - Smooth((thickness - 0.12) / 0.38);
     }
 
-    /// <summary>What part of the push on a plate works on its first piece, while the air follows it. Half of it is on the first eighth.</summary>
+    /// <summary>What part of the push on a plate works on its first piece, while the air follows it. Nearly half of it is on the first eighth.</summary>
     /// <param name="part">How long that piece is, as a part of the whole length.</param>
     public static double FirstPart(double part)
     {
