@@ -31,14 +31,15 @@
     <Import Project="..\WebGL.props"/>
     <Import Project="..\cimgui\cimgui.props"/>
 
-    <!-- The same DLLs as on the desktop, apart from the last two. -->
+    <!-- The same DLLs as on the desktop, apart from the last three. -->
     <Import Project="..\Modules.props"/>
     <ItemGroup>
         <ProjectReference Include="..\Fluint.Graphics.API.WebGL\Fluint.Graphics.API.WebGL.csproj"/>
+        <ProjectReference Include="..\Fluint.Projects\Fluint.Projects.csproj"/>
         <ProjectReference Include="..\Fluint.Windowing.Browser\Fluint.Windowing.Browser.csproj"/>
         <!-- Shows the editor in the window, the same as in the program for the desktop. -->
         <Compile Include="..\..\src\Fluint.Editor.Runtime\ScreenHost.cs" Link="ScreenHost.cs"/>
-        <AssemblyMetadata Include="Fluint.Graphics.API.Common;Fluint.Graphics.API.WebGL;Fluint.Windowing.Browser" Value="Module"/>
+        <AssemblyMetadata Include="Fluint.Graphics.API.Common;Fluint.Graphics.API.WebGL;Fluint.Projects;Fluint.Windowing.Browser" Value="Module"/>
     </ItemGroup>
 
     <!--

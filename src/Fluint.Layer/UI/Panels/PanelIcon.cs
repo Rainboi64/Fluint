@@ -67,7 +67,7 @@ public sealed record RowLook(PanelIcon? Icon = null, ThemeColor IconColor = Them
         init;
     }
 
-    /// <summary>Behind the label and paler, for what tells two rows of the same name apart. It is the first to be cut off.</summary>
+    /// <summary>Behind the label and paler, for what tells two rows of the same name apart. It is the first to be cut off. On a tile it is over the picture.</summary>
     public string? Note
     {
         get;

@@ -21,7 +21,7 @@ namespace Fluint.Editor.Map;
 ///     has said what should happen to the changes.
 /// </remarks>
 public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents, IVirtualFileSystem? project, ILevelExport? export, IBackground background,
-    Action<string, bool> say, ILocalizationManager? texts = null, IOutsideFiles? outside = null) : IDisposable
+    Action<string, bool> say, ILocalizationManager? texts = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null) : IDisposable
 {
     private readonly List<(string Main, Steps<LevelExportResult> Files, IBackgroundWork Work)> _exports = [];
 
@@ -76,10 +76,25 @@ public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents
     /// <summary>For files that are not in the project, or null where a person reaches the project itself.</summary>
     public IOutsideFiles? Outside => outside;
 
-    /// <summary>Opens what has arrived from outside, after the question about unsaved changes. Call it once per frame while nothing else is asked.</summary>
+    /// <summary>The projects of the person, or null where each is a folder that they see themselves.</summary>
+    public IProjectShelf? Shelf => shelf;
+
+    /// <summary>Whether something would be lost if the program ended now. Where projects are kept as they are, that is only what is not kept yet.</summary>
+    public bool HasUnsaved => shelf != null ? !shelf.IsKept : workspace.Documents.Any(document => document.IsModified);
+
+    /// <summary>Opens what has arrived from outside. Asks about unsaved changes first, unless they are kept. Call it once per frame while nothing else is asked.</summary>
     public void FollowOutside()
     {
-        if (outside?.TakeArrived() is { } open)
+        if (outside?.TakeArrived() is not { } open)
+        {
+            return;
+        }
+
+        if (shelf?.IsKept == true)
+        {
+            open();
+        }
+        else
         {
             LeaveAll(open);
         }

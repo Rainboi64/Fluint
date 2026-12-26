@@ -1,5 +1,6 @@
 import { dotnet } from './_framework/dotnet.js';
-import { pageWindow, pressKey, typeText } from './window.js';
+import { beginWith, pageStore } from './store.js';
+import { frameNow, pageWindow, pressKey, typeText } from './window.js';
 
 const part = id => document.getElementById(id);
 const options = new URLSearchParams(location.search);
@@ -14,13 +15,13 @@ const files = [];
 const wish = text => { wishes.push(text); };
 
 // A file from the samples, from the computer of the person or dropped here. Only the bytes go on, to Fluint in this page.
-async function open(name, bytes) {
+async function open(name, bytes, kind = 'file') {
     note.textContent = name === 'kept.zip' ? 'Opening what you had here…' : `Opening ${name}…`;
     note.hidden = false;
     // The page shows the line only when nothing else runs, and to open a level can take a while.
     await new Promise(done => requestAnimationFrame(() => setTimeout(done)));
     files.push(bytes);
-    wish(`file:${name}`);
+    wish(`${kind}:${name}`);
 }
 
 const problem = text => { note.hidden = true; pageCalls.say(text, true); };
@@ -29,7 +30,7 @@ async function openSample(name) {
     try {
         const answer = await fetch(`samples/${name}.zip`);
         if (!answer.ok) throw new Error(`There is no sample "${name}".`);
-        await open(`${name}.zip`, new Uint8Array(await answer.arrayBuffer()));
+        await open(`${name}.zip`, new Uint8Array(await answer.arrayBuffer()), 'sample');
     } catch (error) {
         problem(error.message);
     }
@@ -70,38 +71,40 @@ for (const button of part('pad').children) {
 window.addEventListener('pointerdown', event => document.body.classList.toggle('touch', event.pointerType === 'touch'), true);
 
 // ---------------------------------------------------------------------------------------------------------------------
-// What somebody was doing, for the next time: a small database of the browser, with one entry
+// The projects that the browser keeps: see store.js
 // ---------------------------------------------------------------------------------------------------------------------
 
-const finished = request => new Promise((done, failed) => {
-    request.onsuccess = () => done(request.result);
-    request.onerror = () => failed(request.error);
-});
-async function store(mode, act) {
-    const asked = indexedDB.open('fluint', 1);
-    asked.onupgradeneeded = () => asked.result.createObjectStore('projects');
-    const database = await finished(asked);
-    try {
-        return await finished(act(database.transaction('projects', mode).objectStore('projects')));
-    } finally {
-        database.close();
-    }
+const told = (text, bytes) => {
+    if (bytes) files.push(bytes);
+    wish(text);
+    // Nobody sees the page, so no frame would come to hear it. A save that has just ended may have to be followed by another one.
+    if (document.hidden && text.startsWith('saved:')) keepNow();
+};
+
+/** Saves before the page may be gone. */
+function keepNow() {
+    if (!window.fluintOpened) return;
+    wish('keep');
+    frameNow();
 }
-async function keepProject(content) {
-    try {
-        await store('readwrite', projects => projects.put(content, 'open'));
-        window.fluintKept = (window.fluintKept ?? 0) + 1;
-    } catch (error) {
-        console.warn(`Fluint: this browser does not keep the project. ${error}`);
-    }
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); });
+window.addEventListener('pagehide', keepNow);
+window.addEventListener('beforeunload', keepNow);
+
+/** A folder of the computer needs the leave of the person once more, and the browser only asks after a click. */
+function askForLeave({ id, name }) {
+    note.hidden = true;
+    part('leave').hidden = false;
+    part('leave-text').textContent = `The project "${name}" is a folder of this computer. The browser asks you again whether Fluint may use it.`;
+    part('leave-yes').onclick = () => { part('leave').hidden = true; pageStore.read(id); canvas.focus(); };
+    part('leave-no').onclick = () => { part('leave').hidden = true; pageStore.release(id); openSample(samples[0].name); canvas.focus(); };
 }
-const keptProject = () => store('readonly', projects => projects.get('open')).catch(() => undefined);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // What Fluint says
 // ---------------------------------------------------------------------------------------------------------------------
 
-let saidUntil = 0;
+let saidUntil = 0, elsewhere = '';
 const pageCalls = {
     address: () => document.baseURI,
     option: name => options.get(name) ?? '',
@@ -132,6 +135,8 @@ const pageCalls = {
     },
     opened: level => {
         part('said').hidden = note.hidden = true;
+        if (elsewhere) pageCalls.say(`"${elsewhere}" is open in another window, and only one can change it. This is a sample.`, false);
+        elsewhere = '';
         window.fluintOpened = (window.fluintOpened ?? 0) + 1;
         console.log(`Fluint: opened ${level || 'a sample'} after ${performance.now().toFixed(0)} ms`);
     },
@@ -152,7 +157,6 @@ const pageCalls = {
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     },
-    keepProject: content => { keepProject(content); },
     result: text => { window.fluintResult?.(text); }
 };
 
@@ -180,15 +184,20 @@ try {
     // The sample comes at the same time as the program.
     const listed = fetch('samples/samples.json').then(answer => answer.json());
     const first = options.get('open');
-    const kept = first ? undefined : await keptProject();
-    if (kept) open('kept.zip', kept);
+    const before = await beginWith(told);
+    elsewhere = first ? '' : before.elsewhere ?? '';
+    if (first && before.id) pageStore.release(before.id);
+    if (!first && before.old) open('kept.zip', before.old);
+    else if (!first && before.id && !before.isAsking) { note.textContent = 'Opening what you had here…'; pageStore.read(before.id); }
     listed.then(all => {
         samples = all;
-        if (!kept) openSample(first ?? samples[0].name);
+        if (!first && before.isAsking) askForLeave(before);
+        else if (first || !(before.id || before.old)) openSample(first ?? samples[0].name);
     }, () => problem('The samples cannot be loaded.'));
     const runtime = await dotnet.withApplicationArguments(...options.getAll('arg')).create();
     runtime.setModuleImports('fluint.window', pageWindow);
     runtime.setModuleImports('fluint.page', pageCalls);
+    runtime.setModuleImports('fluint.store', pageStore);
     await runtime.runMain();
 } catch (error) {
     note.textContent = `Fluint cannot begin here. It needs a browser with WebAssembly and WebGL 2.\n${error}`;
