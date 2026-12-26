@@ -52,7 +52,12 @@ canvas.addEventListener('pointerdown', event => {
     if (event.pointerType === 'touch') {
         event.preventDefault(); // Or the browser would also tell what a mouse would have done. For a mouse, it would keep quiet about its buttons.
         fingers.set(event.pointerId, place(event));
-        canvas.setPointerCapture(event.pointerId);
+        if (isLocked()) {
+            wasLocked = false; // The person goes on with the finger. That is not Esc.
+            document.exitPointerLock();
+        } else {
+            canvas.setPointerCapture(event.pointerId);
+        }
         if (fingers.size === 1) {
             moveTo(place(event), true);
             tell(ButtonDown, 0);
@@ -228,10 +233,7 @@ export const pageWindow = {
                 times.push(performance.now() - began);
             } catch (error) {
                 cancelAnimationFrame(request);
-                const note = document.getElementById('note');
-                note.textContent = `Fluint has stopped, because something went wrong. Load the page again to go on.\n${error}`;
-                note.hidden = false;
-                throw error;
+                throw error; // main.js tells the person.
             }
         };
         request = requestAnimationFrame(next);

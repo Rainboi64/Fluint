@@ -158,7 +158,6 @@ const pageCalls = {
 
 // Nothing goes on after a mistake in the program, and a page that stands still says nothing by itself.
 const stopped = () => {
-    if (!window.fluintFirstPicture) return;
     note.textContent = 'Fluint has stopped because of a mistake in it. Load the page again: what you did until a few seconds ago is still there.';
     note.hidden = false;
 };
