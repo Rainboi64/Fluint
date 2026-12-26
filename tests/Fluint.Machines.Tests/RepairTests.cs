@@ -248,6 +248,17 @@ public class RepairTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void WhatIsOnlyJoinedToEachOtherIsSetFreeOrHeld()
+    {
+        using var host = new MachineHost();
+        host.Block("a", 0, 1);
+        host.Block("b", 1, 1);
+        host.Joint("hinge", "one", "a", "b", "\"at\": [0, 1, 0], \"axis\": [0, 0, 1]");
+        host.Joint("hinge", "two", "b", "a", "\"at\": [1, 1, 0], \"axis\": [0, 0, 1]");
+        Assert.Contains("hold", Offered(host, "nothing_holds"));
+    }
+
+    [Fact]
     public void AJointWhosePartIsGoneIsRemoved()
     {
         using var host = Cam(1, "");
