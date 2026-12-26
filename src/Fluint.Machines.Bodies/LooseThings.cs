@@ -15,7 +15,7 @@ using Fluint.Layer.Machines;
 namespace Fluint.Machines.Bodies;
 
 /// <summary>Keeps one <see cref="LooseRun" /> per open level.</summary>
-public sealed class LooseThings(ILevelRunner runner, IMatter matter, ISolidSplitter? splitter = null, ISolidTriangulator? triangulator = null, IMachines? machines = null) : ILooseThings, IDisposable
+public sealed class LooseThings(ILevelRunner runner, IMatter matter, ISolidSplitter? splitter = null, ISolidTriangulator? triangulator = null, IMachines? machines = null, IAirflow? airflow = null) : ILooseThings, IDisposable
 {
     private readonly ConditionalWeakTable<LevelDocument, LooseRun> _runs = [];
     private readonly ConvexParts _forms = new(splitter);
@@ -54,7 +54,7 @@ public sealed class LooseThings(ILevelRunner runner, IMatter matter, ISolidSplit
 
     public string? Step(LevelDocument document, long step)
     {
-        return RunOf(document).Step();
+        return RunOf(document).Step(step);
     }
 
     public void Show(LevelDocument document)
@@ -77,6 +77,6 @@ public sealed class LooseThings(ILevelRunner runner, IMatter matter, ISolidSplit
 
     private LooseRun RunOf(LevelDocument document)
     {
-        return _runs.GetValue(document, key => new LooseRun(key, _forms, triangulator, matter, machines));
+        return _runs.GetValue(document, key => new LooseRun(key, _forms, triangulator, matter, machines, airflow));
     }
 }

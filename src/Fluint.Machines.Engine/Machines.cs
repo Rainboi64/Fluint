@@ -18,7 +18,7 @@ using Fluint.Layer.Mathematics;
 namespace Fluint.Machines.Engine;
 
 /// <summary>Keeps one <see cref="MachineRun" /> per open level.</summary>
-public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null, IRoundEdges? edges = null, IMatter? matter = null) : IMachines
+public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null, IRoundEdges? edges = null, IMatter? matter = null, IAirflow? airflow = null) : IMachines
 {
     private readonly ConditionalWeakTable<LevelDocument, MachineRun> _runs = [];
 
@@ -211,7 +211,7 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
 
     private MachineRun RunOf(LevelDocument document)
     {
-        return _runs.GetValue(document, key => new MachineRun(key, matter));
+        return _runs.GetValue(document, key => new MachineRun(key, matter, airflow));
     }
 
     private static PlannedJoint Find(LevelDocument document, MachineRun run, StableId id)

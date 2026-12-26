@@ -461,8 +461,8 @@ internal readonly struct Contacts(ContactBook book, MachineTouches touches) : IN
     }
 }
 
-/// <summary>Weight. There is no air.</summary>
-internal struct Falling(MachineTouches touches) : IPoseIntegratorCallbacks
+/// <summary>Weight, what machines push with, and the air when there is any.</summary>
+internal struct Falling(MachineTouches touches, Blown blown) : IPoseIntegratorCallbacks
 {
     public const float Gravity = 9.81f;
 
@@ -477,6 +477,7 @@ internal struct Falling(MachineTouches touches) : IPoseIntegratorCallbacks
 
     public readonly void Initialize(Simulation simulation)
     {
+        blown.Use(simulation);
     }
 
     public void PrepareForIntegration(float dt)
@@ -491,6 +492,11 @@ internal struct Falling(MachineTouches touches) : IPoseIntegratorCallbacks
         if (touches.IsPushing)
         {
             touches.Push(bodyIndices, ref velocity);
+        }
+
+        if (blown.IsBlowing)
+        {
+            blown.Push(bodyIndices, dt, ref velocity);
         }
     }
 }

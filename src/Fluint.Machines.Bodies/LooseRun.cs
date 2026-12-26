@@ -14,11 +14,12 @@ using Fluint.Layer.Machines;
 namespace Fluint.Machines.Bodies;
 
 /// <summary>The loose things of one open level. All that has to outlive this module is in <see cref="LevelMotion" />; a new one of these goes on from there.</summary>
-internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolidTriangulator? triangulator, IMatter matter, IMachines? machines) : IDisposable
+internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolidTriangulator? triangulator, IMatter matter, IMachines? machines, IAirflow? airflow) : IDisposable
 {
     private readonly LevelMotion _motion = document.Motion;
     private LoosePlan _plan = LoosePlan.Read(document, forms, matter);
     private long _revision = document.ContentRevision;
+    private Air? _air = document.Air;
     private bool _isNew = true;
     // Scripts have made something loose, so what stands still has to be known too.
     private bool _isWanted;
@@ -50,6 +51,7 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
         }
 
         _revision = document.ContentRevision;
+        _air = document.Air;
         var before = _plan;
         _plan = LoosePlan.Read(document, forms, matter, _isWanted);
         if (_motion.State == MotionState.Stopped)
@@ -79,7 +81,7 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
     public bool CanMove => _plan.Things.Count > 0;
 
     /// <summary>Makes one step, and says why time cannot go on, or null.</summary>
-    public string? Step()
+    public string? Step(long step)
     {
         if (_motion.LooseThings > 0 && !_isWanted)
         {
@@ -90,7 +92,7 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
             }
         }
 
-        return _plan.Things.Count > 0 || _motion.LooseThings > 0 || HasFree() ? Present().Step() : null;
+        return _plan.Things.Count > 0 || _motion.LooseThings > 0 || HasFree() ? Present().Step(_air, (step - 0.5) * LevelMotion.TimeStep) : null;
     }
 
     private bool HasFree()
@@ -127,6 +129,6 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
 
     private World Present()
     {
-        return _world ??= new World(_motion, _plan, forms, triangulator, matter, document.IdOf, entity => matter.PiecesOf(document, entity), document.Values.SurfaceOf, touching => machines?.StepTogether(document, touching));
+        return _world ??= new World(_motion, _plan, forms, triangulator, matter, document.IdOf, entity => matter.PiecesOf(document, entity), document.Values.SurfaceOf, touching => machines?.StepTogether(document, touching), airflow);
     }
 }

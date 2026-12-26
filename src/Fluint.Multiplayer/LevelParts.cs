@@ -497,6 +497,10 @@ internal static class LevelParts
                 }
 
                 break;
+            case Air air:
+                RequireNear(air.Wind);
+                Require(air is { Density: > 0 and <= 1000, Gust: >= 0 and <= Air.FastestWind, Every: > 0 and <= 600 }, "The air has numbers that cannot be used.");
+                break;
             case Motor motor:
                 Require(float.IsFinite(motor.Speed), "The motor has no speed.");
                 break;

@@ -86,6 +86,14 @@ internal sealed partial class World : IDisposable
 
         public Stillness Stillness;
 
+        /// <summary>What it consists of, and what the air sees of that when there is air.</summary>
+        public required IReadOnlyList<LevelPiece> Pieces;
+
+        public IAirShape? Outside;
+
+        /// <summary>The strongest wind in which it has stayed where it is, in m/s.</summary>
+        public double Withstood;
+
         /// <summary>By ground, whether it is above it, and how high that was under it when it was last looked at. Not known as long as nobody has looked.</summary>
         public (bool IsKnown, bool IsAbove, float Height)[] Under = [];
     }
@@ -107,12 +115,13 @@ internal sealed partial class World : IDisposable
     }
 
     public World(LevelMotion motion, LoosePlan plan, ConvexParts forms, ISolidTriangulator? triangulator, IMatter matter, Func<Entity, StableId> idOf, Func<Entity, IReadOnlyList<LevelPiece>> piecesOf, Func<Entity, HeightField?> surfaceOf,
-        Func<Touching, string?> stepTogether)
+        Func<Touching, string?> stepTogether, IAirflow? airflow)
     {
+        _airflow = airflow;
         (_forms, _matter, _triangulator, _motion) = (forms, matter, triangulator, motion);
         _touches = new MachineTouches(stepTogether);
         (_idOf, _piecesOf) = (idOf, piecesOf);
-        _simulation = Simulation.Create(_pool, new Contacts(_book, _touches), new Falling(_touches), new SolveDescription(Rounds, Substeps));
+        _simulation = Simulation.Create(_pool, new Contacts(_book, _touches), new Falling(_touches, _blown), new SolveDescription(Rounds, Substeps));
         _touches.Use(_simulation);
         _simulation.Deterministic = true;
         _shapes = new ShapeStore(_simulation.Shapes, _pool);
@@ -392,7 +401,7 @@ internal sealed partial class World : IDisposable
             inertia, new CollidableDescription(form), new BodyActivityDescription(Slow));
         var handle = _simulation.Bodies.Add(description);
         Put(_book.Bodies, handle.Value, matter, _book.NumberOf(who));
-        var body = new Body(part, number, handle, use, middle.ToDouble(), atRest, kilograms);
+        var body = new Body(part, number, handle, use, middle.ToDouble(), atRest, kilograms) { Pieces = pieces };
         _bodies.Add(body);
         while (_byHandle.Count <= handle.Value)
         {
@@ -501,13 +510,16 @@ internal sealed partial class World : IDisposable
     // ---------------------------------------------------------------------------------------------------------
 
     /// <summary>Makes one step, and says why time cannot go on, or null.</summary>
-    public string? Step()
+    /// <param name="air">The air of the level, or null.</param>
+    /// <param name="time">Since the beginning of the run, in seconds.</param>
+    public string? Step(Air? air, double time)
     {
         Follow();
         FollowHand();
         Rouse();
         MoveDriven();
         FollowGrounds(false);
+        Blow(air, time);
         _touches.Begin(_driven.Exists(driven => driven.Part is { FeelsWeight: true, IsAsleep: false }));
         _book.IsNoticing = _motion.AreTouchesWanted;
         _simulation.Timestep((float)LevelMotion.TimeStep);

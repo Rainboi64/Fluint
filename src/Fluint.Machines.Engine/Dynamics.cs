@@ -61,6 +61,16 @@ internal sealed class ForceJoint(MechanismJoint joint)
     public readonly double[] Last = new double[5];
 }
 
+/// <summary>The air around the links of a machine.</summary>
+/// <param name="shapes">For each link its outside, or null. When several are fixed to each other, the first of them has that of all, because together they are one shape.</param>
+internal sealed class LinkAir(IAirShape?[] shapes)
+{
+    public IAirShape?[] Shapes => shapes;
+
+    /// <summary>What the air does now.</summary>
+    public AirFlow Flow;
+}
+
 /// <summary>A hand on a point of a part. It is one more push among the others, see <see cref="Pushes" />.</summary>
 /// <param name="Link">What it holds.</param>
 /// <param name="AtRest">The point, as it is at rest.</param>
@@ -113,6 +123,11 @@ internal sealed class Dynamics
     // Only for a free machine.
     private readonly Quiet? _quiet;
 
+    // Only when there is air. The most that it made the machine need in this step, and the strongest wind in which it has stayed where it is, in m/s.
+    private readonly LinkAir? _air;
+    private double? _airNeeds;
+    private double _withstood;
+
     // For a free machine: where its common middle should be after the pushes, and how fast.
     private (Double3 Place, Double3 Speed)? _common;
     private double[] _free, _reduced;
@@ -127,8 +142,9 @@ internal sealed class Dynamics
         public Double3 PushTorque, Push; // By contacts, during one step.
     }
 
-    public Dynamics(Mechanism mechanism, Mass[] masses, ForceJoint[] joints)
+    public Dynamics(Mechanism mechanism, Mass[] masses, ForceJoint[] joints, LinkAir? air = null)
     {
+        _air = air;
         (_mechanism, _atRest, Joints) = (mechanism, masses, joints);
         _exact = [.. joints.Where(joint => joint.IsExact)];
         _springs = [.. joints.Where(joint => joint.Stiffness > 0)];
@@ -313,6 +329,17 @@ internal sealed class Dynamics
         }
 
         var need = fastest * time / FarthestTurn;
+        if (_air != null)
+        {
+            if (_airNeeds == null)
+            {
+                LookOnce();
+                _airNeeds = NeedOfAir();
+            }
+
+            need = Math.Max(need, _airNeeds.Value * time);
+        }
+
         if (_springs.Length > 0)
         {
             LookOnce();
@@ -349,6 +376,59 @@ internal sealed class Dynamics
         var stiffest = _springs.MaxBy(joint => joint.Stiffness * EaseOf(joint))!.Joint.Name;
         return string.Create(CultureInfo.InvariantCulture,
             $"The spring in {stiffest} is too stiff for what it moves: that would swing {Lacks / Farthest * most:0} times in a second, and more than {most:0} cannot be calculated. Make the spring weaker or the part heavier.");
+    }
+
+    // A propeller is the same machine however far it has turned, but the air comes to its blades from another side then. In radians.
+    private const double FarthestInAir = 12 * Math.PI / 180;
+
+    // In one piece the air never takes more than about this part of a speed.
+    private const double MostTaken = 0.5;
+
+    // In how many pieces a second has to be divided for the air.
+    private double NeedOfAir()
+    {
+        var links = _mechanism.Links;
+        var holds = new AirHold[links.Length];
+        for (var i = 0; i < links.Length; i++)
+        {
+            holds[i] = _air!.Shapes[i]?.HoldOn(_air.Flow, links[i].Motion, _origin, SpeedAt(links[i], _origin), TurningOf(links[i])) ?? default;
+        }
+
+        var need = 0.0;
+        var (own, answer) = (new double[_ways], new double[_ways]);
+        foreach (var way in _mechanism.Ways)
+        {
+            var (turn, go) = _twists[way.Index];
+            var (hold, isFelt) = (0.0, false);
+            for (var i = 0; i < links.Length; i++)
+            {
+                if (_air!.Shapes[i] != null && Array.IndexOf(links[i].Path, way) >= 0)
+                {
+                    var all = Math.Sqrt(Math.Max(0, Double3.Dot(turn, holds[i].Turning * turn))) + Math.Sqrt(Math.Max(0, Double3.Dot(go, holds[i].Going * go)));
+                    (hold, isFelt) = (hold + all * all, true);
+                }
+            }
+
+            if (!isFelt)
+            {
+                continue;
+            }
+
+            if (!way.Slides)
+            {
+                need = Math.Max(need, Math.Abs(Speeds[way.Index]) / FarthestInAir);
+            }
+
+            // How easily it gets faster in this way, when nothing holds the others.
+            var unit = new double[_ways];
+            unit[way.Index] = 1;
+            ToOpen(unit, own);
+            own.CopyTo(answer, 0);
+            Give(answer);
+            need = Math.Max(need, hold * Dot(own.AsSpan(0, Open), answer.AsSpan(0, Open)) / MostTaken);
+        }
+
+        return need;
     }
 
     // How much faster a joint gets by a push of 1 in it.
@@ -863,6 +943,21 @@ internal sealed class Dynamics
             link.Force = force + Double3.Cross(turning, momentum);
         }
 
+        if (_air != null)
+        {
+            // What the air does for it nobody else has to.
+            for (var i = 0; i < links.Length; i++)
+            {
+                if (_air.Shapes[i] is { } shape)
+                {
+                    ref var link = ref _links[i];
+                    var push = shape.PushOn(_air.Flow, links[i].Motion, _origin, link.Speed, link.Turning);
+                    link.Torque -= push.Torque;
+                    link.Force -= push.Force;
+                }
+            }
+        }
+
         Gather();
     }
 
@@ -918,6 +1013,11 @@ internal sealed class Dynamics
         {
             Sleep();
         }
+
+        if (_air?.Flow.Wind.Length is { } wind)
+        {
+            _withstood = _quiet.HasMoved ? wind : Math.Max(_withstood, wind);
+        }
     }
 
     public void Sleep()
@@ -933,8 +1033,19 @@ internal sealed class Dynamics
     }
 
     /// <summary>Begins a step.</summary>
-    public void Begin()
+    /// <param name="flow">The air during this step.</param>
+    public void Begin(AirFlow flow)
     {
+        if (_air != null)
+        {
+            (_air.Flow, _airNeeds) = (flow, null);
+            // A gust that is stronger than all in which it has stayed where it is.
+            if (IsAsleep && flow.Wind.Length > _withstood * 1.01 + 0.01)
+            {
+                Wake();
+            }
+        }
+
         Array.Clear(SpeedChange);
         _origin = _mechanism.Base?.Point ?? _origin;
         for (var i = 0; i < _links.Length; i++)

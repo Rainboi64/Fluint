@@ -69,6 +69,7 @@ internal sealed class MachinePlan
 
     private readonly LevelDocument _document;
     private readonly IMatter? _matter;
+    private readonly IAirflow? _airflow;
     private readonly Dictionary<Link, List<Entity>> _objectsOf = [];
     private readonly Dictionary<Mechanism, Mass[]> _masses = [];
     private readonly Dictionary<Entity, int> _bodyOf = [];
@@ -76,9 +77,9 @@ internal sealed class MachinePlan
     private readonly List<Double3> _directions = [new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)];
     private readonly List<(StableId Id, object Value)> _signature = [];
 
-    private MachinePlan(LevelDocument document, IMatter? matter)
+    private MachinePlan(LevelDocument document, IMatter? matter, IAirflow? airflow)
     {
-        (_document, _matter) = (document, matter);
+        (_document, _matter, _airflow, Air) = (document, matter, airflow, document.Air);
     }
 
     public List<PlannedJoint> Joints { get; } = [];
@@ -111,9 +112,9 @@ internal sealed class MachinePlan
     /// <summary>The blocks as triangles. They only move while the machine runs.</summary>
     public ConcurrentDictionary<Solid, SolidSurface> Surfaces { get; } = new(ReferenceEqualityComparer.Instance);
 
-    public static MachinePlan Read(LevelDocument document, IMatter? matter)
+    public static MachinePlan Read(LevelDocument document, IMatter? matter, IAirflow? airflow)
     {
-        var plan = new MachinePlan(document, matter);
+        var plan = new MachinePlan(document, matter, airflow);
         plan.ReadJoints();
         plan.Build();
         plan.LettingGo = [.. plan.Joints.Where(joint => joint is { LetsGo: > 0, Used: not null, Mechanism: not null })];
@@ -665,6 +666,34 @@ internal sealed class MachinePlan
     public Mass WeightOf(Link link)
     {
         return _matter == null ? Mass.None : _objectsOf[link].SelectMany(entity => _matter.PiecesOf(_document, entity)).Aggregate(Mass.None, (sum, piece) => sum + _matter.MassOf(piece));
+    }
+
+    /// <summary>The air of the level, or null when it has none, or nobody who knows about air is there.</summary>
+    public Air? Air { get; }
+
+    /// <summary>What the air sees of a mechanism, or null when there is none.</summary>
+    public LinkAir? AirAround(Mechanism mechanism)
+    {
+        if (Air == null || _airflow == null || _matter == null)
+        {
+            return null;
+        }
+
+        var links = mechanism.Links;
+        var shapes = new IAirShape?[links.Length];
+        for (var i = 0; i < links.Length; i++)
+        {
+            // What is fixed to something else is one shape with it: together two halves are one wide wing.
+            if (mechanism.Base?.Between.Contains(links[i]) == true || Array.FindIndex(links, link => link.Path.AsSpan().SequenceEqual(links[i].Path)) != i)
+            {
+                continue;
+            }
+
+            var shape = _airflow.ShapeOf([.. links.Where(link => link.Path.AsSpan().SequenceEqual(links[i].Path) && _objectsOf.ContainsKey(link)).SelectMany(link => _objectsOf[link]).SelectMany(entity => _matter.PiecesOf(_document, entity))]);
+            shapes[i] = shape.Places > 0 ? shape : null;
+        }
+
+        return new LinkAir(shapes);
     }
 
     public void Problem(string code, string message, params ReadOnlySpan<PlannedJoint> joints)
