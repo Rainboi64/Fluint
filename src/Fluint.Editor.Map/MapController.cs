@@ -359,7 +359,7 @@ public sealed partial class MapController : IMapContext
 
         return Actions.HasSelection || BoundsOfGuides() != null
             ? (new MapWheel(MapWheelKind.Objects), Session.Selection.Objects is [var only] ? Texts.Text("wheel.of.one", "{0} selected", WhatIs(only)) : Texts.Text("wheel.of.several", "{0} selected", Session.Selection.Objects.Length))
-            : (new MapWheel(MapWheelKind.Nothing), Texts.Text("wheel.of.nothing", "Nothing selected"));
+            : (new MapWheel(MapWheelKind.Nothing), !Walk.IsOnNow ? Texts.Text("wheel.of.nothing", "Nothing selected") : Walk.IsOnFootNow ? Texts.Text("wheel.of.on_foot", "On foot") : Texts.Text("wheel.of.flying", "Flying"));
     }
 
     private string WhatIs(StableId id)

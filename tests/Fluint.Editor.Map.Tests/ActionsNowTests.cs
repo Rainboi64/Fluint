@@ -117,6 +117,7 @@ public sealed class ActionsNowTests : IDisposable
         Look("walking");
         Assert.Contains("W", Named("Go forward").Way);
         Assert.Null(Named("Go forward").Condition);
+        Assert.Equal("Flying", Map.WheelOf(MapViews.PanelOf(LevelView.Perspective))?.Title);
 
         Assert.Empty(twice);
         // Those of modules that are not in this window have no tool here. Everything else that is known has a key at some moment.

@@ -20,6 +20,7 @@ One box to find anything in Fluint, run any command, or ask the AI agent.
 | a panel | opens, or comes to the front |
 
 Rows show their keys: the one that does it at any time, and the letters on [the wheel](wheel.md). Next time you need no box.
+All keys at once are on [a picture of the keyboard](key-map.md): press `/`, or type *keys*, *shortcuts* or *cheat sheet*.
 
 **Objects** come first when their name fits well. They are found by name also inside groups and prefabs; for something in a prefab the copy is selected. When several fit, the second row
 is **Select all**, and **Shift+Enter** takes it from anywhere. **Cmd+click** adds an object to the selection and leaves the box open. In the panel Objects, Enter in the search field selects everything that it shows.
