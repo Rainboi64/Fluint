@@ -149,6 +149,7 @@ internal static class MapShaders
             float fade = line_strength;
             vec2 depths = vec2(-from.z, -to.z);
             float speck = 0.0;
+            float speck_size = 24.0 * u_seam.z * 2.0 / (projection[1][1] * u_screen.y); // in metres, in a 3D view one metre away
             if (u_screen.w > 0.0) {
                 // A point behind the viewer has no place on the screen, so that part of the line is cut off.
                 float limit = -u_screen.w;
@@ -169,18 +170,24 @@ internal static class MapShaders
                     pulls = min(vec2(0.05), u_style.z / distances);
                     // The edges of the leaves of a forest are a few pixels long. The depth buffer is exact enough for what hides them, and the shader of the
                     // look needs not look. So it wins only against the face that it is on.
-                    float pixel = 2.0 / (projection[1][1] * u_screen.y);
-                    if (length(to.xyz - from.xyz) < 6.0 * u_seam.z * pixel * min(distances.x, distances.y)) {
+                    if (length(to.xyz - from.xyz) < speck_size * min(distances.x, distances.y)) {
                         speck = 1.0;
-                        pulls = vec2(1.5 * pixel) + 0.003 / distances;
+                        pulls = vec2(3.0 / (projection[1][1] * u_screen.y)) + 0.003 / distances;
                     }
                 }
                 #endif
                 from.xyz *= 1.0 - pulls.x + u_style.w / distances.x;
                 to.xyz *= 1.0 - pulls.y + u_style.w / distances.y;
             } else {
-                from.z -= u_style.w;
-                to.z -= u_style.w;
+                float push = u_style.w;
+                #ifdef LOOK
+                if (u_style.z > 0.0 && line_whole > 0.0 && length(to.xyz - from.xyz) < speck_size) {
+                    speck = 1.0;
+                    push = -3.0 / (projection[1][1] * u_screen.y);
+                }
+                #endif
+                from.z -= push;
+                to.z -= push;
             }
 
             vec4 clip_from = projection * from;
@@ -210,6 +217,7 @@ internal static class MapShaders
                 point += across * (dot(across, outwards) < 0.0 ? -0.5 : 0.5) * half_width;
             }
 
+            half_width *= 1.0 - 0.25 * speck; // It is never an outline with its whole width.
             // Room for the round ends and the soft border.
             float reach = max(half_width, 0.5) + 0.75;
             vec2 at = point + along * (at_end > 0.5 ? pixels - middle + reach : -middle - reach) + across * side * reach;

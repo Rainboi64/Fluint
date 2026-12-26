@@ -64,7 +64,7 @@ public sealed class LinesLook : IViewLook
         frame.DrawLines(new LinePass
         {
             Name = "edges", Into = [ink], Inputs = [seen, wholes], Test = frame.ShowsHidden ? LookDepth.Any : LookDepth.Near, Blend = LookBlend.Most, Width = 1.8f, WithSeams = true, Fading = frame.IsInside ? null : new LineFading(4, 14),
-            Functions = Drawing.OfLines + Drawing.Nearness + Far,
+            Functions = Drawing.OfLines(frame) + Drawing.Nearness + Far,
             Shader = """
                      // Inside of something that counts as a whole nearly nothing is left of a line, so there it is enough to know whether it is hidden.
                      bool is_inside = false;

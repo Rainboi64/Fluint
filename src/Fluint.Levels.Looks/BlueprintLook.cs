@@ -64,7 +64,7 @@ public sealed class BlueprintLook : IViewLook
         var ink = frame.Target("ink");
         frame.DrawLines(new LinePass
         {
-            Name = "edges", Into = [ink], Inputs = layers, Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.6f, WithSeams = true, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines,
+            Name = "edges", Into = [ink], Inputs = layers, Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.6f, WithSeams = true, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines(frame),
             Shader = """
                      Sight front = sight(input0);
                      float ink = cover((is_seam ? 0.7 : mix(1.0, 1.6, front.outline * (1.0 - 0.85 * front.narrow))) * frame_scale) * front.visible;

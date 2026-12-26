@@ -666,7 +666,9 @@ internal static class LookShaders
             whole = v_numbers.x;
             is_seam = v_numbers.y > 0.5;
             is_speck = v_span.w > 0.5;
-            point = world(on_line, depth);
+            if (!is_speck) {
+                point = world(on_line, depth);
+            }
         }
 
         """;

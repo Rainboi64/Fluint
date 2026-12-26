@@ -30,6 +30,7 @@ public sealed class SketchLook : IViewLook
     private const string Hand =
         """
         #define strength values[0].x
+        #define is_crowded (values[0].y > 0.5)
 
         // The nearest thing around a pixel. Next to an outline the empty side takes the same as the full one, so that both move together. What is closer on
         // the screen is asked first: beside the foot of a bar the bar counts, and not the floor in front of it.
@@ -40,7 +41,7 @@ public sealed class SketchLook : IViewLook
             float depth = texelFetch(input0, nearest, 0).x;
             bool is_empty = depth <= 0.0;
             // The last eight are as far away as a line that wavers can be from its place, the others are for what is narrower than that.
-            for (int i = values[0].y > 0.5 ? 8 : 0; i < 16; i++) {
+            for (int i = is_crowded ? 8 : 0; i < 16; i++) {
                 if (is_empty && depth > 0.0 && (i == 4 || i == 8)) {
                     break;
                 }
@@ -66,6 +67,9 @@ public sealed class SketchLook : IViewLook
         {
             float size = log2(metres(there.depth) * frame_scale * mix(120.0, 40.0, strength));
             float whole_size = floor(size);
+            if (is_crowded) {
+                return waves(there.point, exp2(whole_size));
+            }
             return mix(waves(there.point, exp2(whole_size)), waves(there.point, exp2(whole_size + 1.0)), smoothstep(0.0, 1.0, size - whole_size));
         }
 
@@ -88,7 +92,7 @@ public sealed class SketchLook : IViewLook
         Vector4[] values = [new Vector4(Strength, frame.IsCrowded ? 1 : 0, 0, 0)];
         frame.DrawLines(new LinePass
         {
-            Name = "edges", Into = [ink], Inputs = [seen], Test = LookDepth.Near, Blend = LookBlend.Most, Width = 1.8f, WithSeams = true, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines,
+            Name = "edges", Into = [ink], Inputs = [seen], Test = LookDepth.Near, Blend = LookBlend.Most, Width = 1.8f, WithSeams = true, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines(frame),
             Values = values,
             Shader = """
                      Sight seen = sight(input0);

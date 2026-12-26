@@ -20,7 +20,13 @@ namespace Fluint.Levels.Looks;
 internal static class Drawing
 {
     /// <summary>For the pixel shader of a line.</summary>
-    public const string OfLines =
+    /// <param name="frame">Among very many things nobody sees how exactly a single line is drawn, so there it asks for less.</param>
+    public static string OfLines(IViewFrame frame)
+    {
+        return $"const bool is_crowded = {(frame.IsCrowded ? "true" : "false")};\n" + Lines;
+    }
+
+    private const string Lines =
         """
         // What can be seen of an edge: how much of it, and how far behind it the next thing is, from 0 for a corner between two faces that both can be
         // seen to 1 for a line with nothing near behind it. Both change slowly from pixel to pixel, so nothing flickers or breaks into dashes.
@@ -37,7 +43,7 @@ internal static class Drawing
             bool is_flat = abs(across.y) > abs(across.x);
             float at = (is_flat ? on_line.y - across.x / across.y * (pixel.x - on_line.x) : on_line.x - across.y / across.x * (pixel.y - on_line.y)) + away * (is_flat ? sign(across.y) : sign(across.x)) - 0.5;
             // Of a line that is only a dot there is nothing to see of what changes evenly along it, and a forest has very many of them.
-            bool is_dot = v_span.y - v_span.x < 6.0 * frame_scale;
+            bool is_dot = is_crowded || v_span.y - v_span.x < 6.0 * frame_scale;
             float first = is_dot ? floor(at + 0.5) : floor(at);
             float one = metres(depth);
             float slack = one * 0.3 + 0.0005 + abs(depth) * 0.00002;
@@ -72,7 +78,7 @@ internal static class Drawing
             vec2 right = sight_at(seen, -1.3);
             float result = max(left.y, right.y);
             float narrow = 0.0;
-            if (result > 0.0) {
+            if (result > 0.0 && !is_crowded) {
                 if (v_span.y - v_span.x > 10.0 * frame_scale) {
                     // Where a bar meets a rail there is something beside the rail for a few pixels. So it is asked before that and after it.
                     vec2 along = vec2(across.y, -across.x);
