@@ -411,7 +411,8 @@ public sealed class ObjectTests : IDisposable
             """);
         Box("lamp", 0);
         Box("other", 5);
-        Add("lamp", "lamp", "other");
+        Add("lamp", "lamp");
+        Add("lamp", "other");
         var keys = _host.Packet.GetSingleton<ILevelKeys>();
         keys.Take(Level, new MotionId(Level.IdOf(Find("lamp"))));
         foreach (var from in (double[])[0.5, 1, 1.5])

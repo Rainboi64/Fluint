@@ -245,7 +245,7 @@ public sealed class KeyTests : IDisposable
     internal static void CraneKeys(ILevelKeys keys, LevelDocument level)
     {
         foreach (var (key, from, to) in ((Key, double, double)[])
-                 [(Key.Space, 0, 3), (Key.Down, 0.8, 2), (Key.Up, 4.5, 6.3), (Key.A, 6.5, 10), (Key.S, 8, 8.5), (Key.Down, 12, 12.6), (Key.Space, 14, 17), (Key.Up, 15, 16.5)])
+                 [(Key.Space, 0, 3), (Key.Down, 0.8, 2), (Key.Up, 4.5, 6.3), (Key.A, 6.5, 10.25), (Key.W, 8, 8.4), (Key.Down, 12, 12.6), (Key.Space, 14, 17), (Key.Up, 15, 16.5)])
         {
             keys.Press(level, [key], from, to - from);
         }

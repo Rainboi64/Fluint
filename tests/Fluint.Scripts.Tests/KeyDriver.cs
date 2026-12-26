@@ -16,9 +16,8 @@ internal static class KeyDriver
 {
     /// <param name="at">Where the cart is.</param>
     /// <param name="front">Where its front points.</param>
-    /// <param name="speed">In metres per second.</param>
     /// <param name="radius">How far from the middle it should be: two straights of 28 m and two half circles.</param>
-    public static List<Key> Steer(Double3 at, Double3 front, double speed, double radius)
+    public static List<Key> Steer(Double3 at, Double3 front, double radius)
     {
         // A point on the way, 4 m ahead.
         var middle = Math.Clamp(at.X, -14, 14);
@@ -28,11 +27,7 @@ internal static class KeyDriver
         var goal = new Double3(middle + x * radius + z * 4, 0, z * radius - x * 4);
         var (toX, toZ) = (goal.X - at.X, goal.Z - at.Z);
         var turn = Math.Atan2(front.Z * toX - front.X * toZ, front.X * toX + front.Z * toZ);
-        var keys = new List<Key>();
-        if (speed < 4)
-        {
-            keys.Add(Key.W);
-        }
+        var keys = new List<Key> { Key.W };
 
         if (Math.Abs(turn) > 0.08)
         {
