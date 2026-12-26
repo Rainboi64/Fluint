@@ -31,6 +31,9 @@ public sealed class AirOverlay(IMachines? machines = null, ILooseThings? loose =
     // The arrows and colours keep their scale for a while when the push gets less, in parts for each second.
     private const double Fades = 0.35;
 
+    // A face is tinted fully when it feels so many times what they feel on average.
+    private const double Strong = 2.5;
+
     private readonly List<AirTouch> _raw = [];
     private readonly List<AirTouch> _touches = [];
     private readonly List<(MotionId Of, int From, int Count, double Push)> _things = [];
@@ -72,10 +75,15 @@ public sealed class AirOverlay(IMachines? machines = null, ILooseThings? loose =
         Gather();
         var fade = Math.Exp(-Fades * passed);
         _most = (_most.Push * fade, _most.Pressure * fade);
+        var (strongest, pressed, area) = (0.0, 0.0, 0.0);
         foreach (var touch in _touches)
         {
-            _most = (Math.Max(_most.Push, touch.Push.Length), Math.Max(_most.Pressure, Math.Abs(PressureOf(touch))));
+            var size = AreaOf(touch);
+            (strongest, pressed, area) = (Math.Max(strongest, touch.Push.Length), pressed + Math.Abs(PressureOf(touch)) * size, area + size);
         }
+
+        // Colours go by what most of the faces feel. By the strongest one, the blades of a propeller would leave nothing for the wings.
+        _most = (Math.Max(_most.Push, strongest), Math.Max(_most.Pressure, area > 0 ? pressed / area * Strong : 0));
 
         _smoke.Clear();
         if ((marks & AirMarks.Smoke) != 0)
@@ -140,10 +148,15 @@ public sealed class AirOverlay(IMachines? machines = null, ILooseThings? loose =
         }
     }
 
+    private static double AreaOf(in AirTouch touch)
+    {
+        return 4 * Double3.Cross(touch.Along, touch.Across).Length;
+    }
+
     // How hard the face itself is pulled out, or pushed in when it is less than 0.
     private static double PressureOf(in AirTouch touch)
     {
-        var area = 4 * Double3.Cross(touch.Along, touch.Across).Length;
+        var area = AreaOf(touch);
         return area > 1e-9 ? Double3.Dot(touch.Push, touch.Normal) / area : 0;
     }
 
@@ -197,7 +210,7 @@ public sealed class AirOverlay(IMachines? machines = null, ILooseThings? loose =
         Span<Vector2> corners = stackalloc Vector2[4];
         foreach (var touch in _touches.Where(touch => LooksAt(painter.View, touch)).OrderByDescending(touch => DepthOf(painter.View, touch.At.ToVector3())))
         {
-            var pressure = PressureOf(touch) / most;
+            var pressure = Math.Clamp(PressureOf(touch) / most, -1, 1);
             if (Math.Abs(pressure) < 0.02 || !Corners(painter.View, touch, corners))
             {
                 continue;
@@ -264,7 +277,7 @@ public sealed class AirOverlay(IMachines? machines = null, ILooseThings? loose =
                     var middle = (from + to) / 2;
                     var depth = DepthOf(painter.View, (line[i].At + line[i + 1].At) / 2);
                     opacity *= faces.Exists(face => face.Depth < depth && IsIn(face.Corners, middle)) ? 0.12f : 1;
-                    CanvasColor color = line[i].Turned > 0.12f ? ThemeColor.Accent : ThemeColor.Text;
+                    CanvasColor color = line[i].Turned > 0.07f ? ThemeColor.Accent : ThemeColor.Text;
                     painter.Line(from, to, color with { Opacity = opacity }, 1.2f + (float)puff);
                 }
             }
