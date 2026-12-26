@@ -146,9 +146,15 @@ Measured on an Apple M4 with Chrome and .NET 11.0.1, on the same computer that s
 
 | | Interpreted | Compiled ahead |
 |---|---|---|
-| Sent to the browser, without samples | 6.5 MB | 17.4 MB |
+| Sent to the browser, without samples | 7.9 MB | 19.9 MB |
+| `world` in the editor, 1600 x 900: first picture | 2.5 s | 2.4 s |
+| Work of the processor for one picture, four views | 6.0 ms | 3.6 ms |
+| the same with Objects, Details and Files open | 8.6 ms | 4.6 ms |
+| the same while the level plays | 9.7 ms | 5.1 ms |
 
-One step of the level, on average over five seconds of its time. There are 120 steps in a second, so it goes at full speed below about 4 ms, when 8 ms of every picture are for the level.
+The middle picture counts, and only the work inside of the page: what the graphics card needs is not in it.
+
+The next table is from the player that the page was before, with one view and without panels. One step of the level, on average over five seconds of its time. There are 120 steps in a second, so it goes at full speed below about 4 ms, when 8 ms of every picture are for the level.
 
 | Sample | Interpreted | Compiled ahead | Desktop | First picture | Pictures, and how fast its time goes |
 |---|---|---|---|---|---|
