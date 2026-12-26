@@ -265,15 +265,7 @@ internal sealed class JointMarks
 
     public static void Ring(ICanvas painter, Vector2 center, float radius, CanvasColor color, float width = 1.2f)
     {
-        const int sides = 14;
-        var before = center + new Vector2(radius, 0);
-        for (var i = 1; i <= sides; i++)
-        {
-            var (sin, cos) = MathF.SinCos(i * MathF.Tau / sides);
-            var next = center + new Vector2(cos, sin) * radius;
-            painter.Line(before, next, color, width);
-            before = next;
-        }
+        painter.Circle(center, radius, color, width);
     }
 
     /// <summary>The straight line that touches two wheels. A radius is positive when the middle of the wheel is on the left of the line, looked at with the axis pointing at you.</summary>

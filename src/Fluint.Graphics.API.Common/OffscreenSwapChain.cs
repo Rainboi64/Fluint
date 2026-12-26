@@ -31,8 +31,8 @@ public sealed class OffscreenSwapChain : ISwapChain
 
     public void Present()
     {
-        // Nothing to copy: the colour texture is rendered to directly and is ready to be sampled as it is. A
-        // multisampled swap chain would resolve its samples into the texture here.
+        // Nothing to copy: the colour texture is rendered to directly and is ready to be sampled as it is. Samples
+        // are averaged by the device whenever drawing into it ends.
     }
 
     public void Modify(SwapChainDescriptor descriptor)
@@ -41,7 +41,7 @@ public sealed class OffscreenSwapChain : ISwapChain
 
         if (_descriptor != null && descriptor.Width == _descriptor.Width && descriptor.Height == _descriptor.Height &&
             descriptor.ColorFormat == _descriptor.ColorFormat &&
-            descriptor.DepthStencilFormat == _descriptor.DepthStencilFormat)
+            descriptor.DepthStencilFormat == _descriptor.DepthStencilFormat && descriptor.Samples == _descriptor.Samples)
         {
             return;
         }
@@ -68,8 +68,8 @@ public sealed class OffscreenSwapChain : ISwapChain
         var height = Math.Max(descriptor.Height, 1);
 
         _color = _device.CreateTexture(new TextureDescription(width, height, descriptor.ColorFormat, Filter.Nearest,
-            TextureAddressMode.Clamp, false, TextureViewType.RenderTarget | TextureViewType.ShaderResource));
-        _depth = _device.CreateDepthBuffer(width, height, descriptor.DepthStencilFormat);
+            TextureAddressMode.Clamp, false, TextureViewType.RenderTarget | TextureViewType.ShaderResource, descriptor.Samples));
+        _depth = _device.CreateDepthBuffer(width, height, descriptor.DepthStencilFormat, descriptor.Samples);
 
         // See ISwapChain: whatever is drawn into this target leaves colour already multiplied by alpha.
         ((BackendTextureView)_color.View).IsPremultiplied = true;

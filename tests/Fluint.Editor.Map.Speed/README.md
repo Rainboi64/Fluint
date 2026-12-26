@@ -43,6 +43,14 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --white
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --tint <folder>
 ```
 
+Lines and edges, always from the same places in `levels/edges.json`: round things, a gear, a railing, the horizon and flat views. And a slow turn, a twentieth of a degree from picture to picture, in which one sees
+what flickers:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --edges folder --look sketch,lines,materials
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --turn folder --look sketch --frames 200
+```
+
 `--white` looks at a white block in the look Materials and says whether red, green and blue are the same on every side: Fluint's own light
 has no colour.
 
@@ -56,6 +64,7 @@ has no colour.
 | `--cut "y 1.5"` | pictures of the level cut at that height, `"-y 1.5"` with the other side cut away. With `--times` only `--cut`: all views are cut through the middle, and one more column says how long a picture takes while the plane moves |
 | `--hidden` | pictures of Lines with hidden lines |
 | `--select name` | pictures with this object selected |
+| `--from x,y,z,x,y,z` | where the camera of the 3D view is, and what it looks at. Also with `--times`, for a level that one sees from the inside |
 
 `levels/edges.json` has what is hard for lines: blocks that touch and are flat with each other, blocks that cut each other, a thin sheet
 and rods, glass and something round. Run it on two backends and `compare` the folders.

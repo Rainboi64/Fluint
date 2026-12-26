@@ -640,15 +640,10 @@ internal static class LookShaders
 
         """;
 
-    private const string Lines =
+    private const string Lines = MapShaders.LineIn +
         """
-        VARYING(0) in vec4 v_color;
-        VARYING(1) in float v_side;
-        VARYING(2) in float v_half;
-        VARYING(3) in float v_depth;
-        VARYING(4) flat in vec2 v_across;
-        VARYING(5) flat in float v_whole;
-        VARYING(6) flat in float v_seam;
+        VARYING(3) flat in vec2 v_depths;
+        VARYING(4) flat in vec2 v_numbers;
 
         vec3 color;
         float strength;
@@ -658,10 +653,20 @@ internal static class LookShaders
         vec3 point;
         float whole;
         bool is_seam;
+        bool is_speck;
 
-        float cover(float width)
+        void prepare_line()
         {
-            return clamp(width * 0.5 + 0.5 - abs(side), 0.0, 1.0);
+            find_line();
+            color = v_color.rgb;
+            strength = v_color.a;
+            across = vec2(-v_line.w, v_line.z);
+            side = dot(gl_FragCoord.xy - v_line.xy, across);
+            depth = frame_flat ? mix(v_depths.x, v_depths.y, line_at) : 1.0 / mix(1.0 / v_depths.x, 1.0 / v_depths.y, line_at);
+            whole = v_numbers.x;
+            is_seam = v_numbers.y > 0.5;
+            is_speck = v_span.w > 0.5;
+            point = world(on_line, depth);
         }
 
         """;
@@ -673,7 +678,7 @@ internal static class LookShaders
     /// <param name="isCut">Whether for a view that is cut, see <see cref="MapShaders.Cut" />.</param>
     public static string PixelOf(LookPass pass, ScriptShader? script = null, bool isSurface = false, bool isCut = false)
     {
-        isCut &= pass is not ScreenPass;
+        isCut &= pass is FacePass; // Lines are cut off where they are calculated.
         if (pass.Inputs.Count > MostInputs || pass.Values.Count > MostValues || pass.Into.Count > MostTargets)
         {
             throw new ArgumentException($"The pass '{pass.Name}' has more than {MostInputs} inputs, {MostValues} values or {MostTargets} targets.");
@@ -695,7 +700,7 @@ internal static class LookShaders
             FacePass faces => ((isSurface ? SurfaceFaces : "") + Faces + (script != null ? CalculatedBy(script) : faces.WithImages ? Bent : ""), "color = v_color.rgb; normal = normalize(v_normal); depth = v_depth; part = v_numbers.x; whole = v_numbers.y; point = world(pixel, depth);\n"
                                       + "roughness = v_values.x; metalness = v_values.y; glow = v_values.z; transparency = v_values.w; bent_normal = normal;\n"
                                       + (script != null ? "calculate();\n" : faces.WithImages ? "color *= texture(u_image, v_uv).rgb; bent_normal = bent_by(texture(u_bumps, v_uv).rgb);\n" : "")),
-            LinePass => (Lines, "color = v_color.rgb; strength = v_color.a; side = v_side; across = v_across; depth = v_depth; whole = v_whole; is_seam = v_seam > 0.5; point = world(pixel - across * side, depth);\n"),
+            LinePass => (Lines, "prepare_line();\n"),
             _ => ("", "")
         };
         if (pass is FacePass { WithImages: true } && script == null)
