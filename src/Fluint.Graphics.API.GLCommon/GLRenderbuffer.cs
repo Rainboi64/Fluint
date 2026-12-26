@@ -15,7 +15,7 @@ namespace Fluint.Graphics.API.GLCommon;
 /// </summary>
 public sealed class GLRenderbuffer : GLResource, IDepthBuffer
 {
-    public GLRenderbuffer(GLDevice device, int width, int height, Format format) : base(device)
+    public GLRenderbuffer(GLDevice device, int width, int height, Format format, int samples = 1) : base(device)
     {
         try
         {
@@ -25,9 +25,9 @@ public sealed class GLRenderbuffer : GLResource, IDepthBuffer
                 throw new ArgumentException($"{format} is not a depth format.", nameof(format));
             }
 
-            Handle = device.CreateRenderbuffer((RenderbufferStorage)glFormat.InternalFormat, width, height);
+            Handle = device.CreateRenderbuffer((RenderbufferStorage)glFormat.InternalFormat, width, height, samples);
             View = new GLTextureView(this, Handle, TextureViewType.DepthStencil, width, height, format,
-                true);
+                true, samples);
         }
         catch
         {

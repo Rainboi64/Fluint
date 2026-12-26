@@ -30,7 +30,21 @@ internal static class Program
         if (Text("--looks") is { } looks)
         {
             using var lab = new Lab(backend, Text("--project"));
-            LookPictures.Take(lab, looks, Text("--level"), Text("--look"), Text("--view"), Number("--pieces", 100_000), Text("--cut"), args.Contains("--hidden"), Text("--select"));
+            LookPictures.Take(lab, looks, Text("--level"), Text("--look"), Text("--view"), Number("--pieces", 100_000), Text("--cut"), args.Contains("--hidden"), Text("--select"), Text("--from"));
+            return 0;
+        }
+
+        if (Text("--edges") is { } edges)
+        {
+            using var lab = new Lab(backend);
+            EdgePictures.Take(lab, edges, Text("--look") ?? "sketch,lines,materials");
+            return 0;
+        }
+
+        if (Text("--turn") is { } turn)
+        {
+            using var lab = new Lab(backend);
+            EdgePictures.Turn(lab, turn, Text("--look") ?? "sketch", Number("--frames", 200));
             return 0;
         }
 
@@ -66,7 +80,7 @@ internal static class Program
 
         if (args.Contains("--times"))
         {
-            Measure.Looks(backend, Text("--project"), Text("--level"), Number("--pieces", 100_000), Number("--frames", 40), Text("--look"), args.Contains("--cut"));
+            Measure.Looks(backend, Text("--project"), Text("--level"), Number("--pieces", 100_000), Number("--frames", 40), Text("--look"), args.Contains("--cut"), Text("--from"));
             return 0;
         }
 

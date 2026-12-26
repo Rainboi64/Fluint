@@ -76,8 +76,7 @@ internal sealed class Marks(MapController map)
         foreach (var (by, time, shape) in _shapes)
         {
             var strength = 1 - Math.Clamp((now - time) / (float)OthersHere.Glow, 0, 1);
-            shape.Draw(painter, by.Color with { Opacity = strength * 0.25f }, 6);
-            shape.Draw(painter, by.Color with { Opacity = strength }, 1.6f);
+            shape.Draw(painter, by.Color with { Opacity = strength }, 1.6f); // Without a wider, weaker one below it: where those overlap, each step can be seen.
         }
     }
 }

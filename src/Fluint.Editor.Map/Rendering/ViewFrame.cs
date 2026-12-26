@@ -20,21 +20,27 @@ namespace Fluint.Editor.Map.Rendering;
 /// <param name="Cleared">A target to be emptied, or null. With neither, the ground is drawn.</param>
 internal readonly record struct LookStep(LookPass? Pass, LookTarget? Cleared);
 
-/// <summary>A target by its name and form. The picture has no form.</summary>
-internal sealed record LookTarget(string Name, Format? Format, float Part) : ILookTarget
+/// <summary>A target by its name and form. The picture has no form. A smooth one has several samples for every pixel.</summary>
+internal sealed record LookTarget(string Name, Format? Format, float Part, bool IsSmooth = false) : ILookTarget
 {
     public static readonly LookTarget Picture = new("", null, 1);
 
+    /// <summary>The depth buffer for what is not smooth in a view with a picture that is.</summary>
+    public static readonly LookTarget PlainDepth = new("depth of what is not smooth", Fluint.Layer.Graphics.API.Format.D32Float, 1);
+
+    /// <summary>What the lines of the editor are drawn into before they are laid over the picture.</summary>
+    public static readonly LookTarget Ink = new("ink of the editor", Fluint.Layer.Graphics.API.Format.R8G8B8A8UNorm, 1);
+
     /// <summary>Whether only its depth is used.</summary>
-    public bool IsDepth => Format is Fluint.Layer.Graphics.API.Format.D24UnormS8UInt;
+    public bool IsDepth => Format is Fluint.Layer.Graphics.API.Format.D32Float;
 }
 
 /// <summary>Writes down what a look wants.</summary>
 /// <param name="isFinished">Whether it is a finished picture, see <see cref="ViewLookAttribute.IsFinished" />. The usual lines are then drawn as a pass of the look, because the shaders of the editor know nothing about that.</param>
-internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool isInside, float time, Palette palette, bool isFinished = false, bool showsHidden = false) : IViewFrame
+internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool isInside, float time, Palette palette, bool isFinished = false, bool showsHidden = false, bool isCrowded = false) : IViewFrame
 {
     // As in MapShaders.LinePixel.
-    private const string UsualLine = "out_color = vec4(color, strength * clamp(v_half - 0.5 - abs(side), 0.0, 1.0));";
+    private const string UsualLine = "out_color = vec4(color, strength * cover(v_span.z * 2.0));";
 
     private readonly List<LookStep> _steps = [];
 
@@ -56,6 +62,8 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
     public bool IsInside => isInside;
 
     public bool ShowsHidden => showsHidden;
+
+    public bool IsCrowded => isCrowded;
 
     /// <summary>What cut faces look like: a sheet of paper in the colour of the pane, unless the look has said something else.</summary>
     public SectionStyle SectionStyle
@@ -91,10 +99,28 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
         return new LookTarget(name, format, part);
     }
 
+    public ILookTarget SmoothTarget(string name, Format format = Format.R8G8B8A8UNorm)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        return new LookTarget(name, format, 1, true);
+    }
+
+    /// <summary>
+    ///     Whether the picture needs several samples for every pixel, because faces are drawn into it or with its depth. Faint faces all over each
+    ///     other do not ask for them in a crowd: nobody sees the edge of one, and the lines over them need one sample too then, which is most of the time.
+    /// </summary>
+    public bool IsSmooth => _steps.Any(step => step.Pass is FacePass pass && IsInPicture(pass) && !(isCrowded && pass is { Test: LookDepth.Any, Blend: not LookBlend.Replace }));
+
+    /// <summary>Whether a pass draws into the picture, or beside it into something smooth.</summary>
+    public static bool IsInPicture(LookPass pass)
+    {
+        return pass.Into.Count == 0 || pass.Into.Cast<LookTarget>().Any(target => target.IsSmooth || target.Name.Length == 0);
+    }
+
     public ILookTarget DepthTarget(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return new LookTarget(name, Format.D24UnormS8UInt, 1);
+        return new LookTarget(name, Format.D32Float, 1);
     }
 
     public void Clear(ILookTarget target)
@@ -146,9 +172,14 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
             throw new ArgumentException($"The pass '{pass.Name}' reads {(wrong.Name.Length == 0 ? "the picture" : $"'{wrong.Name}'")}, which cannot be read here.");
         }
 
-        if (pass.Into.Cast<LookTarget>().Any(target => target.IsDepth) || pass.Into.Cast<LookTarget>().Select(target => (target.Part, target.Name.Length == 0)).Distinct().Count() > 1)
+        if (pass.Into.Cast<LookTarget>().Any(target => target.IsDepth) || pass.Into.Cast<LookTarget>().Select(target => (target.Part, target.Name.Length == 0, target.IsSmooth)).Distinct().Count() > 1)
         {
             throw new ArgumentException($"The pass '{pass.Name}' draws into targets that do not go together.");
+        }
+
+        if (pass is FacePass { Depth: not null } && IsInPicture(pass))
+        {
+            throw new ArgumentException($"The pass '{pass.Name}' draws smooth faces, and those need the depth of the picture.");
         }
 
         if (pass is not ScreenPass && pass.Into.Cast<LookTarget>().Any(target => target.Part < 1))

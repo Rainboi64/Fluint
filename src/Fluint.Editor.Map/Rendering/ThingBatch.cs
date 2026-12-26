@@ -334,6 +334,9 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory, boo
         Draw(list, _allTriangles, 3, others);
     }
 
+    /// <summary>Whether the last <see cref="Look" /> has seen any lines.</summary>
+    public bool SeesLines => _lineBoxes.Draws.Count > 0 || _lineEdges.Draws.Count > 0;
+
     /// <summary>Draws lines, like <see cref="DrawFaces" />.</summary>
     public void DrawLines(ICommandList list, Func<Action<int>> boxes, Func<Action<int>> others)
     {

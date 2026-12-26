@@ -255,7 +255,7 @@ public sealed class StartScreenTests : IDisposable
     public void ASampleOpensAsACopy()
     {
         Show();
-        Assert.Equal(["Blocks", "Ready", "House with a garden", "Bearing with a shaft", "Old street in the rain", "Chess"], Start.Door.Samples.Select(entry => entry.Title));
+        Assert.Equal(["Blocks", "Ready", "House with a garden", "Bearing with a shaft", "Old street in the rain", "Chess", "Sponza courtyard"], Start.Door.Samples.Select(entry => entry.Title));
         Start.Do("sample.blocks");
         _lab.Frame(2);
         var folder = _lab.Workspace.ProjectFolder;
@@ -289,6 +289,7 @@ public sealed class StartScreenTests : IDisposable
     [InlineData("bearing", 9)]
     [InlineData("street", 16)]
     [InlineData("chess", 38)]
+    [InlineData("sponza", 114)]
     public void ASampleOfFluintIsWhole(string id, int objects)
     {
         Show();

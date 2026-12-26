@@ -14,6 +14,7 @@ public sealed class GLTexture : GLResource, ITexture
 {
     private readonly TextureDescription _description;
     private readonly GLFormat _format;
+    private readonly int _samples;
     private readonly GLTextureView _view;
 
     public GLTexture(GLDevice device, in TextureDescription description) : base(device)
@@ -40,7 +41,12 @@ public sealed class GLTexture : GLResource, ITexture
             device.TextureParameter(Handle, TextureParameterName.TextureWrapS, wrap);
             device.TextureParameter(Handle, TextureParameterName.TextureWrapT, wrap);
 
-            _view = new GLTextureView(this, Handle, description.Usage, Width, Height, Format, false);
+            if (description.Samples > 1)
+            {
+                _samples = device.CreateRenderbuffer((RenderbufferStorage)_format.InternalFormat, Width, Height, description.Samples);
+            }
+
+            _view = new GLTextureView(this, Handle, description.Usage, Width, Height, Format, false, description.Samples, _samples);
         }
         catch
         {
@@ -96,6 +102,11 @@ public sealed class GLTexture : GLResource, ITexture
         if (Handle != 0)
         {
             GL.DeleteTexture(Handle);
+        }
+
+        if (_samples != 0)
+        {
+            GL.DeleteRenderbuffer(_samples);
         }
     }
 }

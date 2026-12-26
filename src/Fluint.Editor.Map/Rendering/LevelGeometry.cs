@@ -115,6 +115,13 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         private set;
     }
 
+    /// <summary>How many pieces are drawn: every block, and all that a tree or a copy is made of.</summary>
+    public int Pieces
+    {
+        get;
+        private set;
+    }
+
     /// <summary>Whether some material can be looked through.</summary>
     public bool HasSeeThrough
     {
@@ -210,19 +217,21 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
             }
         }
 
-        (Bounds, SolidBounds) = (null, null);
+        (Bounds, SolidBounds, Pieces) = (null, null, 0);
         var moving = scene.Moving.Concat(scene.Surfaces).ToHashSet();
         var grounds = scene.Surfaces.Where(item => !item.IsHidden).Select(item => item.SurfaceMaterial).ToHashSet(StringComparer.Ordinal);
         // First what stands still, and then what moves, so that only the second has to be done again.
         foreach (var item in scene.Shown.Where(item => item is { HasGeometry: true, IsHidden: false } && !moving.Contains(item)))
         {
             Include(item);
+            Pieces += item.Shape?.Parts ?? 1;
         }
 
         _still = (Bounds, SolidBounds);
         foreach (var item in moving.Where(item => item is { HasGeometry: true, IsHidden: false }))
         {
             Include(item);
+            Pieces += item.Shape?.Parts ?? 1;
         }
 
         Place(scene, palette, isRecoloured);

@@ -26,7 +26,8 @@ public readonly record struct PipelineKey(
     uint Color1,
     uint Color2,
     uint Color3,
-    uint DepthFormat)
+    uint DepthFormat,
+    int Samples)
 {
     public uint ColorFormat(int index)
     {
@@ -43,7 +44,7 @@ public readonly record struct PipelineKey(
     {
         return new PipelineKey(state.Blend, state.DepthStencil, state.Rasterizer, state.Topology, state.Layout,
             state.Layout.Elements.Count == 0 ? 0 : state.VertexBuffer.VertexStride, colors.Length, At(0), At(1), At(2),
-            At(3), depth?.NativeFormat ?? 0);
+            At(3), depth?.NativeFormat ?? 0, colors.Length > 0 ? colors[0].Samples : depth?.Samples ?? 1);
 
         uint At(int index)
         {
@@ -126,7 +127,7 @@ public abstract class ExplicitPipeline : BackendPipeline
     {
         ArgumentNullException.ThrowIfNull(colors);
         GetVariant(new PipelineKey(Blend, DepthStencil, Rasterizer, PrimitiveTopology, Layout, Layout.Elements.Count == 0 ? 0 : vertexStride, colors.Count, At(0), At(1), At(2), At(3),
-            (depth as ExplicitTextureView)?.NativeFormat ?? 0));
+            (depth as ExplicitTextureView)?.NativeFormat ?? 0, colors.Count > 0 ? colors[0].Samples : depth?.Samples ?? 1));
 
         uint At(int index)
         {

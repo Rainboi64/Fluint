@@ -1,0 +1,10 @@
+{
+  "fluint_material": 1,
+  "surface": {
+    "image": "textures/blocks.jpg",
+    "normal": "textures/blocks bumps.jpg",
+    "width": 3,
+    "height": 3,
+    "roughness": 0.9
+  }
+}

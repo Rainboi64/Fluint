@@ -43,7 +43,10 @@ public enum LookDepth
     Behind,
 
     /// <summary>Everything is drawn.</summary>
-    Any
+    Any,
+
+    /// <summary>Everything but what is well behind something. For a pass whose shader decides by itself what can be seen, so that it is not asked about all that is hidden anyway.</summary>
+    Near
 }
 
 /// <summary>Which faces of the level a pass draws.</summary>
@@ -186,7 +189,7 @@ public sealed record FacePass : LookPass
         init;
     } = LookDepth.Solid;
 
-    /// <summary>From <see cref="IViewFrame.DepthTarget" />, or null for the depth buffer of the picture.</summary>
+    /// <summary>From <see cref="IViewFrame.DepthTarget" />, or null for that of the picture. When the picture is smooth and what is drawn into is not, null means another one, which all such passes share.</summary>
     public ILookTarget? Depth
     {
         get;
@@ -201,8 +204,9 @@ public sealed record FacePass : LookPass
 ///         <item><term><c>vec3 color</c></term><description>The colour of the line.</description></item>
 ///         <item><term><c>float strength</c></term><description><see cref="Opacity" />, less where the line fades.</description></item>
 ///         <item><term><c>float side</c></term><description>Pixels from the middle of the line, negative on one side.</description></item>
+///         <item><term><c>vec2 on_line</c></term><description>The pixel of the line that is nearest to this one.</description></item>
 ///         <item><term><c>vec2 across</c></term><description>The direction in which <c>side</c> grows.</description></item>
-///         <item><term><c>float cover(float width)</c></term><description>How much of this pixel a line covers that is so many pixels wide.</description></item>
+///         <item><term><c>float cover(float width)</c></term><description>How much of this pixel a line covers that is so many pixels wide. It has round ends, so with <see cref="LookBlend.Most" /> lines meet without a gap or a knot. One that is thinner than a pixel is weaker instead.</description></item>
 ///         <item><term><c>float depth, vec3 point</c></term><description>Of the edge itself: how far away, and where in the level.</description></item>
 ///         <item><term><c>float whole</c></term><description>As for faces. 0 for blocks that are in nothing.</description></item>
 ///         <item><term><c>bool is_seam</c></term><description>Whether it is no edge but a seam, see <see cref="WithSeams" />. It should be thinner and quieter than an edge.</description></item>

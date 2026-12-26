@@ -22,10 +22,10 @@ public sealed class TextureFactory : ITextureFactory
     {
     }
 
-    public ITexture CreateRenderTarget(int width, int height, Format format)
+    public ITexture CreateRenderTarget(int width, int height, Format format, int samples = 1)
     {
         return _device.CreateTexture(new TextureDescription(width, height, format, Filter.Nearest,
-            TextureAddressMode.Clamp, false, TextureViewType.RenderTarget | TextureViewType.ShaderResource));
+            TextureAddressMode.Clamp, false, TextureViewType.RenderTarget | TextureViewType.ShaderResource, samples));
     }
 
     public ITexture CreateTexture(int width, int height, Format format, bool createMipMaps = true)

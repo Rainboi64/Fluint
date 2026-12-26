@@ -111,6 +111,30 @@ public sealed class LookTests : IDisposable
     }
 
     [Fact]
+    public void ThePiecesOfATreeMakeACrowd_NotTheTree()
+    {
+        var isCrowded = false;
+        Add("asking", frame => isCrowded = frame.IsCrowded);
+        _map.Box("a", Vector3.Zero, Vector3.One);
+        Update();
+        Draw("asking");
+        Assert.False(isCrowded);
+        Assert.Equal(1, _renderer.Geometry.Pieces);
+
+        var document = _map.Document;
+        var tree = document.Registry.Create();
+        document.Registry.Set(tree, new ObjectName("tree"));
+        document.Registry.Set(tree, Pose.Identity);
+        document.Registry.Set(tree, new Grown("scripts/tree.script", 1, PropertyMap.Empty));
+        document.Registry.Set(tree, GrownFrom.Point);
+        var leaves = Enumerable.Range(0, 20_000).Select(i => new Piece(new PieceName($"leaf {i}"), Pose.At(new Vector3(i, 0, 0)), Vector3.One, "", "leaves"));
+        document.Growths.Set(document.IdOf(tree), new Growth { Pieces = [.. leaves], Recipe = "1", Progress = 1 }.Prepare());
+        Patient.Until(() => _renderer.Geometry.Pieces == 20_001, () => Update());
+        Draw("asking");
+        Assert.True(isCrowded);
+    }
+
+    [Fact]
     public void AViewThatDoesNotChangeIsNotDrawnAgain_AndItsShadersAreMadeOnce()
     {
         _map.Box("a", Vector3.Zero, Vector3.One);
