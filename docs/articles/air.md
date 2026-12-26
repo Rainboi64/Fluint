@@ -141,7 +141,7 @@ In the optimised build, on a Mac with an M4. A step may take 8.3 ms.
 
 What lies still costs nothing more. The first step looks at all shapes once: 8 ms for the 50 crates, 40 ms for the parachute, which has the most faces. A script that places such a thing while the level plays pays that then.
 
-Showing it is not a part of the step. For each picture arrows and colours take about 0.2 ms and smoke 1 to 1.5 ms. When all three are off, nobody even asks for the pushes.
+Showing it is not a part of the step. For each picture of the plane, arrows or colours take about 0.35 ms to work out and smoke about 1 ms. Drawing them in the window comes on top, and was not measured. When all three are off, nobody even asks for the pushes.
 
 A level without air calculates the same as before to the last digit, and is as fast.
 
