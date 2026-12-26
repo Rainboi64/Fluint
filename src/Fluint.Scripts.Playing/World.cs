@@ -55,13 +55,6 @@ internal sealed partial class World
     private readonly Dictionary<int, string> _held = [];
     private readonly bool _forgets;
 
-    /// <summary>Finds what somebody has pointed at, from inside of these copies. Without it only the name counts.</summary>
-    public Func<ImmutableArray<int>, StableId, string, int>? Pointing
-    {
-        get;
-        init;
-    }
-
     /// <param name="objects">By number.</param>
     /// <param name="names">All names that are taken in the level.</param>
     /// <param name="forgets">Whether nobody will ask what each run did, because everything is put back at the end.</param>
@@ -114,9 +107,10 @@ internal sealed partial class World
     /// <summary>The world as one run sees it. Everything that is changed through it belongs to that run.</summary>
     /// <param name="run">Its number, from 1.</param>
     /// <param name="copies">The copies of prefabs that it is in, from the outermost to the innermost.</param>
-    public IPlayWorld For(int run, ImmutableArray<int> copies = default)
+    /// <param name="point">Finds what somebody pointed at, where more is known than names.</param>
+    public IPlayWorld For(int run, ImmutableArray<int> copies = default, Func<StableId, string, bool, int>? point = null)
     {
-        return new Seen(this, run, copies.IsDefault ? [] : copies);
+        return new Seen(this, run, copies.IsDefault ? [] : copies, point);
     }
 
     /// <summary>Adds an object that is there from the start, or a part of a copy.</summary>
@@ -929,7 +923,7 @@ internal sealed partial class World
     /// <param name="IsShared">Whether another run that goes on has changed it too.</param>
     public readonly record struct Outcome(int Id, WorldObject? Result, bool IsShared);
 
-    private sealed class Seen(World world, int run, ImmutableArray<int> copies) : IPlayWorld
+    private sealed class Seen(World world, int run, ImmutableArray<int> copies, Func<StableId, string, bool, int>? point) : IPlayWorld
     {
         private int[] _made = [];
 
@@ -954,9 +948,9 @@ internal sealed partial class World
             return world.Find(name);
         }
 
-        public int Point(StableId id, string name)
+        public int Point(StableId id, string name, bool isExact)
         {
-            return world.Pointing?.Invoke(copies, id, name) ?? Find(name);
+            return point?.Invoke(id, name, isExact) ?? Find(name);
         }
 
         public bool FindIn(in LevelBounds bounds, int except, List<int>? found)

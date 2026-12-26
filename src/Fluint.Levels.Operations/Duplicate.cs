@@ -75,6 +75,8 @@ public sealed class Duplicate : LevelOperation<DuplicateRequest>
                     context.MapOn(entity, ids);
                 }
             }
+
+            context.KeepTogether(ids);
         }
     }
 

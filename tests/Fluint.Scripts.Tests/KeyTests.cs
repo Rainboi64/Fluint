@@ -390,6 +390,61 @@ public sealed class KeyTests : IDisposable
         Assert.Equal("\"td\"", Value("whole cart", "Heard"));
     }
 
+    // The script is one file, and it means the wheels of whichever cart it is on.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACopiedCartDrivesByItself(bool again)
+    {
+        const string cart = """["bed", "wheel-1", "wheel-2", "wheel-3", "wheel-4", "back-1", "back-2", "front-1", "front-2"]""";
+        _host.Do($$"""{"op": "duplicate", "objects": {{cart}}, "offset": [0, 0, 5]}""");
+        var copy = "bed-1";
+        if (again)
+        {
+            var known = Level.Objects().ToHashSet();
+            var ids = string.Join(", ", known.Where(entity => Level.Registry.Has<CopiedTogether>(entity)).Select(entity => $"\"{Level.IdOf(entity)}\""));
+            _host.Do($$"""{"op": "duplicate", "objects": [{{ids}}], "offset": [0, 0, 5]}""");
+            copy = Level.NameOf(Level.Objects().Single(entity => !known.Contains(entity) && Level.Registry.Has<ObjectScripts>(entity)));
+        }
+
+        var others = again ? ["bed", "bed-1"] : new[] { "bed" };
+        Run(0.1);
+        Keys.Take(Level, Id(copy));
+        Keys.Press(Level, [Key.W]);
+        Run(3);
+        Assert.True(At(copy).X > 1, $"{copy} is at {At(copy)}.");
+        Assert.All(others, other => Assert.Equal(0, At(other).X, 0.01));
+        Keys.Take(Level, Id("bed"));
+        Keys.Press(Level, [Key.W]);
+        var before = At(copy).X;
+        Run(6);
+        Assert.True(At("bed").X > 1);
+        Assert.True(At(copy).X - before < 6, "The keys were taken from it.");
+    }
+
+    [Fact]
+    public void WhatASettingPointsAt_ComesAlongWithACopy()
+    {
+        _host.Write("scripts/one.script", """
+            {"fluint_script":1}
+            {"variable":"Wheel","type":"block","setting":true}
+            {"name":"start","box":"start","then":"turn"}
+            {"name":"wheel","box":"get:Wheel"}
+            {"name":"turn","box":"set-property:motor.speed","from":{"item":"wheel"},"set":{"to":60}}
+            """);
+        _host.Do("""
+            [{"op": "remove_script", "objects": ["bed"], "script": "cart"}, {"op": "add_script", "objects": ["arm"], "script": "one", "settings": {"Wheel": "slew"}},
+             {"op": "duplicate", "objects": ["post", "arm", "slew"], "offset": [0, 0, -20]},
+             {"op": "remove_script", "objects": ["arm"], "script": "one"}]
+            """);
+        var turned = Level.NameOf(Level.Objects().Single(entity => Level.NameOf(entity).StartsWith("slew-", StringComparison.Ordinal)));
+        Assert.Contains(turned, Scripts.SettingsOf(Level, Level.FindByName("arm-1").Single()).Single(setting => setting.Variable.Name == "Wheel").Value);
+        Run(0.25);
+        Assert.Equal(0, Angle("slew"), 1e-6);
+        Assert.NotEqual(0, Angle(turned), 1.0);
+        Assert.Equal("unknown_object", _host.Editor.ExecuteJson(_host.Session, """{"op": "set_script", "objects": ["arm-1"], "script": "one", "set": {"Wheel": "nowhere"}}""").Error!.Code);
+    }
+
     [Fact]
     public void EachCopyOfAPrefabHearsItsOwnKeys()
     {

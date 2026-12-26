@@ -222,9 +222,9 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
                 Say(label, "Every cell should have this variable, but the script has no grid.", "Add one to its first line: \"grid\":{\"size\":[32,1,32],\"cell\":1}.");
             }
 
-            if (variable.IsSetting && (variable.Per != ScriptPer.Script || !type.CanBeTyped))
+            if (variable.IsSetting && (variable.Per != ScriptPer.Script || !(type.CanBeTyped || type == ScriptTypes.Block)))
             {
-                Say(label, "It cannot be a setting.", "A setting is one for the whole script, and something that can be typed.");
+                Say(label, "It cannot be a setting.", "A setting is one for the whole script, and something that can be typed or pointed at.");
             }
 
             if ((variable.Min ?? variable.Max) != null && !type.IsNumber)

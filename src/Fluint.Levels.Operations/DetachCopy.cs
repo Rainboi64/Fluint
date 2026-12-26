@@ -141,6 +141,8 @@ public sealed class DetachCopy(ILevelScripts? scripts = null) : LevelOperation<D
             context.MapOn(entity, copied);
         }
 
+        context.KeepTogether(copied);
+
         // A group with everything in it, such as one that falls as one piece, becomes the group that the copy becomes. When more than its mark is on it, it stays a part.
         Entity? AroundAll()
         {

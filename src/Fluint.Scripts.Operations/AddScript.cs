@@ -31,7 +31,7 @@ public sealed record AddScriptRequest
         init;
     }
 
-    [Description("Values for its settings, such as {\"Speed\":2}. The others have their defaults.")]
+    [Description("Values for its settings, such as {\"Speed\":2}. One that points at something has the name of it: {\"Steering\":\"front-hinge\"}. The others have their defaults.")]
     public PropertyMap Settings
     {
         get;
@@ -49,7 +49,8 @@ public sealed class AddScript(ILevelScripts? scripts = null) : LevelOperation<Ad
     protected override void Execute(AddScriptRequest request, IEditContext context)
     {
         var path = ScriptFiles.PathFor(request.Script);
-        foreach (var problem in ScriptEdits.Need(scripts).Check(path, request.Settings).Where(problem => problem.IsError).Take(1))
+        var settings = ScriptEdits.Pointed(context, request.Settings, ScriptEdits.PointsIn(ScriptEdits.Need(scripts), path));
+        foreach (var problem in scripts!.Check(path, settings).Where(problem => problem.IsError).Take(1))
         {
             context.Warn($"{path} does not run yet: {problem.Message}{(problem.Hint == null ? "" : $" {problem.Hint}")}");
         }
@@ -63,7 +64,7 @@ public sealed class AddScript(ILevelScripts? scripts = null) : LevelOperation<Ad
                 throw new LevelEditException("too_many", $"{context.Document.NameOf(entity)} has {ObjectScripts.Most} scripts already, which is the most.", "One script can have several events.");
             }
 
-            context.Set(entity, new ObjectScripts(before.Items.Add(new ObjectScript(path, request.Settings))));
+            context.Set(entity, new ObjectScripts(before.Items.Add(new ObjectScript(path, settings))));
         }
     }
 }

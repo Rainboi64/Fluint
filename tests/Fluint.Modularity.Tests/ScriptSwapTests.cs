@@ -10,6 +10,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
+using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
@@ -254,6 +255,61 @@ public class ScriptSwapTests
             lab.Packet.GetSingleton<ILevelRunner>().RunTo(level, time);
             Assert.Null(level.Motion.Message);
             return level.Motion.Things.Single(thing => thing.IsLoose).Pose.Position.Y;
+        }
+    }
+
+    [Fact]
+    public void AKeyStaysHeld_WhenTheBoxesAreReplaced()
+    {
+        using var lab = CreateLab(new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-keys-").FullName));
+        GrowingSwapTests.Load(lab, "Fluint.Machines.Runner");
+        lab.Packet.GetSingleton<IVirtualFileSystem>().Write("scripts/rise.script", Encoding.UTF8.GetBytes("""
+            {"fluint_script":1}
+            {"variable":"Downs","type":"whole"}
+            {"variable":"Held","type":"whole"}
+            {"name":"key","box":"key","set":{"key":"W"},"then":{"goes_down":"count"}}
+            {"name":"count","box":"increase:Downs"}
+            {"name":"step","box":"every-step","then":"if"}
+            {"name":"held","box":"is-key-held","set":{"key":"W"}}
+            {"name":"if","box":"if","from":{"is":"held"},"then":{"yes":"more"}}
+            {"name":"more","box":"increase:Held"}
+            """));
+        var level = new LevelDocument();
+        var stone = level.Registry.Create();
+        level.Registry.Set(stone, new ObjectName("stone"));
+        level.Registry.Set(stone, Pose.Identity);
+        level.Registry.Set(stone, new SolidShape(Growth.BoxOf(new Piece(new PieceName("box"), Pose.Identity, new Vector3(1, 1, 1), "", ""))));
+        level.Registry.Set(stone, new ObjectScripts([new ObjectScript("scripts/rise.script", PropertyMap.Empty)]));
+        var clock = lab.Packet.GetSingleton<ILevelRunner>();
+        var keys = lab.Packet.GetSingleton<ILevelKeys>();
+        clock.RunTo(level, 0.1);
+        keys.Take(level, new MotionId(level.IdOf(stone)));
+        keys.Press(level, [Key.W]);
+        clock.RunTo(level, 0.5);
+        var before = Held();
+        Assert.Equal("1", Of("Downs"));
+        Assert.InRange(before, 40, 50);
+
+        GrowingSwapTests.Load(lab, "Fluint.Scripts.Boxes", "2");
+        clock.RunTo(level, 1);
+        Assert.Equal("1", Of("Downs")); // It was never let go.
+        Assert.Equal(before + 60, Held());
+        keys.Press(level, []);
+        clock.RunTo(level, 1.5);
+        Assert.InRange(Held(), before + 60, before + 61);
+        clock.Stop(level);
+        Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
+
+        int Held()
+        {
+            return int.Parse(Of("Held"), System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        string Of(string variable)
+        {
+            var actor = Assert.Single(lab.Packet.GetSingleton<ILevelScripts>().Inspect(level).Actors);
+            Assert.Empty(actor.Problems);
+            return actor.Variables.Single(one => one.Name == variable).Value;
         }
     }
 

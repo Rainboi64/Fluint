@@ -361,6 +361,47 @@ public sealed class FollowTests : IDisposable
     }
 
     [Fact]
+    public void TheCameraGoesBehindTheCopyOfAPrefabThatSomebodyDrives()
+    {
+        _map.Host.Project.Write("scripts/glide.script", System.Text.Encoding.UTF8.GetBytes("""
+            {"fluint_script":1}
+            {"name":"step","box":"every-step","then":"move"}
+            {"name":"itself","box":"own-block"}
+            {"name":"gas","box":"key-axis","set":{"back":"S","forward":"W"}}
+            {"name":"way","box":"times","from":{"a":"gas"},"set":{"b":0.05}}
+            {"name":"there","box":"go","from":{"from":"itself","right":"way"}}
+            {"name":"move","box":"set-property:place","from":{"item":"itself","to":"there"}}
+            """));
+        _map.Do("""
+            [{"op": "create_box", "name": "boat", "min": [-10, 0, -12], "max": [-8, 1, -11]}, {"op": "add_script", "objects": ["boat"], "script": "glide"},
+             {"op": "make_prefab", "objects": ["boat"], "prefab": "boat", "name": "first"}, {"op": "place_copy", "prefab": "boat", "name": "second", "position": [-9, 0, -6]}]
+            """);
+        _map.Session.Selection = LevelSelection.Empty;
+        Go(0.1);
+        _runner.Play(Level);
+        _map.Click(Space, new Vector3(-9, 1, -6));
+        _runner.Pause(Level);
+        Assert.True(Follow is { TakesKeys: true, IsOver: false });
+        Assert.Equal(new MotionId(Level.IdOf(Level.FindByName("second").Single())), Level.Motion.Taken);
+        _map.Input.Press(Key.W);
+        Go(3);
+        _map.Input.Release(Key.W);
+        Assert.Null(Level.Motion.Message);
+        Assert.Null(Of("first"));
+        var at = Of("second")!.Value;
+        Assert.Equal(-9 + (3 * 120 * 0.05f), at.X, 0.2f);
+        Assert.InRange((Camera.Position - at).Length(), 2, 16); // It is fast, and the camera comes after it softly.
+        Assert.True((Camera.Position - at).X < -1, $"behind it, but it is at {Camera.Position - at}");
+
+        // Null while it stands where it stood.
+        Vector3? Of(string copy)
+        {
+            var entity = Level.FindByName(copy).Single();
+            return Level.Motion.Things.FirstOrDefault(thing => thing.Owner == entity)?.Pose.Position;
+        }
+    }
+
+    [Fact]
     public void EscGivesBackWhatAScriptHasTakenOver_AndItIsNotTakenAgain()
     {
         Script("game", "bed", """

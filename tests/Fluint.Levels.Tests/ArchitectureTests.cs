@@ -217,8 +217,10 @@ public class ArchitectureTests
 
             if (typeof(Fluint.Layer.IModule).IsAssignableFrom(type) && !type.IsInterface)
             {
+                // What is worked out from the modules and empties itself when one is replaced is no state.
                 Assert.All(type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic), field =>
-                    Assert.True(field.FieldType == typeof(ModulePacket) || field.FieldType.IsInterface || field.FieldType == typeof(LevelWorkspace), $"{type}.{field.Name} is state in a module."));
+                    Assert.True(field.FieldType == typeof(ModulePacket) || field.FieldType.IsInterface || field.FieldType == typeof(LevelWorkspace)
+                                || (field.FieldType.IsGenericType && field.FieldType.GetGenericTypeDefinition() == typeof(Fluint.Layer.DependencyInjection.InstancedView<>)), $"{type}.{field.Name} is state in a module."));
             }
         }
     }

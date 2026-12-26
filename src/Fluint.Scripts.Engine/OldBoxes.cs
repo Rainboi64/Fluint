@@ -22,24 +22,35 @@ namespace Fluint.Scripts.Engine;
 internal static class OldBoxes
 {
     // Which property an old box sets, how its two inputs are called, and whether the first one is the name of a joint.
-    private static readonly Dictionary<string, (string Property, string Of, string To, bool IsNamed)> Setters = new(StringComparer.Ordinal)
+    private static (string Property, string Of, string To, bool IsNamed)? SetterOf(string kind)
     {
-        ["set-material"] = ("material", "block", "material", false), ["set-class"] = ("class", "block", "class", false), ["set-motor-speed"] = ("motor.speed", "joint", "speed", true),
-        ["set-motor-place"] = ("motor_place.place", "joint", "place", true), ["set-joint-friction"] = ("joint_resistance.friction", "joint", "friction", true)
-    };
+        return kind switch
+        {
+            "set-material" => ("material", "block", "material", false),
+            "set-class" => ("class", "block", "class", false),
+            "set-motor-speed" => ("motor.speed", "joint", "speed", true),
+            "set-motor-place" => ("motor_place.to", "joint", "place", true),
+            "set-joint-friction" => ("joint_resistance.friction", "joint", "friction", true),
+            _ => null
+        };
+    }
 
     // Which property each output of an old box was, and how its input is called.
-    private static readonly Dictionary<string, (string Of, bool IsNamed, Dictionary<string, string> Outputs)> Readers = new(StringComparer.Ordinal)
+    private static (string Of, bool IsNamed, (string Output, string Property)[] Outputs)? ReaderOf(string kind)
     {
-        ["about-block"] = ("block", false, new(StringComparer.Ordinal) { ["exists"] = "exists", ["name"] = "name", ["material"] = "material", ["class"] = "class", ["group"] = "group" }),
-        ["joint"] = ("name", true, new(StringComparer.Ordinal) { ["exists"] = "exists", ["value"] = "joint.at", ["speed"] = "joint.speed" }),
-        ["speed-of"] = ("block", false, new(StringComparer.Ordinal) { ["speed"] = "going.speed", ["along"] = "going.along", ["turning"] = "going.turning", ["loose"] = "loose", ["rests"] = "going.rests" })
-    };
+        return kind switch
+        {
+            "about-block" => ("block", false, [("exists", "exists"), ("name", "name"), ("material", "material"), ("class", "class"), ("group", "group")]),
+            "joint" => ("name", true, [("exists", "exists"), ("value", "joint.at"), ("speed", "joint.speed")]),
+            "speed-of" => ("block", false, [("speed", "going.speed"), ("along", "going.along"), ("turning", "going.turning"), ("loose", "loose"), ("rests", "going.rests")]),
+            _ => null
+        };
+    }
 
     /// <summary>Whether there was a box of this name that is another one now.</summary>
     public static bool Knows(string kind)
     {
-        return Setters.ContainsKey(kind) || Readers.ContainsKey(kind) || kind is "set-property" or "property-of" or "set-loose";
+        return SetterOf(kind) != null || ReaderOf(kind) != null || kind is "set-property" or "property-of" or "set-loose";
     }
 
     public static ScriptDocument Turn(ScriptDocument script)
@@ -59,11 +70,11 @@ internal static class OldBoxes
         {
             foreach (var box in boxes)
             {
-                if (Setters.TryGetValue(box.Kind, out var setter))
+                if (SetterOf(box.Kind) is { } setter)
                 {
                     TurnSetter(box, setter.Property, setter.Of, setter.To, setter.IsNamed);
                 }
-                else if (Readers.TryGetValue(box.Kind, out var reader))
+                else if (ReaderOf(box.Kind) is { } reader)
                 {
                     TurnReader(box, reader.Of, reader.IsNamed, reader.Outputs);
                 }
@@ -91,10 +102,11 @@ internal static class OldBoxes
         }
 
         // Every output becomes a box of its own, and the first of them keeps the name.
-        private void TurnReader(ScriptBox box, string of, bool isNamed, Dictionary<string, string> outputs)
+        private void TurnReader(ScriptBox box, string of, bool isNamed, (string Output, string Property)[] all)
         {
+            var outputs = all.ToDictionary(pair => pair.Output, pair => pair.Property, StringComparer.Ordinal);
             var used = boxes.SelectMany(other => other.From).Where(wire => wire.Box == box.Name).Select(wire => wire.Output).Where(outputs.ContainsKey).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-            used = used.Count == 0 ? [outputs.Keys.First()] : used;
+            used = used.Count == 0 ? [all[0].Output] : used;
             var pointing = Renamed(box, of, "", isNamed);
             for (var i = 0; i < used.Count; i++)
             {
@@ -121,7 +133,7 @@ internal static class OldBoxes
             }
 
             var isSet = box.Kind == "set-property";
-            _now.Add(Renamed(box, "block", "", false) with { Kind = (isSet ? ScriptKinds.SetProperty : ScriptKinds.GetProperty) + ItemCatalog.Own + property });
+            _now.Add(Renamed(box with { Set = box.Set.Without("property") }, "block", "", false) with { Kind = (isSet ? ScriptKinds.SetProperty : ScriptKinds.GetProperty) + ItemCatalog.Own + property });
             if (!isSet)
             {
                 _moved[(box.Name, "value")] = _moved[(box.Name, "")] = new ScriptWire("", box.Name, "value");

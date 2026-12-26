@@ -88,6 +88,8 @@ internal static class PlainRepeats
                 context.MapOn(copy, ids);
             }
 
+            context.KeepTogether(ids);
+
             var movable = copies.Where(copy => document.KindOf(copy) != LevelObjectKind.Group && (registry.Has<Pose>(copy) || !registry.Has<ByHand>(copy))).ToList();
             made.Add(movable);
             if (isMirror)

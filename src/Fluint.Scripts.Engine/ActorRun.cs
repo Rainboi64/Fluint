@@ -249,7 +249,7 @@ internal sealed class ActorRun : IDisposable
         }
 
         var grid = links != null ? links.Grid : program.Script.Grid;
-        actor.Simulation = new ScriptSimulation(Stage.From(who?.Copies ?? [], path), grid == null ? null : _grids.Create(grid), SeededDice.Mix(SeededDice.Mix((ulong)index, path), who?.Name ?? ""), actor.Settings, _limits,
+        actor.Simulation = new ScriptSimulation(Stage.From(who, path), grid == null ? null : _grids.Create(grid), SeededDice.Mix(SeededDice.Mix((ulong)index, path), who?.Name ?? ""), actor.Settings, _limits,
             _scheduler, HasCells(program) ? _limits.CoresFor(null) : 1, _cancel.Token) { Home = actor, Links = links };
         actor.Simulation.Use(program);
         KnowJoints(actor.Simulation, program);
@@ -267,7 +267,7 @@ internal sealed class ActorRun : IDisposable
 
         foreach (var entity in _document.Objects().Where(_document.Registry.Has<Joint>).ToList())
         {
-            simulation.World.Point(_document.IdOf(entity), _document.NameOf(entity));
+            simulation.World.Point(_document.IdOf(entity), _document.NameOf(entity), true);
         }
     }
 

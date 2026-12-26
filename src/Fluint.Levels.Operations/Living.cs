@@ -16,6 +16,8 @@ using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Measuring;
 using Fluint.Layer.Playing;
+using Fluint.Layer.Properties;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Levels.Operations;
 
@@ -126,6 +128,46 @@ internal static class Living
         DimensionEnd Mapped(in DimensionEnd end)
         {
             return end with { Thing = ids.GetValueOrDefault(end.Thing, end.Thing) };
+        }
+    }
+
+    /// <summary>
+    ///     After objects were copied, and what they are joined to is known: a script that came along means what came along with it. Only where something acts,
+    ///     so that a row of pillars stays as small in the file as it was.
+    /// </summary>
+    public static void KeepTogether(this IEditContext context, IReadOnlyDictionary<StableId, StableId> ids)
+    {
+        var (document, registry) = (context.Document, context.Document.Registry);
+        var copies = ids.Select(pair => (From: pair.Key, Copy: registry.TryGetEntity(pair.Value, out var copy) ? copy : default)).Where(pair => !pair.Copy.IsNull).ToList();
+        if (!copies.Exists(pair => registry.Has<ObjectScripts>(pair.Copy) || registry.Has<CopySettings>(pair.Copy) || registry.Has<Joint>(pair.Copy)))
+        {
+            return;
+        }
+
+        var batch = document.IdOf(copies[0].Copy);
+        foreach (var (from, copy) in copies)
+        {
+            context.Set(copy, new CopiedTogether(registry.TryGet<CopiedTogether>(copy, out var before) ? before.Origin : from, batch));
+            if (registry.TryGet<ObjectScripts>(copy, out var scripts))
+            {
+                var mapped = new ObjectScripts([.. scripts.Items.Select(script => script with { Settings = PointedItem.Mapped(script.Settings, ids, NameOf) })]);
+                if (!mapped.Equals(scripts))
+                {
+                    context.Set(copy, mapped);
+                }
+            }
+
+            if (registry.TryGet<CopySettings>(copy, out var settings) && PointedItem.Mapped(settings.Values, ids, NameOf) is var values && !values.Equals(settings.Values))
+            {
+                context.Set(copy, new CopySettings(values));
+            }
+        }
+
+        return;
+
+        string NameOf(StableId id)
+        {
+            return registry.TryGetEntity(id, out var entity) ? document.NameOf(entity) : "";
         }
     }
 

@@ -62,11 +62,12 @@ public sealed class SetScript(ILevelScripts? scripts = null) : LevelOperation<Se
     protected override void Execute(SetScriptRequest request, IEditContext context)
     {
         var path = ScriptFiles.PathFor(request.Script);
+        var set = ScriptEdits.Pointed(context, request.Set, ScriptEdits.PointsIn(ScriptEdits.Need(scripts), path));
         foreach (var entity in context.FindAll(request.Objects))
         {
             var at = ScriptEdits.Find(context.Document, entity, path, request.Number);
             context.Document.Registry.TryGet<ObjectScripts>(entity, out var before);
-            var settings = ScriptEdits.Change(before.Items[at].Settings, request.Set, request.Unset);
+            var settings = ScriptEdits.Change(before.Items[at].Settings, set, request.Unset);
             ScriptEdits.Need(scripts).Check(path, settings);
             context.Set(entity, new ObjectScripts(before.Items.SetItem(at, before.Items[at] with { Settings = settings })));
         }

@@ -318,13 +318,15 @@ Events come from modules, as boxes do. `ScriptWhen` in `Fluint.Layer.Scripts` sa
 Drag an object, a joint or a group from the list of objects into the drawing, or choose it with "+ Item" at the right. It becomes a box of its own: the script points at it. Pull a wire from it into the empty, and the list offers to get or set each [property](properties.md) that this thing has: the speed of a motor, the brightness of a light, its material, its size, its place.
 
 ```json
-{"name":"hinge","box":"item","set":{"id":"6c1e03a5f7b29d48-4","name":"hinge"}}
+{"name":"hinge","box":"points-at","set":{"id":"6c1e03a5f7b29d48-4","name":"hinge"}}
 {"name":"open","box":"get-property:joint.at","from":{"item":"hinge"}}
 {"name":"shine","box":"set-property:light.intensity","from":{"item":"lamp","to":"open"}}
 ```
 
 - **It is kept by its id**, so another name for it breaks nothing. The name is only for reading, and counts where nothing has the id.
 - **In a copy of a prefab it is the thing of that copy.** Every copy of a door has a lamp of its own.
+- **The same in a copy of a machine or a group.** What was copied together belongs together: the script on a copied cart means the wheels of the copy. That also counts for a script that comes onto the copy later.
+- **A script for many machines** has settings of the type `block` instead. In the Details of an object, drag a joint or a lamp onto such a setting. For agents the setting is the name: `"settings": {"Steering": "front-hinge"}`. It is kept by its id as well.
 - **When it is gone**, the script says so and goes on. Reading gives `otherwise`, and setting does nothing. "Point at something else" in the Details repairs it, and the wires stay.
 - Without a wire at `item`, both mean the object that the script is on. Any box that gives an object can lead there: what was touched, what was just made, what `find-block` found.
 - It can be said again and again. When nothing changes, nothing happens. When two scripts set the same, the later one counts.
@@ -344,7 +346,7 @@ What a key does is said in a script. It hears keys as long as somebody has [take
 | `take-over`, `give-back` | the script does it itself: at the start of the level, or when somebody gets into a car. Esc still gives it back |
 | `follow-with-camera` | how far behind and above the camera goes along, and how softly. It counts until something else is taken over. Without it the camera chooses by itself |
 
-To drive, use `every-step`, a `key-axis` for each pair of keys, and `set-motor-speed` or `set-motor-place`. For something that happens once, such as a brake or a jump, use `key`. The name of the key can be a setting: `get:Key` into the input `key`. The line at the top of the view shows the keys of the script, and it finds them by reading the script. A key that is only put together while the script runs works, but it is not in that line.
+To drive, use `every-step`, a `key-axis` for each pair of keys, and set `motor.speed` or `motor_place.to` of a joint. For something that happens once, such as a brake or a jump, use `key`. The name of the key can be a setting: `get:Key` into the input `key`. The line at the top of the view shows the keys of the script, and it finds them by reading the script. A key that is only put together while the script runs works, but it is not in that line.
 
 In the list of boxes all of these are found by "key", "press", "input" or the name of a key, such as "W". Esc, and everything with Cmd or Ctrl, always belong to the editor.
 

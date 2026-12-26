@@ -12,6 +12,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Values;
 
 namespace Fluint.Layer.Scripts;
@@ -45,6 +46,11 @@ public static class ScriptSettings
         if (ScriptTypes.Find(variable.Type) is not { } type)
         {
             return null; // The check of the script says that.
+        }
+
+        if (type == ScriptTypes.Block)
+        {
+            return PointedItem.Read(json) != null ? null : new LevelEditException("invalid_setting", $"The setting \"{name}\" cannot be {json}.", "It has to be the name of something in the level.");
         }
 
         var value = ScriptTypes.Read(type, json);

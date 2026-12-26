@@ -73,7 +73,7 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
             for (var i = 0; i < scripts.Items.Length; i++)
             {
                 var (path, settings) = scripts.Items[i];
-                found.AddRange((Read(path)?.Variables ?? []).Where(variable => variable.IsSetting)
+                found.AddRange(SettingsIn(path)
                     .Select(variable => new ActorSetting("", i, path, variable, settings[variable.Name], settings[variable.Name] != null)));
             }
         }
@@ -96,6 +96,11 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
         }
 
         return found;
+    }
+
+    public IReadOnlyList<ScriptVariable> SettingsIn(string path)
+    {
+        return [.. (Read(path)?.Variables ?? []).Where(variable => variable.IsSetting)];
     }
 
     public IReadOnlyList<ScriptProblem> Check(string path, PropertyMap settings)

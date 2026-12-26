@@ -14,6 +14,7 @@ using System.Threading;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Playing;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -301,6 +302,11 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
         if (_kept.TryGetValue(variable.Name, out var kept) && kept.IsSet && kept.Type == variable.Type)
         {
             return kept.Value;
+        }
+
+        if (variable.Type == ScriptTypes.Block && variable.IsSetting)
+        {
+            return PointedItem.Read(settings[variable.Name]) is { } item && world.Point(item.Id, item.Name, !item.Id.IsNone) is >= 0 and var number ? new ScriptBlock(number) : variable.Default;
         }
 
         var value = variable.IsSetting && settings[variable.Name] is { } json ? ScriptTypes.Read(variable.Type, json) : null;

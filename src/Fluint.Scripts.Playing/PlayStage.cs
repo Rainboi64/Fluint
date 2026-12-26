@@ -84,11 +84,14 @@ internal sealed partial class PlayStage : IPlayStage
     private long _revision;
     private int _runs;
 
+    // What was copied together, by the document, until the level changes.
+    private readonly Dictionary<LevelDocument, CopiedThings> _copied = new(ReferenceEqualityComparer.Instance);
+
     public PlayStage(LevelDocument document, Func<LevelDocument, Entity, bool> isActor, IPrefabs? prefabs)
     {
         (_document, _isActor, _prefabs) = (document, isActor, prefabs);
         var entries = LevelWriter.Read(document, IsMovedWhole).Where(entry => document.Registry.TryGetEntity(entry.Id, out var entity) && !document.IsHidden(entity)).Select((entry, i) => entry with { Shown = entry.Shown with { Number = i } }).ToList();
-        _world = new World([.. entries.Select(entry => entry.Shown)], document.Objects().Select(document.NameOf), true) { TakeApart = TakeApart, Pointing = Point };
+        _world = new World([.. entries.Select(entry => entry.Shown)], document.Objects().Select(document.NameOf), true) { TakeApart = TakeApart };
         foreach (var entry in entries)
         {
             document.Registry.TryGetEntity(entry.Id, out var entity);
@@ -128,10 +131,10 @@ internal sealed partial class PlayStage : IPlayStage
         return all;
     }
 
-    public IPlayWorld From(ImmutableArray<int> copies, string who)
+    public IPlayWorld From(StageActor? who, string by)
     {
-        _makers.Add(++_runs, who);
-        return _world.For(_runs, copies);
+        _makers.Add(++_runs, by);
+        return _world.For(_runs, who?.Copies ?? [], (id, name, isExact) => Point(who, id, name, isExact));
     }
 
     public int NumberOf(StableId id)
@@ -144,13 +147,14 @@ internal sealed partial class PlayStage : IPlayStage
         return _pointedAt.TryGetValue(number, out var entity) || (_origins.ElementAtOrDefault(number) is { Owner: { } owner, Pieces.IsDefault: true } && (entity = owner) != default) ? _document.IdOf(entity) : StableId.None;
     }
 
-    // From inside of these copies: what is nearest counts, and what is there under the id before what only has the name.
-    private int Point(ImmutableArray<int> copies, StableId id, string name)
+    // From inside of its copies: what is nearest counts, and what is there under the id before what only has the name. What was copied along with the actor goes before both.
+    private int Point(StageActor? who, StableId id, string name, bool isExact)
     {
+        var copies = who?.Copies ?? [];
         for (var i = copies.Length; !id.IsNone && i >= 0; i--)
         {
             var (source, numbers) = i == 0 ? (_document, _numbers) : _inside.GetValueOrDefault(copies[i - 1]);
-            if (source != null && source.Registry.TryGetEntity(id, out var entity) && source.Registry.Has<ObjectName>(entity) | source.Registry.Has<Air>(entity))
+            if (source != null && Meant(source, i, id) is { } entity && source.Registry.Has<ObjectName>(entity) | source.Registry.Has<Air>(entity))
             {
                 return NumberFor(source, numbers, entity, copies[..i]);
             }
@@ -161,7 +165,7 @@ internal sealed partial class PlayStage : IPlayStage
             var (source, numbers) = i == 0 ? (_document, _numbers) : _inside.GetValueOrDefault(copies[i - 1]);
             foreach (var entity in source?.FindByName(name) ?? [])
             {
-                if (NumberFor(source!, numbers, entity, copies[..i]) is var found and >= 0)
+                if (NumberFor(source!, numbers, Meant(source!, i, source!.IdOf(entity)) ?? entity, copies[..i]) is var found and >= 0)
                 {
                     return found;
                 }
@@ -169,6 +173,23 @@ internal sealed partial class PlayStage : IPlayStage
         }
 
         return -1;
+
+        // At each step it is the actor itself, or the copy that it is in.
+        Entity? Meant(LevelDocument source, int step, StableId wanted)
+        {
+            var here = step == copies.Length ? who?.Entity : who!.Links[step]?.Entity;
+            if (isExact || here is not { } standing)
+            {
+                return source.Registry.TryGetEntity(wanted, out var entity) ? entity : null;
+            }
+
+            if (!_copied.TryGetValue(source, out var things))
+            {
+                _copied.Add(source, things = new CopiedThings(source));
+            }
+
+            return things.Meant(standing, wanted);
+        }
     }
 
     private int NumberFor(LevelDocument source, Dictionary<Entity, int> numbers, Entity entity, ImmutableArray<int> copies)
@@ -671,6 +692,7 @@ internal sealed partial class PlayStage : IPlayStage
         }
 
         _revision = _document.ContentRevision;
+        _copied.Clear();
         if (_document.Prefabs.Version != _prefabVersion && _origins.Exists(origin => origin is { Name: not null }))
         {
             return "A prefab was changed.";

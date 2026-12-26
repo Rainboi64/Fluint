@@ -33,10 +33,10 @@ public interface IPlayStage
     /// <summary>The actors that there are since somebody last asked: first all, then those in copies that were made meanwhile. In the order in which they act.</summary>
     IReadOnlyList<StageActor> TakeNew();
 
-    /// <summary>The objects as somebody inside of these copies sees them: their own parts, and everything outside of copies.</summary>
-    /// <param name="copies">From the outermost to the innermost. Empty for somebody outside.</param>
-    /// <param name="who">Who that is, for <see cref="StageChange.By" />.</param>
-    IPlayWorld From(ImmutableArray<int> copies, string who);
+    /// <summary>The objects as an actor sees them: its own parts and those of the copies around it, and everything outside of copies.</summary>
+    /// <param name="who">Who looks. Null for somebody who is no object of the level.</param>
+    /// <param name="by">What it does there, for <see cref="StageChange.By" />.</param>
+    IPlayWorld From(StageActor? who, string by);
 
     /// <summary>The number of an object of the level, or -1.</summary>
     int NumberOf(StableId id);

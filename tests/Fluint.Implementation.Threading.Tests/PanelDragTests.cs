@@ -124,7 +124,7 @@ public sealed class PanelDragTests
         using var lab = new PanelLab(ui =>
         {
             ui.Canvas("from", 60, canvas => view = new Vector2(canvas.Position.X, canvas.Position.Y));
-            isHeld = ui.Offer(Brick, true);
+            isHeld |= ui.Offer(Brick, true); // Once it is taken the view lets go of it, and the panels are there again.
         }, ui =>
         {
             using (ui.Disabled(!isHeld)) // As the panels are while a view moves something.

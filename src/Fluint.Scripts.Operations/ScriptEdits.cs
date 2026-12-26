@@ -4,12 +4,14 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Operations;
@@ -54,6 +56,27 @@ internal static class ScriptEdits
 
         return number is null or >= 1 && (number ?? 1) <= places.Count ? places[(number ?? 1) - 1]
             : throw new LevelEditException("no_script", $"{name} has {path} only {places.Count} times.", null);
+    }
+
+    /// <summary>Settings with the objects that they name kept by their ids, so that another name for one breaks nothing.</summary>
+    /// <exception cref="LevelEditException">There is no such object.</exception>
+    public static PropertyMap Pointed(IEditContext context, PropertyMap set, Func<string, bool> pointsAt)
+    {
+        return set.Where(setting => pointsAt(setting.Key)).ToList().Aggregate(set, (map, setting) =>
+        {
+            if (PointedItem.Read(setting.Value) is not { } item || (!item.Id.IsNone && context.Document.Registry.TryGetEntity(item.Id, out _)))
+            {
+                return map; // The check says what is wrong with it.
+            }
+
+            var entity = context.Find(item.Name);
+            return map.With(setting.Key, new PointedItem(context.Document.IdOf(entity), context.Document.NameOf(entity)).Write());
+        });
+    }
+
+    public static Func<string, bool> PointsIn(ILevelScripts scripts, string path)
+    {
+        return name => scripts.SettingsIn(path).Any(variable => variable.Name == name && variable.Type == ScriptTypes.Block.Name);
     }
 
     public static PropertyMap Change(PropertyMap before, PropertyMap set, IReadOnlyList<string> unset)

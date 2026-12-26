@@ -56,7 +56,8 @@ public sealed class SetCopySettings(ILevelScripts? scripts = null) : LevelOperat
             }
 
             var inside = ScriptEdits.Need(scripts).SettingsOf(document, entity).Where(setting => setting.Object.Length > 0).ToList();
-            foreach (var (name, json) in request.Set)
+            var set = ScriptEdits.Pointed(context, request.Set, name => inside.Exists(setting => setting.Variable.Type == ScriptTypes.Block.Name && (setting.Variable.Name == name || $"{setting.Object}/{setting.Variable.Name}" == name)));
+            foreach (var (name, json) in set)
             {
                 var meant = inside.FindAll(setting => setting.Variable.Name == name || $"{setting.Object}/{setting.Variable.Name}" == name);
                 if (meant.Count == 0)
@@ -72,7 +73,7 @@ public sealed class SetCopySettings(ILevelScripts? scripts = null) : LevelOperat
             }
 
             document.Registry.TryGet<CopySettings>(entity, out var before);
-            var values = ScriptEdits.Change(before.Values, request.Set, request.Unset);
+            var values = ScriptEdits.Change(before.Values, set, request.Unset);
             if (values.Count == 0)
             {
                 context.Remove<CopySettings>(entity);

@@ -68,7 +68,8 @@ public class PropertyEditTests
     [Fact]
     public void ACopyOfAPrefab_GetsAnotherSizeAndStaysACopy()
     {
-        using var level = WithBox();
+        using var level = new Level(new TestHost("base", new LevelWorkspace(System.IO.Directory.CreateTempSubdirectory("fluint-properties-").FullName)));
+        level.Do("""{"op":"create_box","name":"box","min":[0,0,0],"max":[4,2,2]}""");
         level.Do("""{"op":"make_prefab","objects":["box"],"prefab":"thing","name":"copy"}""");
         level.Do("""{"op":"set_properties","objects":["copy"],"set":{"wide":8}}""");
         Assert.True(level.Document.Registry.TryGet<PrefabLink>(Assert.Single(level.Document.FindByName("copy")), out var link));

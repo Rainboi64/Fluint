@@ -204,7 +204,7 @@ public static class ScriptKinds
     public const string Call = "call:";
 
     /// <summary>Something of the level or the prefab that somebody has pointed at. It is kept by its id, so another name does not matter.</summary>
-    public const string Item = "item";
+    public const string Item = "points-at";
 
     /// <summary>What a property of an item is, by the name of the property: <c>get-property:motor.speed</c>. See <see cref="Properties.IItemProperties" />.</summary>
     public const string GetProperty = "get-property:";

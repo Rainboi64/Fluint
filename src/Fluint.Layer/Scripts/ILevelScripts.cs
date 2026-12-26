@@ -43,6 +43,9 @@ public interface ILevelScripts : IModule, IMover
     /// <remarks>What cannot be read has none here. <see cref="Inspect" /> says what is wrong with it.</remarks>
     IReadOnlyList<ActorSetting> SettingsOf(LevelDocument document, Entity entity);
 
+    /// <summary>The settings that a script has. None when it cannot be read.</summary>
+    IReadOnlyList<ScriptVariable> SettingsIn(string path);
+
     /// <summary>Whether a script can be on an object, with these settings.</summary>
     /// <returns>What is wrong with the script itself, so that it does not run yet.</returns>
     /// <exception cref="LevelEditException">There is no such script, or it has not these settings.</exception>

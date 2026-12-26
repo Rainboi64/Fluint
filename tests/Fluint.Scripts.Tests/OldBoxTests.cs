@@ -17,9 +17,9 @@ public sealed class OldBoxTests : IDisposable
 {
     private const string Start = """
         {"fluint_script":1}
+        {"variable":"Is","type":"truth"}
         {"variable":"Out","type":"number"}
         {"variable":"Said","type":"text"}
-        {"variable":"Is","type":"truth"}
         """;
 
     private readonly ScriptHost _host = new();
@@ -50,7 +50,7 @@ public sealed class OldBoxTests : IDisposable
     [InlineData("set-loose", "\"loose\":true", "loose", "true")]
     [InlineData("set-loose", "\"loose\":false", "loose", "false")]
     [InlineData("set-loose", "\"loose\":true,\"apart\":true", "loose.apart", "true")]
-    [InlineData("set-property", "\"property\":\"wood\",\"value\":3", "own.wood", "3")]
+    [InlineData("set-property", "\"property\":\"wood\",\"to\":3", "own.wood", "3")]
     public void WhatSetSomethingOnABlock_SetsAProperty(string old, string set, string property, string value)
     {
         var text = $$$"""
@@ -67,7 +67,7 @@ public sealed class OldBoxTests : IDisposable
 
     [Theory]
     [InlineData("set-motor-speed", "speed", "motor.speed")]
-    [InlineData("set-motor-place", "place", "motor_place.place")]
+    [InlineData("set-motor-place", "place", "motor_place.to")]
     [InlineData("set-joint-friction", "friction", "joint_resistance.friction")]
     public void WhatHadTheNameOfAJoint_PointsAtIt(string old, string pin, string property)
     {
@@ -105,9 +105,9 @@ public sealed class OldBoxTests : IDisposable
         const string text = """
             {"name":"start","box":"start","then":"out"}
             {"name":"turn","box":"joint","set":{"name":"hinge"}}
-            {"name":"out","box":"set:Out","from":{"value":"turn.value"},"then":"is"}
-            {"name":"is","box":"set:Is","from":{"value":"turn.exists"},"then":"again"}
-            {"name":"again","box":"set:Out","from":{"value":"turn.speed"}}
+            {"name":"out","box":"set:Out","from":{"to":"turn.value"},"then":"is"}
+            {"name":"is","box":"set:Is","from":{"to":"turn.exists"},"then":"again"}
+            {"name":"again","box":"set:Out","from":{"to":"turn.speed"}}
             """;
         Turned(text);
         var script = _host.Read($"{Start}\n{text}");
@@ -126,7 +126,7 @@ public sealed class OldBoxTests : IDisposable
             {"name":"start","box":"start","then":"out"}
             {"name":"me","box":"own-block"}
             {"name":"fast","box":"speed-of","from":{"block":"me"}}
-            {"name":"out","box":"set:Out","from":{"value":"fast.turning"}}
+            {"name":"out","box":"set:Out","from":{"to":"fast.turning"}}
             """;
         Turned(text);
         var less = Box(text, "divided-by");
@@ -161,7 +161,7 @@ public sealed class OldBoxTests : IDisposable
             {"name":"me","box":"own-block"}
             {"name":"name","box":"get:Said"}
             {"name":"what","box":"property-of","from":{"block":"me","property":"name"}}
-            {"name":"out","box":"set:Out","from":{"value":"what"}}
+            {"name":"out","box":"set:Out","from":{"to":"what"}}
             """;
         Assert.Contains("what", _host.Problems(text));
     }
@@ -171,8 +171,8 @@ public sealed class OldBoxTests : IDisposable
     {
         const string text = $$$"""
             {{{Start}}}
-            {"name":"start","box":"start","then":"out"}
-            {"name":"out","box":"set:Out","set":{"value":3}}
+            {"name":"out","box":"set:Out","set":{"to":3},"at":[0,0]}
+            {"name":"start","box":"start","at":[0,0],"then":"out"}
             """;
         Assert.Equal(text, Encoding.UTF8.GetString(_host.Format.Write(_host.Read(text))).TrimEnd('\n'));
     }

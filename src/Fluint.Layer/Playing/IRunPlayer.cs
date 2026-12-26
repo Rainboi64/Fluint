@@ -332,7 +332,8 @@ public interface IPlayWorld
     /// <summary>The number of something that somebody has pointed at, or -1. From then on it is known, also when it is no thing in space. Not while anybody calculates.</summary>
     /// <param name="id">Which one it was, in the level or in the prefab that it is seen from.</param>
     /// <param name="name">What it was called. For a script that is used somewhere else, where nothing has the id.</param>
-    int Point(StableId id, string name)
+    /// <param name="isExact">Whether it is this very one. Otherwise, for somebody who was copied together with it, it is the one that came along.</param>
+    int Point(StableId id, string name, bool isExact = false)
     {
         return Find(name);
     }

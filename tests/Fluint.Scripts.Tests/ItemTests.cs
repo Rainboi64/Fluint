@@ -75,7 +75,7 @@ public sealed class ItemTests : IDisposable
         _host.Write("scripts/set.script", $$$"""
             {"fluint_script":1,"beat":0.1}
             {"name":"beat","box":"beat","then":"set"}
-            {"name":"it","box":"item","set":{{{item}}}}
+            {"name":"it","box":"points-at","set":{{{item}}}}
             {"name":"set","box":"set-property:{{{property}}}","from":{"item":"it"},"set":{"to":{{{value}}}}}
             """);
     }
@@ -102,12 +102,12 @@ public sealed class ItemTests : IDisposable
         Assert.Equal("", Message());
         var now = Joint("turn");
         var wanted = double.Parse(value, CultureInfo.InvariantCulture);
-        Assert.Equal(wanted, property switch { "motor.speed" => now.Motor, "motor.strongest" => now.Strongest, _ => now.Friction });
+        Assert.Equal(wanted, property switch { "motor.speed" => now.Motor, "motor.strongest" => now.Strongest, _ => now.Friction } ?? double.NaN, 1e-6);
         Assert.Equal(before, _host.State());
         Clock.Stop(Level);
         Assert.Equal((atFirst.Motor, atFirst.Strongest, atFirst.Friction), (Joint("turn").Motor, Joint("turn").Strongest, Joint("turn").Friction));
         Clock.RunTo(Level, 0.05);
-        Assert.Equal(30 * 0.05, Joint("turn").Value!.Value, 0.6);
+        Assert.Equal(30 * 6 * 0.05, Joint("turn").Value!.Value, 1e-3); // Degrees, from turns in a minute.
     }
 
     [Fact]
@@ -116,9 +116,9 @@ public sealed class ItemTests : IDisposable
         _host.Write("scripts/lamp.script", """
             {"fluint_script":1,"beat":0.01}
             {"name":"beat","box":"beat","then":"set"}
-            {"name":"door","box":"item","set":{"name":"turn"}}
+            {"name":"door","box":"points-at","set":{"name":"turn"}}
             {"name":"open","box":"get-property:joint.at","from":{"item":"door"}}
-            {"name":"lamp","box":"item","set":{"name":"lamp"}}
+            {"name":"lamp","box":"points-at","set":{"name":"lamp"}}
             {"name":"set","box":"set-property:light.intensity","from":{"item":"lamp","to":"open"},"then":"color"}
             {"name":"color","box":"set-property:light.color","from":{"item":"lamp"},"set":{"to":"#ff0000"}}
             """);
@@ -132,8 +132,8 @@ public sealed class ItemTests : IDisposable
         Clock.RunTo(Level, 1);
         Assert.Equal("", Message());
         var color = Assert.Single(lights.Of(Level).Lamps).Color;
-        Assert.Equal(Joint("turn").Value!.Value, color.X, 0.5);
-        Assert.InRange(color.X, 25, 31);
+        // It reads where the hinge was before the step, which is a degree and a half back.
+        Assert.Equal(Joint("turn").Value!.Value - 1.5, color.X, 1e-3);
         Assert.Equal(0, color.Y);
         Clock.Stop(Level);
         Assert.Equal(2, Assert.Single(lights.Of(Level).Lamps).Color.Y, 5);
@@ -145,8 +145,8 @@ public sealed class ItemTests : IDisposable
         _host.Write("scripts/shape.script", """
             {"fluint_script":1,"beat":0.1}
             {"name":"beat","box":"beat","then":"paint"}
-            {"name":"it","box":"item","set":{"name":"one"}}
-            {"name":"other","box":"item","set":{"name":"two"}}
+            {"name":"it","box":"points-at","set":{"name":"one"}}
+            {"name":"other","box":"points-at","set":{"name":"two"}}
             {"name":"paint","box":"set-property:material","from":{"item":"it"},"set":{"to":"gold"},"then":"grow"}
             {"name":"grow","box":"set-property:high","from":{"item":"it"},"set":{"to":3},"then":"put"}
             {"name":"there","box":"get-property:place","from":{"item":"other"}}
@@ -164,7 +164,7 @@ public sealed class ItemTests : IDisposable
         var piece = Assert.Single(thing.Pieces);
         Assert.Contains("gold", LevelJson.Serialize(piece), StringComparison.Ordinal);
         var bounds = piece.Bounds();
-        Assert.Equal((1, 3, 1), (Math.Round(bounds.Max.X - bounds.Min.X, 3), Math.Round(bounds.Max.Y - bounds.Min.Y, 3), Math.Round(bounds.Max.Z - bounds.Min.Z, 3)));
+        Assert.Equal((1, 3, 1), (Math.Round(bounds!.Value.Max.X - bounds!.Value.Min.X, 3), Math.Round(bounds!.Value.Max.Y - bounds!.Value.Min.Y, 3), Math.Round(bounds!.Value.Max.Z - bounds!.Value.Min.Z, 3)));
         Assert.Equal(before, _host.State());
         Clock.Stop(Level);
         Assert.Empty(Level.Motion.Things);
@@ -193,7 +193,7 @@ public sealed class ItemTests : IDisposable
         Box("two", 5);
         WriteSet(Point("one"), "material", "\"gold\"");
         Add("set", "two");
-        _host.Do("""{"op":"rename","object":"one","name":"first"}""");
+        Level.Registry.Set(Find("one"), new ObjectName("first"));
         Clock.RunTo(Level, 0.25);
         Assert.Equal("", Message());
         Assert.Contains("gold", LevelJson.Serialize(Thing("first").Pieces[0]), StringComparison.Ordinal);
@@ -230,7 +230,7 @@ public sealed class ItemTests : IDisposable
     {
         var problems = _host.Problems($$$"""
             {"name":"beat","box":"start","then":"set"}
-            {"name":"it","box":"item","set":{"name":"turn"}}
+            {"name":"it","box":"points-at","set":{"name":"turn"}}
             {"name":"set","box":"set-property:{{{property}}}","from":{"item":"it"},"set":{"to":{{{value}}}}}
             """);
         Assert.Contains("error", problems, StringComparison.Ordinal);
@@ -280,7 +280,7 @@ public sealed class ItemTests : IDisposable
         _host.Write("scripts/swing.script", """
             {"fluint_script":1,"beat":0.0083}
             {"name":"beat","box":"beat","then":"set"}
-            {"name":"it","box":"item","set":{"name":"turn"}}
+            {"name":"it","box":"points-at","set":{"name":"turn"}}
             {"name":"at","box":"get-property:joint.at","from":{"item":"it"}}
             {"name":"less","box":"minus","from":{"b":"at"},"set":{"a":40}}
             {"name":"set","box":"set-property:motor.speed","from":{"item":"it","to":"less"}}
@@ -312,7 +312,7 @@ public sealed class ItemTests : IDisposable
             {"fluint_script":1,"beat":0.1}
             {"variable":"Seen","type":"number"}
             {"name":"beat","box":"beat","then":"see"}
-            {"name":"leaf","box":"item","set":{"name":"leaf"}}
+            {"name":"leaf","box":"points-at","set":{"name":"leaf"}}
             {"name":"open","box":"get-property:setting.Open","from":{"item":"leaf"}}
             {"name":"see","box":"set:Seen","from":{"to":"open"}}
             """);
@@ -392,8 +392,8 @@ public sealed class ItemTests : IDisposable
         _host.Write("scripts/all.script", $$$"""
             {"fluint_script":1}
             {"name":"start","box":"start","then":"speed"}
-            {"name":"turn","box":"item","set":{{{Point("turn")}}} }
-            {"name":"one","box":"item","set":{{{Point("one")}}} }
+            {"name":"turn","box":"points-at","set":{{{Point("turn")}}} }
+            {"name":"one","box":"points-at","set":{{{Point("one")}}} }
             {"name":"speed","box":"set-property:motor.speed","from":{"item":"turn"},"set":{"to":12},"then":"high"}
             {"name":"high","box":"set-property:high","from":{"item":"one"},"set":{"to":3},"then":"hide"}
             {"name":"hide","box":"set-property:visible","from":{"item":"one"},"set":{"to":false}}

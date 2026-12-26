@@ -99,6 +99,8 @@ public sealed class Paste(ILevelDocuments? documents = null) : LevelOperation<Pa
             }
         }
 
+        context.KeepTogether(ids);
+
         return;
 
         bool HasEnds(Entity entity)

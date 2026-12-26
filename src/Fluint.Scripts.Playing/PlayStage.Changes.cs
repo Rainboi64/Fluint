@@ -67,6 +67,12 @@ internal sealed partial class PlayStage
         var item = _world.Find(number);
         if (_origins[number] is not { AtRest: var atRest })
         {
+            // What is only pointed at, such as a joint, is nowhere by itself. It can have other values.
+            if (item is { IsOnlyPointedAt: true } && PartsOf(entity, item.Parts) is { Count: > 0 } parts)
+            {
+                return new StageChange(name, entity) { Parts = parts };
+            }
+
             // A group is where its objects are, and a ground stays whatever scripts do.
             return item == null && _document.Registry.Has<GroupMarker>(entity) ? new StageChange(name, entity) { IsGone = true } : null;
         }

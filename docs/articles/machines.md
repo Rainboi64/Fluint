@@ -173,7 +173,7 @@ A motor can go to an angle or a place and stay there: "Goes to a place" in Detai
 - With a strongest force it slows down before it gets there and does not go past. When something is stronger it gives way, and comes back as soon as it can. That is what steers, lifts and grips.
 - Without one it goes there evenly, and nothing moves it away.
 - Beyond a limit it stays at that end. It never lets go.
-- While the level plays, a script (the property `motor_place.place`), a command (`machine-place`) or `IMachines.SetPlace` gives it another place.
+- While the level plays, a script (the property `motor_place.to`), a command (`machine-place`) or `IMachines.SetPlace` gives it another place.
 
 ### Brakes
 
@@ -187,7 +187,7 @@ What keys do is said in a [script](scripts.md#keys) on the machine, and nowhere 
 |---|---|
 | `cart.script` | the blue cart of `course.json`: W and S drive, A and D steer, Space brakes |
 | `crane.script` | the crane of `crane.json`: A and D turn it, W and S move the trolley, Up and Down are the hoist, Space opens the jaws |
-| `drive-with-keys.script` | any cart. Put it on what carries the cart and say in the settings what its joints are called, how fast it goes and how far it steers. You do not have to open it |
+| `drive-with-keys.script` | any cart. Put it on what carries the cart and drag its joints onto the settings in the Details, and say how fast it goes and how far it steers. You do not have to open it |
 
 ![The script of the cart: every step two axes of keys set the motors, Space brakes, and the camera follows](images/keys-cart-script.png)
 
@@ -196,7 +196,7 @@ To drive, press Play and click the machine. **The keyboard then belongs to it**,
 - One click takes the whole machine over: everything that joints hold together. All scripts on its parts and on the groups around them hear the keys. Two machines on one floor are two.
 - The script can be on anything, also on what has no joints or stands still. When somebody has given it a script that listens to keys, a click takes it over.
 - Give the motors the speed 0 in the level, so that they hold still when nobody drives. For a cart give them a [strongest force](#a-motor-that-goes-to-a-place) too, or its wheels only spin.
-- Joints are found by their names. A copy of a cart has joints with other names, so give the copy a script with settings, such as `drive-with-keys`.
+- **Copy a cart, and the copy drives by itself.** Its script means what was copied along with it: its own wheels and its own steering. The first cart stays where it is.
 - What was held in which step is part of the run. The same keys in the same steps always give the same result, and `machine-run` to an earlier time presses them again.
 
 ### A cart that drives itself

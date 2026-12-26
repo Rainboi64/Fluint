@@ -13,6 +13,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -100,6 +101,12 @@ public sealed class ScriptsOfObject(LevelWorkspace workspace, IScriptEditor edit
     private void Show(IPanelUi ui, IMapContext context, string id, ActorSetting setting, Func<PropertyMap, string[], object> request)
     {
         var name = setting.Variable.Name;
+        if (setting.Variable.Type == ScriptTypes.Block.Name)
+        {
+            ShowItem(ui, context, id, setting, request);
+            return;
+        }
+
         if (ScriptSettings.Describe(setting.Variable) is not { } info)
         {
             return; // A place or a list has no control. An agent can set it.
@@ -109,6 +116,29 @@ public sealed class ScriptsOfObject(LevelWorkspace workspace, IScriptEditor edit
         if (ui.Value(id, info, ref json))
         {
             Change(ui, context, LevelJson.Serialize(json == null ? request(PropertyMap.Empty, [name]) : request(PropertyMap.Empty.With(name, json), [])));
+        }
+    }
+
+    // What a setting points at is dragged onto it, or chosen in a list.
+    private void ShowItem(IPanelUi ui, IMapContext context, string id, ActorSetting setting, Func<PropertyMap, string[], object> request)
+    {
+        var (document, name) = (context.Document, setting.Variable.Name);
+        var item = PointedItem.Read(setting.Value);
+        var isThere = item is { } known && (document.Registry.TryGetEntity(known.Id, out _) || (known.Id.IsNone && document.FindByName(known.Name).Any()));
+        var opens = false;
+        using (ui.Line())
+        {
+            ui.Text(name, ThemeColor.Muted);
+            var label = item is not { } shown ? texts.Text("object.item.none", "Nothing yet") : document.Registry.TryGetEntity(shown.Id, out var entity) ? document.NameOf(entity) : shown.Name;
+            opens = ui.Link($"{id}.item", label, item != null && !isThere ? ThemeColor.Problem : ThemeColor.Accent, setting.Variable.About.Length > 0 ? setting.Variable.About : texts.Text("object.item.hint", "Drag something of the level here, or click to choose it."));
+        }
+
+        var chosen = ui.Accept(drop => drop.Item.Kind == PanelDrag.Item ? new DropAnswer(texts.Text("object.item.drop", "Point at this")) : null)?.Item.Value
+                     ?? ui.Menu($"{id}.items", opens, () => [.. document.Objects().Where(document.Registry.Has<ObjectName>).Select(entity => new PanelMenuItem(document.IdOf(entity).ToString(), document.NameOf(entity))).OrderBy(entry => entry.Label, StringComparer.OrdinalIgnoreCase)],
+                         texts.Text("item.search", "Find something in the level"));
+        if (chosen != null && StableId.TryParse(chosen, out var wanted) && document.Registry.TryGetEntity(wanted, out var target))
+        {
+            context.ExecuteJson(LevelJson.Serialize(request(PropertyMap.Empty.With(name, new PointedItem(wanted, document.NameOf(target)).Write()), [])));
         }
     }
 
