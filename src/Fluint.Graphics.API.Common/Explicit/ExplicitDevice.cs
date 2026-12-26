@@ -306,6 +306,12 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
 
         FinishPasses();
 
+        var samples = colors.Length > 0 ? colors[0].Samples : depth?.Samples ?? 1;
+        if (Array.Exists(colors, color => color.Samples != samples) || (depth != null && depth.Samples != samples))
+        {
+            throw new EngineApiException(BackendName, "what is drawn into together needs the same number of samples");
+        }
+
         _colors = colors;
         _depth = depth;
         _pendingColorClears = new Color4?[IsWindowTarget ? 1 : colors.Length];
@@ -534,7 +540,8 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
 public abstract class ExplicitTextureView : BackendTextureView
 {
     protected ExplicitTextureView(ExplicitDevice device, GraphicsResource owner, TextureViewType type, int width,
-        int height, Format format, uint nativeFormat) : base(device, owner, type, width, height, format)
+        int height, Format format, uint nativeFormat, int samples = 1)
+        : base(device, owner, type, width, height, format, samples)
     {
         NativeFormat = nativeFormat;
     }

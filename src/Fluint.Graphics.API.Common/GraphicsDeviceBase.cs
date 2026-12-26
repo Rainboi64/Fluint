@@ -152,7 +152,7 @@ public abstract class GraphicsDeviceBase : IGraphicsDevice
     /// <summary>
     ///     A depth-stencil buffer that is only rendered into, never sampled.
     /// </summary>
-    public abstract IDepthBuffer CreateDepthBuffer(int width, int height, Format format);
+    public abstract IDepthBuffer CreateDepthBuffer(int width, int height, Format format, int samples = 1);
 
     public abstract ICommandList CreateCommandList();
 
@@ -250,7 +250,8 @@ public readonly record struct TextureDescription(
     Filter Filter,
     TextureAddressMode AddressMode,
     bool HasMipMaps,
-    TextureViewType Usage)
+    TextureViewType Usage,
+    int Samples = 1)
 {
     public int MipLevels => HasMipMaps ? (int)Math.Floor(Math.Log2(Math.Max(Width, Height))) + 1 : 1;
 
@@ -259,6 +260,11 @@ public readonly record struct TextureDescription(
         if (Width <= 0 || Height <= 0)
         {
             throw new ArgumentException($"A texture needs a positive size, not {Width}x{Height}.");
+        }
+
+        if (Samples is not (1 or 4))
+        {
+            throw new ArgumentException($"A pixel can have 1 or 4 samples, not {Samples}.");
         }
     }
 

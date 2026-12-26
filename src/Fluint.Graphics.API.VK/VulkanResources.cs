@@ -133,14 +133,23 @@ internal sealed unsafe class VulkanImage
 internal sealed class VulkanTextureView : ExplicitTextureView
 {
     public VulkanTextureView(VulkanDevice device, GraphicsResource owner, VulkanImage image, TextureViewType type,
-        int width, int height, Format format, Sampler sampler)
-        : base(device, owner, type, width, height, format, (uint)image.Format)
+        int width, int height, Format format, Sampler sampler, int samples = 1, VulkanImage drawn = null)
+        : base(device, owner, type, width, height, format, (uint)image.Format, samples)
     {
         Image = image;
+        Drawn = drawn ?? image;
         Sampler = sampler;
     }
 
     public VulkanImage Image
+    {
+        get;
+    }
+
+    /// <summary>
+    ///     What a pass draws into: the image itself, or the one with several samples for every pixel.
+    /// </summary>
+    public VulkanImage Drawn
     {
         get;
     }
@@ -161,6 +170,9 @@ internal sealed unsafe class VulkanTexture : GraphicsResource, ITexture, IDepthB
     private readonly Image _handle;
     private readonly VulkanImage _image;
     private readonly DeviceMemory _memory;
+    private readonly Image _samplesHandle;
+    private readonly VulkanImage _samples;
+    private readonly DeviceMemory _samplesMemory;
     private readonly VulkanTextureView _view;
 
     public VulkanTexture(VulkanDevice device, in TextureDescription description) : base(device)
@@ -215,26 +227,40 @@ internal sealed unsafe class VulkanTexture : GraphicsResource, ITexture, IDepthB
                 InitialLayout = ImageLayout.Undefined
             };
 
-            Image image;
-            device.Api.CreateImage(device.Handle, &info, null, &image).Check("creating a texture");
-            _handle = image;
+            // Nobody reads a depth buffer, so with several samples there is no other image for their average.
+            var hasDepth = TextureFormats.IsDepth(description.Format);
+            info.Samples = hasDepth ? (SampleCountFlags)description.Samples : SampleCountFlags.Count1Bit;
+            (_handle, _memory) = Create(device, info);
+            _image = new VulkanImage(device, _handle, format, aspect, description.MipLevels);
+            if (description.Samples > 1 && !hasDepth)
+            {
+                info.Samples = (SampleCountFlags)description.Samples;
+                info.Usage = ImageUsageFlags.ColorAttachmentBit;
+                (_samplesHandle, _samplesMemory) = Create(device, info);
+                _samples = new VulkanImage(device, _samplesHandle, format, aspect, 1);
+            }
 
-            MemoryRequirements requirements;
-            device.Api.GetImageMemoryRequirements(device.Handle, image, &requirements);
-            _memory = device.Allocate(in requirements, MemoryPropertyFlags.DeviceLocalBit, MemoryPropertyFlags.None);
-            device.Api.BindImageMemory(device.Handle, image, _memory, 0).Check("giving a texture its memory");
-
-            _image = new VulkanImage(device, image, format, aspect, description.MipLevels);
             _view = new VulkanTextureView(device, this, _image, description.Usage, description.Width,
                 description.Height, description.Format,
                 device.Sampler(description.AddressMode, description.AddressMode, description.Filter,
-                    ComparisonFunction.Never));
+                    ComparisonFunction.Never), description.Samples, _samples);
         }
         catch
         {
             Dispose();
             throw;
         }
+    }
+
+    private static (Image, DeviceMemory) Create(VulkanDevice device, ImageCreateInfo info)
+    {
+        Image image;
+        device.Api.CreateImage(device.Handle, &info, null, &image).Check("creating a texture");
+        MemoryRequirements requirements;
+        device.Api.GetImageMemoryRequirements(device.Handle, image, &requirements);
+        var memory = device.Allocate(in requirements, MemoryPropertyFlags.DeviceLocalBit, MemoryPropertyFlags.None);
+        device.Api.BindImageMemory(device.Handle, image, memory, 0).Check("giving a texture its memory");
+        return (image, memory);
     }
 
     public int Width => _description.Width;
@@ -268,6 +294,9 @@ internal sealed unsafe class VulkanTexture : GraphicsResource, ITexture, IDepthB
             _device.Api.DestroyImageView(_device.Handle, _image?.View ?? default, null);
             _device.Api.DestroyImage(_device.Handle, _handle, null);
             _device.Api.FreeMemory(_device.Handle, _memory, null);
+            _device.Api.DestroyImageView(_device.Handle, _samples?.View ?? default, null);
+            _device.Api.DestroyImage(_device.Handle, _samplesHandle, null);
+            _device.Api.FreeMemory(_device.Handle, _samplesMemory, null);
         });
     }
 }
@@ -513,7 +542,7 @@ internal sealed unsafe class VulkanPipeline : ExplicitPipeline
             var multisample = new PipelineMultisampleStateCreateInfo
             {
                 SType = StructureType.PipelineMultisampleStateCreateInfo,
-                RasterizationSamples = SampleCountFlags.Count1Bit
+                RasterizationSamples = (SampleCountFlags)key.Samples
             };
 
             var depthStencil = new PipelineDepthStencilStateCreateInfo

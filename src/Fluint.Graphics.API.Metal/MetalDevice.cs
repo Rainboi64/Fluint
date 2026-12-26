@@ -281,7 +281,7 @@ public sealed class MetalDevice : ExplicitDevice
         return new MetalTexture(this, description);
     }
 
-    public override IDepthBuffer CreateDepthBuffer(int width, int height, Format format)
+    public override IDepthBuffer CreateDepthBuffer(int width, int height, Format format, int samples = 1)
     {
         if (!TextureFormats.IsDepth(format))
         {
@@ -290,7 +290,7 @@ public sealed class MetalDevice : ExplicitDevice
 
         using var pool = ObjC.Pool();
         return new MetalTexture(this, new TextureDescription(width, height, format, Filter.Nearest,
-            TextureAddressMode.Clamp, false, TextureViewType.DepthStencil));
+            TextureAddressMode.Clamp, false, TextureViewType.DepthStencil, samples));
     }
 
     /// <summary>
@@ -387,8 +387,14 @@ public sealed class MetalDevice : ExplicitDevice
         for (var i = 0; i < pass.Colors.Length; i++)
         {
             var attachment = descriptor.ColorAttachments.Object((ulong)i);
-            attachment.Texture = ((MetalTextureView)pass.Colors[i]).Native;
+            var view = (MetalTextureView)pass.Colors[i];
+            attachment.Texture = view.Drawn;
             attachment.StoreAction = MTLStoreAction.Store;
+            if (view.Samples > 1)
+            {
+                attachment.ResolveTexture = view.Native;
+                attachment.StoreAction = MTLStoreAction.StoreAndMultisampleResolve;
+            }
 
             if (pass.ColorClears[i] is { } color)
             {
@@ -411,7 +417,7 @@ public sealed class MetalDevice : ExplicitDevice
             var load = pass.DepthClear == null ? MTLLoadAction.Load : MTLLoadAction.Clear;
 
             var attachment = descriptor.DepthAttachment;
-            attachment.Texture = depth.Native;
+            attachment.Texture = depth.Drawn;
             attachment.LoadAction = load;
             attachment.StoreAction = MTLStoreAction.Store;
             attachment.ClearDepth = pass.DepthClear?.Depth ?? 1.0;
@@ -419,7 +425,7 @@ public sealed class MetalDevice : ExplicitDevice
             if (TextureFormats.HasStencil(depth.Format))
             {
                 var stencil = descriptor.StencilAttachment;
-                stencil.Texture = depth.Native;
+                stencil.Texture = depth.Drawn;
                 stencil.LoadAction = load;
                 stencil.StoreAction = MTLStoreAction.Store;
                 stencil.ClearStencil = pass.DepthClear?.Stencil ?? 0;

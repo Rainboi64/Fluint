@@ -218,6 +218,7 @@ internal sealed class Suite
         Check("depth test keeps the nearer surface", DepthTestKeepsNearer);
         Check("clearing depth lets a farther surface draw again", DepthClearReallyClears);
         Check("depth test can be switched off", DepthTestCanBeDisabled);
+        Check("several samples: edges are smooth, drawing goes on after reading", SeveralSamples);
         Check("texture: first data row is sampled at v = 0", TextureOrientation);
         Check("picture files are read with their colours, transparency and orientation", PictureFiles);
         Check("a damaged picture file gives the checkerboard", DamagedPictureFile);
@@ -553,6 +554,51 @@ internal sealed class Suite
         list.Submit();
 
         Expect(ReadTarget(), 32, 32, 255, 0, 0, 255, "last draw wins");
+    }
+
+    private void SeveralSamples()
+    {
+        using var smooth = _factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, false, true, false);
+        using var test = _factory.CreateDepthStencilState(true, true, ComparisonFunction.Less);
+        using var scene = new FlatScene(_factory, _viewport, null, test, smooth);
+        // The edges go through the middles of pixels: 32.5 and 16.5 of 64.
+        using var near = _factory.CreateVertexBuffer(Quad(-1, -1, 1f / 64, 1, 0.25f));
+        using var far = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 31f / 64, 0.75f));
+        using var target = _factory.CreateSwapchain(new SwapChainDescriptor(Size, Size, false, false, SwapEffect.Discard, samples: 4));
+
+        var list = _factory.CreateCommandList();
+        list.Begin("Near", scene.Pipeline);
+        list.SetRenderTarget(target.TextureView, target.DepthStencilView);
+        list.ClearRenderTarget(target.TextureView, new Color4(0, 0, 0, 1));
+        list.ClearDepthStencil(target.DepthStencilView, 1, 0);
+        list.SetConstantBuffer(scene.Constants, 0);
+        list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 1));
+        list.SetVertexBuffer(near);
+        list.Draw(6);
+        list.End();
+        list.Submit();
+        EndFrame();
+        var pixels = Read(target);
+        Expect(pixels, 10, 32, 255, 0, 0, 255, "covered");
+        Expect(pixels, 50, 32, 0, 0, 0, 255, "empty");
+        Expect(pixels, 32, 32, 128, 0, 0, 255, "half covered");
+
+        // The samples and their depth are still there: what is behind fills the other half of the pixel.
+        list = _factory.CreateCommandList();
+        list.Begin("Far", scene.Pipeline);
+        list.SetRenderTarget(target.TextureView, target.DepthStencilView);
+        list.SetConstantBuffer(scene.Constants, 0);
+        list.UpdateConstantBuffer(scene.Constants, Flat(0, 1, 0, 1));
+        list.SetVertexBuffer(far);
+        list.Draw(6);
+        list.End();
+        list.Submit();
+        EndFrame();
+        pixels = Read(target);
+        Expect(pixels, 10, 32, 255, 0, 0, 255, "still in front");
+        Expect(pixels, 50, 40, 0, 255, 0, 255, "behind");
+        Expect(pixels, 32, 40, 128, 128, 0, 255, "one half each");
+        Expect(pixels, 50, 16, 0, 128, 0, 255, "half covered from below");
     }
 
     private void TextureOrientation()

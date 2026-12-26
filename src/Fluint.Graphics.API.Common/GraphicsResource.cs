@@ -64,8 +64,9 @@ public abstract class GraphicsResource : IDisposable
 public abstract class BackendTextureView : TextureView
 {
     protected BackendTextureView(GraphicsDeviceBase device, GraphicsResource owner, TextureViewType type, int width,
-        int height, Format format)
+        int height, Format format, int samples = 1)
     {
+        Samples = samples;
         Device = device;
         Owner = owner;
         Type = type;

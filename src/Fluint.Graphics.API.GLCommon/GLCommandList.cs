@@ -171,6 +171,7 @@ public sealed class GLCommandList : CommandRecorder
 
             case CommandType.SetRenderTargets:
                 _device.SetRenderTargets(Array.ConvertAll((BackendTextureView[])command.Target, view => (GLTextureView)view), (GLTextureView)command.Target2);
+                RestoreAfterClear();
                 break;
 
             case CommandType.ClearRenderTarget:
@@ -267,6 +268,11 @@ public sealed class GLCommandList : CommandRecorder
         GL.ClearBuffer(ClearBuffer.Color, index, color);
 
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, current);
+        if (view != null && Array.IndexOf(_device.CurrentColorTargets, view) < 0)
+        {
+            _device.Average(view);
+        }
+
         RestoreAfterClear();
     }
 
