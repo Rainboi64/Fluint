@@ -68,8 +68,8 @@ public sealed record WheelFrame(Vector2 Position, Vector2 Size, Vector2 Pointer)
         init;
     }
 
-    /// <summary>What at the lower border of the window has to stay readable when it opens, in points.</summary>
-    public float Below
+    /// <summary>What has to stay readable when it opens, such as <see cref="IPanelOverlays.Lines" />, or null.</summary>
+    public (Vector2 Position, Vector2 Size)? Uncovered
     {
         get;
         init;

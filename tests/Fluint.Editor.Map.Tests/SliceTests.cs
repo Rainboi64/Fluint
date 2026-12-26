@@ -95,12 +95,12 @@ public class SliceTests
     public void AnObjectHasTheEditsForWholeObjects()
     {
         using var map = Block();
-        Assert.Equal(["Up Move", "UpRight Turn", "Right Resize", "DownRight Copy", "Down Material", "DownLeft Cut", "UpLeft Edit"], Offered(map));
+        Assert.Equal(["Up Move", "UpRight Turn", "Right Resize", "DownRight Duplicate", "Down Material", "DownLeft Cut", "UpLeft Edit"], Offered(map));
         Assert.Equal("Block selected", map.Map.Wheel().Title);
         Assert.All(map.Map.Wheel().Ring, slice => Assert.Null(slice.Problem));
         Assert.Contains("alone", Slice(map, "Group").Problem);
 
-        Run(map, "Copy");
+        Run(map, "Duplicate");
         Assert.Equal(2, map.Document.Objects().Count());
         map.Session.Selection = LevelSelection.Of(map.Document.Objects().Select(map.Document.IdOf));
         Run(map, "Group");

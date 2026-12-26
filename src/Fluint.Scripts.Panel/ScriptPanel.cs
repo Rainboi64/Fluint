@@ -66,6 +66,11 @@ public sealed class ScriptPanel : IEditorPanel
         return _wheel.Offer();
     }
 
+    public IReadOnlyList<PanelAction> ActionsOf(string panel)
+    {
+        return [.. _hand.Actions()];
+    }
+
     public void Draw(IPanelUi ui)
     {
         _board.Update();

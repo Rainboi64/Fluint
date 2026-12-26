@@ -24,7 +24,7 @@ internal sealed class WheelOffers(Board board, Hand hand, Offers offers, ILocali
     // What is on the wheel of the map too has the same place there.
     private static readonly (string Offer, WheelPlace Place, string Word, Key Letter)[] Places =
     [
-        ("open", WheelPlace.Up, "Go inside", Key.I), ("disconnect", WheelPlace.Right, "Unplug", Key.U), ("duplicate", WheelPlace.DownRight, "Copy", Key.D), ("comment", WheelPlace.Down, "Comment", Key.C),
+        ("open", WheelPlace.Up, "Go inside", Key.I), ("disconnect", WheelPlace.Right, "Unplug", Key.U), ("duplicate", WheelPlace.DownRight, "Duplicate", Key.D), ("comment", WheelPlace.Down, "Comment", Key.C),
         ("gather", WheelPlace.Left, "Function", Key.F), ("delete", WheelPlace.UpLeft, "Delete", Key.X), ("cut_wire", WheelPlace.UpLeft, "Delete", Key.X)
     ];
 
@@ -46,7 +46,11 @@ internal sealed class WheelOffers(Board board, Hand hand, Offers offers, ILocali
         return from known in Places
                let offer = all.FirstOrDefault(offer => offer.Id == known.Offer)
                where offer != null
-               select new WheelSlice(offer.Id, texts.Text($"wheel.{known.Offer}", known.Word), known.Letter, offer.Run) { Place = known.Place, Problem = offer.Problem };
+               select new WheelSlice(offer.Id, texts.Text($"wheel.{known.Offer}", known.Word), known.Letter, offer.Run) 
+               {
+                   Place = known.Place, Problem = offer.Problem, Action = offer.Binding, Shortcut = offer.Keys is [var usual, ..] ? usual.Name : null,
+                   OtherWords = known.Offer == "duplicate" ? texts.Text("wheel.duplicate.words", "copy clone") : null
+               };
     }
 
     private IEnumerable<WheelSlice> OfNothing(ScriptDrawing drawing, Vector2? at)

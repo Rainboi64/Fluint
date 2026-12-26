@@ -69,6 +69,25 @@ public sealed class ScriptWindowTests : IDisposable
     }
 
     [Fact]
+    public void ItsKeysAreItsOwnWhileItHasTheKeyboard_AndOnlyThoseOfTheWindowBesides()
+    {
+        Open();
+        _lab.Panels.Press("script", "drawing.more");
+        _lab.Frame(3);
+        var now = _lab.Panels.ActionsOf("script");
+        Assert.Empty(new KeyMapContent(now).Clashes);
+        var duplicate = now.Single(action => action.Title == "Duplicate" && action.Keys.Count > 0);
+        Assert.Equal(("script.duplicate", $"{CommandKey.Name}+D", "Q D"), (duplicate.Id, duplicate.Keys.Single().Name, string.Join(' ', duplicate.OnWheel)));
+        Assert.Equal(["Delete", "Backspace", "X"], now.Single(action => action.Id == "script.delete").Keys.Select(stroke => stroke.Name));
+        Assert.Equal("Space", now.Single(action => action.Id == "script.add").Keys.Single().Name);
+        // G moves nothing here, but the window still opens its panels and saves.
+        Assert.DoesNotContain(now, action => action.Keys.Any(stroke => stroke.Name == "G"));
+        Assert.All(["save", "panel.script", "search", "keys"], id => Assert.NotEmpty(now.Single(action => action.Id == id).Keys));
+        now.Single(action => action.Id == "script.select_nothing").Run!();
+        Assert.Empty(View.Drawing!.Selected);
+    }
+
+    [Fact]
     public void AnOldFlowInTheFilesBecomesAScriptWhenItIsOpened()
     {
         _lab.Project.Write("flows/old.flow", Encoding.UTF8.GetBytes("""

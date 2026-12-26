@@ -165,6 +165,24 @@ public abstract class OutlineTool(ILocalizationManager? texts) : IMapTool, ITool
     /// <summary>What the tool itself has on the wheel.</summary>
     private protected abstract IEnumerable<WheelSlice> Slices(IMapContext context);
 
+    public IReadOnlyList<PanelAction> ActionsOf(IMapContext context)
+    {
+        if (!IsAdjusting)
+        {
+            return Drawing == null ? [] : [.. Drawing.ActionsOf(context)];
+        }
+
+        var all = new List<PanelAction> { ToolKeys.GiveUp(context, texts, texts.Text("now.escape.take_back", "Take it back")), ToolKeys.Done(context, texts) };
+        if (CanCount(context))
+        {
+            all.Add(ToolKeys.Counts(context, texts));
+        }
+
+        all.AddRange(IsCounting ? _typed.Actions(texts, texts.Text("now.number", "How many of them"), texts.Text("now.number.short", "Number"))
+            : _typed.Actions(texts, texts.Text("now.amount", "Exact amount"), texts.Text("now.amount.short", "Amount")));
+        return all;
+    }
+
     public IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
     {
         List<WheelSlice> slices = [.. Slices(context)];

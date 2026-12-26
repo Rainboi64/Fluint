@@ -67,6 +67,11 @@ internal sealed class RoundSteps(MapController map, RoundAction round, ILocaliza
         }
     }
 
+    public IEnumerable<PanelAction> ActionsOf(IMapContext context)
+    {
+        return IsOn ? _typed.Actions(texts, texts.Text("now.steps", "How many steps"), texts.Text("now.steps.short", "Steps"), true) : [];
+    }
+
     public IEnumerable<WheelSlice> WheelOf(IMapContext context, string behind)
     {
         return WheelChoices.Of(behind, [1, 2, 3, 4, 6, 8, 16], round.Steps, steps => round.Steps = steps);

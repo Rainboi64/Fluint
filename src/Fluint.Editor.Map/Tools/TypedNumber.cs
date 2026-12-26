@@ -4,10 +4,13 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
+using Fluint.Layer.Localization;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map.Tools;
 
@@ -36,6 +39,20 @@ internal sealed class TypedNumber
     public void Clear()
     {
         Text = "";
+    }
+
+    /// <summary>What its keys do, for <see cref="Fluint.Layer.Levels.Map.IMapTool.ActionsOf" />.</summary>
+    /// <param name="texts">The translations.</param>
+    /// <param name="title">What the number is for.</param>
+    /// <param name="brief">The same in a word.</param>
+    /// <param name="isPositive">When a minus means nothing here.</param>
+    public IEnumerable<PanelAction> Actions(ILocalizationManager? texts, string title, string brief, bool isPositive = false)
+    {
+        yield return new PanelAction("digits", title, null) { Short = brief, IsForNow = true, Keys = [.. Keys.Where(key => key.Sign != '\b' && !(isPositive && key.Sign == '-')).Select(key => KeyStroke.Of(key.Key))] };
+        if (Text.Length > 0)
+        {
+            yield return new PanelAction("digits.back", texts.Text("now.digit_back", "Take the last digit back"), null) { Short = texts.Text("now.digit_back.short", "Digit back"), IsForNow = true, Keys = [KeyStroke.Of(Key.Backspace)] };
+        }
     }
 
     /// <summary>Takes the digits of this frame. True when there were any, or a Backspace that had something to take away.</summary>

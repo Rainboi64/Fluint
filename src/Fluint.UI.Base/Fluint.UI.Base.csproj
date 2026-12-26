@@ -43,6 +43,8 @@
     <ItemGroup>
         <!-- Lets a test check that every part of ImGui has a role in the theme. -->
         <InternalsVisibleTo Include="Fluint.Implementation.Configuration.Tests"/>
+        <!-- The drawn keyboard in the whole window. -->
+        <InternalsVisibleTo Include="Fluint.Editor.Map.Tests"/>
         <!-- The panels, their layout and its text. -->
         <InternalsVisibleTo Include="Fluint.Implementation.Threading.Tests"/>
     </ItemGroup>

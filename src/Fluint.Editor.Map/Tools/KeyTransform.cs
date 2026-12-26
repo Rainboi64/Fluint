@@ -110,6 +110,25 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
                + $"{MapKeys.Command}: no snapping   Click or {keys.NameOf(MapKeys.Build)}: done   Right click or {keys.NameOf(MapKeys.Cancel)}: put it back";
     }
 
+    /// <summary>What its keys do meanwhile. It has all of them.</summary>
+    internal IReadOnlyList<PanelAction> ActionsOf(IMapContext context)
+    {
+        List<PanelAction> all = [ToolKeys.GiveUp(context, texts, texts.Text("now.escape.doing", "Put it back")), ToolKeys.Done(context, texts)];
+        if (_amount == null)
+        {
+            all.AddRange(ToolKeys.Along(context, texts));
+        }
+
+        if (HasCounts)
+        {
+            all.Add(ToolKeys.Counts(context, texts));
+        }
+
+        all.AddRange(_amount?.Counts is { IsOn: true } counts ? counts.ActionsOf(context)
+            : _typed.Actions(texts, texts.Text("now.amount", "Exact amount"), texts.Text("now.amount.short", "Amount")));
+        return all;
+    }
+
     /// <summary>What it has on the wheel meanwhile.</summary>
     internal IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
     {

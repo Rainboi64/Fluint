@@ -63,6 +63,13 @@ public sealed class KeyMap(IPanelHost host, ITheme theme, ILogger logger, ILocal
             init;
         }
 
+        /// <summary>Whether the mouse has moved since then. Before, it is on a key only by chance.</summary>
+        public bool IsPointing
+        {
+            get;
+            init;
+        }
+
         public bool IsFresh => Frames <= Fresh;
     }
 
@@ -131,7 +138,7 @@ public sealed class KeyMap(IPanelHost host, ITheme theme, ILogger logger, ILocal
             return;
         }
 
-        open = open with { Frames = open.Frames + 1, Age = open.Age + (open.Frames == 0 ? 0 : ImGui.GetIO().DeltaTime), Below = open.Frames == 0 ? frame.Below : open.Below };
+        open = open with { Frames = open.Frames + 1, Age = open.Age + (open.Frames == 0 ? 0 : ImGui.GetIO().DeltaTime), Below = open.Frames == 0 ? frame.Uncovered is var (corner, _) ? frame.Position.Y + frame.Size.Y - corner.Y : 0 : open.Below, IsPointing = open.IsPointing || (open.Frames > 0 && ImGui.GetIO().MouseDelta != Native.Zero) };
         if (!open.Stays && !frame.IsHeld)
         {
             if (open.Age > Tap)
@@ -186,7 +193,7 @@ public sealed class KeyMap(IPanelHost host, ITheme theme, ILogger logger, ILocal
             var whole = new Vector2(place.Size.X * unit.X - Gap, place.Size.Y * unit.Y - (place.Size.Y < 1 ? 1 : Gap));
             var isOver = canvas.Pointer is { } pointer && pointer.X >= from.X && pointer.Y >= from.Y && pointer.X < from.X + whole.X && pointer.Y < from.Y + whole.Y;
             under = isOver ? place.Key : under;
-            DrawKey(canvas, place.Key, from, whole, content, layer, isOver);
+            DrawKey(canvas, place.Key, from, whole, content, layer, isOver && open.IsPointing);
         }
 
         var line = size.Y - Padding - LineHeight * lines.Count;
@@ -235,7 +242,9 @@ public sealed class KeyMap(IPanelHost host, ITheme theme, ILogger logger, ILocal
 
         if (isOver && action != null)
         {
-            ImGui.SetTooltip(action.Title); // There is more room than on the key.
+            ImGui.BeginTooltip(); // There is more room than on the key.
+            ImGui.TextUnformatted(action.Title);
+            ImGui.EndTooltip();
         }
     }
 

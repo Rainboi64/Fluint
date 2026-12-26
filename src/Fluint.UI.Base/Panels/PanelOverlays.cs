@@ -47,7 +47,7 @@ public sealed class PanelOverlays : IPanelOverlays
 
     public bool HasKeyboard => _box != null || _overlays.Value.Any(overlay => IsOpen(overlay) && PlaceOf(overlay).TakesKeyboard);
 
-    public float Below
+    public (Layer.Mathematics.Vector2 Position, Layer.Mathematics.Vector2 Size)? Lines
     {
         get;
         private set;
@@ -88,14 +88,16 @@ public sealed class PanelOverlays : IPanelOverlays
         var (lines, linesSpace) = free is var (at, room) ? (new Vector2(at.X, at.Y), new Vector2(room.X, room.Y)) : (corner, space);
         var open = _overlays.Value.Where(IsOpen).Select(overlay => (Overlay: overlay, Place: PlaceOf(overlay))).ToList();
         _taken.Clear();
-        Below = 0;
+        (Vector2 From, Vector2 To)? below = null;
         foreach (var (overlay, place) in open.Where(entry => !entry.Place.TakesKeyboard))
         {
-            if (DrawLine(overlay, place, lines, linesSpace, isHeld, fades) is { } top && place.Edge == OverlayEdge.Bottom)
+            if (DrawLine(overlay, place, lines, linesSpace, isHeld, fades) is { } drawn && place.Edge == OverlayEdge.Bottom)
             {
-                Below = MathF.Max(Below, corner.Y + space.Y - top);
+                below = below is { } others ? (Vector2.Min(others.From, drawn.From), Vector2.Max(others.To, drawn.To)) : drawn;
             }
         }
+
+        Lines = below is { } all ? (new Layer.Mathematics.Vector2(all.From.X, all.From.Y), new Layer.Mathematics.Vector2(all.To.X - all.From.X, all.To.Y - all.From.Y)) : null;
 
         foreach (var id in _news.Keys.Except(open.Select(entry => entry.Overlay.Id)).ToList())
         {
@@ -179,8 +181,8 @@ public sealed class PanelOverlays : IPanelOverlays
         Hand?.GiveBack();
     }
 
-    /// <returns>Where its upper border is, or null when it is gone.</returns>
-    private float? DrawLine(IPanelOverlay overlay, OverlayPlace place, Vector2 corner, Vector2 size, bool isHeld, bool fades)
+    /// <returns>Where it is, or null when it is gone.</returns>
+    private (Vector2 From, Vector2 To)? DrawLine(IPanelOverlay overlay, OverlayPlace place, Vector2 corner, Vector2 size, bool isHeld, bool fades)
     {
         var (news, age) = _news.GetValueOrDefault(overlay.Id, (place.News, 0));
         age = news == place.News ? age : 0;
@@ -211,7 +213,7 @@ public sealed class PanelOverlays : IPanelOverlays
                                         | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.AlwaysAutoResize
                                         | (place.LetsThrough ? ImGuiWindowFlags.NoMouseInputs : ImGuiWindowFlags.None));
         _taken[place.Edge] = taken + ImGui.GetWindowHeight() + 8;
-        var top = ImGui.GetWindowPos().Y;
+        var where = (ImGui.GetWindowPos(), ImGui.GetWindowPos() + ImGui.GetWindowSize());
         ImGui.PopStyleColor();
         ImGui.PopStyleVar(3);
         if (!ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup))
@@ -242,7 +244,7 @@ public sealed class PanelOverlays : IPanelOverlays
         ImGui.End();
         ImGui.PopStyleVar();
         _news[overlay.Id] = (place.News, isWatched ? 0 : age + ImGui.GetIO().DeltaTime);
-        return top;
+        return where;
     }
 
     private static void SetPlace(OverlayPlace place, Vector2 corner, Vector2 size)

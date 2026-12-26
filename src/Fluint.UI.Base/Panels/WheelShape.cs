@@ -66,9 +66,18 @@ internal static class WheelShape
     /// <param name="size">How large that is.</param>
     /// <param name="outer">How far it reaches: <see cref="Outer" />, or <see cref="FanOuter" /> when something is behind it.</param>
     /// <param name="hasAside">Whether something stands below it.</param>
-    public static Vector2 Fit(Vector2 pointer, Vector2 corner, Vector2 size, float outer = Outer, bool hasAside = false)
+    /// <param name="uncovered">What should stay readable at the lower border of the window, or null. The wheel goes up for it when there is room.</param>
+    public static Vector2 Fit(Vector2 pointer, Vector2 corner, Vector2 size, float outer = Outer, bool hasAside = false, (Vector2 From, Vector2 To)? uncovered = null)
     {
-        return new Vector2(Fit(pointer.X, corner.X, size.X, outer, outer), Fit(pointer.Y, corner.Y, size.Y, outer, hasAside ? AsideAt + AsideHeight / 2 : outer));
+        var below = hasAside ? AsideAt + AsideHeight / 2 : outer;
+        var middle = new Vector2(Fit(pointer.X, corner.X, size.X, outer, outer), Fit(pointer.Y, corner.Y, size.Y, outer, below));
+        if (uncovered is not var (from, to) || middle.X + outer < from.X || middle.X - outer > to.X || middle.Y + below + Margin <= from.Y || middle.Y - outer >= to.Y)
+        {
+            return middle;
+        }
+
+        var higher = from.Y - below - Margin;
+        return higher - outer - Margin >= corner.Y ? middle with { Y = higher } : middle;
     }
 
     private static float Fit(float at, float from, float size, float before, float after)

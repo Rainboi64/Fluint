@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
@@ -99,6 +100,20 @@ public sealed class ViewCorner(MapController map, LookChoice looks, ViewSwitch v
 
         frame.ConsumeKeyboard();
         return true;
+    }
+
+    /// <summary>What the keys do while a row is open: its letters, and nothing else. Null when none is.</summary>
+    internal IReadOnlyList<PanelAction>? ActionsNow()
+    {
+        return _open is not { } open ? null :
+        [
+            ToolKeys.Of(map, "escape", map.Texts.Text("now.escape.row", "Close the row"), MapKeys.Cancel, map.Texts.Text("now.escape.row.short", "Close")),
+            .. ChoicesOf(open.View, open.IsLook).Where(choice => choice.Letter != Key.Unknown).Select(choice => new PanelAction($"row.{choice.Name}", choice.Title, () =>
+            {
+                Close();
+                choice.Run();
+            }) { Keys = [KeyStroke.Of(choice.Letter)], IsForNow = true })
+        ];
     }
 
     /// <summary>A click with the left button. The right one opens the menu, wherever it was in the corner.</summary>

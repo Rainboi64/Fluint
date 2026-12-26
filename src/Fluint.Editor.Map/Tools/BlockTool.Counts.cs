@@ -16,6 +16,7 @@ using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map.Tools;
 
@@ -634,6 +635,11 @@ public sealed partial class BlockTool
         public string Hint(IMapContext context)
         {
             return tool.CountHint(context);
+        }
+
+        public IEnumerable<PanelAction> ActionsOf(IMapContext context)
+        {
+            return tool.CountActions(context);
         }
 
         public void Update(IMapContext context, InputFrame input)

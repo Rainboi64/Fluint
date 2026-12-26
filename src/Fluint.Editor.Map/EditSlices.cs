@@ -64,7 +64,7 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
             yield return slice;
         }
 
-        yield return new WheelSlice(CopyId, Text("copy", "Copy"), Key.D, map.Actions.Duplicate) { Place = WheelPlace.DownRight, Action = MapKeys.Duplicate };
+        yield return new WheelSlice(CopyId, Text("duplicate", "Duplicate"), Key.D, map.Actions.Duplicate) { Place = WheelPlace.DownRight, Action = MapKeys.Duplicate, OtherWords = Text("duplicate.words", "copy clone") };
         if (map.Tools.OfType<RepeatTool>().FirstOrDefault(tool => tool.Id == RepeatTool.ToolId) is { } repeat)
         {
             yield return new WheelSlice("mirror", Text("mirror", "Mirror"), Key.M, () => repeat.Begin(map, RepeatKind.Mirror)) { Behind = CopyId, Problem = map.WhyNotWork(), OtherWords = Text("mirror.words", "flip reflect") };

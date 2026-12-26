@@ -49,8 +49,8 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
     /// <param name="Panel">Whose wheel it is.</param>
     /// <param name="Pressed">Where the mouse was.</param>
     /// <param name="Age">How long it has been open, in seconds.</param>
-    /// <param name="Below">What was at the lower border when it opened. It does not jump when a message there goes.</param>
-    private sealed record Opened(string Panel, Vector2 Pressed, float Age, float Below)
+    /// <param name="Uncovered">What had to stay readable when it opened. It does not jump when a message goes.</param>
+    private sealed record Opened(string Panel, Vector2 Pressed, float Age, (Vector2 From, Vector2 To)? Uncovered)
     {
         /// <summary>Where the mouse was when a letter was typed last. Until it goes on from there, only letters count.</summary>
         public Vector2 Still
@@ -106,7 +106,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
         }
         else if (frame is { IsPressed: true, IsGivenUp: false, Panel: { } panel })
         {
-            _open = new Opened(panel, pointer, 0, frame.Below);
+            _open = new Opened(panel, pointer, 0, frame.Uncovered is var (corner, size) ? (Native(corner), Native(corner + size)) : null);
         }
 
         if (_open is { } open)
@@ -134,7 +134,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
             return;
         }
 
-        var middle = WheelShape.Fit(now.Pressed, Native(frame.Position), Room(frame, now), content.First.Any(slice => content.BehindOf(slice.Id).Count > 0) ? WheelShape.FanOuter : WheelShape.Outer, content.Aside.Count > 0);
+        var middle = WheelShape.Fit(now.Pressed, Native(frame.Position), Native(frame.Size), content.First.Any(slice => content.BehindOf(slice.Id).Count > 0) ? WheelShape.FanOuter : WheelShape.Outer, content.Aside.Count > 0, now.Uncovered);
         now = now with { HasMoved = now.HasMoved || Vector2.Distance(pointer, now.Still) >= WheelShape.Shake };
         (now, var chosen) = Pointed(content, now, now.Age < Flick ? pointer - now.Pressed : pointer - middle);
         var isLetGo = !now.Stays && !frame.IsHeld;
@@ -316,7 +316,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
         // What cannot be done says why, below the wheel or above it at the lower border.
         if ((chosen?.Problem ?? Hint(open)) is { } text)
         {
-            Explain(pen, content.Aside.Count > 0 ? WheelShape.AsideAt + WheelShape.AsideHeight / 2 : behind.Count > 0 ? WheelShape.FanOuter : WheelShape.Outer, behind.Count > 0 ? WheelShape.FanOuter : WheelShape.Outer, text, chosen?.Problem != null ? ThemeColor.Text : ThemeColor.Muted, Native(frame.Position), Room(frame, open));
+            Explain(pen, content.Aside.Count > 0 ? WheelShape.AsideAt + WheelShape.AsideHeight / 2 : behind.Count > 0 ? WheelShape.FanOuter : WheelShape.Outer, behind.Count > 0 ? WheelShape.FanOuter : WheelShape.Outer, text, chosen?.Problem != null ? ThemeColor.Text : ThemeColor.Muted, Native(frame.Position), Native(frame.Size));
         }
     }
 
@@ -392,11 +392,6 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
         {
             logger.Warning("[{0}] {1}", "Wheel", $"What was said once cannot be kept: {exception.Message}");
         }
-    }
-
-    private static Vector2 Room(WheelFrame frame, Opened open)
-    {
-        return new Vector2(frame.Size.X, frame.Size.Y - open.Below);
     }
 
     private static Vector2 Native(Layer.Mathematics.Vector2 point)

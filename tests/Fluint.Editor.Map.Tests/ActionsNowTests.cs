@@ -129,6 +129,8 @@ public sealed class ActionsNowTests : IDisposable
             var now = Now;
             Assert.Equal(now.Count, now.Select(action => action.Id).Distinct().Count());
             Assert.All(now, action => Assert.False(string.IsNullOrWhiteSpace(action.Title), action.Id));
+            // The keyboard with all of them opens everywhere, and its key is nobody else's.
+            Assert.Equal("keys", Assert.Single(now, action => action.Keys.Any(stroke => stroke.Keys.Contains(Key.Slash))).Id);
             seen.UnionWith(now.Where(action => action.Keys.Count > 0).Select(action => action.Binding!));
             twice.AddRange(now.Where(action => action is { Problem: null, Condition: null }).SelectMany(action => action.Keys.Select(stroke => (stroke.Name, action.Title))).GroupBy(one => one.Name)
                 .Where(group => group.Count() > 1).Select(group => $"{where}: {group.Key} is {string.Join(" and ", group.Select(one => one.Title))}"));

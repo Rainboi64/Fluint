@@ -78,8 +78,8 @@ public sealed record KeyMapFrame(Vector2 Position, Vector2 Size, string Panel)
         init;
     }
 
-    /// <summary>What at the lower border of the window has to stay readable, in points.</summary>
-    public float Below
+    /// <summary>What has to stay readable when it opens, such as <see cref="IPanelOverlays.Lines" />, or null.</summary>
+    public (Vector2 Position, Vector2 Size)? Uncovered
     {
         get;
         init;

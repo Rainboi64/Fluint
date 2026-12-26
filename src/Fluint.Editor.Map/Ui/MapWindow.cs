@@ -76,7 +76,7 @@ public sealed class MapWindow : IDisposable
     private readonly LevelWorkspace _workspace;
     private readonly OpenViews _views;
     private readonly IWheel? _wheel;
-    private readonly Func<IReadOnlyList<PanelAction>> _windowActions;
+    private readonly Func<bool, IReadOnlyList<PanelAction>> _windowActions;
     private IReadOnlyList<PanelAction>? _actionsInFrame;
     private readonly VisitInput _fingers;
     private bool _hadPopup;
@@ -490,7 +490,7 @@ public sealed class MapWindow : IDisposable
         _wheel?.Draw(new WheelFrame(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y), input.MouseLocation)
         {
             Panel = _panels.Keyboard ?? _under,
-            Below = _overlays?.Below ?? 0,
+            Uncovered = _overlays?.Lines,
             IsPressed = (isFree || isOpen) && _controller.Keys.IsPressed(input, MapKeys.Wheel, isOpen),
             IsHeld = _controller.Keys.IsHeld(input, MapKeys.Wheel),
             Letters = isFree || isOpen ? LettersIn(input) : [],
@@ -529,7 +529,7 @@ public sealed class MapWindow : IDisposable
             Modifiers = (input.IsCommandHeld() ? KeyModifiers.Command : 0) | (input.IsAltHeld() ? KeyModifiers.Alt : 0) | (input.IsShiftHeld() ? KeyModifiers.Shift : 0),
             IsOtherPressed = isOpen && Array.Exists(AllKeys, input.IsKeyJustPressed),
             IsGivenUp = IsAsking || _overlays is { HasKeyboard: true },
-            Below = _overlays?.Below ?? 0
+            Uncovered = _overlays?.Lines
         });
     }
 
@@ -715,7 +715,9 @@ public sealed class MapWindow : IDisposable
         }
 
         Theme.Icon(list, Icons.Keys, at + new Vector2(width / 2, 11), Theme.Color(isHot ? Palette.Text : Palette.Muted), 16);
-        ImGui.SameLine(0, 8);
+        ImGui.SameLine(0, 0);
+        ImGui.Dummy(new Vector2(6, 22));
+        ImGui.SameLine(0, 0);
     }
 
     // The level, or a prefab with the way back to the level it was opened from.

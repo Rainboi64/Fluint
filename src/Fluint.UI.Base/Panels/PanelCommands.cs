@@ -372,3 +372,47 @@ public sealed class PanelWheelCommand(IPanelHost host, IWheel wheel) : PanelComm
         }
     }
 }
+
+[Command("panel-keys", "Shows what every key does while a panel has the keyboard now: with what is selected, the tool in the person's hand and Edit mode. The same as the drawn keyboard that the " +
+                       "person sees with the key in \"shown_with\". A key in \"clashes\" means two things at once, which is a mistake in Fluint. " +
+                       "To show a person how to do something, tell them these keys.", Access = CommandAccess.Read)]
+public sealed class PanelKeysCommand(IPanelHost host) : PanelCommand<PanelKeysCommand.Arguments>
+{
+    protected override CommandResult Answer(Arguments arguments)
+    {
+        var panel = host.Find(arguments.Panel) ?? throw new PanelException($"There is no panel \"{arguments.Panel}\". The command panels lists them.");
+        var actions = host.ActionsOf(panel.Id);
+        var content = new KeyMapContent(actions);
+        // What works now stands first, and what is for this moment before the rest.
+        var keys = actions.Where(action => action.Keys.Count > 0).OrderBy(action => action.Problem != null).ThenBy(action => action.Condition != null).ThenBy(action => !action.IsForNow).Select(action =>
+        {
+            var data = new Dictionary<string, object> { ["keys"] = action.Keys.Select(stroke => stroke.Name).ToList(), ["does"] = action.Title, ["for_now"] = action.IsForNow };
+            if (action.Condition is { } condition)
+            {
+                data["condition"] = condition;
+            }
+
+            if (action.Problem is { } problem)
+            {
+                data["problem"] = problem;
+            }
+
+            return data;
+        }).ToList();
+        return CommandResult.Ok(new
+        {
+            panel = panel.Id, @for = host.WheelOf(panel.Id).Title, shown_with = actions.FirstOrDefault(action => action.Id == "keys")?.Keys.FirstOrDefault()?.Name, keys,
+            clashes = content.Clashes.Select(use => new { key = KeyStroke.Of(use.Does[0].Keys.First(stroke => KeyMapContent.PlaceOf(stroke) == (use.Modifiers, use.Key)).Keys).Name, does = use.Does.Select(action => action.Title) }).ToList()
+        });
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The id of the panel, from the command panels, such as map.view#2 or script.")]
+        public required string Panel
+        {
+            get;
+            init;
+        }
+    }
+}

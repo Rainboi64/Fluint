@@ -134,7 +134,7 @@ public sealed class PanelHost : IPanelHost
         }
     }
 
-    public Func<IReadOnlyList<PanelAction>>? WindowActions
+    public Func<bool, IReadOnlyList<PanelAction>>? WindowActions
     {
         get;
         set;
@@ -142,7 +142,8 @@ public sealed class PanelHost : IPanelHost
 
     public IReadOnlyList<PanelAction> ActionsOf(string panel)
     {
-        var all = OwnActionsOf(panel).Concat(WindowActions?.Invoke() ?? []).DistinctBy(action => action.Id).ToList();
+        var own = OwnActionsOf(panel);
+        var all = own.Concat(WindowActions?.Invoke(own.Count > 0 || Keyboard == panel) ?? []).DistinctBy(action => action.Id).ToList();
         var content = WheelOf(panel);
         var first = WheelKeys?.WheelKey is { Length: > 0 } name ? new[] { name } : [];
         foreach (var (slice, letters) in content.Ways())
@@ -154,7 +155,8 @@ public sealed class PanelHost : IPanelHost
                 var known = all[at];
                 all[at] = known with
                 {
-                    Run = slice.Run, OnWheel = way, IsForNow = true, Problem = slice.Problem, OtherWords = string.Join(' ', new[] { known.OtherWords, slice.Title, slice.OtherWords }.Where(words => !string.IsNullOrEmpty(words)))
+                    // What stands below the ring is always there. A slice has less room for its name than a menu.
+                    Run = slice.Run, OnWheel = way, IsForNow = known.IsForNow || !IsAside(slice), Short = slice.Title, Problem = slice.Problem, OtherWords = string.Join(' ', new[] { known.OtherWords, slice.Title, slice.OtherWords }.Where(words => !string.IsNullOrEmpty(words)))
                 };
                 continue;
             }
@@ -163,11 +165,16 @@ public sealed class PanelHost : IPanelHost
             var parent = slice.Behind == null ? null : content.First.First(other => other.Id == slice.Behind);
             all.Add(new PanelAction($"wheel.{(parent == null ? "" : $"{parent.Id}.")}{slice.Id}", slice.IsSet != null && parent != null ? $"{parent.Title}: {slice.Title}" : slice.Title, slice.Run)
             {
-                Binding = slice.Action, Keys = slice.Action is { } key ? WheelKeys?.KeysOf(key) ?? [] : [], OnWheel = way, IsForNow = true, Place = parent?.Title, OtherWords = slice.OtherWords, Problem = slice.Problem
+                Binding = slice.Action, Keys = slice.Action is { } key ? WheelKeys?.KeysOf(key) ?? [] : [], OnWheel = way, IsForNow = !IsAside(slice), Short = slice.Title, Place = parent?.Title, OtherWords = slice.OtherWords, Problem = slice.Problem
             });
         }
 
         return all;
+
+        bool IsAside(WheelSlice slice)
+        {
+            return slice.IsAside || content.First.Any(other => other.Id == slice.Behind && other.IsAside);
+        }
     }
 
     private IReadOnlyList<PanelAction> OwnActionsOf(string panel)

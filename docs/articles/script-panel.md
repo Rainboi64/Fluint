@@ -24,7 +24,7 @@ A wire that does not fit says why while you hold it. "Tidy up", in the menu of t
 
 **Mistakes** are written at the box they are in, while you draw. A script with mistakes is saved like any other, it only cannot be started.
 
-**On the wheel**, with nothing selected: If, For each, Set, Get, Maths, Call, Event, Search. With something selected: Go inside, Unplug, Copy, Comment, Function, Delete.
+**On the wheel**, with nothing selected: If, For each, Set, Get, Maths, Call, Event, Search. With something selected: Go inside, Unplug, Duplicate, Comment, Function, Delete.
 
 ## Details
 

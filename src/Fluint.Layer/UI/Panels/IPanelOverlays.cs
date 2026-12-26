@@ -27,11 +27,8 @@ public interface IPanelOverlays : IModule
         get;
     }
 
-    /// <summary>
-    ///     How far the overlays without the keyboard, such as a message, reach up from the lower border of the window now, in points. Who opens something for a moment
-    ///     leaves that much room.
-    /// </summary>
-    float Below
+    /// <summary>Where the overlays without the keyboard are now at the lower edge, such as a message, or null. Who opens something for a moment does not cover them.</summary>
+    (Vector2 Position, Vector2 Size)? Lines
     {
         get;
     }

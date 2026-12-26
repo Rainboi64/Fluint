@@ -14,6 +14,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI.Panels;
 using Fluint.Layer.UI;
 
 namespace Fluint.Editor.Map.Tools;
@@ -110,6 +111,25 @@ internal sealed class LineDrawing
                 keys.NameOf(MapKeys.Build), MapKeys.Command, keys.NameOf(MapKeys.Cancel))
             : _texts.Text("line.hint", "Click: next point   Double click or {0}: the end   {1}, {2}, {3}: along one axis, also up   Scroll: bend the line   Digits: exact length   Backspace: one point back   {4}: give up",
                 keys.NameOf(MapKeys.Build), keys.NameOf(MapKeys.AxisX), keys.NameOf(MapKeys.AxisY), keys.NameOf(MapKeys.AxisZ), keys.NameOf(MapKeys.Cancel));
+    }
+
+    /// <inheritdoc cref="IMapTool.ActionsOf" />
+    public IEnumerable<PanelAction> ActionsOf(IMapContext context)
+    {
+        yield return ToolKeys.GiveUp(context, _texts, _texts.Text("now.lines.give_up", "Give the lines up"));
+        yield return Back(context, _texts, _length);
+        yield return ToolKeys.Done(context, _texts, _canStayOpen ? _texts.Text("now.lines.end", "End the lines here") : _texts.Text("now.lines.close", "Close the shape"));
+        foreach (var action in _length.Actions(_texts, _texts.Text("now.length", "Exact length of this line"), _texts.Text("now.length.short", "Length"), true).Concat(_canStayOpen ? ToolKeys.Along(context, _texts) : []))
+        {
+            yield return action;
+        }
+    }
+
+    /// <summary>One point back: with the key for undo, and with Backspace as long as it has no digit to take back.</summary>
+    public static PanelAction Back(IMapContext context, ILocalizationManager? texts, TypedNumber length)
+    {
+        var undo = ToolKeys.Of(context, "point_back", texts.Text("now.point_back", "One point back"), MapKeys.Undo);
+        return length.Text.Length > 0 ? undo : undo with { Keys = [KeyStroke.Of(Key.Backspace), .. undo.Keys] };
     }
 
     public DrawingState Update(IMapContext context, InputFrame input)

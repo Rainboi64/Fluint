@@ -94,6 +94,8 @@ public static class KeyNames
             Key.Slash => "/",
             Key.Semicolon => ";",
             Key.GraveAccent => "`",
+            Key.Apostrophe => "'",
+            Key.Backslash => "\\",
             Key.Escape => "Esc",
             Key.PageUp => "Page Up",
             Key.PageDown => "Page Down",

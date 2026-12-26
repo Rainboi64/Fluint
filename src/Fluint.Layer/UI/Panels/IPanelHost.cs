@@ -72,7 +72,8 @@ public interface IPanelHost : IModule
     IReadOnlyList<PanelAction> ActionsOf(string panel);
 
     /// <summary>What the window can do, whichever panel has the keyboard. The window sets it, and takes it away again when it closes.</summary>
-    Func<IReadOnlyList<PanelAction>>? WindowActions
+    /// <remarks>It is told whether a panel has the keyboard for itself. Then only those keys are in it that work all the same.</remarks>
+    Func<bool, IReadOnlyList<PanelAction>>? WindowActions
     {
         get;
         set;

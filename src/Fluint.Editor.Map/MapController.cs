@@ -288,6 +288,29 @@ public sealed partial class MapController : IMapContext
         return With(title, all, view);
     }
 
+    /// <summary>What the keys do that somebody has for themselves now, before all others: an open row in the corner of a view, what follows the mouse, or the tool in the hand.</summary>
+    /// <returns>And whether the keys of nobody else work meanwhile.</returns>
+    internal (IReadOnlyList<PanelAction> Actions, bool IsAll) OwnActions()
+    {
+        if (Transform.IsRunning)
+        {
+            return (Transform.ActionsOf(this), true);
+        }
+
+        if (Corner?.ActionsNow() is { } row)
+        {
+            return (row, true);
+        }
+
+        var all = new List<PanelAction>();
+        if (_activeTool is { } tool)
+        {
+            Safely(tool, () => tool.ActionsOf(this), all.AddRange);
+        }
+
+        return (all, IsDragging);
+    }
+
     // Which way the view looks, and how, has nothing to do with what fits now, and neither have the keys. So they are always there.
     private WheelOffer? With(string title, List<WheelSlice> all, string view, string? problem = null)
     {
@@ -353,7 +376,7 @@ public sealed partial class MapController : IMapContext
         };
     }
 
-    private void PutAway()
+    internal void PutAway()
     {
         (State.Tool, State.ElementTool) = Edit.IsOn ? (State.Tool, ElementTool.ToolId) : (SelectTool.ToolId, State.ElementTool);
     }
