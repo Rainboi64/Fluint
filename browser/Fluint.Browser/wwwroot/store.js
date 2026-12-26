@@ -58,16 +58,18 @@ async function hold(id, patience = 700) {
     if (held.has(id) || !navigator.locks) return true; // Without locks the version still says when somebody else has saved.
     const end = AbortSignal.timeout(patience);
     return new Promise(done => {
-        navigator.locks.request(lock(id), { signal: end }, () => new Promise(release => {
-            held.set(id, release);
+        const gone = navigator.locks.request(lock(id), { signal: end }, () => new Promise(release => {
+            held.set(id, () => { release(); return gone; });
             done(true);
-        })).catch(() => done(false));
+        }));
+        gone.catch(() => done(false));
     });
 }
-function release(id) {
-    held.get(id)?.();
+async function release(id) {
+    const letGo = held.get(id);
     held.delete(id);
     folders.delete(id);
+    await letGo?.();
     changed();
 }
 async function elsewhere() {
@@ -140,7 +142,7 @@ async function read(id) {
         answer({}, files);
         changed();
     } catch (error) {
-        release(id);
+        await release(id);
         answer({ problem: typeof error === 'string' ? error : `${error?.name === 'NotFoundError' ? 'The folder is not there any more.' : error}` });
     }
 }
@@ -225,7 +227,7 @@ async function remove(id) {
         on.objectStore('pictures').delete(id);
         on.objectStore('handles').delete(id);
     });
-    release(id);
+    await release(id);
 }
 const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map(value => value.toString(16).padStart(2, '0')).join('');
 
@@ -359,7 +361,7 @@ const inTurn = act => { last = last.then(act).catch(error => { console.warn(`Flu
 export const pageStore = {
     hasFolders: () => !!database && 'showDirectoryPicker' in window,
     read: id => inTurn(() => read(id)),
-    release: id => inTurn(async () => release(id)),
+    release: id => inTurn(() => release(id)),
     save: (text, content) => inTurn(async () => {
         const what = JSON.parse(text);
         let result = 'none';

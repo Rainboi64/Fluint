@@ -45,11 +45,23 @@ internal sealed class Shelf(IProjectStore store) : IProjectShelf
     private (Action Show, string? Held)? _next;
     private (string Name, Steps<byte[]> Steps, IBackgroundWork Work)? _packing;
 
+    private IReadOnlyList<ShelvedProject> _all = [];
+    private string? _first;
+
     public IReadOnlyList<ShelvedProject> All
     {
-        get;
-        private set;
-    } = [];
+        get
+        {
+            // The open one is first, so that nothing moves away under the hand when it is saved.
+            if (_first != Current)
+            {
+                _first = Current;
+                _all = Sorted(_all);
+            }
+
+            return _all;
+        }
+    }
 
     public string? Current => _projects is { IsOpen: true } && _keeper.IsStored ? _keeper.Id : null;
 
@@ -198,7 +210,7 @@ internal sealed class Shelf(IProjectStore store) : IProjectShelf
     public void Listed(StoredList list)
     {
         _keepsNothing = list.KeepsNothing;
-        All = [.. list.Projects.OrderByDescending(project => project.Changed).Select(project => new ShelvedProject(project.Id, project.Name, DateTime.UnixEpoch.AddMilliseconds(project.Changed), (long)project.Size, project.IsFolder, project.IsElsewhere))];
+        _all = Sorted(list.Projects.Select(project => new ShelvedProject(project.Id, project.Name, DateTime.UnixEpoch.AddMilliseconds(project.Changed), (long)project.Size, project.IsFolder, project.IsElsewhere)));
         Room = list.Room is { } room ? new ShelfRoom((long)room.Used, (long)room.Limit, room.IsSafe) : null;
         foreach (var gone in _pictures.Keys.Where(id => All.All(project => project.Id != id) && id != _keeper.Id).ToList())
         {
@@ -414,6 +426,11 @@ internal sealed class Shelf(IProjectStore store) : IProjectShelf
 
         _refused = null;
         _around.Opened(level.Path ?? "");
+    }
+
+    private ShelvedProject[] Sorted(IEnumerable<ShelvedProject> projects)
+    {
+        return [.. projects.OrderByDescending(project => project.Id == _first).ThenByDescending(project => project.Changed)];
     }
 
     private ShelvedProject Known(string id)
