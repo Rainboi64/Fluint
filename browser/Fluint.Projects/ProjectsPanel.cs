@@ -134,7 +134,7 @@ public sealed class ProjectsPanel(ILocalizationManager texts, IProjectShelf? she
             return;
         }
 
-        var used = texts.Text("room", "Room: {0} of {1} used.", texts.SizeOf(room.Used), texts.SizeOf(room.Limit));
+        var used = texts.Text("room", "The browser says that {0} of {1} are used.", texts.SizeOf(room.Used), texts.SizeOf(room.Limit));
         if (room.IsNearlyFull)
         {
             ui.Text($"{used} {texts.Text("room.full", "That is nearly all. Download what matters, or delete what you do not need.")}", ThemeColor.Problem);

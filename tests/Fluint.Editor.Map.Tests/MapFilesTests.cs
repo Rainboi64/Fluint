@@ -5,6 +5,7 @@
 //
 
 using System.Text;
+using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
@@ -229,6 +230,66 @@ public sealed class MapFilesTests : IDisposable
         Assert.Same(Current, files.Question);
         files.GoOn();
         Assert.Equal(2, opened);
+    }
+
+    private sealed class Shelf : IProjectShelf
+    {
+        public IReadOnlyList<ShelvedProject> All => [];
+        public string? Current => null;
+        public bool IsKept { get; set; }
+        public ShelfRoom? Room => null;
+        public string? Problem => null;
+        public bool HasFolders => false;
+
+        public TextureView? PictureOf(string id)
+        {
+            return null;
+        }
+
+        public void New(string? name = null)
+        {
+        }
+
+        public void Open(string id)
+        {
+        }
+
+        public void OpenFolder()
+        {
+        }
+
+        public void Rename(string id, string name)
+        {
+        }
+
+        public void Copy(string id)
+        {
+        }
+
+        public void Delete(string id)
+        {
+        }
+
+        public void Give()
+        {
+        }
+    }
+
+    [Fact]
+    public void WhatIsKeptAnyway_IsNoQuestion()
+    {
+        var (outside, shelf, opened) = (new Outside(), new Shelf { IsKept = true }, 0);
+        using var files = new MapFiles(_host.Workspace, _host.Documents, _host.Project, _host.Export, _host.Packet.GetSingleton<IBackground>(), (_, _) => { }, null, outside, shelf);
+        Edit("box");
+        Assert.False(files.HasUnsaved);
+        outside.Arrived = () => opened++;
+        files.FollowOutside();
+        Assert.Equal((1, null), (opened, files.Question));
+        shelf.IsKept = false;
+        Assert.True(files.HasUnsaved);
+        outside.Arrived = () => opened++;
+        files.FollowOutside();
+        Assert.Equal((1, Current), (opened, files.Question));
     }
 
     [Fact]
