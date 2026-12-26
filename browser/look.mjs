@@ -129,7 +129,8 @@ try {
             async again() {
                 await look('delete window.fluintFirstPicture');
                 await page('Page.reload');
-                await hands.until('window.fluintFirstPicture', 90);
+                // The page before can still answer for a moment, or be gone in the middle of a question.
+                await hands.until('window.fluintFirstPicture', 90).catch(() => hands.until('window.fluintFirstPicture', 90));
             },
             /** Where files go that the page gives. */
             downloads: folder => send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: resolve(folder) }),

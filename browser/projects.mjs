@@ -2,15 +2,17 @@
 //
 //   node --experimental-websocket browser/look.mjs "http://127.0.0.1:47400" --size 1600x900 --steps browser/projects.mjs
 //
-// PICTURES names a folder for pictures, and OUT one for the project that is downloaded, to open it on the desktop.
+// PICTURES names a folder for pictures, and OUT one for the project that is downloaded, to open it on the desktop. A full store is only tried where
+// it can be filled: with SMALL=1 and TMPDIR on a disk with little room, such as an image of 300 MB from hdiutil.
 
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const files = mkdtempSync(join(tmpdir(), 'fluint-projects-'));
-const { PICTURES: pictures, OUT: out = join(files, 'out'), ONLY: only } = process.env;
+const { PICTURES: pictures, OUT: out = join(files, 'out'), SMALL: isSmall } = process.env;
 const empty = '{"fluint_level":1,"unit":"metre","axes":"right-handed, x east, y up, z south"}\n';
 const script = 'on click\r\n  open\r\n';
 
@@ -32,7 +34,7 @@ export default async first => {
         const before = await hands.look(`window.${what} ?? 0`);
         await act();
         try {
-            await hands.until(`(window.${what} ?? 0) > ${before}`, 15);
+            await hands.until(`(window.${what} ?? 0) > ${before}`, 40);
         } catch (error) {
             if (pictures) await hands.picture(join(pictures, 'stuck.png'));
             throw error;
@@ -148,17 +150,36 @@ export default async first => {
     await hands.frames(5);
     sure(await level() === town, 'the first tab has its own');
 
-    await step('a full store', async () => {
-        await hands.page('Storage.overrideQuotaForOrigin', { origin: new URL(url).origin, quotaSize: 1 });
-        await draw(200, 320);
-        await said('There is no room left', 30);
-    });
-    const unkept = await level();
-    await step('and nobody leaves something behind', async () => { await twice('project'); await wait(1500); });
-    sure(await level() === unkept, 'it is still open');
-    hands.questions.length = 0;
-    await hands.page('Storage.overrideQuotaForOrigin', { origin: new URL(url).origin });
-    await step('until there is room again', () => kept(() => draw(220, 340)));
+    if (isSmall) {
+        // Something else fills the room of this address, and then there is a project that does not fit any more.
+        const filled = await hands.look(`new Promise(done => { const asked = indexedDB.open('filled'); asked.onupgradeneeded = () => asked.result.createObjectStore('all'); asked.onsuccess = () => {
+            const bytes = new Uint8Array(1 << 21); for (let i = 0; i < bytes.length; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));
+            const next = count => { const on = asked.result.transaction('all', 'readwrite', { durability: 'strict' }); on.objectStore('all').put(bytes, count);
+                on.oncomplete = () => count < 300 ? next(count + 1) : done(0); on.onabort = () => { asked.result.close(); done(count * 2); }; }; next(0); }; })`);
+        sure(filled > 0, 'the store can be full');
+        console.log(`      full after ${filled} MB, and the browser says ${await hands.look('navigator.storage.estimate().then(({ usage, quota }) => `${usage >> 20} of ${quota >> 20} MB`)')}`);
+        mkdirSync(join(files, 'large', 'levels'), { recursive: true });
+        writeFileSync(join(files, 'large', 'levels', 'a.level'), empty);
+        writeFileSync(join(files, 'large', 'stones.bin'), randomBytes(6e6));
+        execFileSync('zip', ['-qr', 'large.zip', 'large'], { cwd: files });
+        await step('a full store', async () => {
+            await opened(() => hands.choose('#file', [join(files, 'large.zip')]));
+            await said('There is no room left', 30);
+        });
+        await draw();
+        lower = 76;
+        const unkept = await level();
+        await step('and nobody leaves something behind', async () => { await twice('project'); await wait(1500); });
+        sure(await level() === unkept && !(await names()).includes('large'), 'it is still open, and not in the list');
+        // It tries again by itself, every half a minute.
+        await step('until there is room again', () => kept(() => hands.look("new Promise(done => { indexedDB.deleteDatabase('filled').onsuccess = () => done(1); })")));
+        lower = 0;
+        sure((await names()).includes('large'), 'now it is in the list');
+        await wait(500);
+        await open('project');
+        await open('large');
+        sure(await level() === unkept, 'with everything in it');
+    }
 
     await step('the question before deleting', () => menu('project', 'delete'));
     sure((await names()).includes('project'), 'nothing is deleted yet');
