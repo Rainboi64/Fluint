@@ -36,7 +36,7 @@ The samples in `samples/air` are made of boxes, prisms and joints:
 | `glider.json` | slides down a ramp of ice and glides 6 metres for each metre that it sinks |
 | `plane.json` | a motor with a propeller, three wheels, and a tail on a hinge. The script `take-off` moves the tail |
 | `windmill.json` | four blades that lean 20°, in a wind with gusts |
-| `parachute.json` | two crates fall. One arrives with 6 m/s, the other with 25 |
+| `parachute.json` | two crates fall. One arrives with 6 m/s, the other with 20 |
 
 What we learned from building them:
 
@@ -89,7 +89,7 @@ The numbers say how many times the pressure of the wind on the area. (Tests: `Ai
 | A plate of 10 kg falls, end speed | 11.80 m/s | 11.80 m/s |
 | A cube of 30 kg | 21.39 m/s | 21.15 m/s |
 | A ball of 15 kg | 25.74 m/s | 26.18 m/s |
-| The glider: lift over drag, and metres for each metre | 5 to 6 | 6.0 |
+| The glider: lift over drag, and metres for each metre | 4.9 to 6.2, as it lies in the air | 6.0 |
 | What a motor gives for a propeller, and what the air takes | 10.53 N·m | 10.49 N·m |
 | How hard that propeller pulls with its 992 W | at best 124 N | 55 N |
 | 8000 pushes on shapes that move anyhow, in still air | never faster | never faster |

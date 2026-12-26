@@ -55,8 +55,17 @@ public class AirSampleTests(ITestOutputHelper output)
     public void AParachuteSlowsACrate()
     {
         using var host = Open("parachute.json");
-        host.Runner.RunTo(host.Level, 2.2);
-        Assert.InRange(-host.Motion.PartOf(host.Find("crate-alone"))!.Speed.Y, 16, 21);
+        // Until the one without a parachute arrives.
+        var (fastest, time) = (0.0, 0.0);
+        for (var speed = 0.0; speed >= fastest; time += 1 / 60.0)
+        {
+            fastest = speed;
+            host.Runner.RunTo(host.Level, time);
+            speed = -host.Motion.PartOf(host.Find("crate-alone"))!.Speed.Y;
+        }
+
+        output.WriteLine($"Alone it arrives after {time:0.00} s with {fastest:0.0} m/s.");
+        Assert.InRange(fastest, 18, 22);
         host.Runner.RunTo(host.Level, 5);
         var carried = host.Motion.PartOf(host.Find("crate"))!;
         output.WriteLine($"{carried.Speed} at {carried.Middle}");
