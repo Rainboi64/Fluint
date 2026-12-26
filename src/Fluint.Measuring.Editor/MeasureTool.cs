@@ -49,6 +49,13 @@ public sealed class MeasureTool(IDimensions? dimensions = null, ILocalizationMan
 
     public int Order => 40;
 
+    public string OtherWords => texts.Text("tool.measure.words", "ruler distance size dimension length");
+
+    public IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
+    {
+        return MeasuringSlices.OfTool(context, texts);
+    }
+
     public string Hint(IMapContext context)
     {
         return _second != null ? texts.Text("hint.line", "Click where its line goes. Beside both points it measures only across or up   Esc: give up")

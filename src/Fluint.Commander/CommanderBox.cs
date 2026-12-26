@@ -167,6 +167,9 @@ public sealed class CommanderBox : IPanelOverlay
             asks |= chosen == AskId && (isMoved || (page.NothingSince is { } since && Stopwatch.GetElapsedTime(since) > Notice));
         }
 
+        // Whatever the keys are on. While it is not there yet, there is nothing to wait for that the person has seen.
+        wanted = key == SearchKey.ShiftEnter ? rows.FirstOrDefault(row => row.Item.IsForAll) : wanted;
+        var adds = false;
         foreach (var group in groups)
         {
             ui.Heading(group.Title);
@@ -174,7 +177,9 @@ public sealed class CommanderBox : IPanelOverlay
             {
                 using (item.Item.IsPersonOnly ? ui.PersonOnly() : null)
                 {
-                    wanted = Pressed(ui.Row(IdOf(item), item.Item.Title, selected: IdOf(item) == chosen, hint: item.Item.Problem, look: LookOf(item.Item))) ? item : wanted;
+                    var action = ui.Row(IdOf(item), item.Item.Title, selected: IdOf(item) == chosen, hint: item.Item.Problem, look: LookOf(item.Item));
+                    adds |= action == RowAction.Add && item.Item.CanAdd;
+                    wanted = Pressed(action) || action == RowAction.Add ? item : wanted;
                 }
             }
         }
@@ -201,7 +206,7 @@ public sealed class CommanderBox : IPanelOverlay
         DrawNotice(ui, page);
         if (wanted != null)
         {
-            Choose(page, wanted, by);
+            Choose(page, wanted, by, adds);
         }
         else if (asks)
         {
@@ -234,7 +239,7 @@ public sealed class CommanderBox : IPanelOverlay
     {
         return new RowLook(found.Icon, IsFaded: found.Problem != null)
         {
-            Note = found.Problem ?? found.Note, End = found.Keys.Length > 0 ? found.Keys : null, Marked = found.Marked, IsRoomy = true
+            Note = found.Problem ?? found.Note, Keys = found.Keys, Marked = found.Marked, IsRoomy = true
         };
     }
 
@@ -255,12 +260,20 @@ public sealed class CommanderBox : IPanelOverlay
     // Choosing
     // ---------------------------------------------------------------------------------------------------------
 
-    private void Choose(Page page, FoundIn found, CommandCaller by)
+    private void Choose(Page page, FoundIn found, CommandCaller by, bool adds)
     {
         var item = found.Item;
         if (item.Problem != null)
         {
             page.Notice = new FoundOutcome(item.Problem, true);
+            return;
+        }
+
+        if (adds)
+        {
+            // It stays open, for the next one.
+            var doing = _finder.Choose(found, new FoundChoice(by, item.Given) { Words = page.Text.Trim(), Adds = true });
+            (page.Notice, page.Focuses) = (doing.IsCompletedSuccessfully ? doing.Result : null, true);
             return;
         }
 
@@ -279,7 +292,7 @@ public sealed class CommanderBox : IPanelOverlay
 
     private void Run(Page page, FoundIn found, IReadOnlyDictionary<string, string> values, CommandCaller by)
     {
-        var isPerson = page == _page;
+        var (isPerson, words) = (page == _page, page.Text.Trim());
         if (isPerson)
         {
             // Before it runs: what is chosen may open something that wants the keyboard.
@@ -287,7 +300,7 @@ public sealed class CommanderBox : IPanelOverlay
         }
 
         page.Asking = null;
-        var doing = _finder.Choose(found, new FoundChoice(by, values));
+        var doing = _finder.Choose(found, new FoundChoice(by, values) { Words = words });
         if (isPerson && Line is { } line)
         {
             line.Follow(found.Item.Title, doing);

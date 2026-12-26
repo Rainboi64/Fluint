@@ -4,12 +4,13 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using Fluint.Layer.Input;
 using Fluint.Layer.Levels.Looks;
 
 namespace Fluint.Levels.Looks;
 
 /// <summary>The colours of the materials without their images.</summary>
-[ViewLook("colours", "Colours", 20, Description = "The colours of the materials without their images, in the light.")]
+[ViewLook("colours", "Colours", 20, Letter = Key.C, Description = "The colours of the materials without their images, in the light.")]
 public sealed class ColoursLook : IViewLook
 {
     public void Draw(IViewFrame frame)
@@ -21,7 +22,7 @@ public sealed class ColoursLook : IViewLook
 }
 
 /// <summary>Everything as if it were made of the same clay.</summary>
-[ViewLook("solid", "Solid", 30, Description = "Everything in one grey, in the light, so that only the shape counts.")]
+[ViewLook("solid", "Solid", 30, Letter = Key.O, Description = "Everything in one grey, in the light, so that only the shape counts.")]
 public sealed class SolidLook : IViewLook
 {
     public void Draw(IViewFrame frame)
@@ -33,7 +34,7 @@ public sealed class SolidLook : IViewLook
 }
 
 /// <summary>All lines, also those behind something. It draws no faces at all, so nothing is cheaper.</summary>
-[ViewLook("wireframe", "Wireframe", 50, Description = "All edges, also those that are behind something.")]
+[ViewLook("wireframe", "Wireframe", 50, Letter = Key.W, Description = "All edges, also those that are behind something.")]
 public sealed class WireframeLook : IViewLook
 {
     public void Draw(IViewFrame frame)
@@ -43,7 +44,7 @@ public sealed class WireframeLook : IViewLook
 }
 
 /// <summary>Faces like coloured glass.</summary>
-[ViewLook("xray", "X-ray", 60, Description = "Faces that one can see through, and pick what is behind them.")]
+[ViewLook("xray", "X-ray", 60, Letter = Key.X, Description = "Faces that one can see through, and pick what is behind them.")]
 public sealed class XrayLook : IViewLook
 {
     public void Draw(IViewFrame frame)

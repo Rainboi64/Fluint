@@ -74,12 +74,19 @@ public sealed record RowLook(PanelIcon? Icon = null, ThemeColor IconColor = Them
         init;
     }
 
-    /// <summary>At the right end and paler, such as the keys that do the same.</summary>
+    /// <summary>At the right end and paler, such as how many there are.</summary>
     public string? End
     {
         get;
         init;
     }
+
+    /// <summary>The keys that do the same, each press in a small box of its own at the right end.</summary>
+    public IReadOnlyList<string> Keys
+    {
+        get;
+        init;
+    } = [];
 
     /// <summary>A small square in this colour at the right end, such as that of a material: 0xRRGGBB. A tile without a picture is filled with it.</summary>
     public uint? Swatch

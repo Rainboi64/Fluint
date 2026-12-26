@@ -85,9 +85,9 @@ public sealed class WheelTests : IDisposable
         // The key is down for one frame, and the hand is there before anything was drawn.
         _lab.Move(Free);
         Hold();
-        Jump(Free + new Vector2(-40, 0));
+        Jump(Free + new Vector2(40, 0));
         LetGo();
-        Assert.Equal(("block", "create_arch"), (Map.State.Tool, Map.State.Shape));
+        Assert.Equal(("block", "create_cylinder"), (Map.State.Tool, Map.State.Shape));
     }
 
     [Fact]
@@ -105,83 +105,198 @@ public sealed class WheelTests : IDisposable
         Assert.Equal((steps, "select", false), (Map.Session.History.Undo.Count, Map.State.Tool, Map.Transform.IsRunning));
     }
 
-    [Fact]
-    public void TheKeyOnceMoreTurnsThePage_AndBack()
+    // Presses a letter and lets it go. The wheel stays whichever way the hand holds the key.
+    private void Type(params Key[] letters)
     {
-        OneMore.HasPage = true;
-        try
+        foreach (var letter in letters)
         {
-            _lab.Move(Free);
-            foreach (var expected in new[] { "block", "page", "block", "page" })
-            {
-                (Map.State.Tool, OneMore.HasRun) = ("select", false);
-                Hold();
-                LetGo(); // In the middle: nothing happens.
-                Assert.False(Wheel.IsOpen);
-                Assert.Equal(("select", false), (Map.State.Tool, OneMore.HasRun));
-                if (expected == "page")
-                {
-                    Hold();
-                    _lab.Frame(20);
-                    _lab.Move(Free + new Vector2(0, -80));
-                    LetGo();
-                    Assert.True(OneMore.HasRun);
-                }
-                else
-                {
-                    Hold();
-                    LetGo();
-                    Hold();
-                    _lab.Frame(20);
-                    _lab.Move(Free + new Vector2(0, -80));
-                    LetGo();
-                    Assert.Equal(("block", false), (Map.State.Tool, OneMore.HasRun));
-                }
-
-                _lab.Move(Free);
-                _lab.Frame(60);
-            }
-
-            // Later it is a new wheel, on the first page.
-            Hold();
-            LetGo();
-            _lab.Frame(60);
-            OneMore.HasRun = false;
-            Hold();
-            _lab.Move(Free + new Vector2(0, -80));
-            LetGo();
-            Assert.False(OneMore.HasRun);
-        }
-        finally
-        {
-            OneMore.HasPage = false;
+            Hold(letter, ImGuiKey.A + (letter - Key.A));
+            LetGo(letter, ImGuiKey.A + (letter - Key.A));
         }
     }
 
     [Fact]
-    public void AClickOnTheLineTurnsThePageToo()
+    public void ATapLeavesItOpen_AndLettersChoose()
     {
-        OneMore.HasPage = true;
-        try
+        _lab.Move(Free);
+        Type(Key.Q);
+        Assert.True(Wheel.IsOpen);
+        _lab.Frame(60);
+        Assert.True(Wheel.IsOpen);
+        Type(Key.C);
+        Assert.False(Wheel.IsOpen);
+        Assert.Equal(("block", "create_cylinder"), (Map.State.Tool, Map.State.Shape));
+        Assert.False(Map.Transform.IsRunning);
+    }
+
+    [Fact]
+    public void ALetterWithMoreBehindItOpensThat()
+    {
+        _lab.Move(Free);
+        Type(Key.Q, Key.R);
+        Assert.True(Wheel.IsOpen);
+        Assert.Equal("select", Map.State.Tool);
+        Type(Key.B); // The letter of a block, but that is on the ring and not here.
+        Assert.True(Wheel.IsOpen);
+        Type(Key.S);
+        Assert.Equal(("block", "create_stairs"), (Map.State.Tool, Map.State.Shape));
+
+        // The first one is there once more, under its own letter.
+        Type(Key.Q, Key.Z);
+        Assert.Equal("select", Map.State.Tool);
+        Type(Key.Q, Key.R, Key.R);
+        Assert.Equal(("block", "create_room"), (Map.State.Tool, Map.State.Shape));
+    }
+
+    [Fact]
+    public void LettersWorkBeforeAnythingIsDrawn_AlsoAllAtOnce()
+    {
+        _lab.Move(Free);
+        foreach (var key in (Key[])[Key.Q, Key.R, Key.A])
         {
-            _lab.Move(Free);
-            OneMore.HasRun = false;
-            Hold();
-            _lab.Frame(20);
-            var line = Free + new Vector2(0, 122 + 20);
-            _lab.Move(line);
-            _lab.Click(line);
-            Assert.True(Wheel.IsOpen);
-            _lab.Frame(20);
-            _lab.Move(line + new Vector2(0, -80));
-            LetGo();
-            Assert.True(OneMore.HasRun);
-            Assert.Equal("select", Map.State.Tool);
+            _lab.Input.Press(key);
         }
-        finally
-        {
-            OneMore.HasPage = false;
-        }
+
+        _lab.Frame();
+        Assert.False(Wheel.IsOpen);
+        Assert.Equal(("block", "create_arch"), (Map.State.Tool, Map.State.Shape));
+    }
+
+    [Fact]
+    public void TheKeyAgainClosesIt_AndSoDoesTheRightButton()
+    {
+        Box();
+        _lab.Move(Free);
+        Type(Key.Q, Key.Q);
+        Assert.False(Wheel.IsOpen);
+        Type(Key.Q);
+        Assert.True(Wheel.IsOpen);
+        _lab.Down(MouseButton.Right);
+        _lab.Up(MouseButton.Right);
+        Assert.False(Wheel.IsOpen);
+        _lab.Frame(3);
+        Assert.False(ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup)); // That button had nothing else to do.
+        Assert.Equal(("select", 1), (Map.State.Tool, Map.Session.Selection.Objects.Length));
+    }
+
+    [Fact]
+    public void AfterATapTheMouseChoosesWithAClick()
+    {
+        _lab.Move(Free);
+        Type(Key.Q);
+        _lab.Frame(20);
+        _lab.Down();
+        _lab.Up();
+        Assert.False(Wheel.IsOpen); // In the middle that is nothing.
+        Assert.Equal("select", Map.State.Tool);
+
+        Type(Key.Q);
+        _lab.Frame(20);
+        _lab.Move(Free + new Vector2(80, 0));
+        Assert.Equal("select", Map.State.Tool);
+        _lab.Down();
+        _lab.Up();
+        Assert.Equal(("block", "create_cylinder"), (Map.State.Tool, Map.State.Shape));
+        Assert.Empty(Map.Document.Objects()); // The click was for the wheel alone.
+    }
+
+    [Fact]
+    public void PushingOnOpensWhatIsBehind_AndComingBackClosesIt()
+    {
+        _lab.Move(Free);
+        Hold();
+        _lab.Frame(20);
+        var (way, beside) = (Vector2.Normalize(new Vector2(1, -1)), Vector2.Transform(Vector2.Normalize(new Vector2(1, -1)), System.Numerics.Matrix3x2.CreateRotation(-0.44f)));
+        _lab.Move(Free + way * 170);
+        _lab.Move(Free + beside * 170);
+        _lab.Move(Free + way * 80);
+        LetGo();
+        Assert.Equal("create_room", Map.State.Shape);
+        Type(Key.Q, Key.Z);
+
+        _lab.Move(Free);
+        Hold();
+        _lab.Frame(20);
+        _lab.Move(Free + way * 170);
+        _lab.Move(Free + beside * 170);
+        LetGo();
+        Assert.Equal("create_arch", Map.State.Shape);
+    }
+
+    [Fact]
+    public void ALongFlickIsTheMostUsedOneBehind()
+    {
+        Box();
+        _lab.Move(Free);
+        Hold();
+        Jump(Free + Vector2.Normalize(new Vector2(1, 1)) * 200);
+        LetGo();
+        Assert.Equal(2, Map.Document.Objects().Count());
+    }
+
+    [Fact]
+    public void ALetterOpensIt_AndTheMouseChoosesFromIt()
+    {
+        _lab.Move(Free);
+        Type(Key.Q, Key.R);
+        _lab.Frame(20);
+        _lab.Move(Free + new Vector2(20, -20)); // On the way out it stays open.
+        Assert.True(Wheel.IsOpen);
+        _lab.Move(Free + Vector2.Transform(Vector2.Normalize(new Vector2(1, -1)), System.Numerics.Matrix3x2.CreateRotation(0.44f)) * 170);
+        _lab.Down();
+        _lab.Up();
+        Assert.Equal(("block", "create_stairs"), (Map.State.Tool, Map.State.Shape));
+    }
+
+    [Fact]
+    public void WhatHasNothingOfItsOwnStaysOpenWhenLetGoOnIt()
+    {
+        _lab.Move(Free);
+        Type(Key.B);
+        Assert.Equal("block", Map.State.Tool);
+        Hold();
+        _lab.Frame(20);
+        _lab.Move(Free + new Vector2(-80, 0));
+        LetGo();
+        Assert.True(Wheel.IsOpen);
+        _lab.Press(Key.D3, ImGuiKey._3);
+        Assert.False(Wheel.IsOpen);
+        Assert.Equal(0.5f, Map.Session.Grid.Size);
+        Assert.Equal("block", Map.State.Tool);
+    }
+
+    [Fact]
+    public void TheSearchOpensOverIt()
+    {
+        _lab.Move(Free);
+        Type(Key.Q);
+        _lab.Input.Press(Key.LeftSuper);
+        _lab.Input.Press(Key.K);
+        _lab.Frame();
+        _lab.Input.Release(Key.K);
+        _lab.Input.Release(Key.LeftSuper);
+        _lab.Frame(3);
+        Assert.False(Wheel.IsOpen);
+        Assert.True(_lab.Packet.GetSingleton<IPanelOverlays>().HasKeyboard);
+    }
+
+    [Fact]
+    public void WhoeverDrivesHasTheLetters()
+    {
+        _lab.Move(Free);
+        Map.Keys.IsDriving = true;
+        Assert.Empty(_lab.Panels.WheelOf(ActivePanel).Ring);
+    }
+
+    [Fact]
+    public void TheKeysThatLeadSomewhereCanBeAskedFor()
+    {
+        _lab.Move(Free);
+        var ways = Wheel.WaysIn(ActivePanel);
+        Assert.Equal(["Q", "B"], ways.Single(way => way.Slice.Title == "Block").Keys);
+        Assert.Equal(["Q", "R", "A"], ways.Single(way => way.Slice.Title == "Arch").Keys);
+        Assert.Equal("B", ways.Single(way => way.Slice.Title == "Block").Slice.Shortcut); // It has a key without the wheel too.
+        Assert.Null(ways.Single(way => way.Slice.Title == "Arch").Slice.Shortcut);
     }
 
     [Fact]
@@ -201,6 +316,9 @@ public sealed class WheelTests : IDisposable
         Hold();
         Assert.True(Wheel.IsOpen);
         LetGo();
+        _lab.Press(Key.Escape, ImGuiKey.Escape);
+        Assert.False(Wheel.IsOpen); // Also when it stays.
+        Assert.Single(Map.Session.Selection.Objects);
     }
 
     [Fact]
@@ -227,9 +345,9 @@ public sealed class WheelTests : IDisposable
         Hold();
         _lab.Press(Key.B, ImGuiKey.B);
         _lab.Press(Key.Delete, ImGuiKey.Delete);
+        Assert.True(Wheel.IsOpen);
         _lab.Down();
         _lab.Up();
-        Assert.True(Wheel.IsOpen);
         Assert.Equal("select", Map.State.Tool);
         Assert.Single(Map.Document.Objects());
         Assert.Single(Map.Session.Selection.Objects);
@@ -288,6 +406,7 @@ public sealed class WheelTests : IDisposable
         _lab.Frame(30);
         LetGo();
         Assert.Equal("select", Map.State.Tool);
+        Type(Key.Q);
 
         Hold();
         Jump(border + new Vector2(40, 0));
@@ -337,7 +456,7 @@ public sealed class WheelTests : IDisposable
         Map.Edit.Enter();
         _lab.Frame(2);
         _lab.Move(Free);
-        Assert.Equal(["Move", "Turn", "Resize", "More"], _lab.Panels.WheelOf(ActivePanel).OrderBy(slice => slice.Place).Select(slice => slice.Title));
+        Assert.Equal(["Move", "Turn", "Resize", "More"], _lab.Panels.WheelOf(ActivePanel).Ring.Select(slice => slice.Title));
         Hold();
         Jump(Free + new Vector2(0, 60));
         LetGo();
@@ -354,24 +473,17 @@ public sealed class WheelTests : IDisposable
         Assert.Equal(CommandStatus.Success, answer.Status);
         var slices = JsonSerializer.SerializeToElement(answer.Data).GetProperty("slices");
         Assert.Equal(("up", "Move"), (slices[0].GetProperty("place").GetString(), slices[0].GetProperty("title").GetString()));
-        Assert.Equal(8, slices.GetArrayLength());
+        Assert.Equal(["below", "below"], slices.EnumerateArray().Skip(7).Select(slice => slice.GetProperty("place").GetString()));
+        Assert.Equal("Q G", string.Join(' ', slices[0].GetProperty("keys").EnumerateArray().Select(key => key.GetString())));
+        Assert.Equal("Block selected", JsonSerializer.SerializeToElement(answer.Data).GetProperty("for").GetString());
     }
 }
 
 /// <summary>A slice of a module, in a place that corners leave free. It goes wrong when it is chosen.</summary>
 public sealed class OneMore : IMapSlices
 {
-    public static bool HasPage { get; set; }
-
-    public static bool HasRun { get; set; }
-
-    public IReadOnlyList<WheelSlice> Of(IMapContext context)
+    public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheel wheel)
     {
-        if (HasPage)
-        {
-            return [new WheelSlice("paged", WheelPlace.Up, "Paged", () => HasRun = true) { Page = new WheelPage("a-page", "Others") }];
-        }
-
-        return context.Session.Selection.Editing == ElementKind.Corners ? [new WheelSlice("more", WheelPlace.Down, "More", () => throw new InvalidOperationException("no"))] : [];
+        return context.Session.Selection.Editing == ElementKind.Corners ? [new WheelSlice("more", "More", Key.M, () => throw new InvalidOperationException("no")) { Place = WheelPlace.Down }] : [];
     }
 }

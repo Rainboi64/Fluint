@@ -82,7 +82,7 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
     // What the mouse has caught, in the space of the source.
     private Vector3? _caught;
     private Source _source = new(default, Pose.Identity, LevelAxis.Y);
-    private bool _isFixed;
+    private bool _isFixed, _isHeldOn;
     private Counting _counts;
     private RepeatRequest? _made;
     private StableId[] _objects = [];
@@ -179,6 +179,74 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
         return $"{change}   {counts}{next}{axes}{end}";
     }
 
+    /// <summary>Takes the tool with one arrangement.</summary>
+    internal void Begin(IMapContext context, RepeatKind kind)
+    {
+        Set(context, ChoiceOf(context) with { Kind = kind });
+        context.State.Tool = Id;
+    }
+
+    public IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
+    {
+        var choice = ChoiceOf(context);
+        var slices = new List<WheelSlice>
+        {
+            Kind(RepeatKind.Row, texts.Text("wheel.row", "Row"), Key.R, WheelPlace.Up), Kind(RepeatKind.Grid, texts.Text("wheel.rows", "Grid"), Key.G, WheelPlace.UpRight),
+            Kind(RepeatKind.Around, texts.Text("wheel.around", "Around"), Key.A, WheelPlace.Right), Kind(RepeatKind.Mirror, texts.Text("wheel.mirror", "Mirror"), Key.M, WheelPlace.DownRight)
+        };
+        if (choice.Kind != RepeatKind.Mirror)
+        {
+            var isAround = choice.Kind == RepeatKind.Around;
+            slices.Add(WheelWords.Count(texts));
+            slices.AddRange(WheelChoices.Of(WheelWords.CountId, [2, 3, 4, 5, 6, 8, 10, 12], isAround ? choice.Around : choice.Count, count =>
+            {
+                Set(context, isAround ? choice with { Around = count } : choice with { Count = count });
+                _count.Clear();
+                Hold(context);
+            }));
+        }
+
+        if (!IsRunning)
+        {
+            return slices;
+        }
+
+        slices.Add(WheelWords.Done(texts, () => Finish(context)));
+        if (!_isFixed)
+        {
+            slices.AddRange(WheelWords.Direction(texts, _axis, axis => _axis = _axis == axis ? null : axis));
+        }
+
+        return slices;
+
+        WheelSlice Kind(RepeatKind kind, string title, Key letter, WheelPlace place)
+        {
+            return new WheelSlice($"repeat.{kind.ToString().ToLowerInvariant()}", title, letter, () => Choose(context, kind))
+            {
+                Place = place, IsSet = choice.Kind == kind,
+                Problem = _isFixed && choice.Kind != kind ? texts.Text("repeat.fixed", "What is there keeps its arrangement. Only the number changes.")
+                    : kind == RepeatKind.Grid && IsRunning && !_source.HasGrid ? texts.Text("repeat.no_grid", "This cannot be a grid.") : null
+            };
+        }
+    }
+
+    private void Choose(IMapContext context, RepeatKind kind)
+    {
+        Set(context, ChoiceOf(context) with { Kind = kind });
+        (_counts, _scrolled, _axis) = (_isFixed ? _counts : Counting.No, null, null);
+        _typed.Clear();
+        _count.Clear();
+    }
+
+    // The hand goes to the wheel and comes back somewhere else. How far apart they are stays until it moves on from there.
+    private void Hold(IMapContext context)
+    {
+        if (IsRunning && !_isFixed && ChoiceOf(context).Kind != RepeatKind.Around)
+        {
+            (_scrolled, _isHeldOn) = (_scrolled ?? Math.Abs(DistanceNow(context)), true);
+        }
+    }
+
     /// <summary>Begins at once, with the number of the repeat that is selected. The mouse moves nothing.</summary>
     internal void CountSelected()
     {
@@ -204,7 +272,7 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
 
             if (keys.IsPressed(input, MapKeys.ToolAction(Id)))
             {
-                NextKind(context); // Before there is anything to see it only changes the panel.
+                Choose(context, NextKind(context)); // Before there is anything to see it only changes the panel.
                 input.ConsumeKeyboard();
             }
 
@@ -229,6 +297,7 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
         }
 
         _pointer = input.Pointer;
+        (_scrolledAt, _isHeldOn) = (_isHeldOn ? _pointer : _scrolledAt, false);
         if (keys.IsPressed(input, MapKeys.Cancel, true))
         {
             Cancel(context);
@@ -432,10 +501,7 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
     {
         if (keys.IsPressed(input, MapKeys.ToolAction(Id)) && !_isFixed)
         {
-            NextKind(context);
-            (_counts, _scrolled, _axis) = (Counting.No, null, null);
-            _typed.Clear();
-            _count.Clear();
+            Choose(context, NextKind(context));
         }
 
         var kind = ChoiceOf(context).Kind;
@@ -519,11 +585,10 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
         };
     }
 
-    private void NextKind(IMapContext context)
+    private RepeatKind NextKind(IMapContext context)
     {
-        var choice = ChoiceOf(context);
-        var next = (RepeatKind)(((int)choice.Kind + 1) % Enum.GetValues<RepeatKind>().Length);
-        Set(context, choice with { Kind = next == RepeatKind.Grid && IsRunning && !_source.HasGrid ? RepeatKind.Around : next });
+        var next = (RepeatKind)(((int)ChoiceOf(context).Kind + 1) % Enum.GetValues<RepeatKind>().Length);
+        return next == RepeatKind.Grid && IsRunning && !_source.HasGrid ? RepeatKind.Around : next;
     }
 
     // ---------------------------------------------------------------------------------------------------------

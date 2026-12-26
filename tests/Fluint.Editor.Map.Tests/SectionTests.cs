@@ -458,7 +458,7 @@ public sealed class SectionWindowTests : IDisposable
 
         void Drag(float by)
         {
-            var at = Over(pane, _lab.Map.Looks!.WidthIn("1") + 20, 14);
+            var at = Over(pane, _lab.Map.Corner!.WidthIn("1") + 20, 14);
             _lab.Drag(at, at + new System.Numerics.Vector2(by, 0));
             _lab.Frame(2);
         }
@@ -471,7 +471,7 @@ public sealed class SectionWindowTests : IDisposable
         _lab.Map.Section!.Set("1", new ViewSection(Vector3.UnitY, 2));
         _lab.Frame(4);
         var pane = _lab.Map.State.Panes["1"];
-        var at = Over(pane, _lab.Map.Looks!.WidthIn("1") + 20, 14);
+        var at = Over(pane, _lab.Map.Corner!.WidthIn("1") + 20, 14);
         _lab.Drag(at, at + new System.Numerics.Vector2(20, 0));
         _lab.Frame(2);
         Assert.Equal(3, Of("1")!.Value.Position);

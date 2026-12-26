@@ -463,20 +463,21 @@ public sealed class LookWindowTests : IDisposable
     }
 
     [Fact]
-    public void AClickOnTheWordsInTheCornerOpensTheMenu_AndDoesNothingElse()
+    public void TheArrowInTheCornerOpensTheMenu_AndDoesNothingElse()
     {
         Assert.True(_lab.Map.Editor.ExecuteJson(_lab.Map.Session, """{"op":"create_box","name":"crate","min":[0,0,0],"max":[1,1,1]}""").Ok);
         _lab.Map.Session.Selection = LevelSelection.Of(_lab.Map.Document.FindByName("crate").Select(_lab.Map.Document.IdOf));
         _lab.Frame(6);
         var pane = _lab.Map.State.Panes["1"];
-        _lab.Click(Over(pane, 20, 14));
+        var arrow = _lab.Map.Corner!.WidthIn("1") - 6;
+        _lab.Click(Over(pane, arrow, 14));
         Assert.Single(_lab.Map.Session.Selection.Objects); // A click into the empty view would have ended it.
         Assert.All(_lab.Map.State.Views.Values, view => Assert.Null(view.Look));
 
         // The menu is below the mouse: the seven directions, then the looks behind one line.
         var line = 26 + 8 + 7 * (ImGuiNET.ImGui.GetTextLineHeight() + 8) + 9 + 6;
-        _lab.Click(Over(pane, 40, line));
-        _lab.Click(Over(pane, 300, line));
+        _lab.Click(Over(pane, arrow + 20, line));
+        _lab.Click(Over(pane, arrow + 280, line));
         Assert.Equal(ViewLooks.Materials, _lab.Map.State.LookOf(LevelView.Top.Id()));
         Assert.Equal(ViewLooks.Lines, _lab.Map.State.LookOf(LevelView.Front.Id()));
         Assert.Single(_lab.Map.Session.Selection.Objects);

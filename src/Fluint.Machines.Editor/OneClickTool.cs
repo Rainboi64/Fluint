@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Ecs;
+using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
@@ -154,6 +155,17 @@ public abstract class OneClickTool : MachineTool
 
         _guess = _maker.Find(document, Verb, question);
         _asked = (document, document.ContentRevision, question);
+    }
+
+    public override IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
+    {
+        const string direction = "direction";
+        var slices = base.WheelOf(context);
+        return _guess == null ? slices :
+        [
+            .. slices, new WheelSlice(direction, Texts.Text("wheel.direction", "Direction"), Key.D, null) { Place = WheelPlace.Down },
+            .. WheelChoices.Of(direction, [("x", "X", Key.X, new Double3(1, 0, 0)), ("y", "Y", Key.Y, new Double3(0, 1, 0)), ("z", "Z", Key.Z, new Double3(0, 0, 1))], axis => axis == _axis, axis => TurnTo(context, axis))
+        ];
     }
 
     private protected override bool TurnTo(IMapContext context, Double3 axis)
