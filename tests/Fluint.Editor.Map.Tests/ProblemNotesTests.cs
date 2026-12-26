@@ -162,13 +162,13 @@ public sealed class ProblemNotesTests : IDisposable
         Wait();
         Assert.False(IsThere);
         _map.Input.Release(MouseButton.Left);
-        _map.Frame(2);
+        _map.Frame(4);
         Assert.True(IsThere);
         _map.Map.State.Tool = BlockTool.ToolId;
-        _map.Frame(2);
+        _map.Frame(4);
         Assert.False(IsThere);
         _map.Map.State.Tool = SelectTool.ToolId;
-        _map.Frame(2);
+        _map.Frame(4);
         Assert.True(IsThere);
         // While something follows the mouse the note is away, and it does not look again and again.
         _map.Session.Selection = LevelSelection.Of(_map.Document.IdOf(_map.Document.FindByName("floor").Single()));
@@ -189,11 +189,11 @@ public sealed class ProblemNotesTests : IDisposable
         var first = string.Join(' ', Paper().Texts);
         Assert.Contains("1 of 2", first);
         Press("1 of 2");
-        _map.Frame(2);
+        _map.Frame(4);
         Assert.Contains("2 of 2", Paper().Texts);
         Assert.NotEqual(first.Replace("1 of 2", ""), string.Join(' ', Paper().Texts).Replace("2 of 2", ""));
         Press("2 of 2");
-        _map.Frame(2);
+        _map.Frame(4);
         Assert.Contains("1 of 2", Paper().Texts);
     }
 

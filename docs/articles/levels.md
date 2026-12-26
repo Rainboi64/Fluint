@@ -126,6 +126,8 @@ A face stays the one face that was made, whatever its number of corners, also wh
 
 `level-check` looks at the whole level. `level-check --explain` prints the rules with their limits; `--set door.min_width=0.8` changes a limit for one check, `--rules overlap door` chooses rules, `--objects kitchen` keeps what concerns the kitchen. Hidden objects are left out.
 
+Some problems have a code and repairs. `level-repair <code>` does one, as one undo step. A rule gives its findings a `Code`, and any module can have an `ILevelRepair` for it. Only repairs that were tried on a copy and worked are offered. A rule with `IsForNotes` is also asked while somebody builds, a moment after each change and beside the picture; what it finds with a `Short` sentence stands as a note at the part.
+
 | Rule | Reports | Limits | Does not notice |
 |---|---|---|---|
 | `overlap` | solids that share space, by exact volume; contact is fine | `volume` 0.0001 m³ | solids with an open surface; a solid that overlaps itself |
@@ -212,6 +214,7 @@ A whole number that says how many there are of something, such as the sides of a
 | `IMaterialImages` | singleton | `Fluint.Levels.Rendering` | replace, for images that come from somewhere else than a file |
 | `ILevelChecker` | singleton | `Fluint.Levels.Checks` | replace |
 | `ILevelRule` | instanced | `Fluint.Levels.Checks` | **add your own**: a new rule appears in `level-check` |
+| `ILevelRepair` | instanced | `Fluint.Machines.Operations` | **add your own**: what could be done about the problems with some codes, as ordinary operations. It appears in the notes, in `level-check` and in `level-repair` |
 | `ILevelExport` | singleton | `Fluint.Levels.Export` | replace |
 | `ILevelExporter` | instanced | `Fluint.Levels.Export` | **add your own**: a new format appears in `level-export` |
 | `ILevelViewRenderer` | singleton | `Fluint.Levels.Rendering` | replace |
