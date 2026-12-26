@@ -5,6 +5,7 @@
 //
 
 using System.Collections.Generic;
+using Fluint.Layer.Input;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Mathematics;
 
@@ -12,7 +13,7 @@ namespace Fluint.Editor.Map.Rendering;
 
 /// <summary>What a level looks like: its materials in its own light. It is here and not with the other looks so that there always is one.</summary>
 /// <remarks>Fluint adds no colour. Without a sun in the level there is a white one, and everything around is grey.</remarks>
-[ViewLook(ViewLooks.Materials, "Render", 10, IsFinished = true, Description = "The finished picture: the materials in the light of the level, without grid, marks and handles. It only shows; work on the level in another view.")]
+[ViewLook(ViewLooks.Materials, "Render", 10, Letter = Key.R, IsFinished = true, Description = "The finished picture: the materials in the light of the level, without grid, marks and handles. It only shows; work on the level in another view.")]
 public sealed class MaterialsLook : IViewLook
 {
     private const string Reflect = "vec3 base = to_light(color); Reflected seen = reflect_light(base, roughness, metalness, point, bent_normal, normal);";

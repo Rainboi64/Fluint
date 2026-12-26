@@ -29,8 +29,10 @@ public sealed class ToolSource(ModulePacket packet, ILocalizationManager texts) 
 
     internal override Func<FindRequest, IReadOnlyList<Found>> Look(MapWindow window)
     {
-        var map = window.Controller;
-        List<Line> lines = [.. map.Tools.Select(tool => new Line(tool.Id, tool.Title, tool.Icon, map.Keys.NameOf(MapKeys.ToolAction(tool.Id))))];
+        List<Line> lines =
+        [
+            .. window.ActionsInFrame.Where(action => action.Id.StartsWith(MainMenu.Tool, StringComparison.Ordinal)).Select(action => Line.Of(action, action.Id[MainMenu.Tool.Length..], action.Icon, null))
+        ];
         if (_seen is { } seen && seen.Lines.SequenceEqual(lines))
         {
             return seen.Look;
@@ -38,10 +40,7 @@ public sealed class ToolSource(ModulePacket packet, ILocalizationManager texts) 
 
         IReadOnlyList<Found> Find(FindRequest request)
         {
-            return request.Best(lines, line => line.Id, line => (line.Title, null), (line, match) => new Found(line.Id, line.Title, match.Score)
-            {
-                Marked = match.Marked, Icon = line.Icon, Keys = line.Keys
-            });
+            return Best(request, lines);
         }
 
         _seen = (lines, Find);
@@ -58,6 +57,4 @@ public sealed class ToolSource(ModulePacket packet, ILocalizationManager texts) 
         window.Controller.Choose(tool);
         return FoundOutcome.Done;
     }
-
-    private sealed record Line(string Id, string Title, PanelIcon? Icon, string Keys);
 }

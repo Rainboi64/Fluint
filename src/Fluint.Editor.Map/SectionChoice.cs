@@ -29,7 +29,7 @@ namespace Fluint.Editor.Map;
 /// <param name="texts">Null for English.</param>
 public sealed class SectionChoice(MapController map, Action<string, MapViewInfo>? change = null, ILocalizationManager? texts = null)
 {
-    // The plate beside the words in the corner, see LookChoice.
+    // The plate beside the words in the corner, see ViewCorner.
     private const float Top = 4, Height = 21, Padding = 7, Gap = 4;
 
     // How long the arrows are, how close the mouse has to be to one, and how far it has to go on the plate for one step of the grid.
@@ -217,7 +217,7 @@ public sealed class SectionChoice(MapController map, Action<string, MapViewInfo>
     /// <summary>How much of the top of a view the words in its corner take, together with where it is cut.</summary>
     internal float EndIn(string view)
     {
-        return _plates.TryGetValue(view, out var plate) ? plate.To : map.Looks?.WidthIn(view) ?? 0;
+        return _plates.TryGetValue(view, out var plate) ? plate.To : map.Corner?.WidthIn(view) ?? 0;
     }
 
     /// <summary>What to grab the plane by, and where it is. In a finished picture only while the mouse is near.</summary>
@@ -494,7 +494,7 @@ public sealed class SectionChoice(MapController map, Action<string, MapViewInfo>
 
     private (float From, float To) PlaceOf(IMapPainter painter, ViewSection section)
     {
-        var from = (map.Looks?.WidthIn(painter.View.Id) ?? 0) + Gap;
+        var from = (map.Corner?.WidthIn(painter.View.Id) ?? 0) + Gap;
         return _plates[painter.View.Id] = (from, from + Padding * 2 + painter.WidthOf(TextOf(section)));
     }
 

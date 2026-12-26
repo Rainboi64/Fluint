@@ -33,6 +33,7 @@ internal sealed class MapDriver : IDisposable
             materials: Host.Packet.GetSingleton<IMaterials>(), images: Host.Packet.GetSingleton<IMaterialImages>(), scripts: Host.Packet.GetSingleton<IMaterialScripts>(), rounder: Host.Packet.GetSingleton<ISolidRounder>());
 
         Map.Rounds = () => Host.Packet.GetSingleton<IRoundEdges>();
+        Map.Switch = new ViewSwitch(Map);
         Map.Fill = () => Alone = Alone == null ? Map.State.ActiveView : null;
 
         // Four views of 398 x 298 points. The flat ones show 1 metre as 40 points, with the origin in the middle.

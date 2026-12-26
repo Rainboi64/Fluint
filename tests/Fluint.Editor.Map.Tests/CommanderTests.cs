@@ -73,6 +73,133 @@ public sealed class CommanderTests : IDisposable
         Assert.Equal("block", Map.State.Tool);
     }
 
+    [Theory]
+    [InlineData("a tool")]
+    [InlineData("edit mode")]
+    [InlineData("a tool that waits")]
+    public void WhateverWasInTheHand_AnObjectThatIsChosenIsSelected(string hand)
+    {
+        Box("crate", new V3(30, 0, 30), new V3(31, 1, 31));
+        Box("tower", new V3(0, 0, 0), new V3(1, 5, 1));
+        Select("tower");
+        if (hand == "edit mode")
+        {
+            Map.Edit.Enter();
+        }
+        else
+        {
+            Map.State.Tool = hand == "a tool" ? "block" : "repeat";
+        }
+
+        _lab.Frame(3);
+        OpenBox();
+        Type("crate");
+        ChooseFirst("crate", "crate");
+        _lab.Frame(3);
+        Assert.Equal(["crate"], Selected());
+        Assert.Equal(("select", false), (Map.State.Tool, Map.Edit.IsOn));
+        Assert.Equal(2, Map.Document.Objects().Count);
+    }
+
+    [Theory]
+    [InlineData("engine")]
+    [InlineData("qqqq")]
+    [InlineData("tower")]
+    public void NoSourceFails_WhateverIsTyped(string words)
+    {
+        Box("tower", new V3(0, 0, 0), new V3(1, 5, 1));
+        Assert.Empty(Finder.FindNow(words).Problems);
+    }
+
+    [Fact]
+    public void WithSeveralThatFit_AllCanBeSelected_AndOneMoreCanBeAdded()
+    {
+        for (var i = 1; i <= 7; i++)
+        {
+            Box($"wall-{i}", new V3(i * 3, 0, 0), new V3(i * 3 + 1, 1, 1));
+        }
+
+        Box("tower", new V3(0, 0, 9), new V3(1, 5, 10));
+        OpenBox();
+        Type("wall");
+        Patient.Until(() => Finder.Find("wall").IsDone, () => _lab.Frame());
+        _lab.Frame(2);
+        ImGui.GetIO().AddKeyEvent(ImGuiKey.ModShift, true);
+        Enter();
+        ImGui.GetIO().AddKeyEvent(ImGuiKey.ModShift, false);
+        Assert.Equal(7, Selected().Length);
+        Assert.DoesNotContain("tower", Selected());
+
+        // By an agent it is the same row, without the keyboard.
+        Ask("panel-set", new { panel = "commander", control = "words", value = "wall" });
+        var all = ForAgent().Single(control => control.Label == "Select all 7");
+        Assert.Equal(["Shift+Enter"], all.Look!.Keys);
+        Map.Session.Selection = LevelSelection.Empty;
+        Assert.Equal(CommandStatus.Success, Ask("panel-press", new { panel = "commander", control = all.Id }).Status);
+        Assert.Equal(7, Selected().Length);
+
+        // It is not what somebody used last: next time these words mean something else.
+        OpenBox();
+        _lab.Frame(3);
+        Assert.DoesNotContain(_lab.Panels.Read(IPanelOverlays.Commander).Controls, control => control.Label.StartsWith("Select all", StringComparison.Ordinal));
+
+        Ask("panel-set", new { panel = "commander", control = "words", value = "tower" });
+        var tower = ForAgent().First(control => control.Label == "tower");
+        Ask("panel-press", new { panel = "commander", control = tower.Id, action = "add" });
+        Assert.Equal(8, Selected().Length);
+        Ask("panel-press", new { panel = "commander", control = tower.Id, action = "add" });
+        Assert.Equal(7, Selected().Length);
+        Assert.Contains(ForAgent(), control => control.Label == "7 selected");
+    }
+
+    [Fact]
+    public void WhatIsInAGroupOrInAPrefabIsFoundToo_AndAnObjectComesFirst()
+    {
+        Box("handle", new V3(0, 0, 0), new V3(1, 1, 1));
+        Box("leaf", new V3(2, 0, 0), new V3(3, 1, 1));
+        Box("undoing", new V3(9, 0, 0), new V3(10, 1, 1));
+        Map.Session.Selection = LevelSelection.Of(Map.Scene.Objects.Where(item => item.Name != "undoing").Select(item => item.Id));
+        Map.Actions.Group();
+        _lab.Frame(2);
+        Choose("leaf", "map.objects/");
+        Assert.Equal(["leaf"], Selected());
+
+        // The group becomes a prefab. What is inside belongs to its file, so the copy is what can be selected.
+        Map.Session.Selection = LevelSelection.Of(Map.Scene.Objects.Single(item => item.Kind == LevelObjectKind.Group).Id);
+        Assert.Null(Map.Actions.MakePrefab("door"));
+        _lab.Frame(2);
+        var copy = Selected();
+        Map.Session.Selection = LevelSelection.Empty;
+        var found = Finder.FindAll("leaf").Groups[0].Items[0].Item;
+        Assert.Equal(("leaf", $"in {copy[0]}"), (found.Title, found.Note));
+        Choose("leaf", "map.objects/");
+        Assert.Equal(copy, Selected());
+
+        Assert.Equal("undoing", Finder.FindAll("undo").Groups[0].Items[0].Item.Title);
+    }
+
+    [Fact]
+    public void EveryRowShowsItsKeys_AndIsFoundByOtherWords()
+    {
+        Box("crate", new V3(0, 0, 0), new V3(1, 1, 1));
+        Select("crate");
+        Assert.Equal(["R"], Of("rotate", "Turn").Keys);
+        Assert.Equal(["Q", "D", "M"], Of("flip", "Mirror").Keys);
+        Assert.Equal(["B"], Of("block", "Block").Keys);
+        Assert.Equal([$"{CommandKey.Name}+1"], Of("objects", "Objects").Keys);
+        // A name that has the word comes before something that is only sometimes called like that.
+        var all = Finder.FindAll("copy").Groups.SelectMany(group => group.Items).Select(item => item.Item.Title).ToList();
+        Assert.True(all.IndexOf("Copy") < all.IndexOf("Duplicate"), string.Join(", ", all));
+
+        Choose("mirror", "map.menu/wheel.copy.mirror");
+        Assert.Equal("repeat", Map.State.Tool);
+
+        Found Of(string words, string title)
+        {
+            return Finder.FindAll(words).Groups.SelectMany(group => group.Items).First(item => item.Item.Title == title).Item;
+        }
+    }
+
     [Fact]
     public void EscTheKeyAndAClickOutsideCloseIt()
     {
@@ -225,7 +352,7 @@ public sealed class CommanderTests : IDisposable
 
         // The menus are the person's.
         Ask("panel-set", new { panel = "commander", control = "words", value = "undo" });
-        var undo = _lab.Panels.Read(IPanelOverlays.Commander).Controls;
+        var undo = ForAgent();
         Assert.All(undo.Where(control => control.Id?.StartsWith("map.menu/", StringComparison.Ordinal) == true), control => Assert.True(control.IsPersonOnly));
     }
 
@@ -297,6 +424,15 @@ public sealed class CommanderTests : IDisposable
         var start = Stopwatch.GetTimestamp();
         action();
         return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    }
+
+    // An agent has a page of its own in the box, which is not the one on the screen.
+    private IReadOnlyList<PanelControl> ForAgent()
+    {
+        using (_lab.As(CommandCaller.Agent("claude", "1")))
+        {
+            return _lab.Panels.Read(IPanelOverlays.Commander).Controls;
+        }
     }
 
     private CommandResult Ask(string command, object arguments)

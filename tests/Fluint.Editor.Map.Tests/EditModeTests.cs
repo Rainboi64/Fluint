@@ -716,7 +716,7 @@ public class EditModeTests
         using var map = Editing(ElementKind.Faces);
         Assert.DoesNotContain("extrude", map.Map.Hint);
         map.Click(LevelView.Perspective, V(1, 2, 1));
-        Assert.Contains("E: extrude   I: inset", map.Map.Hint);
+        Assert.Contains("E: pull out   I: inset", map.Map.Hint);
         map.Press(Key.E);
         Assert.Contains("exact amount", map.Map.Hint);
         map.Press(Key.Escape);

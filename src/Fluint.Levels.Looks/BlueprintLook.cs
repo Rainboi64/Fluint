@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using Fluint.Layer.Input;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Mathematics;
@@ -12,7 +13,7 @@ using Fluint.Layer.UI;
 namespace Fluint.Levels.Looks;
 
 /// <summary>The edges of what can be seen and of what is behind it, layer by layer, as on the paper that plans used to be copied to.</summary>
-[ViewLook("blueprint", "Blueprint", 70, Description = "The edges that can be seen and those that cannot, the weaker the more is in front of them.")]
+[ViewLook("blueprint", "Blueprint", 70, Letter = Key.B, Description = "The edges that can be seen and those that cannot, the weaker the more is in front of them.")]
 public sealed class BlueprintLook : IViewLook
 {
     private const string Color = "vec3 paper() { return mix(theme_pane, theme_accent, 0.2) * vec3(0.55, 0.85, 1.35); }\n";

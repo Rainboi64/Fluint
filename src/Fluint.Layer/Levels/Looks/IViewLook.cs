@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Fluint.Layer.Input;
 using Fluint.Layer.Levels.Map;
 
 namespace Fluint.Layer.Levels.Looks;
@@ -47,6 +48,13 @@ public sealed class ViewLookAttribute(string name, string title, int order) : At
     public string Title => title;
 
     public int Order => order;
+
+    /// <summary>The key that chooses it on the wheel, a letter or a digit that no other look has. <c>L</c> goes back to the look before. Without one it gets one that is free.</summary>
+    public Key Letter
+    {
+        get;
+        init;
+    }
 
     /// <summary>What it shows, in one English sentence.</summary>
     public string Description

@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using Fluint.Layer.Input;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Mathematics;
@@ -21,7 +22,7 @@ namespace Fluint.Levels.Looks;
 ///         many are close together each of them is weaker. How much of a hand there is in it is one number, <see cref="Strength" />.
 ///     </para>
 /// </remarks>
-[ViewLook(ViewLooks.Spatial, "Sketch", 15, Description = "For building: flat colours and quiet lines as if drawn by hand, without light and shadow.")]
+[ViewLook(ViewLooks.Spatial, "Sketch", 15, Letter = Key.S, Description = "For building: flat colours and quiet lines as if drawn by hand, without light and shadow.")]
 public sealed class SketchLook : IViewLook
 {
     /// <summary>From 0, almost a clean drawing, to 1, a quick one with a soft pencil.</summary>

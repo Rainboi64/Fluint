@@ -246,6 +246,31 @@ public sealed class SpinTool(ILocalizationManager? texts = null) : OutlineTool(t
         (_axis, _hover, _dot, _line, _choice) = (null, null, null, null, new SpinChoice());
     }
 
+    public override string? OtherWords => Text("spin.words", "lathe revolve vase dome");
+
+    // Every new one begins with the whole way around, so before that there is nothing to choose.
+    private protected override IEnumerable<WheelSlice> Slices(IMapContext context)
+    {
+        if (!IsAdjusting)
+        {
+            yield break;
+        }
+
+        const string angle = "angle";
+        yield return new WheelSlice(angle, Text("wheel.angle", "How far"), Key.F, null) { Place = WheelPlace.Up };
+        foreach (var slice in Values(context, angle, angle, _choice.Angle, ("45°", Key.D4, 45f), ("90°", Key.D9, 90f), ("180°", Key.D1, 180f), ("270°", Key.D2, 270f), ("360°", Key.D3, 360f)))
+        {
+            yield return slice;
+        }
+
+        yield return new WheelSlice("other_way", Text("wheel.other_way", "Other way"), Key.W, () => Set(context, angle, LevelJson.Serialize(-_choice.Angle))) { Place = WheelPlace.UpRight };
+        yield return WheelWords.Count(Texts, Text("wheel.steps", "Steps"));
+        foreach (var slice in WheelChoices.Of(WheelWords.CountId, [3, 4, 5, 6, 8, 12, 24, 48], Steps, steps => Set(context, "steps", LevelJson.Serialize(Math.Max(steps, Least)))))
+        {
+            yield return slice;
+        }
+    }
+
     public override IReadOnlyList<ToolSetting> SettingsOf(IMapContext context)
     {
         return [.. Values.Values.Select(info => new ToolSetting(info, Values.Get(_choice, info.Name)))];

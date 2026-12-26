@@ -6,15 +6,17 @@ Top, 3D, Front and Left.
 
 | | |
 |---|---|
-| Turn a view | click its name in the corner and choose **Top**, **Bottom**, **Front**, **Back**, **Left**, **Right** or **3D**. It goes on showing the same place |
-| Put something else there | **Another panel**, in the same menu. A panel has this menu too: on its tab, or on the short line that appears at its top while the mouse is there |
-| Change its look | **Look**, in the same menu |
+| Turn a view | click its name in the corner and choose, or type the letter: **3** 3D, **T**op, **F**ront, **L**eft, **R**ight, **B**ack, **D** bottom. It goes on showing the same place |
+| The same without a click | **Q V** and the letter, over the view. **Q V V** goes back to the direction before, see [The wheel](wheel.md#the-view) |
+| Look along an axis | click x, y or z in the lower corner. Once more looks from the other side, and the dot where they meet goes back to 3D |
+| Put something else there | **Another panel**, in the menu behind the small arrow in the corner, or a right click there. A panel has this menu too: on its tab, or on the short line that appears at its top while the mouse is there |
+| Change its look | the second button in the corner, or **Q L** and a letter |
 | See inside | **C** cuts the view open, see [Cutting a view open](view-looks.md#cutting-a-view-open) |
 | Another view | **Split right** or **Split below**. The new half begins with what the old one shows |
 | Close it | **Close**. One place always stays |
 | Move around in it | see [Moving around in a level](moving-around.md) |
-| One for a moment | **Space**, or **Fill the space of the views** in the menu. The same again brings all back |
-| As in the beginning | **Back to four views**. Panels outside of the views stay where they are |
+| One for a moment | **Space**, or **Q V W**. The same again brings all back |
+| As in the beginning | **Back to four views** in the menu, or **Q V 4**. Panels outside of the views stay where they are |
 | Sizes and places | drag the line between two, a tab, or the short line at the top of a place |
 
 Selection, tool, grid and what you are making belong to all views together: a block that you draw in one is seen in all others while you

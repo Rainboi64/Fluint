@@ -11,12 +11,20 @@ One box to find anything in Fluint, run any command, or ask the AI agent.
 
 | Choose | And it |
 |---|---|
-| an object | is selected and shown in the views |
+| an object | is selected and shown in the views, whatever tool was in your hand |
+| Select all | selects everything whose name fits |
 | a command | runs |
 | something from a menu | does what the menu does |
 | a tool | is in your hand |
 | a file or a script | opens |
 | a panel | opens, or comes to the front |
+
+Rows show their keys: the one that does it at any time, and the letters on [the wheel](wheel.md). Next time you need no box.
+
+**Objects** come first when their name fits well. They are found by name also inside groups and prefabs; for something in a prefab the copy is selected. When several fit, the second row
+is **Select all**, and **Shift+Enter** takes it from anywhere. **Cmd+click** adds an object to the selection and leaves the box open. In the panel Objects, Enter in the search field selects everything that it shows.
+
+**Other words** work too: *engine* finds Motor, *scale* finds Resize, *glue* finds Fixed. What is really called that comes before.
 
 Before you type, the box has what you used last, and the panels where most work begins. What you used last also comes first when you search. That is remembered for each project on this computer, not in the level.
 
@@ -81,6 +89,8 @@ public sealed class StageSource : IFindSource
 - `Look` is called on the main thread, at each letter and twice a second. It takes what it needs, quickly, and returns the search. Return the same one as long as nothing has changed, or it is searched again each time.
 - The search runs on another thread, so it must not touch the level. Take a copy of the names in `Look`.
 - `Choose` runs on the main thread. `choice.By` says for whom: what an agent may not do has to be refused here.
+- `Best` takes other words as its last argument. A match in the name always comes before one in those.
+- `Found.Keys` are shown at the end of the row, each in a small box.
 - A source that fails or is slow does not hold up the others. The box says which one it is.
 
 `IFinder` is the search without the box, for another way to show it.

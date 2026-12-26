@@ -15,6 +15,7 @@ using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -30,7 +31,8 @@ namespace Fluint.Editor.Map.Tools;
 /// </remarks>
 /// <param name="strokes">Null when no loaded module plans strokes.</param>
 /// <param name="project">Where the prefabs are.</param>
-public sealed class BrushTool(IStrokes? strokes = null, IVirtualFileSystem? project = null) : IMapTool, IToolSettings
+/// <param name="texts">The translations.</param>
+public sealed class BrushTool(IStrokes? strokes = null, IVirtualFileSystem? project = null, ILocalizationManager? texts = null) : IMapTool, IToolSettings
 {
     public const string ToolId = "brush";
 
@@ -144,6 +146,34 @@ public sealed class BrushTool(IStrokes? strokes = null, IVirtualFileSystem? proj
         foreach (var pose in _plan)
         {
             DrawPlanted(painter, pose.Position, pose.DirectionToWorld(new Layer.Levels.Geometry.Double3(0, 1, 0)).ToVector3(), color);
+        }
+    }
+
+    public string? OtherWords => texts.Text("tool.brush.words", "paint plant scatter");
+
+    public IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
+    {
+        var brush = context.State.Brush;
+        var slices = new List<WheelSlice> { new("prefab", texts.Text("wheel.prefab", "Prefab"), Key.P, null) { Place = WheelPlace.Down, Problem = ProblemOf(context) } };
+        var letters = WheelChoices.LettersOf(Prefabs());
+        slices.AddRange(WheelChoices.Of("prefab", Prefabs().Select((name, index) => (name, name, letters[index], name)), name => name == ShortOf(brush.Prefab), name => Set("prefab", name)));
+        AddMetres("width", texts.Text("wheel.width", "Width"), Key.W, WheelPlace.DownLeft, brush.Width, 0, 1, 2, 5, 10, 20);
+        AddMetres("spacing", texts.Text("wheel.spacing", "Distance"), Key.D, WheelPlace.Left, brush.Spacing, 0.5f, 1, 2, 5, 10);
+        return slices;
+
+        void AddMetres(string name, string title, Key letter, WheelPlace place, float now, params float[] values)
+        {
+            slices.Add(new WheelSlice(name, title, letter, null) { Place = place });
+            var keys = WheelChoices.LettersOf(values.Select(value => Snapping.Metres(value).TrimStart('0', '.')));
+            slices.AddRange(WheelChoices.Of(name, values.Select((value, index) => (Snapping.Number(value), Snapping.Metres(value), keys[index], value)), value => value == now, value => Set(name, value)));
+        }
+
+        void Set<T>(string name, T value)
+        {
+            if (this.Set(context, name, JsonSerializer.Serialize(value)) is { } problem)
+            {
+                context.Say(problem, true);
+            }
         }
     }
 

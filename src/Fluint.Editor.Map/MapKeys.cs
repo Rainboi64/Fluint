@@ -13,6 +13,7 @@ using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map;
 
@@ -35,7 +36,7 @@ namespace Fluint.Editor.Map;
 ///         what people expect who use a Mac today and Windows tomorrow.
 ///     </para>
 /// </remarks>
-public sealed class MapKeys
+public sealed class MapKeys : IWheelKeys
 {
     public const string New = "map.file.new", Open = "map.file.open", Save = "map.file.save", SaveAs = "map.file.save_as",
         Export = "map.file.export", NewPrefab = "map.file.new_prefab", SaveAsPrefab = "map.file.save_as_prefab", Back = "map.file.back", Download = "map.file.download";
@@ -43,7 +44,7 @@ public sealed class MapKeys
     /// <summary>Opens the box to search and run everything, or closes it.</summary>
     public const string Commander = "map.commander";
 
-    /// <summary>While it is held, the wheel is open with what fits to the selection. The same key flies down, but only with the right mouse button.</summary>
+    /// <summary>While it is held, or after a tap, the wheel is open with what fits. The same key flies down, but only with the right mouse button.</summary>
     public const string Wheel = "map.wheel";
 
     /// <summary>Opens a panel or closes it, and shows it as long as the keys are held. See <see cref="Ui.PanelKeys" />.</summary>
@@ -149,11 +150,18 @@ public sealed class MapKeys
         (ShowAll, [Key.LeftShift, Key.H], []), (Snap, [Key.G], [])
     ];
 
+    // The letter of a slice on the wheel.
+    private const string LetterOfSlice = "wheel.";
+
     // What moves somebody who walks.
     private static readonly string[] WalkActions = [FlyForward, FlyBack, FlyLeft, FlyRight, WalkUp];
 
     private readonly Dictionary<string, Binding> _actions = [];
     private readonly IBindingsManager? _manager;
+
+    // Those that the person has set, by the id of the slice. Null for a slice that keeps its own.
+    private readonly Dictionary<string, Key?> _letters = new(StringComparer.Ordinal);
+    private bool _hasNewLetters;
 
     /// <param name="manager">Where the settings are, or null for the defaults alone.</param>
     public MapKeys(IBindingsManager? manager = null)
@@ -185,19 +193,49 @@ public sealed class MapKeys
         return $"map.tool.{tool}";
     }
 
-    /// <summary>The action that takes the tool of a group that was used last.</summary>
-    public static string GroupAction(string group)
-    {
-        return $"map.tools.{group}";
-    }
-
-    /// <summary>Gives tools and their groups their default keys, for those that are new. A module can bring one while the program runs.</summary>
+    /// <summary>Gives tools their default keys, for those that are new. A module can bring one while the program runs.</summary>
     public void DefineTools(IEnumerable<IMapTool> tools)
     {
         Define(tools.Where(tool => !_actions.ContainsKey(ToolAction(tool.Id)))
             .Select(tool => (ToolAction(tool.Id), tool.Shortcut == Key.Unknown ? [] : (Key[])[tool.Shortcut], (Key[])[])).ToList());
-        Define(tools.Select(tool => tool.Group).OfType<ToolGroup>().DistinctBy(group => group.Id).Where(group => !_actions.ContainsKey(GroupAction(group.Id)))
-            .Select(group => (GroupAction(group.Id), group.Shortcut == Key.Unknown ? [] : (Key[])[group.Shortcut], (Key[])[])).ToList());
+    }
+
+    string IWheelKeys.WheelKey => NameOf(Wheel);
+
+    IReadOnlyList<KeyStroke> IWheelKeys.KeysOf(string action)
+    {
+        return WorkingOf(action);
+    }
+
+    /// <summary>The letter of a slice while the wheel is open. It is among the bindings under <c>wheel.</c> and the id of the slice, so a person can change it like any other key.</summary>
+    public Key LetterOf(WheelSlice slice)
+    {
+        ArgumentNullException.ThrowIfNull(slice);
+        if (!_letters.TryGetValue(slice.Id, out var letter))
+        {
+            var action = LetterOfSlice + slice.Id;
+            var binding = _manager?.GetBinding(action);
+            // Values such as a material come and go with the project. They are not written into the file, but who writes one there by hand gets it.
+            if (binding == null && _manager != null && (slice.IsSet == null || slice.Behind == null))
+            {
+                _manager.LoadBinding(new Binding { Tag = action, MainCombination = slice.Letter == Key.Unknown ? [] : [slice.Letter], SecondaryCombination = [] });
+                _hasNewLetters = true;
+            }
+
+            _letters[slice.Id] = letter = binding == null ? null : binding.MainCombination is [var key, ..] ? key : Key.Unknown;
+        }
+
+        return letter ?? slice.Letter;
+    }
+
+    /// <summary>Writes the letters that are new into the file, so that somebody who wants others finds them there by name. Once in a while, and not for each of them.</summary>
+    public void KeepLetters()
+    {
+        if (_hasNewLetters)
+        {
+            _hasNewLetters = false;
+            WriteFile();
+        }
     }
 
     /// <summary>Whether the keys of an action went down in this frame.</summary>
@@ -272,11 +310,22 @@ public sealed class MapKeys
     /// <summary>The first combination of an action as a person reads it, for example "Cmd+Z". Empty when it has none.</summary>
     public string NameOf(string action)
     {
-        if (CombinationsOf(action).FirstOrDefault() is not { } keys)
-        {
-            return "";
-        }
+        return CombinationsOf(action).FirstOrDefault() is { } keys ? NameOf(keys) : "";
+    }
 
+    /// <summary>All that is known, by name.</summary>
+    internal IEnumerable<string> Actions => _actions.Keys;
+
+    /// <summary>The combinations that do an action at this moment: not those that belong to somebody who walks.</summary>
+    public IReadOnlyList<KeyStroke> WorkingOf(string action)
+    {
+        // Those that walk do that, whoever else would like to have them.
+        var isWalk = IsWalking && (WalkActions.Contains(action) || action == WalkDown);
+        return [.. CombinationsOf(action).Where(keys => isWalk || !IsWalking || !IsForWalking(keys)).Select(keys => new KeyStroke(NameOf(keys), keys))];
+    }
+
+    private static string NameOf(Key[] keys)
+    {
         var words = new List<string>();
         Add(keys.Any(IsCommand), Command);
         Add(keys.Any(IsAlt), "Alt");
@@ -353,15 +402,18 @@ public sealed class MapKeys
             _actions[action] = binding;
         }
 
-        if (!isNew || _manager == null)
+        if (isNew)
         {
-            return;
+            WriteFile();
         }
+    }
 
+    // Into the file, so that a person who wants other keys finds them there by name.
+    private void WriteFile()
+    {
         try
         {
-            // Into the file, so that a person who wants other keys finds them there by name.
-            _manager.SaveCurrentCollection("default");
+            _manager?.SaveCurrentCollection("default");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

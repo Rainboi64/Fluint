@@ -12,10 +12,10 @@ namespace Fluint.Scripts.Tests;
 
 public class FormatTests
 {
+    public static TheoryData<string> Samples => new(ScriptHost.SampleNames);
+
     [Theory]
-    [InlineData("fire")]
-    [InlineData("life")]
-    [InlineData("tree")]
+    [MemberData(nameof(Samples))]
     public void ASampleIsWrittenAsItWasRead_AndHasNoMistake(string name)
     {
         using var host = new ScriptHost();
@@ -26,11 +26,11 @@ public class FormatTests
 
     [Theory]
     [InlineData("""{"name":"a"}""", "Line 2")]
-    [InlineData("""{"name":"a","box":"start"}#""", "Line 2")]
+    [InlineData("""{"name":"a","box":"point"}#""", "Line 2")]
     [InlineData("""{"variable":"a"}""", "type")]
     [InlineData("""{"variable":"a","type":"number","per":"day"}""", "day")]
-    [InlineData("{\"name\":\"a\",\"box\":\"start\"}\n{\"name\":\"a\",\"box\":\"start\"}", "already")]
-    [InlineData("""{"name":"a","box":"start","color":"red"}""", "color")]
+    [InlineData("{\"name\":\"a\",\"box\":\"point\"}\n{\"name\":\"a\",\"box\":\"point\"}", "already")]
+    [InlineData("""{"name":"a","box":"point","color":"red"}""", "color")]
     public void ADamagedFileSaysWhere(string lines, string expected)
     {
         using var host = new ScriptHost();

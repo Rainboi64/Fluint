@@ -276,9 +276,9 @@ public class CombineToolTests
     {
         using var map = Two();
         map.Map.Slices = () => [new EditSlices()];
-        Assert.Contains(map.Map.WheelOf(map.Map.State.ActiveView), slice => slice.Id == "combine");
+        Assert.Contains(map.Map.Ways(), way => way == "C J Combine");
         Select(map, "a");
-        Assert.Contains(map.Map.WheelOf(map.Map.State.ActiveView), slice => slice.Id == "cut");
+        Assert.Contains(map.Map.Ways(), way => way == "C C Cut");
     }
 
     /// <summary>In a level that several people work on, an edit of somebody else is no reason to lose the preview.</summary>

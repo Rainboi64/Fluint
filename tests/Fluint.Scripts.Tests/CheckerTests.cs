@@ -11,7 +11,10 @@ namespace Fluint.Scripts.Tests;
 /// <summary>Every mistake is said with the box, and with what to do.</summary>
 public class CheckerTests
 {
-    private const string Start = """{"name":"go","box":"start","then":"do"}""";
+    private const string Start = """
+        {"name":"go","box":"point","then":"do"}
+        {"name":"surface","box":"surface"}
+        """;
 
     [Theory]
     [InlineData("""{"name":"do","box":"iff"}""", "error do: There is no box \"iff\". Did you mean \"if\"")]
@@ -24,10 +27,8 @@ public class CheckerTests
     [InlineData("{\"name\":\"do\",\"box\":\"if\",\"from\":{\"is\":\"n\"}}\n{\"name\":\"n\",\"box\":\"not\",\"from\":{\"a\":\"n\"}}", "in a circle")]
     [InlineData("""{"name":"do","box":"set:x","set":{"to":1}}""", "There is no variable \"x\"")]
     [InlineData("""{"name":"do","box":"call:F"}""", "There is no function \"F\"")]
-    [InlineData("""{"name":"do","box":"scripts/no.script:F"}""", "There is no script")]
-    [InlineData("""{"name":"do","box":"test-wrong"}""", "cannot be used")]
+    [InlineData("""{"name":"do","box":"materials/no.script:F"}""", "There is no script")]
     [InlineData("{\"name\":\"do\",\"box\":\"if\",\"from\":{\"is\":\"n\"}}\n{\"name\":\"n\",\"box\":\"equal\"}", "It cannot be known what goes through")]
-    [InlineData("""{"name":"do","box":"show-cell"}""", "does not say which cell")]
     public void AMistakeIsSaid(string lines, string expected)
     {
         using var host = new ScriptHost();
@@ -40,10 +41,11 @@ public class CheckerTests
         using var host = new ScriptHost();
         var problems = host.Problems("""
             {"variable":"n","type":"numbr"}
-            {"name":"go","box":"start","then":"a"}
-            {"name":"a","box":"if","set":{"is":1}}
+            {"name":"go","box":"point","then":"a"}
+            {"name":"a","box":"if","set":{"is":1},"then":{"yes":"surface"}}
             {"name":"b","box":"repeat","set":{"times":"x"}}
             {"name":"c","box":"repeat"}
+            {"name":"surface","box":"surface"}
             """);
         Assert.Contains("numbr", problems);
         Assert.Contains("error a:", problems);
@@ -52,27 +54,21 @@ public class CheckerTests
     }
 
     [Fact]
-    public void ManyAtOnceCannotSetWhatTheyShare()
-    {
-        using var host = new ScriptHost();
-        const string script = """
-            {"fluint_script":1,"grid":{"size":[4,1,4],"cell":1}}
-            {"variable":"n","type":"whole"}
-            {"name":"all","box":"every-cell","then":"s"}
-            {"name":"s","box":"set:n","set":{"to":1}}
-            """;
-        Assert.Contains("left to chance", host.Problems(script));
-        Assert.Equal("", host.Problems(script.Replace("set:n\",\"set\":{\"to\"", "increase:n\",\"set\":{\"by\"")));
-    }
-
-    [Fact]
     public void AnInputHasLimits()
     {
         using var host = new ScriptHost();
-        Assert.Contains("from 0 to 1", host.Problems("""
-            {"name":"go","box":"start","then":"do"}
-            {"name":"do","box":"if","from":{"is":"c"}}
-            {"name":"c","box":"chance","set":{"of":2}}
+        Assert.Contains("from 0 to 1", host.Problems("""{"name":"surface","box":"surface","set":{"roughness":2}}"""));
+    }
+
+    [Fact]
+    public void AScriptOnlyWithFunctionsIsForOthers_AndAnEmptyOneIsNoMaterialYet()
+    {
+        using var host = new ScriptHost();
+        Assert.Equal("", host.Problems("""
+            {"function":"F","takes":[{"name":"n","type":"number"}],"gives":[{"name":"r","type":"number"}]}
+            {"in":"F","name":"in","box":"function"}
+            {"in":"F","name":"out","box":"return","from":{"r":"in"}}
             """));
+        Assert.Contains("warning : It has no surface", host.Problems("""{"name":"a","box":"plus"}"""));
     }
 }
