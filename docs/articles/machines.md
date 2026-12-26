@@ -51,6 +51,26 @@ When it cannot know, for example for a rod on two wheels that both turn, it asks
 
 While the level is stopped or paused, a drag with the Select tool changes the level, as always.
 
+### When something is wrong
+
+A small note stands at the part, in the first 3D view: one sentence, the reason, and a button that repairs it.
+
+| It says | The button |
+|---|---|
+| The wheels turn, but "cart" cannot drive. | **Set it free** marks what carries the machine as loose |
+| These gears do not reach each other, or are inside each other. | **Move together** moves one of them, with its axle and all that sits on it |
+| A gear turns at the wrong speed. | **Count with 20** takes the number of teeth that there are |
+| Something never touches its cam, or is inside it. | **Move together**, **Move it out** |
+| Nothing brings it back to its cam. | **Add a spring** |
+| Parts hold each other, or a joint has lost its part. | **Remove** and the name of the joint, such as Remove "teeth" |
+| Nothing holds a part. | **Set it free**, **Hold it** |
+
+- A button is one undo step. It was tried on a copy of the level before it is shown: the problem is gone afterwards, and there is no new one of its kind. Where nothing helps for sure, there is only the sentence.
+- **Leave it** makes the note quiet until something about that problem changes, or until the level is opened again.
+- There is one note at a time. "1 of 3" at the bottom goes to the next one.
+- Nothing comes up while somebody drags, draws, drives or works inside of a block, and nothing in a finished picture.
+- Wheels only count when a motor turns them, they stand on the ground, and there are two of them or more. A motor with the speed 0 counts when there is a script on the machine, because the script drives it. So a crane, an engine or a winch may stand still without a note.
+
 ## What it is
 
 A mechanism in a level can run: a crank turns, a piston goes up and down, gears turn each other in the exact ratio of their teeth. You join parts with **joints**, put a **motor** on one of them and press Play. Stop puts everything back. Running never changes the level.
@@ -291,6 +311,10 @@ A hinge with `on` but without `at` and `axis` goes where both parts have somethi
 | `map-follow <object>` | Write | lets the view of the person [go along](moving-around.md#going-along). Without an object it ends |
 
 `level-picture` shows the parts where they are now. `level-check` has the problems of joints too: gears that are too far apart for their teeth, joints with a missing part, and joints that hold each other so that nothing can turn, and parts without a weight in a machine that needs it. For cams: a part that never gets to its outline or is inside it at rest, that leaves the plane of the outline, or that nothing brings back. A part that rests on the round piece of its cam stands still for a while, and that is no problem. A joint that only stands at its turning point, such as a piston at the end of its way, is not one of them. An exact motor on that joint cannot start from there, and Play says so.
+
+### Repairing a machine
+
+`level-check` and `machine-check` give each problem a code, and say what can repair it. `level-repair stands_still` does the first repair; `--repair hold` chooses another one, and `--objects cart` says which, when several have the same problem. It is one undo step, and the same as the button in the note.
 
 ### Checking a machine
 

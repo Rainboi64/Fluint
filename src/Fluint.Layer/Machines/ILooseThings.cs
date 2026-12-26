@@ -7,8 +7,10 @@
 #nullable enable
 
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Localization;
 
 namespace Fluint.Layer.Machines;
 
@@ -36,7 +38,24 @@ public interface ILooseThings : IModule, IMover
 public sealed record LooseReport(int Things, int Awake, IReadOnlyList<LooseProblem> Problems);
 
 /// <summary>Something about a loose thing that does not work or is not exact.</summary>
-/// <param name="Code">Always the same for the same kind of problem: <c>no_volume</c>, <c>rough_shape</c>.</param>
+/// <param name="Code">Always the same for the same kind of problem: <c>no_volume</c>, <c>rough_shape</c>, <c>partly_loose_repeat</c>, <c>repeat_in_pieces</c>.</param>
 /// <param name="Message">As a sentence.</param>
 /// <param name="Thing">The object or group it is about.</param>
-public sealed record LooseProblem(string Code, string Message, StableId Thing);
+public sealed record LooseProblem(string Code, string Message, StableId Thing)
+{
+    /// <summary>See <see cref="LevelFinding.Short" />. None where it is only not exact: that is no reason to interrupt somebody.</summary>
+    [JsonIgnore]
+    public LocalText? Short
+    {
+        get;
+        init;
+    }
+
+    /// <summary>See <see cref="LevelFinding.Reason" />.</summary>
+    [JsonIgnore]
+    public LocalText? Reason
+    {
+        get;
+        init;
+    }
+}

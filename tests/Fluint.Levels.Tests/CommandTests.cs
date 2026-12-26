@@ -171,7 +171,7 @@ public sealed class CommandTests : IDisposable
     {
         var offered = _gateway.List(Ann).Where(command => command.Descriptor.Name.StartsWith("level", StringComparison.Ordinal)).ToList();
         Assert.Equal(["level", "level-check", "level-close", "level-compare", "level-describe", "level-edit", "level-export", "level-grid", "level-history",
-            "level-in-box", "level-new", "level-open", "level-operations", "level-picture", "level-point", "level-raycast", "level-run", "level-save"],
+            "level-in-box", "level-new", "level-open", "level-operations", "level-picture", "level-point", "level-raycast", "level-repair", "level-run", "level-save"],
             offered.Select(command => command.Descriptor.Name));
         Assert.All(offered, command =>
         {

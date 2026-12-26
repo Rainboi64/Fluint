@@ -125,6 +125,12 @@ public interface IMapTool : IModule
     bool LeavesView(IMapContext context) => false;
 
     /// <summary>
+    ///     Whether something may be said to the person beside a part while this tool is active, see <see cref="IMapContext.RoomForNotes" />. A tool that draws says no:
+    ///     nothing should come up under the hand of somebody who draws.
+    /// </summary>
+    bool LeavesNotes(IMapContext context) => false;
+
+    /// <summary>
     ///     The right mouse button was clicked in the view: gives up what the tool is making. False when there is nothing to
     ///     give up; the menu of the selection then opens.
     /// </summary>
@@ -190,6 +196,9 @@ public interface IMapContext
 
     /// <summary>Whether marks for what has no shape of its own, such as joints, should stand out in a view. See <see cref="Looks.ViewLookAttribute.HasClearMarks" />.</summary>
     bool HasClearMarks(string view);
+
+    /// <summary>Whether a note may stand in the views that nobody has asked for. Whoever wants to show one asks for every picture.</summary>
+    NoteRoom RoomForNotes => NoteRoom.None;
 
     /// <summary>The distance between two places the mouse can put something, in metres; 0 while snapping is off.</summary>
     float GridStep
@@ -331,6 +340,19 @@ public interface IMapContext
 /// <param name="Id">The object itself, not the group it is in.</param>
 /// <param name="Point">Where, in the world. In a flat view its depth means nothing.</param>
 /// <param name="OnLine">Whether one of its lines is there, and not only the area between them.</param>
+/// <summary>Whether there is room for a note that nobody has asked for.</summary>
+public enum NoteRoom
+{
+    /// <summary>No: somebody draws, moves something, drives, or works inside of a block.</summary>
+    None,
+
+    /// <summary>The one that is there can stay, but no other may come up: a button is held, or the camera moves.</summary>
+    Same,
+
+    /// <summary>Yes.</summary>
+    New
+}
+
 public readonly record struct MapHit(StableId Id, Vector3 Point, bool OnLine)
 {
     /// <summary>For something that has grown: the name of the <see cref="Levels.Piece" /> there. Null for everything else.</summary>

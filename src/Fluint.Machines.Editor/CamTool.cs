@@ -93,7 +93,7 @@ public sealed class CamTool(IMachines? machines = null, IRoundEdges? edges = nul
 
         var requests = new List<Dictionary<string, object>>();
         var request = new Dictionary<string, object> { ["op"] = "create_joint", ["kind"] = "cam", ["part"] = rider.Object.ToString(), ["on"] = cam.Object.ToString() };
-        var (moves, turns) = (MovedBy(document, rider.Object), MovedBy(document, cam.Object));
+        var (moves, turns) = (PartChoice.MovedBy(document, rider.Object), PartChoice.MovedBy(document, cam.Object));
         if (turns is { } slider && document.Registry.Get<Joint>(slider).Kind == JointKind.Slider)
         {
             // A wedge that slides. The plane follows from how both move, and nothing here says how the other one should.

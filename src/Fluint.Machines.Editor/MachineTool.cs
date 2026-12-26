@@ -138,6 +138,15 @@ public abstract class MachineTool : IMapTool
         return false;
     }
 
+    // With these tools problems are made and repaired, one click after the other.
+    public bool LeavesNotes(IMapContext context)
+    {
+        return !_isPulling && !HasBegun;
+    }
+
+    /// <summary>Whether something was clicked and the next click belongs to it.</summary>
+    private protected virtual bool HasBegun => false;
+
     public bool GiveUp(IMapContext context)
     {
         return Forget();

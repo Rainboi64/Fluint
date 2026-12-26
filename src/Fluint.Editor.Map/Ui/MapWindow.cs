@@ -113,7 +113,7 @@ public sealed class MapWindow : IDisposable
         (_layout, _panels, _layoutChange) = (layout, panels, layout.LastChange);
         (_library, _materialChange) = (library, library?.LastChange);
         _dialogs = new Dialogs(_controller, _files, layout, _theme, texts);
-        var overlaid = packet.ViewInstances<IReadOnlyList<IMapOverlay>>(modules => [.. modules.OfType<IMapOverlay>()]);
+        var overlaid = packet.ViewInstances<IReadOnlyList<IMapOverlay>>(modules => [.. modules.OfType<IMapOverlay>().OrderBy(overlay => overlay.Order)]);
         _controller.Overlays = () => overlaid.Value;
         var sources = packet.ViewInstances<IReadOnlyList<ICatchSource>>(modules => [.. modules.OfType<ICatchSource>()]);
         _controller.CatchSources = () => sources.Value;

@@ -54,6 +54,8 @@ public class ArchitectureTests
         var contracts = typeof(LevelDocument).Assembly.GetExportedTypes()
             .Where(type => type.IsInterface && type.Namespace!.StartsWith("Fluint.Layer.Levels", StringComparison.Ordinal) && typeof(Fluint.Layer.IModule).IsAssignableFrom(type)
                            && type.Namespace != typeof(Fluint.Layer.Levels.Map.MapState).Namespace).ToList(); // The map editor has tests of its own.
+        // The first repairs are for machines, whose modules are not here. Fluint.Machines.Tests has them.
+        Assert.True(contracts.Remove(typeof(ILevelRepair)));
         Assert.Contains(typeof(ILevelEditor), contracts);
         foreach (var contract in contracts)
         {

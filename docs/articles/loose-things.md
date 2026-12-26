@@ -45,7 +45,7 @@ A block with several materials has the values of the one that covers most of it.
 - When you change something that stands still, the run goes on with it. When you change a loose thing or a mark, the run stops, everything goes back, and your change stays.
 - What overlaps at the start does not fly apart. Such things ignore each other until they are free of each other.
 - A block that is hollow, bent or full of holes is divided into simple pieces, so a ball rolls through an arch. Slivers thinner than a fifth of a millimetre are left out. When that is not possible, a simpler shape is used, and `machine-status` says so.
-- A block with an open side has no volume and stays where it is. `level-check` names it (rule `loose`).
+- A block with an open side has no volume and stays where it is. `level-check` names it (rule `loose`), and a [note](machines.md#when-something-is-wrong) at the block offers to let it stand.
 - Hidden things and triggers are not there for loose things.
 - On a [surface](shared-values.md#a-surface) things lie, roll and slide as on a block. When scripts or a person change its form while the level plays, what lies there moves with it. Below it there is nothing, and nothing falls through from above.
 - What falls out of the level stops 1000 m below it.

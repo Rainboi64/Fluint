@@ -31,6 +31,11 @@ public sealed class SelectTool : IMapTool
 {
     public const string ToolId = "select";
 
+    public bool LeavesNotes(IMapContext context)
+    {
+        return true;
+    }
+
     // Less movement than this between press and release, in points, is a shaky click and not a drag.
     internal const float DragThreshold = 4;
 

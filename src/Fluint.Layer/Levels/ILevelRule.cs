@@ -9,8 +9,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Levels;
@@ -42,6 +44,15 @@ public interface ILevelRule : IModule
     }
 
     IEnumerable<LevelFinding> Check(LevelRuleContext context);
+
+    /// <summary>
+    ///     Whether the editor should look by itself while somebody builds, and show what has a <see cref="LevelFinding.Short" /> sentence at the part it
+    ///     is about. Asked after every change, so it has to be answered at once: is there anything in the level that this rule is about?
+    /// </summary>
+    bool IsForNotes(LevelDocument document)
+    {
+        return false;
+    }
 }
 
 /// <summary>A limit of a rule.</summary>
@@ -62,12 +73,62 @@ public sealed record LevelFinding(string Message, IReadOnlyList<string> Objects,
         get;
         init;
     } = "";
+
+    /// <summary>Always the same for the same kind of problem, such as <c>gears_apart</c>. An <see cref="ILevelRepair" /> knows it by this. Empty when nobody has given it one.</summary>
+    public string Code
+    {
+        get;
+        init;
+    } = "";
+
+    /// <summary>What it is about, by id. The first is where somebody has to look.</summary>
+    public IReadOnlyList<StableId> About
+    {
+        get;
+        init;
+    } = [];
+
+    /// <summary>What was measured, by name, for whoever repairs it.</summary>
+    public IReadOnlyDictionary<string, double> Measured
+    {
+        get;
+        init;
+    } = new Dictionary<string, double>();
+
+    /// <summary>The problem in one short sentence for the person who builds, without numbers and without advice. Names of objects go through <see cref="LocalText.Called" />. Without one it is only found by a check.</summary>
+    [JsonIgnore]
+    public LocalText? Short
+    {
+        get;
+        init;
+    }
+
+    /// <summary>The reason, in one more short sentence.</summary>
+    [JsonIgnore]
+    public LocalText? Reason
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether it is the same problem as another one, although a distance in it may have changed.</summary>
+    public bool IsSameAs(LevelFinding other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return Rule == other.Rule && Code == other.Code && (Code.Length > 0 ? About.SequenceEqual(other.About) : Message == other.Message);
+    }
+
+    /// <summary>What stays the same as long as nothing about the problem changes. Whoever leaves it alone means exactly this.</summary>
+    [JsonIgnore]
+    public string Signature => $"{Rule}/{Code}/{string.Join(',', About)}/{Message}";
 }
 
 /// <summary>What a rule gets: the level and the limits for this check.</summary>
 public sealed class LevelRuleContext
 {
     private readonly IReadOnlyDictionary<string, double?> _settings;
+    private readonly Lazy<IReadOnlyList<LevelRuleSolid>> _solids;
+    private readonly Lazy<IReadOnlyList<LevelRulePoint>> _points;
     private ILookup<(StableId, string), LevelRuleSolid>? _byName;
 
     public LevelRuleContext(LevelDocument document, IReadOnlyDictionary<string, double?> settings)
@@ -75,12 +136,14 @@ public sealed class LevelRuleContext
         ArgumentNullException.ThrowIfNull(document);
         _settings = settings;
         Document = document;
-        var pieces = document.Objects().Where(entity => !document.IsHidden(entity))
-            .SelectMany(entity => document.PiecesOf(entity).Where(piece => !piece.IsPlaceholder).Select(piece => (Entity: entity, Piece: piece))).ToList();
-        Solids = pieces.Where(item => !item.Piece.IsPoint).Select(item => new LevelRuleSolid(item.Entity, item.Piece.Name, item.Piece.Solid!, item.Piece.Pose,
-            item.Piece.Bounds()!.Value) { Role = item.Piece.Role, Prefab = PrefabOf(item.Entity), Whole = WholeOf(item.Entity) }).ToList();
-        Points = pieces.Where(item => item.Piece.IsPoint)
-            .Select(item => new LevelRulePoint(item.Entity, item.Piece.Name, item.Piece.Role?.ClassName ?? "", item.Piece.Pose.Position)).ToList();
+        // Rules that ask for neither, such as those for machines, do not wait for them.
+        var pieces = new Lazy<List<(Entity Entity, LevelPiece Piece)>>(() => document.Objects().Where(entity => !document.IsHidden(entity))
+            .SelectMany(entity => document.PiecesOf(entity).Where(piece => !piece.IsPlaceholder).Select(piece => (Entity: entity, Piece: piece))).ToList());
+        _solids = new Lazy<IReadOnlyList<LevelRuleSolid>>(() => pieces.Value.Where(item => !item.Piece.IsPoint).Select(item => new LevelRuleSolid(item.Entity, item.Piece.Name, item.Piece.Solid!, item.Piece.Pose,
+            item.Piece.Bounds()!.Value) { Role = item.Piece.Role, Prefab = PrefabOf(item.Entity), Whole = WholeOf(item.Entity) }).ToList());
+        _points = new Lazy<IReadOnlyList<LevelRulePoint>>(() => pieces.Value.Where(item => item.Piece.IsPoint)
+            .Select(item => new LevelRulePoint(item.Entity, item.Piece.Name, item.Piece.Role?.ClassName ?? "", item.Piece.Pose.Position)).ToList());
+        return;
 
         string? PrefabOf(Entity entity)
         {
@@ -100,16 +163,10 @@ public sealed class LevelRuleContext
     }
 
     /// <summary>Everything solid that is not hidden, with what is in copies of prefabs.</summary>
-    public IReadOnlyList<LevelRuleSolid> Solids
-    {
-        get;
-    }
+    public IReadOnlyList<LevelRuleSolid> Solids => _solids.Value;
 
     /// <summary>The entities that are points, also those in copies of prefabs.</summary>
-    public IReadOnlyList<LevelRulePoint> Points
-    {
-        get;
-    }
+    public IReadOnlyList<LevelRulePoint> Points => _points.Value;
 
     /// <summary>What a ray of <see cref="ILevelQueries.Raycast" /> hit. Null when it is not one of <see cref="Solids" />.</summary>
     public LevelRuleSolid? SolidOf(LevelRayHit hit)
@@ -191,6 +248,17 @@ public interface ILevelChecker : IModule
     /// <exception cref="LevelEditException">There is no such rule or setting.</exception>
     LevelCheckReport Check(LevelDocument document, IReadOnlyCollection<string>? rules = null,
         IReadOnlyDictionary<string, double>? settings = null);
+
+    /// <summary>The rules that have something to look at in this level while somebody builds, see <see cref="ILevelRule.IsForNotes" />. Quick.</summary>
+    IReadOnlyList<string> RulesForNotes(LevelDocument document);
+
+    /// <summary>
+    ///     The repairs of all modules for something that was found, the most likely first. Each one was tried on a copy: it can be done, the problem
+    ///     is gone afterwards, and its rule finds nothing new. This takes as long as several checks.
+    /// </summary>
+    /// <param name="document">The level it was found in, or a <see cref="LevelDocument.CopyToRead" /> of it. It is not changed.</param>
+    /// <param name="finding">From <see cref="Check" />.</param>
+    IReadOnlyList<LevelRepair> RepairsFor(LevelDocument document, LevelFinding finding);
 }
 
 /// <summary>A rule as data. The names of its settings have the rule's name in front.</summary>

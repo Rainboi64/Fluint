@@ -701,6 +701,9 @@ public sealed partial class MapController : IMapContext
         return Looks?.IsFinished(view) == true;
     }
 
+    public NoteRoom RoomForNotes => IsDragging || Transform.IsRunning || Edit.IsOn || State.Follow is { Drives: true } || Ask(tool => tool.LeavesNotes(this) ? "yes" : "") != "yes" ? NoteRoom.None
+        : IsWaiting || _captured != null || _held != null || _navigation.IsBusy ? NoteRoom.Same : NoteRoom.New;
+
     public bool HasClearMarks(string view)
     {
         return Looks?.HasClearMarks(view) == true;
@@ -1204,30 +1207,38 @@ public sealed partial class MapController : IMapContext
 
     private IMapOverlay? OverlayThatScrolls()
     {
+        return TopOverlay(overlay => overlay.TakesScroll(this, Pointer));
+    }
+
+    // Of those that want something the one that is drawn over the others, or else the first.
+    private IMapOverlay? TopOverlay(Func<IMapOverlay, bool> wants)
+    {
         IMapOverlay? found = null;
-        ForOverlays(overlay => found ??= overlay.TakesScroll(this, Pointer) ? overlay : null);
+        ForOverlays(overlay => found = (found == null || overlay.Order > found.Order) && wants(overlay) ? overlay : found);
         return found;
     }
 
-    // The first one that wants a click gets it. In a finished picture only those that have something for it are asked.
+    // In a finished picture only those that have something for it are asked.
     private bool IsForOverlay(bool isFinished, bool isClicked)
     {
-        var isTaken = false;
-        ForOverlays(overlay =>
+        if (TopOverlay(overlay => (!isFinished || overlay.IsForFinished) && overlay.TakesClick(this, Pointer)) is not { } taken)
         {
-            if (isTaken || (isFinished && !overlay.IsForFinished) || !overlay.TakesClick(this, Pointer))
-            {
-                return;
-            }
+            return false;
+        }
 
-            isTaken = true;
-            if (isClicked)
+        if (isClicked)
+        {
+            _held = taken;
+            ForOverlays(overlay =>
             {
-                _held = overlay;
-                overlay.Click(this, Pointer);
-            }
-        });
-        return isTaken;
+                if (overlay == taken)
+                {
+                    overlay.Click(this, Pointer);
+                }
+            });
+        }
+
+        return true;
     }
 
     // One that fails is left out until its module is replaced. The others and the tools go on.

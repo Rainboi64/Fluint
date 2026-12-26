@@ -278,9 +278,9 @@ public sealed class MachineFriction(LevelWorkspace? workspace = null, IMachines?
     }
 }
 
-[Command("machine-check", "Says what is wrong with the machines, and runs them for a while to find parts that run into each other or get stuck. It does that on a copy: the level stays as it is, and can be changed meanwhile.", Access = CommandAccess.Read)]
+[Command("machine-check", "Says what is wrong with the machines, and runs them for a while to find parts that run into each other or get stuck. It does that on a copy: the level stays as it is, and can be changed meanwhile. A problem with repairs can be repaired with level-repair.", Access = CommandAccess.Read)]
 [CommandThread(CommandThread.Caller)]
-public sealed class MachineCheck(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, IMainThreadDispatcher? dispatcher = null)
+public sealed class MachineCheck(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, IMainThreadDispatcher? dispatcher = null, ILevelChecker? checker = null)
     : MachineCommand<MachineCheck.Arguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(Arguments arguments)
@@ -289,6 +289,9 @@ public sealed class MachineCheck(LevelWorkspace? workspace = null, IMachines? ma
         var stop = Context.Cancellation;
         var (original, revision, level) = OnMain(dispatcher, () => (Level, Level.ContentRevision, Level.CopyToRead()));
         var report = Machines.Inspect(level);
+        var found = report.Problems.Count == 0 || checker == null ? [] : checker.Check(level, checker.RulesForNotes(level)).Findings;
+        var problems = report.Problems.Select(problem => (Problem: problem, Finding: found.FirstOrDefault(finding => finding.Code == problem.Code && finding.Message == problem.Message)))
+            .Select(one => (one.Problem, one.Finding, Repairs: one.Finding == null ? [] : checker!.RepairsFor(level, one.Finding))).ToList();
         var worst = new Dictionary<(string, string), (PartOverlap Overlap, double Time)>();
         string? stuck = null;
         var looks = arguments.Seconds > 0 ? arguments.Looks : 0;
@@ -321,7 +324,7 @@ public sealed class MachineCheck(LevelWorkspace? workspace = null, IMachines? ma
 
         var overlaps = worst.Values.OrderByDescending(one => one.Overlap.Volume).ToList();
         var isFine = report.Problems.Count == 0 && stuck == null && overlaps.Count == 0;
-        List<string> lines = [.. report.Problems.Select(problem => problem.Message)];
+        List<string> lines = [.. problems.Select(one => one.Repairs.Count == 0 ? one.Problem.Message : one.Problem.Message + RepairTexts.For(one.Finding!, one.Repairs))];
         if (stuck != null)
         {
             lines.Add(stuck);
@@ -339,7 +342,10 @@ public sealed class MachineCheck(LevelWorkspace? workspace = null, IMachines? ma
             lines.Add(change);
         }
 
-        return Answer(new { Fine = isFine, Changed = change != null ? true : (bool?)null, report.Freedom, report.Problems, Stuck = stuck, Overlaps = overlaps.Select(one => new { one.Overlap, one.Time }) }, string.Join('\n', lines));
+        return Answer(new { Fine = isFine, Changed = change != null ? true : (bool?)null, report.Freedom, Problems = problems.Select(one => new
+        {
+            one.Problem.Code, one.Problem.Message, one.Problem.Joints, Repairs = one.Repairs.Count > 0 ? one.Repairs.Select(repair => new { repair.Id, Title = repair.Title.ToString() }) : null
+        }), Stuck = stuck, Overlaps = overlaps.Select(one => new { one.Overlap, one.Time }) }, string.Join('\n', lines));
     }
 
     public sealed class Arguments

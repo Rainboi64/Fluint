@@ -141,6 +141,12 @@ internal static class Program
             return 0;
         }
 
+        if (args.Contains("--notes"))
+        {
+            NoteTimes.Run(Number("--pieces", 5000), Text("--samples") ?? Path.Combine("samples", "machines"));
+            return 0;
+        }
+
         if (args.Contains("--writing"))
         {
             WritingTimes.Run(backend, Number("--pieces", 5000), Number("--operations", 25), Number("--frames", 100));

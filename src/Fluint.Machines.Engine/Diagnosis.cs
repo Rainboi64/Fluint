@@ -62,9 +62,9 @@ internal static class Diagnosis
     }
 
     /// <summary>The hinges and sliders that cannot move at all, in groups that hold each other, and in how many ways the rest can move.</summary>
-    public static (int Freedom, List<(string Message, List<MechanismJoint> Joints)> Locked) Look(Mechanism mechanism)
+    public static (int Freedom, List<(string Message, List<string> Names, List<MechanismJoint> Joints)> Locked) Look(Mechanism mechanism)
     {
-        var found = new List<(string, List<MechanismJoint>)>();
+        var found = new List<(string, List<string>, List<MechanismJoint>)>();
         if (mechanism.Ways.Length > MostWays)
         {
             return (-1, found);
@@ -85,7 +85,7 @@ internal static class Diagnosis
 
             var names = NamesOf(rules).Append(first.Name).Distinct().ToList();
             var held = waiting.Where(joint => names.Contains(joint.Name)).ToList();
-            found.Add(($"{MachinePlan.List(held.Select(joint => joint.Name))} cannot move: these {names.Count} joints hold each other: {MachinePlan.List(names)}.",
+            found.Add(($"{MachinePlan.List(held.Select(joint => joint.Name))} cannot move: these {names.Count} joints hold each other: {MachinePlan.List(names)}.", names,
                 [.. mechanism.Joints.Where(joint => names.Contains(joint.Name))]));
             waiting.RemoveAll(held.Contains);
         }

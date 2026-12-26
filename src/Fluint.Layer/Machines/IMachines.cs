@@ -8,9 +8,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using System.Threading;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Machines;
@@ -241,7 +243,39 @@ public sealed record JointReading(StableId Id, string Name, JointKind Kind, stri
 /// <param name="Code">Always the same for the same kind of problem: <c>missing_part</c>, <c>same_part</c>, <c>nothing_holds</c>, <c>locked</c>, <c>gears_apart</c>, <c>gear_axes</c>, <c>no_weight</c>, <c>too_fast</c>, <c>cam_axes</c>, <c>cam_outline</c>, <c>cam_apart</c>, <c>cam_inside</c>, <c>cam_returns</c>, <c>stands_still</c>.</param>
 /// <param name="Message">As a sentence.</param>
 /// <param name="Joints">The joints it is about.</param>
-public sealed record MachineProblem(string Code, string Message, IReadOnlyList<StableId> Joints);
+public sealed record MachineProblem(string Code, string Message, IReadOnlyList<StableId> Joints)
+{
+    /// <summary>The part it is about: where somebody has to look, and usually what has to change. None when that is the first joint.</summary>
+    public StableId Part
+    {
+        get;
+        init;
+    }
+
+    /// <summary>See <see cref="LevelFinding.Measured" />. For <c>gears_apart</c>: <c>distance</c> and <c>needed</c>, in metres. For <c>gear_teeth</c>: <c>teeth</c> there are.</summary>
+    [JsonIgnore]
+    public IReadOnlyDictionary<string, double> Measured
+    {
+        get;
+        init;
+    } = new Dictionary<string, double>();
+
+    /// <summary>See <see cref="LevelFinding.Short" />.</summary>
+    [JsonIgnore]
+    public LocalText? Short
+    {
+        get;
+        init;
+    }
+
+    /// <summary>See <see cref="LevelFinding.Reason" />.</summary>
+    [JsonIgnore]
+    public LocalText? Reason
+    {
+        get;
+        init;
+    }
+}
 
 /// <summary>What became of moving something by hand.</summary>
 /// <param name="Arrived">Whether it got to where it should go.</param>

@@ -524,4 +524,17 @@ public sealed class KeyTests : IDisposable
         Assert.Equal(20, Angle("slew"), 1e-6);
         Assert.Equal(["W", "S", "A", "D", "Space"], Scripts.KeysOf(Level, Id("bed"))!.Select(KeyNames.Of));
     }
+
+    // Its motors have the speed 0, so only the script tells that it wants to drive.
+    [Fact]
+    public void ACartThatIsDrivenByAScriptButHeldSaysSo()
+    {
+        Assert.Empty(Machines.Inspect(Level).Problems);
+        _host.Do("""{"op": "set_loose", "objects": ["bed"], "loose": false}""");
+        Assert.Equal("stands_still", Assert.Single(Machines.Inspect(Level).Problems).Code);
+        _host.Do("""{"op": "remove_script", "objects": ["bed"], "script": "cart"}""");
+        Assert.Empty(Machines.Inspect(Level).Problems);
+        _host.Do("""[{"op": "group", "objects": ["bed", "wheel-1", "wheel-2", "wheel-3", "wheel-4"], "name": "whole cart"}, {"op": "add_script", "objects": ["whole cart"], "script": "cart"}]""");
+        Assert.Equal("stands_still", Assert.Single(Machines.Inspect(Level).Problems).Code);
+    }
 }
