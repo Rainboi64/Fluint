@@ -185,7 +185,7 @@ public class BrushTests
         MakePost(lab.Map.Editor, lab.Map.Session);
         lab.Map.State.Tool = BrushTool.ToolId;
         lab.Frame(4);
-        Assert.Contains(Post, Read());
+        Assert.Contains("\"post\"", Read().Replace("\\u0022", "\""));
         Set("tool.brush.prefab", "post");
         Set("tool.brush.spacing", "0.5");
         Set("tool.brush.upright", "true");
