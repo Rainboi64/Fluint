@@ -107,9 +107,9 @@ public sealed class LooseScriptTests : IDisposable
         _host.Write("materials/light.material", """{ "fluint_material": 1, "matter": { "density": 20 } }""");
         Box("crate", -0.5f, 100, -0.5f, 0.5f, 101, 0.5f, ""","material":"light" """);
         Do("""{"op":"set_loose","objects":["crate"]}""", """{"op":"make_prefab","prefab":"crate","objects":["crate"],"name":"first"}""", """{"op":"set_air"}""");
-        Script("drop", "post", """{"name":"start","box":"start","then":"new"}""", $$$"""{"name":"new","box":"place-prefab","set":{"prefab":"prefabs/crate.prefab","at":{{{Place(5, 100.5, 0)}}},"called":"second"}}""");
+        Script("drop", "post", """{"name":"start","box":"start","then":"new"}""", $$$"""{"name":"new","box":"place-prefab","set":{"prefab":"prefabs/crate.prefab","at":{{{Place(5, 100.5, 0)}}}}}""");
         Clock.RunTo(Level, 3);
-        var made = Assert.Single(Motion.Things, thing => thing.Name.StartsWith("second", StringComparison.Ordinal));
+        var made = Assert.Single(Motion.Things, thing => thing.Pieces.Length > 0);
         // Without air both would have fallen 44 m.
         Assert.InRange(100.5 - Height("first"), 25, 38);
         Assert.Equal(Height("first"), made.Pose.Position.Y, 1.0);

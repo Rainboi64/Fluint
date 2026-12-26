@@ -1,0 +1,58 @@
+//
+// AirSwapTests.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Machines;
+using Fluint.Layer.Mathematics;
+using Xunit;
+
+namespace Fluint.Modularity.Tests;
+
+/// <summary>The module that says how air pushes is replaced while something light falls through it. The old version leaves the memory.</summary>
+public class AirSwapTests
+{
+    private const string Air = "Fluint.Machines.Air";
+
+    private static LevelDocument Level()
+    {
+        var level = new LevelDocument();
+        level.Registry.Set(level.Registry.Create(), Layer.Machines.Air.Usual with { Density = 60 });
+        var entity = level.Registry.Create();
+        level.Registry.Set(entity, new ObjectName("box"));
+        level.Registry.Set(entity, Pose.At(new(0, 1000, 0)));
+        level.Registry.Set(entity, new SolidShape(Growth.BoxOf(new Piece(new PieceName("box"), Pose.Identity, Vector3.One, "", ""))));
+        level.Registry.Set(entity, new Loose());
+        return level;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static double Speed(Lab lab, LevelDocument level, double time)
+    {
+        lab.Packet.GetSingleton<ILevelRunner>().RunTo(level, time);
+        return -level.Motion.PartOf(level.FindByName("box").Single())!.Speed.Y;
+    }
+
+    [Fact]
+    public void ABoxGoesOnFallingThroughAirWithTheNewVersion()
+    {
+        using var lab = new Lab();
+        LooseSwapTests.Load(lab, "Fluint.Machines.Runner", "1");
+        LooseSwapTests.Load(lab, "Fluint.Machines.Bodies", "1");
+        var level = Level();
+        // Without the module there is nothing that pushes.
+        Assert.Equal(9.81, Speed(lab, level, 1), 0.05);
+        LooseSwapTests.Load(lab, Air, "1");
+        // 1000 kg/m³ in air of 60 kg/m³ falls with sqrt(2 m g / (density * 1.05 * area)) in the end.
+        var most = Math.Sqrt(2 * 1000 * 9.81 / (60 * 1.05));
+        Assert.Equal(most, Speed(lab, level, 15), 0.6);
+        LooseSwapTests.Load(lab, Air, "2");
+        Assert.Equal(most, Speed(lab, level, 16), 0.6);
+    }
+}
