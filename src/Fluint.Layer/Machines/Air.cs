@@ -26,7 +26,7 @@ namespace Fluint.Layer.Machines;
 /// <param name="Every">The time from one gust to the next, in seconds.</param>
 [Component("fluint.air")]
 public readonly record struct Air(
-    [property: Value("How thick it is. At the sea it is 1.225, on a high mountain 0.5, and water has 1000.", Min = 0.001, Max = 1000, Step = 0.05, Unit = "kg/m³")] float Density,
+    [property: Value("How thick it is. At the sea it is 1.225, on a high mountain 0.5, and water has 1000.", Min = 0.001, Max = 1000, Step = 0.05, Unit = "kg/m³")] float Density = Air.AtTheSea,
     Vector3 Wind = default,
     [property: Value("How much faster the wind is at the height of a gust.", Min = 0, Max = Air.FastestWind, Step = 0.5, Unit = "m/s")] float Gust = 0,
     [property: Value("The time from one gust to the next.", Min = 0.5, Max = 600, Step = 0.5, Unit = "s")] float Every = Air.UsualTime)
