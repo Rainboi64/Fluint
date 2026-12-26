@@ -18,5 +18,6 @@
 {"op": "rotate", "objects": ["blade-4"], "axis": "x", "degrees": 270, "pivot": [-0.84, 6, 0]},
 {"op": "create_joint", "kind": "fixed", "name": "blade-4-bolts", "part": "blade-4", "on": "hub"},
 {"op": "create_joint", "kind": "hinge", "name": "shaft", "part": "hub", "on": "tower", "at": [-0.6, 6, 0], "axis": [1, 0, 0], "friction": 6},
+{"op": "set_loose", "objects": ["hub"]},
 {"op": "set_air", "wind": [6, 0, 0], "gust": 5, "every": 8}
 ]
