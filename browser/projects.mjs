@@ -47,10 +47,11 @@ export default async first => {
     const isPanelOpen = async () => { await hands.key('Meta+KeyK'); await hands.frames(5); await hands.type('Projects'); await hands.frames(10); await hands.key('Enter'); await hands.frames(20); };
     const button = { new: [1233, 55], folder: [1417, 55], download: [1519, 55] };
     const click = async ([x, y], which = 'left') => { await hands.move(x, y); await hands.frames(2); await hands.down(which); await hands.frames(1); await hands.up(which); await hands.frames(4); };
+    let lower = 0; // How much more text is above the tiles.
     const tile = async name => {
         const at = (await names()).indexOf(name);
         sure(at >= 0, `there is a project ${name}`);
-        return [1303 + 180 * (at % 2), 195 + 143 * Math.floor(at / 2)];
+        return [1303 + 180 * (at % 2), 195 + lower + 143 * Math.floor(at / 2)];
     };
     const menu = async (name, entry) => { const at = await tile(name); await click(at, 'right'); await hands.frames(6); await click([at[0] + (at[0] > 1450 ? 0 : 40), at[1] + { open: 16, rename: 40, copy: 64, delete: 96 }[entry]]); };
     // A third click soon after two others would not be the first of the next two.
@@ -135,9 +136,10 @@ export default async first => {
         await said('is open in another window');
         await isPanelOpen().then(() => hands.frames(10));
     });
-    await step('the same project in it', async () => { await twice('town 2'); await hands.frames(10); });
+    await step('the same project in it', async () => { lower = 38; await twice('town 2'); lower = 76; await hands.frames(10); });
     sure(await level() !== town, 'it is not opened');
     await open('town');
+    lower = 0;
     await kept(() => draw(200, 300));
     await hands.close(true).catch(() => { });
     await wait(500);

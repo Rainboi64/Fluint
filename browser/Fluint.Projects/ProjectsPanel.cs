@@ -105,7 +105,7 @@ public sealed class ProjectsPanel(ILocalizationManager texts, IProjectShelf? she
                     (_selected, opensMenu) = (project.Id, true);
                     break;
                 default:
-                    (_selected, _problem) = (project.Id, null);
+                    _selected = project.Id; // The problem stays, or the tiles would move under the second click.
                     break;
             }
         }, tile: Tile);
