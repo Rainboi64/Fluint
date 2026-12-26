@@ -5,6 +5,8 @@
 //
 
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Fluint.Editor.Map.Panels;
 using Fluint.Layer.Ecs;
@@ -97,6 +99,62 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
                 ? $"Not built yet. Drag its handles or change it in the panel   {keys.NameOf(MapKeys.Cancel)}: throw it away"
                 : context.View.IsFlat ? texts.Text("block.hint.flat", "Drag: a {0}   Click the corners: any other shape", shape)
                     : texts.Text("block.hint.3d", "Drag: a {0}   Click the corners: any other shape, on the ground or on a block   Double click a face: pull it", shape);
+    }
+
+    public string? OtherWords => texts.Text("tool.block.words", "box cube draw build");
+
+    public IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
+    {
+        if (context is not MapController map)
+        {
+            return [];
+        }
+
+        const string more = "create_stairs", grid = "grid";
+        var shapes = Shapes.Of(map.Operations);
+        var slices = new List<WheelSlice?>
+        {
+            Shape(Box, texts.Text("wheel.box", "Box"), Key.B, WheelPlace.Up), Shape("create_room", texts.Text("wheel.room", "Room"), Key.R, WheelPlace.UpRight),
+            Shape("create_cylinder", texts.Text("wheel.cylinder", "Cylinder"), Key.C, WheelPlace.Right), Shape(more, texts.Text("wheel.stairs", "Stairs"), Key.S, WheelPlace.DownRight),
+            Shape("create_arch", texts.Text("wheel.arch", "Arch"), Key.A) is { } arch ? arch with { Behind = "create_room" } : null
+        };
+        // Whatever else a module can build, in the order of the panel.
+        var others = shapes.Where(shape => slices.All(slice => slice?.Id != shape.Name)).ToList();
+        var letters = WheelChoices.LettersOf(others.Select(shape => TitleOf(shape.Name)), Key.S);
+        slices.AddRange(others.Select((shape, index) => Shape(shape.Name, TitleOf(shape.Name), letters[index]) is { } slice ? slice with { Behind = more } : null));
+        slices.AddRange(map.MaterialMenu.Slices(WheelPlace.Down, name =>
+        {
+            context.State.Material = name;
+            Rebuild(context);
+        }, name => name == context.State.Material));
+        if (CanCountCorners(context))
+        {
+            var isOwn = OwnCount(context) != null;
+            var problem = isOwn || CanCount(context) ? null : texts.Text("wheel.corners.first", "Draw a block first. Then it can have any number of corners.");
+            var (now, least, most) = CountNow(context);
+            int[] numbers = isOwn ? [3, 4, 6, 8, 12, 16, 24, 32] : [3, 4, 5, 6, 8, 12, 32];
+            slices.Add(WheelWords.Count(texts, WhatIsCounted(context) is var what ? char.ToUpper(what[0], CultureInfo.CurrentCulture) + what[1..] : null, problem) with { Action = MapKeys.Counts });
+            slices.AddRange(WheelChoices.Of(WheelWords.CountId, [.. numbers.Where(number => number >= least && number <= most)], now, count => SetCount(context, count)));
+        }
+
+        slices.Add(new WheelSlice(grid, texts.Text("wheel.grid", "Grid"), Key.G, null) { Place = WheelPlace.Left });
+        slices.AddRange(WheelChoices.Of(grid, new (float Size, Key Letter)[] { (0.05f, Key.D5), (0.1f, Key.D1), (0.25f, Key.D2), (0.5f, Key.D3), (1, Key.D0), (2, Key.D4) }
+            .Select(one => (Snapping.Number(one.Size), Snapping.Metres(one.Size), one.Letter, one.Size)), size => Math.Abs(size - context.Session.Grid.Size) < 1e-4f, map.Actions.SetGrid));
+        return [.. slices.OfType<WheelSlice>()];
+
+        string TitleOf(string name)
+        {
+            return texts.Text($"shape.{name}", Shapes.TitleOf(name));
+        }
+
+        WheelSlice? Shape(string name, string title, Key letter, WheelPlace? place = null)
+        {
+            return shapes.All(shape => shape.Name != name) ? null : new WheelSlice(name, title, letter, () =>
+            {
+                context.State.Shape = name;
+                Rebuild(context);
+            }) { Place = place, IsSet = context.State.Shape == name };
+        }
     }
 
     public void Update(IMapContext context, InputFrame input)

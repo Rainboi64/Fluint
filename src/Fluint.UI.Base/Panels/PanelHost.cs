@@ -110,21 +110,27 @@ public sealed class PanelHost : IPanelHost
         }
     }
 
-    public IReadOnlyList<WheelSlice> WheelOf(string panel)
+    public IWheelKeys? WheelKeys
+    {
+        get;
+        set;
+    }
+
+    public WheelContent WheelOf(string panel)
     {
         if (CopyOf(panel) is not { } copy || FoundOf(copy) is not { Panels: [var one] } found || ProblemOf(found) != null)
         {
-            return [];
+            return WheelContent.Empty;
         }
 
         try
         {
-            return [.. one.WheelOf(copy).DistinctBy(slice => (slice.Page?.Id, slice.Place))];
+            return one.WheelOf(copy) is { } offer ? new WheelContent(offer, WheelKeys) : WheelContent.Empty;
         }
         catch (Exception exception)
         {
             _logger.Error("The wheel of the panel {0} failed: {1}", copy, exception.ToString());
-            return [];
+            return WheelContent.Empty;
         }
     }
 

@@ -122,6 +122,7 @@ public sealed class MapWindow : IDisposable
         _controller.Remembered = _views.CameraOf;
         Menu = new MapMenu(_controller, texts, _dialogs.MakePrefab);
         (_overlays, _wheel) = (overlays, wheel);
+        _panels.WheelKeys = _controller.Keys;
         var slices = packet.ViewInstances<IReadOnlyList<IMapSlices>>(modules => [.. modules.OfType<IMapSlices>()]);
         _controller.Slices = () => slices.Value;
         _panelKeys = new PanelKeys(_controller.Keys, layout, panels, Quietly);
@@ -235,6 +236,11 @@ public sealed class MapWindow : IDisposable
 
     public void Dispose()
     {
+        if (_panels.WheelKeys == _controller.Keys)
+        {
+            _panels.WheelKeys = null;
+        }
+
         _approval.Dispose();
         Placing.Cancel();
         _controller.Close();
@@ -435,7 +441,8 @@ public sealed class MapWindow : IDisposable
         var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right) || input.IsMouseButtonHeld(MouseButton.Middle);
         var isFree = !IsAsking && !isHeld && _wheel is not { IsOpen: true };
         _panelKeys.Update(input, io.DeltaTime, isFree, io.WantTextInput);
-        if (isFree && _controller.Keys.IsPressed(input, MapKeys.Commander))
+        // On the wheel too, which then goes away.
+        if ((isFree || _wheel is { IsOpen: true }) && _controller.Keys.IsPressed(input, MapKeys.Commander))
         {
             _overlays?.Toggle(IPanelOverlays.Commander);
         }
@@ -448,18 +455,53 @@ public sealed class MapWindow : IDisposable
     private void DrawWheel(IInputManager input, ImGuiIOPtr io)
     {
         var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right) || input.IsMouseButtonHeld(MouseButton.Middle);
+        var isOpen = _wheel is { IsOpen: true };
         var isFree = !isHeld && !io.WantTextInput && !_controller.IsWaiting && _panels.Dragged == null && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
         var screen = ImGui.GetMainViewport();
         _wheel?.Draw(new WheelFrame(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y), input.MouseLocation)
         {
             Panel = _panels.Keyboard ?? _under,
-            IsPressed = isFree && _controller.Keys.IsPressed(input, MapKeys.Wheel),
+            IsPressed = (isFree || isOpen) && _controller.Keys.IsPressed(input, MapKeys.Wheel, isOpen),
             IsHeld = _controller.Keys.IsHeld(input, MapKeys.Wheel),
-            IsClicked = input.IsMouseButtonJustPressed(MouseButton.Left),
-            KeyName = _controller.Keys.NameOf(MapKeys.Wheel),
-            IsGivenUp = IsAsking || _controller.Keys.IsPressed(input, MapKeys.Cancel, true),
+            Letters = isFree || isOpen ? LettersIn(input) : [],
+            IsClicked = input.IsMouseButtonJustReleased(MouseButton.Left),
+            IsGivenUp = IsAsking || _overlays is { HasKeyboard: true } || _controller.Keys.IsDriving || input.IsMouseButtonJustPressed(MouseButton.Right) || _controller.Keys.IsPressed(input, MapKeys.Cancel, true),
             Refuse = reason => _controller.Say(reason, true)
         });
+        if (isOpen && _wheel is not { IsOpen: true })
+        {
+            _controller.Keys.KeepLetters();
+        }
+    }
+
+    // With Cmd, Ctrl or Alt a key means something else.
+    private static IReadOnlyList<Key> LettersIn(IInputManager input)
+    {
+        if (input.IsCommandHeld() || input.IsAltHeld())
+        {
+            return [];
+        }
+
+        List<Key>? letters = null;
+        for (var key = Key.A; key <= Key.Z; key++)
+        {
+            Add(key);
+        }
+
+        for (var key = Key.D0; key <= Key.D9; key++)
+        {
+            Add(key);
+        }
+
+        return letters ?? (IReadOnlyList<Key>)[];
+
+        void Add(Key key)
+        {
+            if (input.IsKeyJustPressed(key))
+            {
+                (letters ??= []).Add(key);
+            }
+        }
     }
 
     private static void Panel(string id, Vector2 position, Vector2 size, Vector2 padding, Action content)

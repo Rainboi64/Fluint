@@ -154,14 +154,20 @@ public sealed class MeasureViewTests : IDisposable
     }
 
     [Fact]
-    public void OnTheWheelItHasThePlaceOfTheArch()
+    public void OnTheWheelItIsUnderItsKey()
     {
         IReadOnlyList<IMapSlices> slices = [new EditSlices(), new MeasuringSlices()];
         _map.Map.Slices = () => slices;
-        var slice = _map.Map.WheelOf("1").Single(slice => slice.Place == WheelPlace.Left);
-        slice.Run();
+        _map.Map.Typed(Key.D, Key.D).Run!();
         _map.Frame();
         Assert.Equal(MeasureTool.ToolId, _map.Map.State.Tool);
+        _map.Map.Typed(Key.Y).Run!();
+        _map.Frame();
+        Assert.Equal(GuideTool.ToolId, _map.Map.State.Tool);
+        _map.Map.Typed(Key.V).Run!();
+        _map.Frame();
+        _map.Map.Typed(Key.D, Key.Y).Run!();
+        Assert.Equal(GuideTool.ToolId, _map.Map.State.Tool);
     }
 
     // The two slopes of a roof: an edge of each, and then the arc between them goes as far as the mouse.

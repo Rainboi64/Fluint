@@ -6,7 +6,9 @@
 
 #nullable enable
 
+using System.Collections.Generic;
 using Fluint.Layer.Editor.Tools;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Layer.Levels.Map;
 
@@ -33,4 +35,7 @@ public interface IMapCounts
 
     /// <summary>Marks over one view, and while it is on the number, such as <c>6 corners</c>. The number that follows the mouse is not shown then.</summary>
     void Draw(IMapContext context, IMapPainter painter);
+
+    /// <summary>Numbers to choose from on the <see cref="IWheel" /> meanwhile, behind the slice with this id.</summary>
+    IEnumerable<WheelSlice> WheelOf(IMapContext context, string behind) => [];
 }

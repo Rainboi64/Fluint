@@ -25,7 +25,15 @@ namespace Fluint.Editor.Map.Tools;
 /// <param name="IsForElements">Whether it only exists in Edit mode.</param>
 /// <param name="Begin">Starts it, or says why it cannot.</param>
 /// <param name="WhyNot">Why it cannot be done now, or null when it can.</param>
-public sealed record FollowAction(string Key, string Title, PanelIcon Icon, bool IsForElements, Action Begin, Func<string?> WhyNot);
+public sealed record FollowAction(string Key, string Title, PanelIcon Icon, bool IsForElements, Action Begin, Func<string?> WhyNot)
+{
+    /// <summary>What else somebody might call it, for the search.</summary>
+    public string? OtherWords
+    {
+        get;
+        init;
+    }
+}
 
 /// <summary>
 ///     Move, turn, scale and round, and in Edit mode extrude and inset. The keys, the wheel and the menu all take them from here.
@@ -40,11 +48,11 @@ public sealed class FollowActions(MapController map, ILocalizationManager? texts
 
     public IReadOnlyList<FollowAction> All =>
     [
-        new(MapKeys.Move, texts.Text("action.move", "Move"), Icons.Move, false, () => Transform(MapGizmo.Move), () => WhyNot(MapGizmo.Move)),
-        new(MapKeys.Rotate, texts.Text("action.rotate", "Rotate"), Icons.Rotate, false, () => Transform(MapGizmo.Rotate), () => WhyNot(MapGizmo.Rotate)),
-        new(MapKeys.Scale, texts.Text("action.scale", "Scale"), Icons.Resize, false, () => Transform(MapGizmo.Resize), () => WhyNot(MapGizmo.Resize)),
-        new(MapKeys.Extrude, texts.Text("action.extrude", "Extrude"), Icons.Extrude, true, Extrude, () => map.WhyNotWork() ?? map.Edit.WhyNot(ExtrudeFaces, OnlyFacesExtrude)),
-        new(MapKeys.Inset, texts.Text("action.inset", "Inset"), Icons.Inset, true, Inset, () => map.WhyNotWork() ?? map.Edit.WhyNot(InsetFaces, OnlyFacesInset)),
+        new(MapKeys.Move, texts.Text("action.move", "Move"), Icons.Move, false, () => Transform(MapGizmo.Move), () => WhyNot(MapGizmo.Move)) { OtherWords = texts.Text("action.move.words", "shift drag grab") },
+        new(MapKeys.Rotate, texts.Text("action.rotate", "Rotate"), Icons.Rotate, false, () => Transform(MapGizmo.Rotate), () => WhyNot(MapGizmo.Rotate)) { OtherWords = texts.Text("action.rotate.words", "turn rotate") },
+        new(MapKeys.Scale, texts.Text("action.scale", "Scale"), Icons.Resize, false, () => Transform(MapGizmo.Resize), () => WhyNot(MapGizmo.Resize)) { OtherWords = texts.Text("action.scale.words", "resize scale size stretch") },
+        new(MapKeys.Extrude, texts.Text("action.extrude", "Extrude"), Icons.Extrude, true, Extrude, () => map.WhyNotWork() ?? map.Edit.WhyNot(ExtrudeFaces, OnlyFacesExtrude)) { OtherWords = texts.Text("action.extrude.words", "pull out push extrude") },
+        new(MapKeys.Inset, texts.Text("action.inset", "Inset"), Icons.Inset, true, Inset, () => map.WhyNotWork() ?? map.Edit.WhyNot(InsetFaces, OnlyFacesInset)) { OtherWords = texts.Text("action.inset.words", "rim border frame") },
         Round.Follow
     ];
 

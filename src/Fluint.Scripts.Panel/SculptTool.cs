@@ -93,6 +93,36 @@ public sealed class SculptTool(ILocalizationManager? texts = null) : IMapTool, I
             : texts.Text("sculpt.hint", "Hold the button down on a surface   Scroll: size {0} m", Math.Round(choice.Size, 2));
     }
 
+    public string? OtherWords => texts.Text("sculpt.words", "terrain ground hill raise lower smooth");
+
+    public IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var choice = ChoiceOf(context);
+        return
+        [
+            How(Sculpting.Raise, texts.Text("wheel.raise", "Raise"), Key.R, WheelPlace.Up), How(Sculpting.Lower, texts.Text("wheel.lower", "Lower"), Key.L, WheelPlace.UpRight),
+            How(Sculpting.Smooth, texts.Text("wheel.smooth", "Smooth"), Key.S, WheelPlace.Right), How(Sculpting.Flatten, texts.Text("wheel.flatten", "Flatten"), Key.F, WheelPlace.DownRight),
+            How(Sculpting.Clear, texts.Text("wheel.clear", "Clear"), Key.C, WheelPlace.Left),
+            new WheelSlice("strength", texts.Text("wheel.strength", "Strength"), Key.T, null) { Place = WheelPlace.Down },
+            .. Numbers("strength", "", choice.Strength, (0.5f, Key.D5), (1, Key.D1), (3, Key.D3), (6, Key.D6), (12, Key.D2)),
+            new WheelSlice("size", texts.Text("wheel.size", "Width"), Key.W, null) { Place = WheelPlace.DownLeft },
+            .. Numbers("size", " m", choice.Size, (1, Key.D1), (2, Key.D2), (4, Key.D4), (8, Key.D8), (16, Key.D6), (32, Key.D3))
+        ];
+
+        WheelSlice How(Sculpting how, string title, Key letter, WheelPlace place)
+        {
+            var name = how.ToString().ToLowerInvariant();
+            return new WheelSlice($"sculpt.{name}", title, letter, () => Set(context, "how", $"\"{name}\"")) { Place = place, IsSet = choice.How == how };
+        }
+
+        IEnumerable<WheelSlice> Numbers(string name, string unit, float now, params (float Value, Key Letter)[] values)
+        {
+            return WheelChoices.Of(name, values.Select(one => (JsonSerializer.Serialize(one.Value), JsonSerializer.Serialize(one.Value) + unit, one.Letter, one.Value)), value => value == now,
+                value => Set(context, name, JsonSerializer.Serialize(value)));
+        }
+    }
+
     public bool TakesScroll(IMapContext context)
     {
         return _hover != null || !_held.IsNone;

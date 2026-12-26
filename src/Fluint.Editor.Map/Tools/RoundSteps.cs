@@ -5,12 +5,14 @@
 //
 
 using System;
+using System.Collections.Generic;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map.Tools;
 
@@ -63,6 +65,11 @@ internal sealed class RoundSteps(MapController map, RoundAction round, ILocaliza
                 round.Steps = (int)Math.Min(typed, ISolidRounder.MostSteps);
             }
         }
+    }
+
+    public IEnumerable<WheelSlice> WheelOf(IMapContext context, string behind)
+    {
+        return WheelChoices.Of(behind, [1, 2, 3, 4, 6, 8, 16], round.Steps, steps => round.Steps = steps);
     }
 
     public void Draw(IMapContext context, IMapPainter painter)

@@ -76,14 +76,14 @@ public interface IEditorPanel : IModule
     }
 
     /// <summary>
-    ///     What the <see cref="IWheel" /> offers while this panel has the focus: what fits to what is selected in it now. Empty for no wheel.
+    ///     What the <see cref="IWheel" /> offers while this panel has the focus: what fits to what is selected in it now. Null for no wheel.
     /// </summary>
     /// <remarks>
     ///     Asked for on every frame while the wheel is open, and by agents, so it only looks and changes nothing. Of two slices in the same place the
     ///     first one is shown.
     /// </remarks>
     /// <param name="panel">The id of the copy of this panel.</param>
-    IReadOnlyList<WheelSlice> WheelOf(string panel) => [];
+    WheelOffer? WheelOf(string panel) => null;
 
     /// <summary>Shows the panel as it is now, and does what was asked of it when a control says so.</summary>
     /// <remarks>

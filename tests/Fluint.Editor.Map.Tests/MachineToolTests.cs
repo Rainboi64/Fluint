@@ -483,7 +483,7 @@ public sealed class MachineToolTests : IDisposable
         }
     }
 
-    // The page of the wheel for machines, opened where the mouse is.
+    // What is on the wheel for machines, opened where the mouse is.
     private Dictionary<string, Fluint.Layer.UI.Panels.WheelSlice> Wheel(Vector3? at)
     {
         var packet = _map.Host.Packet;
@@ -491,7 +491,7 @@ public sealed class MachineToolTests : IDisposable
         _map.Map.Slices = () => slices;
         _map.Input.MouseLocation = _map.On(Front, at ?? new(-5, 3, 0));
         _map.Frame(2);
-        return _map.Map.WheelOf(_map.Map.State.ActiveView).Where(slice => slice.Page?.Id == "machine").ToDictionary(slice => slice.Id);
+        return _map.Map.Wheel().BehindOf("machine").ToDictionary(slice => slice.Id);
     }
 
     [Fact]
@@ -499,8 +499,9 @@ public sealed class MachineToolTests : IDisposable
     {
         var steps = Steps;
         var wheel = Wheel(new(0.3f, 0.1f, 0.2f));
-        Assert.Equal("Up motor, UpRight hinge, Right slider, DownRight spring, Down loose, DownLeft cable, Left gears, UpLeft cam", string.Join(", ", wheel.Values.OrderBy(slice => slice.Place).Select(slice => $"{slice.Place} {slice.Id}")));
-        wheel["motor"].Run();
+        Assert.Equal("A cam, G gears, P spring, H hinge, M motor, S slider, L loose, C cable, F fixed", string.Join(", ", wheel.Values.Select(slice => $"{slice.Letter} {slice.Id}")));
+        Assert.Equal("motor", Assert.Single(wheel.Values, slice => slice.IsUsual).Id);
+        wheel["motor"].Run!();
         _map.Frame();
         Assert.Equal((JointKind.Hinge, "wheel", "post"), Tell(Assert.Single(Joints)));
         Assert.Equal("select", _map.Map.State.Tool);
@@ -508,7 +509,7 @@ public sealed class MachineToolTests : IDisposable
         Assert.NotNull(Wheel(new(0.3f, 0.1f, 0.2f))["slider"].Problem);
         UndoIsOneStep(steps);
         // J goes on with what the wheel was used for.
-        Wheel(new(0.3f, 0.1f, 0.2f))["hinge"].Run();
+        Wheel(new(0.3f, 0.1f, 0.2f))["hinge"].Run!();
         _map.Press(Key.J);
         Assert.Equal("hinge", _map.Map.State.Tool);
     }
@@ -517,10 +518,10 @@ public sealed class MachineToolTests : IDisposable
     public void TheWheelIsForWhatIsSelected_WhenTheMouseIsOnNothing()
     {
         _map.Session.Selection = LevelSelection.Of(Id("crate"));
-        Wheel(null)["spring"].Run();
+        Wheel(null)["spring"].Run!();
         Assert.Equal((JointKind.Slider, "crate", "floor"), Tell(Assert.Single(Joints)));
         _map.Session.Selection = LevelSelection.Empty;
-        Wheel(null)["loose"].Run();
+        Wheel(null)["loose"].Run!();
         _map.Frame();
         Assert.Equal("loose", _map.Map.State.Tool);
     }
@@ -528,7 +529,7 @@ public sealed class MachineToolTests : IDisposable
     [Fact]
     public void GearsFromTheWheelBeginWithTheWheelUnderTheMouse()
     {
-        Wheel(new(1.7f, 0.1f, 0.2f))["gears"].Run();
+        Wheel(new(1.7f, 0.1f, 0.2f))["gears"].Run!();
         _map.Frame();
         Assert.Contains("large: now click the other wheel", _map.Map.Hint);
         _map.Click(Front, new(2.8f, 0, 0.2f));
@@ -565,35 +566,6 @@ public sealed class MachineToolTests : IDisposable
         Assert.Contains("wheel: now click what it sits on", _map.Map.Hint);
         _map.Click(Front, new(0.8f, 1.1f, 0.2f));
         Assert.Equal((JointKind.Hinge, "wheel", "beam"), Tell(Assert.Single(Joints)));
-    }
-
-    [Fact]
-    public void TheToolsAreInTheView_AndTheSameOneAgainPutsItDown()
-    {
-        IReadOnlyList<IMapOverlay> overlays = [new ToolStrip()];
-        _map.Map.Overlays = () => overlays;
-        _map.Frame(2);
-        var view = _map.Of(LevelView.Perspective);
-        var from = _map.Map.State.Panes[view].Position;
-        void Press(float x, float y)
-        {
-            _map.Input.MouseLocation = from + new Vector2(x, y);
-            _map.Frame();
-            _map.Input.Press(MouseButton.Left);
-            _map.Frame();
-            _map.Input.Release(MouseButton.Left);
-            _map.Frame();
-        }
-
-        Press(20, 52);
-        Assert.Equal("motor", _map.Map.State.Tool);
-        Press(20, 52 + 24);
-        Assert.Equal("hinge", _map.Map.State.Tool);
-        Press(20, 52 + 24);
-        Assert.Equal("select", _map.Map.State.Tool);
-        var paper = new OthersTests.Paper(_map.Map.ViewOf(view)!) { Pointer = new Vector2(20, 52) };
-        _map.Map.Draw(paper);
-        Assert.Contains(paper.Texts, text => text.StartsWith("Makes it turn", StringComparison.Ordinal));
     }
 
     // A round disc that turns about a place beside its middle, and three things over it.

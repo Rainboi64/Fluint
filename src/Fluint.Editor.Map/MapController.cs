@@ -17,9 +17,11 @@ using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Lights;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Measuring;
 using Fluint.Layer.UI.Panels;
@@ -244,30 +246,101 @@ public sealed partial class MapController : IMapContext
         set;
     }
 
-    /// <summary>What the wheel offers over a view. The editor's own come first.</summary>
-    public IReadOnlyList<WheelSlice> WheelOf(string view)
+    /// <summary>What the wheel offers over a view, or null when there is no wheel now. The editor's own come first.</summary>
+    public WheelOffer? WheelOf(string view)
     {
-        // Something that is under way has to end first, and in a view where the mouse was not, nothing would be where it should.
-        if (IsDragging || Transform.IsRunning || view != State.ActiveView)
+        // Something that is under way has to end first, and in a view where the mouse was not, nothing would be where it should. Whoever drives needs their keys.
+        if ((Transform.IsRunning ? !Transform.LeavesView : IsDragging && !IsToolWaiting) || view != State.ActiveView || Keys.IsDriving)
         {
-            return [];
+            return null;
         }
 
         OpenedAt ??= Pointer;
-        var all = new List<WheelSlice>();
-        foreach (var slices in (Slices?.Invoke() ?? []).OrderBy(slices => slices is EditSlices ? 0 : 1).ThenBy(slices => slices.GetType().FullName, StringComparer.Ordinal))
+        if (Transform.IsRunning)
         {
-            try
+            return new WheelOffer(Texts.Text("wheel.of.follow", "Follows mouse"), Transform.WheelOf(this));
+        }
+
+        var sources = (Slices?.Invoke() ?? []).OrderBy(slices => slices is EditSlices ? 0 : 1).ThenBy(slices => slices.GetType().FullName, StringComparer.Ordinal).ToList();
+        var all = new List<WheelSlice>();
+        var (wheel, title) = WheelNow(sources, all);
+        foreach (var slices in sources)
+        {
+            Safely(slices, () => slices.Of(this, wheel), all.AddRange);
+        }
+
+        return all.Count == 0 ? null : new WheelOffer(title, all);
+    }
+
+    // What it is for. What a tool in the hand has comes first in the list.
+    private (MapWheel Wheel, string Title) WheelNow(List<IMapSlices> sources, List<WheelSlice> all)
+    {
+        if (_activeTool is { } tool && !IsFinished(State.ActiveView))
+        {
+            Safely(tool, () => tool.WheelOf(this), all.AddRange);
+            if (all.Count > 0)
             {
-                all.AddRange(slices.Of(this));
-            }
-            catch (Exception exception) when (slices is not EditSlices)
-            {
-                Say($"{slices.GetType().Name} failed: {exception.Message}", true); // The others stay on the wheel.
+                all.Add(new WheelSlice("put_away", Texts.Text("wheel.put_away", "Put away"), Key.V, PutAway) { Place = WheelPlace.UpLeft, Action = MapKeys.ToolAction(Edit.IsOn ? ElementTool.ToolId : SelectTool.ToolId) });
+                return (new MapWheel(MapWheelKind.Tool, tool.Id), Texts.Text("wheel.of.tool", "{0} tool", tool.Title));
             }
         }
 
-        return all;
+        if (Edit.IsOn)
+        {
+            var count = Session.Selection.Picked.Count();
+            return (new MapWheel(MapWheelKind.Elements), count == 0 ? Texts.Text("wheel.of.no_elements", "Nothing picked") : Texts.Text("wheel.of.elements", "{0} picked", Texts.Count(Edit.Kind, count)));
+        }
+
+        if (Document.Motion.State != MotionState.Stopped)
+        {
+            return (new MapWheel(MapWheelKind.Playing), Document.Motion.State == MotionState.Playing ? Texts.Text("wheel.of.playing", "Level plays") : Texts.Text("wheel.of.paused", "Level paused"));
+        }
+
+        foreach (var slices in sources)
+        {
+            string? title = null;
+            Safely(slices, () => slices.TitleOf(this), name => title = name);
+            if (title != null)
+            {
+                return (new MapWheel(MapWheelKind.Own, Owner: slices), title);
+            }
+        }
+
+        return Actions.HasSelection || BoundsOfGuides() != null
+            ? (new MapWheel(MapWheelKind.Objects), Session.Selection.Objects is [var only] ? Texts.Text("wheel.of.one", "{0} selected", WhatIs(only)) : Texts.Text("wheel.of.several", "{0} selected", Session.Selection.Objects.Length))
+            : (new MapWheel(MapWheelKind.Nothing), Texts.Text("wheel.of.nothing", "Nothing selected"));
+    }
+
+    private string WhatIs(StableId id)
+    {
+        return Scene.Find(id) switch
+        {
+            { Class: LevelLighting.LampClass } => Texts.Text("wheel.what.light", "Light"),
+            { Kind: LevelObjectKind.Solid } => Texts.Text("wheel.what.block", "Block"),
+            { Kind: LevelObjectKind.Group } => Texts.Text("wheel.what.group", "Group"),
+            { Kind: LevelObjectKind.Copy } => Texts.Text("wheel.what.prefab", "Prefab"),
+            { Kind: LevelObjectKind.Repeat } => Texts.Text("wheel.what.repeat", "Repeat"),
+            { Kind: LevelObjectKind.Surface } => Texts.Text("wheel.what.surface", "Surface"),
+            _ => Texts.Text("wheel.what.object", "Object")
+        };
+    }
+
+    private void PutAway()
+    {
+        (State.Tool, State.ElementTool) = Edit.IsOn ? (State.Tool, ElementTool.ToolId) : (SelectTool.ToolId, State.ElementTool);
+    }
+
+    // The code of a module. What fails there is left out, and the others stay on the wheel.
+    private void Safely<T>(object whose, Func<T> ask, Action<T> take)
+    {
+        try
+        {
+            take(ask());
+        }
+        catch (Exception exception) when (whose is not EditSlices)
+        {
+            Say($"{whose.GetType().Name} failed: {exception.Message}", true);
+        }
     }
 
     /// <summary>What can be made to follow the mouse, for keys and menu.</summary>

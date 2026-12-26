@@ -105,7 +105,7 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
                 IsChosen = map.Edit.IsOn && map.Edit.Kind == kind
             }));
         all.AddRange(map.Follows.All.Select((follow, index) =>
-            Entry($"follow.{follow.Key}", follow.Title, follow.Key, follow.Begin, map.Edit.IsOn || (actions.HasSelection && !follow.IsForElements), index == 0)));
+            Entry($"follow.{follow.Key}", follow.Title, follow.Key, follow.Begin, map.Edit.IsOn || (actions.HasSelection && !follow.IsForElements), index == 0) with { OtherWords = follow.OtherWords }));
         return all;
     }
 
@@ -216,7 +216,7 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
 
     private MapMenuEntry Entry(string id, string label, string action, Action run, bool isEnabled = true, bool startsGroup = false)
     {
-        return new MapMenuEntry(new PanelMenuItem(id, label, map.Keys.NameOf(action), isEnabled, startsGroup), run);
+        return new MapMenuEntry(new PanelMenuItem(id, label, map.Keys.NameOf(action), isEnabled, startsGroup), run) { Action = action };
     }
 
     private string Text(string name, string english, params ReadOnlySpan<object> values)

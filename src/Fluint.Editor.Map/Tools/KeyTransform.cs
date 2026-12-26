@@ -5,6 +5,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Fluint.Editor.Map.Catching;
@@ -15,6 +16,7 @@ using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map.Tools;
 
@@ -51,6 +53,9 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
     private MapGizmo _mode;
     private string _progress = "";
     private bool _isRefused;
+
+    // The hand was somewhere else and counts from where it comes back.
+    private bool _isHeldOn;
 
     // The mouse cannot show the amount in this view, see MapAmount.Start.
     private bool _isUnseen;
@@ -100,6 +105,28 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
             ? $"{keys.NameOf(MapKeys.AxisX)}, {keys.NameOf(MapKeys.AxisY)}, {keys.NameOf(MapKeys.AxisZ)}: one axis   Scroll: step by step, with Shift finer   {MapKeys.Command}: no snapping   {keys.NameOf(MapKeys.Cancel)}: put it back"
             : $"{keys.NameOf(MapKeys.AxisX)}, {keys.NameOf(MapKeys.AxisY)}, {keys.NameOf(MapKeys.AxisZ)}: one axis   Scroll: step by step, with Shift finer   Digits: exact amount   "
                + $"{MapKeys.Command}: no snapping   Click or {keys.NameOf(MapKeys.Build)}: done   Right click or {keys.NameOf(MapKeys.Cancel)}: put it back";
+    }
+
+    /// <summary>What it has on the wheel meanwhile.</summary>
+    internal IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
+    {
+        var slices = new List<WheelSlice>
+        {
+            WheelWords.Done(texts, () => End(context)),
+            new("put_back", texts.Text("wheel.put_back", "Put back"), Key.V, () => Cancel(context)) { Place = WheelPlace.UpLeft, Action = MapKeys.Cancel }
+        };
+        if (_amount == null)
+        {
+            slices.AddRange(WheelWords.Direction(texts, _axis, axis => (_axis, _isHeldOn) = (_axis == axis ? null : axis, true)));
+        }
+        else if (_amount.Counts is { } counts)
+        {
+            slices.Add(WheelWords.Count(texts));
+            slices.AddRange(counts.WheelOf(context, WheelWords.CountId));
+        }
+
+        _isHeldOn = true;
+        return slices;
     }
 
     /// <summary>Starts, if there is something selected.</summary>
@@ -171,7 +198,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         _since = _now;
         _typed.Clear();
         (_amount, _grabbed, _onGround, _isRefused) = (null, null, Vector3.Zero, false);
-        _isUnseen = false;
+        (_isUnseen, _isHeldOn) = (false, false);
         _selected = context.Session.Selection;
         _revision = context.Document.Revision;
         return true;
@@ -192,9 +219,10 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
             return;
         }
 
-        // Moving the view moves nothing else. The mouse counts on from what is there.
-        if (context.View.Camera != _camera)
+        // Moving the view moves nothing else, and neither does a hand that was on the wheel. The mouse counts on from what is there.
+        if (context.View.Camera != _camera || _isHeldOn)
         {
+            _isHeldOn = false;
             _camera = context.View.Camera;
             CountFrom(input.Pointer);
         }
@@ -223,11 +251,16 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         if (IsRunning && (keys.IsPressed(input, MapKeys.Build, true)
                           || (LeavesView ? input.IsMouseButtonJustPressed(MouseButton.Left) : !input.Raw.IsMouseButtonHeld(MouseButton.Left))))
         {
-            IsRunning = false;
-            context.Editor.Commit(context.Session);
+            End(context);
         }
 
         input.ConsumeAll();
+    }
+
+    private void End(IMapContext context)
+    {
+        IsRunning = false;
+        context.Editor.Commit(context.Session);
     }
 
     public void Draw(IMapContext context, IMapPainter painter)

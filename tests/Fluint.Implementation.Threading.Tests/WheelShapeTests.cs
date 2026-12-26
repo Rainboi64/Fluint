@@ -5,7 +5,10 @@
 //
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
+using Fluint.Layer.Input;
 using Fluint.Layer.UI.Panels;
 using Fluint.UI.Base.Panels;
 using Xunit;
@@ -25,20 +28,49 @@ public class WheelShapeTests
             (WheelPlace.Up, new(0, -1)), (WheelPlace.UpRight, new(1, -1)), (WheelPlace.Right, new(1, 0)), (WheelPlace.DownRight, new(1, 1)),
             (WheelPlace.Down, new(0, 1)), (WheelPlace.DownLeft, new(-1, 1)), (WheelPlace.Left, new(-1, 0)), (WheelPlace.UpLeft, new(-1, -1))
         ];
-        var middle = new Vector2(500, 400);
         foreach (var (place, way) in all)
         {
             // Also far outside of the wheel, and a little beside the exact direction.
-            Assert.Equal(place, WheelShape.At(middle, middle + way * 30));
-            Assert.Equal(place, WheelShape.At(middle, middle + way * 3000));
-            Assert.Equal(place, WheelShape.At(middle, middle + Vector2.Transform(way * 60, Matrix3x2.CreateRotation(0.37f))));
-            Assert.Equal(place, WheelShape.At(middle, middle + Vector2.Transform(way * 60, Matrix3x2.CreateRotation(-0.37f))));
+            Assert.Equal(place, WheelShape.At(way * 30));
+            Assert.Equal(place, WheelShape.At(way * 3000));
+            Assert.Equal(place, WheelShape.At(Vector2.Transform(way * 60, Matrix3x2.CreateRotation(0.37f))));
+            Assert.Equal(place, WheelShape.At(Vector2.Transform(way * 60, Matrix3x2.CreateRotation(-0.37f))));
             var angle = WheelShape.AngleOf(place);
             Assert.True(Vector2.Distance(Vector2.Normalize(way), new Vector2(MathF.Cos(angle), MathF.Sin(angle))) < 0.001f);
         }
 
-        Assert.Null(WheelShape.At(middle, middle));
-        Assert.Null(WheelShape.At(middle, middle + new Vector2(0, WheelShape.Middle - 1)));
+        Assert.Null(WheelShape.At(Vector2.Zero));
+        Assert.Null(WheelShape.At(new Vector2(0, WheelShape.Middle - 1)));
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(3, 1)]
+    [InlineData(9, 4)]
+    [InlineData(12, 11)]
+    public void WhatIsUsedMostIsStraightOn_AndEachHasADirectionOfItsOwn(int count, int usual)
+    {
+        List<WheelSlice> behind = [.. Enumerable.Range(0, count).Select(index => new WheelSlice($"{index}", "", Key.Unknown, () => { }) { IsUsual = index == usual })];
+        foreach (var place in Enum.GetValues<WheelPlace>())
+        {
+            var straight = WheelShape.AngleOf(place);
+            Assert.Equal(usual, WheelShape.Behind(Way(straight, 170), place, behind, false));
+            Assert.Equal(usual, WheelShape.Behind(Way(straight, 3000), place, behind, false));
+            for (var i = 0; i < count; i++)
+            {
+                Assert.Equal(i, WheelShape.Behind(Way(WheelShape.AngleOf(place, behind, i), 170), place, behind, true));
+            }
+
+            // At the edge it opens only when the hand goes over it, and then it stays open a little farther in.
+            Assert.Null(WheelShape.Behind(Way(straight, WheelShape.Outer - 5), place, behind, false));
+            Assert.Equal(usual, WheelShape.Behind(Way(straight, WheelShape.Outer - 5), place, behind, true));
+            Assert.Null(WheelShape.Behind(Way(straight, WheelShape.Outer - 20), place, behind, true));
+        }
+
+        static Vector2 Way(float angle, float length)
+        {
+            return new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * length;
+        }
     }
 
     [Fact]

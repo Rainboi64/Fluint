@@ -71,9 +71,9 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
         return TitleOf(MapViews.From(state).Direction);
     }
 
-    public IReadOnlyList<WheelSlice> WheelOf(string panel)
+    public WheelOffer? WheelOf(string panel)
     {
-        return Window is { } window && MapViews.ViewIn(panel) is { } view ? window.Controller.WheelOf(view) : [];
+        return Window is { } window && MapViews.ViewIn(panel) is { } view ? window.Controller.WheelOf(view) : null;
     }
 
     private string TitleOf(LevelView view)

@@ -51,10 +51,17 @@ public interface IPanelHost : IModule
         get;
     }
 
-    /// <summary>What the wheel offers in a panel now, at most one thing in each place. Empty when there is nothing, no such panel, or when it failed.</summary>
+    /// <summary>What the wheel offers in a panel now, with the letters of the person. Empty when there is nothing, no such panel, or when it failed.</summary>
     /// <param name="panel">The id of a panel or of a copy.</param>
     /// <seealso cref="IEditorPanel.WheelOf" />
-    IReadOnlyList<WheelSlice> WheelOf(string panel);
+    WheelContent WheelOf(string panel);
+
+    /// <summary>Which letters the person has chosen for the wheel. The window that has the key bindings sets it, and takes it away again when it closes.</summary>
+    IWheelKeys? WheelKeys
+    {
+        get;
+        set;
+    }
 
     /// <summary>What a panel shows now, whether or not it is on the screen.</summary>
     /// <exception cref="PanelException">There is no such panel.</exception>

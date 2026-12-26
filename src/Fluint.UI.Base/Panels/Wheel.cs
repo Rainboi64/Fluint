@@ -11,7 +11,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Fluint.Layer.Diagnostics;
+using Fluint.Layer.Input;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Storage;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using ImGuiNET;
@@ -20,45 +22,90 @@ namespace Fluint.UI.Base.Panels;
 
 /// <inheritdoc cref="IWheel" />
 /// <remarks>It keeps no slice from one frame to the next, because a slice belongs to a module that can be replaced meanwhile.</remarks>
-public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocalizationManager? texts = null) : IWheel
+public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocalizationManager? texts = null, IApplicationStorage? storage = null) : IWheel
 {
     // In this time, in seconds, nobody has looked yet: the hand counts from where it began, also when the wheel had to move in.
     private const float Flick = 0.2f;
 
-    // For this long after it was let go in the middle, the key again means the next page.
-    private const float Again = 0.6f;
+    // It comes this quickly, in seconds. Whoever types the letters is done before.
+    private const float Coming = 0.08f;
 
-    private const float TextSize = 12, SmallestText = 9, NameSize = 13;
+    // Somebody who has had the wheel open for so long, in seconds, has read what is below it.
+    private const float Reading = 2;
 
-    // What the line below it is made of, in points.
-    private const float LineGap = 8, LineHeight = 24;
+    private const float NameSize = 13, KeySize = 11, MiddleSize = 11, SmallestText = 9;
+
+    // The box around a key.
+    private const float KeyHeight = 16, KeyWidth = 17;
+
+    // How far from the middle the words are, on the ring and behind it.
+    private const float NamesAt = 86, NamesBehindAt = 170;
+
+    private const string StoredIn = "wheel", ToldKey = "told";
 
     private Opened? _open;
-
-    // It was let go in the middle a moment ago. The key once more opens this.
-    private Opened? _next;
+    private bool? _isTold;
 
     /// <param name="Panel">Whose wheel it is.</param>
     /// <param name="Pressed">Where the mouse was.</param>
     /// <param name="Age">How long it has been open, in seconds.</param>
-    /// <param name="Page">The id of the <see cref="WheelPage" />, or null for the first.</param>
-    private sealed record Opened(string Panel, Vector2 Pressed, float Age, string? Page = null);
+    private sealed record Opened(string Panel, Vector2 Pressed, float Age)
+    {
+        /// <summary>Where the mouse was when a letter was typed last. Until it goes on from there, only letters count.</summary>
+        public Vector2 Still
+        {
+            get;
+            init;
+        } = Pressed;
+
+        public bool HasMoved
+        {
+            get;
+            init;
+        }
+
+        /// <summary>The key was only tapped, so the wheel stays until something is chosen.</summary>
+        public bool Stays
+        {
+            get;
+            init;
+        }
+
+        /// <summary>The id of the slice whose others are shown, or null.</summary>
+        public string? Behind
+        {
+            get;
+            init;
+        }
+
+        /// <summary>A letter has opened that, and not the hand. So the hand can come from the middle.</summary>
+        public bool IsByLetter
+        {
+            get;
+            init;
+        }
+    }
 
     public bool IsOpen => _open != null;
+
+    public IReadOnlyList<WheelWay> WaysIn(string panel)
+    {
+        ArgumentNullException.ThrowIfNull(panel);
+        var key = host.WheelKeys?.WheelKey is { Length: > 0 } name ? new[] { name } : [];
+        return [.. host.WheelOf(panel).Ways().Select(way => new WheelWay(way.Slice, [.. key, .. way.Letters.Select(KeyNames.Of)]))];
+    }
 
     public void Draw(WheelFrame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
         var pointer = Native(frame.Pointer);
-        _next = _next is { } waits && waits.Age < Again ? waits with { Age = waits.Age + ImGui.GetIO().DeltaTime } : null;
         if (_open is { } before)
         {
-            _open = before with { Age = before.Age + ImGui.GetIO().DeltaTime };
+            _open = frame.IsPressed ? null : before with { Age = before.Age + ImGui.GetIO().DeltaTime }; // The key once more closes it.
         }
         else if (frame is { IsPressed: true, IsGivenUp: false, Panel: { } panel })
         {
-            var page = _next is { } next && next.Panel == panel && Vector2.Distance(next.Pressed, pointer) < WheelShape.Middle ? next.Page : null;
-            (_open, _next) = (new Opened(panel, pointer, 0, page), null);
+            _open = new Opened(panel, pointer, 0);
         }
 
         if (_open is { } open)
@@ -74,122 +121,191 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
 
     private void Follow(Opened open, WheelFrame frame, Vector2 pointer)
     {
-        var all = frame.IsGivenUp ? [] : host.WheelOf(open.Panel);
-        if (all.Count == 0)
+        var content = frame.IsGivenUp ? WheelContent.Empty : host.WheelOf(open.Panel);
+        if (content.Ring.Count == 0)
         {
             _open = null; // Also when the panel or its module is gone.
             return;
         }
 
-        // The first page is that of the slices without one, or else whichever there is.
-        List<WheelPage?> pages = [.. all.Select(slice => slice.Page).DistinctBy(one => one?.Id).OrderBy(one => one != null)];
-        var at = Math.Max(0, pages.FindIndex(one => one?.Id == open.Page));
-        var next = pages.Count > 1 ? pages[(at + 1) % pages.Count] : null;
-        IReadOnlyList<WheelSlice> slices = [.. all.Where(slice => slice.Page?.Id == pages[at]?.Id)];
-        var middle = WheelShape.Fit(open.Pressed, Native(frame.Position), Native(frame.Size));
-        // Beside the border the wheel is not where the hand is. A hand that has not moved has chosen nothing.
-        var place = WheelShape.At(open.Pressed, pointer) is not { } way ? (WheelPlace?)null : open.Age < Flick ? way : WheelShape.At(middle, pointer);
-        var chosen = slices.FirstOrDefault(slice => slice.Place == place);
-        if (frame.IsHeld)
+        if (Typed(content, open, frame, pointer) is not { } now)
         {
-            var line = pages.Count > 1 ? LineOf(frame, middle, next) : null;
-            if (frame.IsClicked && line is { } button && button.Has(pointer))
-            {
-                // It opens again where the hand is now, so that all of it is as near as before.
-                _open = new Opened(open.Panel, pointer, 0, next?.Id);
-                return;
-            }
-
-            Show(frame, middle, slices, chosen, line, pointer);
             return;
         }
 
-        _open = null;
-        if (chosen == null && pages.Count > 1)
+        var middle = WheelShape.Fit(now.Pressed, Native(frame.Position), Native(frame.Size), content.Ring.Any(slice => content.BehindOf(slice.Id).Count > 0) ? WheelShape.FanOuter : WheelShape.Outer);
+        now = now with { HasMoved = now.HasMoved || Vector2.Distance(pointer, now.Still) >= WheelShape.Shake };
+        (now, var chosen) = Pointed(content, now, now.Age < Flick ? pointer - now.Pressed : pointer - middle);
+        var isLetGo = !now.Stays && !frame.IsHeld;
+        if (isLetGo && !now.HasMoved)
         {
-            _next = open with { Age = 0, Page = next?.Id };
+            now = now with { Stays = true };
+        }
+        else if (isLetGo || (now.Stays && frame.IsClicked))
+        {
+            // What is only there for what is behind it shows that and waits.
+            if (chosen is not { Run: null, Problem: null })
+            {
+                _open = null;
+                Do(open.Panel, chosen, frame);
+                return;
+            }
+
+            now = now with { Stays = true, Behind = chosen.Id, IsByLetter = true, HasMoved = false, Still = pointer };
         }
 
-        if (chosen?.Problem is { } problem)
-        {
-            frame.Refuse?.Invoke(problem);
-        }
-        else if (chosen != null)
-        {
-            Run(open.Panel, chosen);
-        }
+        _open = now;
+        Show(frame, middle, content, chosen, now);
     }
 
-    // Code of a module: what goes wrong there must not take the window with it.
-    private void Run(string panel, WheelSlice slice)
+    // The letters, also several in one frame. Null when one of them has chosen something, or when it closed.
+    private Opened? Typed(WheelContent content, Opened open, WheelFrame frame, Vector2 pointer)
     {
+        var own = host.WheelKeys?.WheelKey;
+        List<Key> letters = [.. frame.Letters.Where(letter => KeyNames.Of(letter) != own)];
+        while (letters.Count > 0)
+        {
+            var ring = open.Behind is { } id && content.BehindOf(id) is { Count: > 0 } behind ? behind : content.Ring;
+            if (ring.FirstOrDefault(slice => letters.Contains(slice.Letter)) is not { } hit)
+            {
+                break;
+            }
+
+            letters.Remove(hit.Letter);
+            if (ReferenceEquals(ring, content.Ring) && hit.Problem == null && content.BehindOf(hit.Id).Count > 0)
+            {
+                open = open with { Behind = hit.Id, IsByLetter = true, HasMoved = false, Still = pointer };
+                continue;
+            }
+
+            _open = null;
+            Tell();
+            Do(open.Panel, hit, frame);
+            return null;
+        }
+
+        return open;
+    }
+
+    // What the hand means, and whether it opens or closes what is behind a slice.
+    private static (Opened Open, WheelSlice? Chosen) Pointed(WheelContent content, Opened open, Vector2 way)
+    {
+        if (!open.HasMoved)
+        {
+            return (open, null);
+        }
+
+        if (WheelShape.At(way, open.Age < Flick ? WheelShape.Middle : WheelShape.Inner) is not { } place)
+        {
+            return (open.IsByLetter ? open : open with { Behind = null }, null);
+        }
+
+        if (open.Behind != null && content.Ring.FirstOrDefault(slice => slice.Id == open.Behind) is { Place: { } from } shown && content.BehindOf(shown.Id) is { Count: > 0 } others)
+        {
+            if (WheelShape.Behind(way, from, others, true) is { } index)
+            {
+                return (open with { IsByLetter = false }, others[index]);
+            }
+        }
+
+        var chosen = content.Ring.FirstOrDefault(slice => slice.Place == place);
+        if (chosen is { Problem: null } && content.BehindOf(chosen.Id) is { Count: > 0 } behind)
+        {
+            if (WheelShape.Behind(way, place, behind, false) is { } index)
+            {
+                return (open with { Behind = chosen.Id, IsByLetter = false }, behind[index]);
+            }
+
+            if (open.IsByLetter && open.Behind == chosen.Id)
+            {
+                return (open, chosen);
+            }
+        }
+
+        return (open with { Behind = null, IsByLetter = false }, chosen);
+    }
+
+    private void Do(string panel, WheelSlice? slice, WheelFrame frame)
+    {
+        if (slice?.Problem is { } problem)
+        {
+            frame.Refuse?.Invoke(problem);
+            return;
+        }
+
         try
         {
-            slice.Run();
+            slice?.Run?.Invoke();
         }
         catch (Exception exception)
         {
-            logger.Error("{0} on the wheel of the panel {1} failed: {2}", slice.Id, panel, exception.ToString());
+            // Code of a module: what goes wrong there must not take the window with it.
+            logger.Error("{0} on the wheel of the panel {1} failed: {2}", slice!.Id, panel, exception.ToString());
         }
     }
 
-    private void Show(WheelFrame frame, Vector2 middle, IReadOnlyList<WheelSlice> slices, WheelSlice? chosen, PageLine? line, Vector2 pointer)
+    // ---------------------------------------------------------------------------------------------------------
+    // Drawing
+    // ---------------------------------------------------------------------------------------------------------
+
+    private void Show(WheelFrame frame, Vector2 middle, WheelContent content, WheelSlice? chosen, Opened open)
     {
         Cover(frame);
-        var values = theme.Current;
-        var list = ImGui.GetForegroundDrawList();
-        list.AddCircle(middle, (WheelShape.Inner + WheelShape.Outer) / 2, ImGuiTheme.PackedColorOf(values[ThemeColor.Raised], 0.95f), 96, WheelShape.Outer - WheelShape.Inner);
-        foreach (var slice in slices)
+        var pen = new Pen(ImGui.GetForegroundDrawList(), theme.Current, middle, Math.Min(open.Age / Coming, 1));
+        pen.Disc(WheelShape.Inner - 3, ThemeColor.Panel, 0.85f);
+        pen.Ring(WheelShape.Inner, WheelShape.Outer, 0, MathF.Tau, ThemeColor.Field, 0.95f);
+        var parent = open.Behind == null ? null : content.Ring.FirstOrDefault(slice => slice.Id == open.Behind);
+        var behind = parent == null ? [] : content.BehindOf(parent.Id);
+        var isBehind = chosen != null && behind.Contains(chosen);
+        var lit = isBehind || (chosen == null && behind.Count > 0) ? parent : chosen;
+        foreach (var slice in content.Ring)
         {
-            var (angle, isChosen, isOff) = (WheelShape.AngleOf(slice.Place), slice == chosen, slice.Problem != null);
-            if (isChosen)
+            var angle = WheelShape.AngleOf(slice.Place!.Value);
+            if (slice == lit)
             {
-                list.PathArcTo(middle, WheelShape.Outer, angle - WheelShape.HalfAngle, angle + WheelShape.HalfAngle, 24);
-                list.PathArcTo(middle, WheelShape.Inner, angle + WheelShape.HalfAngle, angle - WheelShape.HalfAngle, 12);
-                list.PathFillConcave(ImGuiTheme.PackedColorOf(values[isOff ? ThemeColor.Hover : ThemeColor.AccentFill], 1));
+                pen.Ring(WheelShape.Inner, WheelShape.Outer, angle - WheelShape.HalfAngle, angle + WheelShape.HalfAngle, ThemeColor.Hover, 1);
+                if (behind.Count == 0)
+                {
+                    pen.Edge(WheelShape.Outer - 1, angle, WheelShape.HalfAngle, 2.5f, slice.Problem == null ? ThemeColor.Accent : ThemeColor.Faint, 1);
+                }
+            }
+            else if (content.BehindOf(slice.Id).Count > 0)
+            {
+                pen.Edge(WheelShape.Outer - 3, angle, 0.09f, 2, ThemeColor.Accent, 0.5f);
             }
 
-            var at = middle + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * (WheelShape.Inner + WheelShape.Outer) / 2;
-            Write(list, at, slice.Title, values[isOff ? ThemeColor.Faint : ThemeColor.Text], TextSize, WheelShape.Outer - WheelShape.Inner - 8);
+            pen.Name(slice, angle, NamesAt, WheelShape.Outer - WheelShape.Inner - 8, slice == lit && behind.Count == 0, parent != null && slice != parent);
         }
 
-        if (chosen != null)
+        if (parent != null && behind.Count > 0)
         {
-            // On a plate, because below it can be anything, also something light.
-            var half = new Vector2(MathF.Min(ImGui.CalcTextSize(chosen.Title).X * NameSize / ImGui.GetFontSize() / 2 + 8, WheelShape.Inner - 4), 11);
-            list.AddRectFilled(middle - half, middle + half, ImGuiTheme.PackedColorOf(values[ThemeColor.Raised], 0.95f), values[ThemeSize.PopupRounding].X);
-            Write(list, middle, chosen.Title, values[chosen.Problem != null ? ThemeColor.Muted : ThemeColor.Text], NameSize, half.X * 2 - 8);
+            var (step, place) = (WheelShape.StepOf(behind.Count), parent.Place!.Value);
+            pen.Ring(WheelShape.FanInner, WheelShape.FanOuter, WheelShape.AngleOf(place, behind, 0) - step / 2, WheelShape.AngleOf(place, behind, behind.Count - 1) + step / 2, ThemeColor.Field, 0.95f);
+            for (var i = 0; i < behind.Count; i++)
+            {
+                var (angle, isChosen) = (WheelShape.AngleOf(place, behind, i), isBehind && behind[i] == chosen);
+                if (isChosen)
+                {
+                    pen.Ring(WheelShape.FanInner, WheelShape.FanOuter, angle - step / 2, angle + step / 2, ThemeColor.Hover, 1);
+                    pen.Edge(WheelShape.FanOuter - 1, angle, step / 2, 2.5f, behind[i].Problem == null ? ThemeColor.Accent : ThemeColor.Faint, 1);
+                }
+
+                pen.Name(behind[i], angle, NamesBehindAt, step * NamesBehindAt - 6, isChosen, false);
+            }
         }
 
-        if (line is { } more)
+        // Two short lines say what it is for.
+        var words = content.Title.Split(' ', 2);
+        for (var i = 0; i < words.Length; i++)
         {
-            list.AddRectFilled(more.From, more.From + more.Size, ImGuiTheme.PackedColorOf(values[ThemeColor.Raised], 0.95f), values[ThemeSize.PopupRounding].X);
-            Write(list, more.From + more.Size / 2, more.Text, values[more.Has(pointer) ? ThemeColor.Text : ThemeColor.Muted], TextSize, more.Size.X);
+            pen.Text(middle + new Vector2(0, words.Length == 1 ? 0 : i * 14 - 7), words[i], ThemeColor.Muted, MiddleSize, WheelShape.Inner * 2 - 14);
         }
 
-        if (chosen?.Problem is { } problem)
+        // What cannot be done says why, below the wheel or above it at the lower border.
+        if ((chosen?.Problem ?? Hint(open)) is { } text)
         {
-            Explain(list, values, middle, line == null ? 0 : LineGap + LineHeight, problem, Native(frame.Position), Native(frame.Size));
+            Explain(pen, behind.Count > 0 ? WheelShape.FanOuter : WheelShape.Outer, text, chosen?.Problem != null ? ThemeColor.Text : ThemeColor.Muted, Native(frame.Position), Native(frame.Size));
         }
-    }
-
-    private sealed record PageLine(string Text, Vector2 From, Vector2 Size)
-    {
-        public bool Has(Vector2 point)
-        {
-            return point.X >= From.X && point.Y >= From.Y && point.X <= From.X + Size.X && point.Y <= From.Y + Size.Y;
-        }
-    }
-
-    // Says what the key once more shows: below the wheel, or above it at the lower border.
-    private PageLine LineOf(WheelFrame frame, Vector2 middle, WheelPage? next)
-    {
-        var title = next?.Title ?? texts?.Fetch("wheel.first", "Back") ?? "Back";
-        var text = frame.KeyName is { Length: > 0 } key ? (texts?.Fetch("wheel.again", "{0} again: {1}") ?? "{0} again: {1}").Replace("{0}", key).Replace("{1}", title) : title;
-        var size = new Vector2(MathF.Round(ImGui.CalcTextSize(text).X * TextSize / ImGui.GetFontSize()) + 20, LineHeight);
-        var y = middle.Y + WheelShape.Outer + LineGap;
-        y = y + LineHeight <= frame.Position.Y + frame.Size.Y ? y : middle.Y - WheelShape.Outer - LineGap - LineHeight;
-        return new PageLine(text, new Vector2(MathF.Round(middle.X - size.X / 2), MathF.Round(y)), size);
     }
 
     // Until the hand lets go, nothing below hears of the mouse.
@@ -203,32 +319,159 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
         ImGui.End();
     }
 
-    // One line around a point. A long word gets smaller, so that it stays on its slice.
-    private static void Write(ImDrawListPtr list, Vector2 at, string text, uint color, float size, float width)
+    private static void Explain(Pen pen, float outer, string text, ThemeColor color, Vector2 corner, Vector2 size)
     {
-        var whole = ImGui.CalcTextSize(text) / ImGui.GetFontSize();
-        size = Math.Clamp(width / MathF.Max(whole.X, 0.01f), SmallestText, size);
-        var corner = at - whole * size / 2;
-        list.AddText(ImGui.GetFont(), size, new Vector2(MathF.Round(corner.X), MathF.Round(corner.Y)), ImGuiTheme.PackedColorOf(color, 1), text);
-    }
-
-    // Why something cannot be done: below the wheel, or above it at the lower border.
-    private static void Explain(ImDrawListPtr list, ThemeValues values, Vector2 middle, float line, string problem, Vector2 corner, Vector2 size)
-    {
-        const float wrap = 320;
-        var gap = 10 + line;
+        const float wrap = 320, gap = 10;
         var part = NameSize / ImGui.GetFontSize();
         var padding = new Vector2(10, 6);
-        var plate = ImGui.CalcTextSize(problem, false, wrap / part) * part + padding * 2;
-        var below = middle.Y + WheelShape.Outer + gap;
-        var at = new Vector2(middle.X - plate.X / 2, below + plate.Y <= corner.Y + size.Y ? below : middle.Y - WheelShape.Outer - gap - plate.Y);
-        at = Vector2.Max(Vector2.Min(at, corner + size - plate), corner);
-        list.AddRectFilled(at, at + plate, ImGuiTheme.PackedColorOf(values[ThemeColor.Raised], 0.96f), values[ThemeSize.PopupRounding].X);
-        list.AddText(ImGui.GetFont(), NameSize, at + padding, ImGuiTheme.PackedColorOf(values[ThemeColor.Text], 1), problem, wrap);
+        var plate = ImGui.CalcTextSize(text, false, wrap / part) * part + padding * 2;
+        var below = pen.Middle.Y + outer + gap;
+        var at = new Vector2(pen.Middle.X - plate.X / 2, below + plate.Y <= corner.Y + size.Y ? below : pen.Middle.Y - outer - gap - plate.Y);
+        pen.Plate(Vector2.Max(Vector2.Min(at, corner + size - plate), corner), plate, padding, text, color, wrap);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Said once
+    // ---------------------------------------------------------------------------------------------------------
+
+    // Nobody would guess that letters work. It says so until somebody has read it, and never again.
+    private string? Hint(Opened open)
+    {
+        if (_isTold ??= WasTold())
+        {
+            return null;
+        }
+
+        if (open.Age > Reading)
+        {
+            Tell();
+        }
+
+        return (texts?.Fetch("wheel.hint", "Tap {0} and type the letters, or hold it and flick") ?? "Tap {0} and type the letters, or hold it and flick")
+            .Replace("{0}", host.WheelKeys?.WheelKey ?? "");
+    }
+
+    private bool WasTold()
+    {
+        try
+        {
+            return storage?.State.TryGet<bool>(StoredIn, ToldKey, out var told) == true && told;
+        }
+        catch (Exception exception)
+        {
+            logger.Warning("[{0}] {1}", "Wheel", $"What was said once cannot be read: {exception.Message}");
+            return false;
+        }
+    }
+
+    private void Tell()
+    {
+        if (_isTold ??= WasTold())
+        {
+            return;
+        }
+
+        _isTold = true;
+        try
+        {
+            storage?.State.Set(StoredIn, ToldKey, true);
+        }
+        catch (Exception exception)
+        {
+            logger.Warning("[{0}] {1}", "Wheel", $"What was said once cannot be kept: {exception.Message}");
+        }
     }
 
     private static Vector2 Native(Layer.Mathematics.Vector2 point)
     {
         return new Vector2(point.X, point.Y);
+    }
+
+    /// <summary>Draws around the middle, as strongly as the wheel is there already.</summary>
+    private readonly struct Pen(ImDrawListPtr list, ThemeValues values, Vector2 middle, float strength)
+    {
+        public Vector2 Middle => middle;
+
+        private uint Color(ThemeColor color, float opacity = 1)
+        {
+            return ImGuiTheme.PackedColorOf(values[color], opacity * strength);
+        }
+
+        private Vector2 On(float angle, float radius)
+        {
+            return middle + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
+        }
+
+        public void Disc(float radius, ThemeColor color, float opacity)
+        {
+            list.AddCircleFilled(middle, radius, Color(color, opacity), 48);
+        }
+
+        // As one thick line: a filled shape with a hole in it is more than ImGui can draw.
+        public void Ring(float inner, float outer, float from, float to, ThemeColor color, float opacity)
+        {
+            if (to - from >= MathF.Tau)
+            {
+                list.AddCircle(middle, (inner + outer) / 2, Color(color, opacity), 96, outer - inner);
+                return;
+            }
+
+            list.PathArcTo(middle, outer, from, to, 40);
+            list.PathArcTo(middle, inner, to, from, 40);
+            list.PathFillConcave(Color(color, opacity));
+        }
+
+        public void Edge(float radius, float angle, float half, float thickness, ThemeColor color, float opacity)
+        {
+            list.PathArcTo(middle, radius, angle - half, angle + half, 24);
+            list.PathStroke(Color(color, opacity), ImDrawFlags.None, thickness);
+        }
+
+        // The name, and its key in a small box below. The key is brighter when it does the same without the wheel.
+        public void Name(WheelSlice slice, float angle, float radius, float width, bool isChosen, bool isAway)
+        {
+            var at = On(angle, radius);
+            var isOff = slice.Problem != null;
+            var key = slice.Letter == Key.Unknown ? "" : KeyNames.Of(slice.Letter);
+            var color = isAway || isOff ? ThemeColor.Faint : isChosen ? ThemeColor.Hovered : slice.IsSet == true ? ThemeColor.Accent : ThemeColor.Text;
+            Text(at - new Vector2(0, key.Length > 0 ? 8 : 0), slice.Title, color, NameSize, width);
+            if (key.Length == 0)
+            {
+                return;
+            }
+
+            var half = new Vector2(MathF.Max(KeyWidth, ImGui.CalcTextSize(key).X * KeySize / ImGui.GetFontSize() + 9) / 2, KeyHeight / 2);
+            var box = at + new Vector2(0, 3 + KeyHeight / 2);
+            var isLit = isChosen && !isOff;
+            list.AddRectFilled(box - half, box + half, Color(isLit ? ThemeColor.Accent : ThemeColor.Pressed, isAway || isOff ? 0.5f : 1), Math.Min(values[ThemeSize.FrameRounding].X, 3));
+            Text(box, key, isLit ? ThemeColor.Backdrop : isAway || isOff ? ThemeColor.Faint : slice.Shortcut == key ? ThemeColor.AccentHover : ThemeColor.Muted, KeySize, half.X * 2);
+        }
+
+        // One line around a point. A long word gets smaller, and one that is still too long is cut.
+        public void Text(Vector2 at, string text, ThemeColor color, float size, float width)
+        {
+            var whole = ImGui.CalcTextSize(text) / ImGui.GetFontSize();
+            size = Math.Clamp(width / MathF.Max(whole.X, 0.01f), SmallestText, size);
+            if (whole.X * size > width)
+            {
+                var length = text.Length;
+                while (length > 1 && ImGui.CalcTextSize(text[..length] + "…").X / ImGui.GetFontSize() * size > width)
+                {
+                    length--;
+                }
+
+                text = text[..length] + "…";
+                whole = ImGui.CalcTextSize(text) / ImGui.GetFontSize();
+            }
+
+            var corner = at - whole * size / 2;
+            list.AddText(ImGui.GetFont(), size, new Vector2(MathF.Round(corner.X), MathF.Round(corner.Y)), Color(color), text);
+        }
+
+        public void Plate(Vector2 at, Vector2 size, Vector2 padding, string text, ThemeColor color, float wrap)
+        {
+            list.AddRectFilled(at, at + size, Color(ThemeColor.Field, 0.95f), values[ThemeSize.PopupRounding].X);
+            list.AddText(ImGui.GetFont(), NameSize, at + padding, Color(color), text, wrap);
+        }
     }
 }

@@ -16,6 +16,7 @@ using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
@@ -37,8 +38,9 @@ namespace Fluint.Editor.Map.Tools;
 /// <param name="runner">Starts a script that is held.</param>
 /// <param name="player">Tells it where it is held.</param>
 /// <param name="scripts">The same while the level plays.</param>
+/// <param name="texts">The translations.</param>
 public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calculator = null, IVirtualFileSystem? project = null, IScriptRunner? runner = null, IRunPlayer? player = null,
-    ILevelScripts? scripts = null) : IMapTool, IToolSettings
+    ILevelScripts? scripts = null, ILocalizationManager? texts = null) : IMapTool, IToolSettings
 {
     public const string ToolId = "brush";
 
@@ -50,6 +52,8 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
 
     // The largest width and spacing there is.
     private const float MostMetres = 1000;
+
+    private static readonly (string, string, Key, float)[] Strengths = [("quarter", "25 %", Key.D2, 0.25f), ("half", "50 %", Key.D5, 0.5f), ("full", "100 %", Key.D1, 1)];
 
     private readonly List<Vector3> _hand = [];
     private readonly HeldScript _held = new(runner, player, scripts);
@@ -181,6 +185,61 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
         foreach (var (pose, _, _, _) in _plan)
         {
             DrawPlanted(painter, pose.Position, pose.DirectionToWorld(new Layer.Levels.Geometry.Double3(0, 1, 0)).ToVector3(), color);
+        }
+    }
+
+    public string? OtherWords => texts.Text("tool.brush.words", "paint plant scatter");
+
+    public IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
+    {
+        var brush = context.State.Brush;
+        var (isHeld, takes) = (IsHeld(brush.Script), IsHeld(brush.Script) ? [] : TakesOf(brush.Script));
+        var slices = new List<WheelSlice> { new("script", texts.Text("wheel.script", "What"), Key.S, null) { Place = WheelPlace.Down, Problem = Scripts().Count > 0 ? null : ProblemOf(context) } };
+        var letters = WheelChoices.LettersOf(Scripts());
+        slices.AddRange(WheelChoices.Of("script", Scripts().Select((name, index) => (name, ScriptFiles.TitleOf(name), letters[index], name)), name => name == ScriptFiles.NameOf(brush.Script), name => Set("script", name)));
+        if (takes.Length > 1)
+        {
+            AddKind(StrokeKind.Point, texts.Text("wheel.plant", "Plant"), Key.P, WheelPlace.Up);
+            AddKind(StrokeKind.Line, texts.Text("wheel.line", "Line"), Key.L, WheelPlace.UpRight);
+            AddKind(StrokeKind.Area, texts.Text("wheel.area", "Area"), Key.A, WheelPlace.Right);
+            AddKind(StrokeKind.Volume, texts.Text("wheel.volume", "Pull up"), Key.U, WheelPlace.DownRight);
+        }
+
+        if (isHeld)
+        {
+            AddMetres("width", texts.Text("wheel.width", "Width"), Key.W, WheelPlace.DownLeft, brush.Width, 1, 2, 5, 10, 20);
+            slices.Add(new WheelSlice("strength", texts.Text("wheel.strength", "Strength"), Key.F, null) { Place = WheelPlace.Left });
+            slices.AddRange(WheelChoices.Of("strength", Strengths, value => value == brush.Strength, value => Set("strength", value)));
+        }
+        else if (brush.Kind == StrokeKind.Point && takes.Length > 0)
+        {
+            AddMetres("width", texts.Text("wheel.width", "Width"), Key.W, WheelPlace.DownLeft, brush.Width, 0, 1, 2, 5, 10, 20);
+            AddMetres("spacing", texts.Text("wheel.spacing", "Distance"), Key.D, WheelPlace.Left, brush.Spacing, 0.5f, 1, 2, 5, 10);
+        }
+
+        return slices;
+
+        void AddKind(StrokeKind kind, string title, Key letter, WheelPlace place)
+        {
+            if (takes.Contains(kind))
+            {
+                slices.Add(new WheelSlice($"stroke.{kind.ToString().ToLowerInvariant()}", title, letter, () => context.State.Brush = context.State.Brush with { Kind = kind }) { Place = place, IsSet = brush.Kind == kind });
+            }
+        }
+
+        void AddMetres(string name, string title, Key letter, WheelPlace place, float now, params float[] values)
+        {
+            slices.Add(new WheelSlice(name, title, letter, null) { Place = place });
+            var keys = WheelChoices.LettersOf(values.Select(value => Snapping.Metres(value).TrimStart('0', '.')));
+            slices.AddRange(WheelChoices.Of(name, values.Select((value, index) => (Snapping.Number(value), Snapping.Metres(value), keys[index], value)), value => value == now, value => Set(name, value)));
+        }
+
+        void Set<T>(string name, T value)
+        {
+            if (this.Set(context, name, JsonSerializer.Serialize(value)) is { } problem)
+            {
+                context.Say(problem, true);
+            }
         }
     }
 

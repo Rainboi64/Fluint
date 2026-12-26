@@ -53,21 +53,19 @@ public class SliceTests
 
     private static string[] Offered(MapDriver map)
     {
-        var slices = map.Map.WheelOf(map.Map.State.ActiveView);
-        Assert.Equal(slices.Count, slices.Select(slice => slice.Place).Distinct().Count());
-        return [.. slices.OrderBy(slice => slice.Place).Select(slice => $"{slice.Place} {slice.Title}")];
+        return [.. map.Map.Wheel().Ring.Select(slice => $"{slice.Place} {slice.Title}")];
     }
 
     private static WheelSlice Slice(MapDriver map, string title)
     {
-        return map.Map.WheelOf(map.Map.State.ActiveView).Single(slice => slice.Title == title);
+        return map.Map.WheelOf(map.Map.State.ActiveView)!.Slices.Single(slice => slice.Title == title);
     }
 
     private static void Run(MapDriver map, string title)
     {
         var slice = Slice(map, title);
         Assert.Null(slice.Problem);
-        slice.Run();
+        slice.Run!();
         map.Frame();
     }
 
@@ -75,17 +73,20 @@ public class SliceTests
     public void WithNothingSelected_ItMakesSomethingNew()
     {
         using var map = Open();
-        Assert.Equal(["Up Block", "UpRight Room", "Right Cylinder", "DownRight Stairs", "Down Brush", "DownLeft Light", "Left Arch", "UpLeft Walk"], Offered(map));
+        Assert.Equal(["Up Block", "UpRight Room", "Right Cylinder", "Down Brush", "DownLeft Light", "UpLeft Walk"], Offered(map));
 
         foreach (var (title, shape) in ((string, string)[])[("Room", "create_room"), ("Cylinder", "create_cylinder"), ("Stairs", "create_stairs"), ("Arch", "create_arch"), ("Block", "create_box")])
         {
             Run(map, title);
             Assert.Equal((BlockTool.ToolId, shape), (map.Map.State.Tool, map.Map.State.Shape));
+            map.Map.State.Tool = "select";
+            map.Frame();
         }
 
         Run(map, "Brush");
         Assert.Equal(BrushTool.ToolId, map.Map.State.Tool);
         map.Map.State.Tool = "select";
+        map.Frame();
         Run(map, "Light");
         Assert.Equal("light", Assert.Single(map.Map.Scene.Objects).Class);
     }
@@ -94,11 +95,14 @@ public class SliceTests
     public void AnObjectHasTheEditsForWholeObjects()
     {
         using var map = Block();
-        Assert.Equal(["Up Move", "UpRight Turn", "Right Resize", "DownRight Copy", "Down Material", "DownLeft Cut", "Left Group", "UpLeft Edit"], Offered(map));
-        Assert.All(map.Map.WheelOf(map.Map.State.ActiveView), slice => Assert.Null(slice.Problem));
+        Assert.Equal(["Up Move", "UpRight Turn", "Right Resize", "DownRight Copy", "Down Material", "DownLeft Cut", "UpLeft Edit"], Offered(map));
+        Assert.Equal("Block selected", map.Map.Wheel().Title);
+        Assert.All(map.Map.Wheel().Ring, slice => Assert.Null(slice.Problem));
+        Assert.Contains("alone", Slice(map, "Group").Problem);
 
         Run(map, "Copy");
         Assert.Equal(2, map.Document.Objects().Count());
+        map.Session.Selection = LevelSelection.Of(map.Document.Objects().Select(map.Document.IdOf));
         Run(map, "Group");
         Assert.Single(map.Session.Selection.Objects);
         Assert.Contains("group", Slice(map, "Edit").Problem);
@@ -111,7 +115,7 @@ public class SliceTests
         using var map = Block();
         Run(map, "Move");
         Assert.True(map.Map.Transform.IsRunning);
-        Assert.Empty(map.Map.WheelOf(map.Map.State.ActiveView)); // First this has to end.
+        Assert.Equal(["Down Direction", "Left Done", "UpLeft Put back"], Offered(map)); // First this has to end.
         map.MoveTo(LevelView.Top, new Vector3(4, 2, 1));
         map.Click(LevelView.Top, new Vector3(4, 2, 1));
         MapDriver.Near(new Vector3(3, 0, 0), map.Bounds("a").Min);
@@ -149,7 +153,7 @@ public class SliceTests
         using var map = Editing(kind);
         string[] all = ["Up Move", "UpRight Turn", "Right Resize"];
         Assert.Equal(kind == ElementKind.Edges ? [.. all, "DownLeft Round"] : all, Offered(map));
-        Assert.All(map.Map.WheelOf(map.Map.State.ActiveView), slice => Assert.Null(slice.Problem));
+        Assert.All(map.Map.Wheel().Ring, slice => Assert.Null(slice.Problem));
     }
 
     [Fact]
@@ -170,7 +174,7 @@ public class SliceTests
         using var map = Editing(ElementKind.Faces, false);
         string[] all = ["Up Move", "UpRight Turn", "Right Resize", "DownRight Pull out", "Down Material", "DownLeft Fit image", "Left Inset", "UpLeft Delete"];
         Assert.Equal(all, Offered(map));
-        Assert.All(map.Map.WheelOf(map.Map.State.ActiveView), slice => Assert.Contains("Nothing is picked", slice.Problem));
+        Assert.All(map.Map.Wheel().Ring, slice => Assert.Contains("Nothing is picked", slice.Problem));
 
         map.Click(LevelView.Perspective, new Vector3(1, 2, 1));
         Assert.Single(map.Session.Selection.Faces);
@@ -222,8 +226,8 @@ public class SliceTests
     {
         using var map = Editing(ElementKind.Edges);
         map.Map.Slices = () => [new Bevel(), new Broken(), new EditSlices()];
-        // The editor comes first, whatever the order of the modules is. The panel host then leaves out the second one in a place.
-        var slices = map.Map.WheelOf(map.Map.State.ActiveView);
+        // The editor comes first, whatever the order of the modules is. The second one in a place is left out.
+        var slices = map.Map.Wheel().Ring;
         Assert.Equal("Move", slices.First(slice => slice.Place == WheelPlace.Up).Title);
         Assert.Equal("Bevel", slices.Single(slice => slice.Place == WheelPlace.DownRight).Title);
         Assert.Contains("Broken failed: no", map.Map.Message.Text);
@@ -233,20 +237,20 @@ public class SliceTests
     public void OnlyTheViewWithTheMouseHasIt()
     {
         using var map = Block();
-        Assert.Empty(map.Map.WheelOf(LevelView.Front.Id()));
+        Assert.Null(map.Map.WheelOf(LevelView.Front.Id()));
     }
 
     private sealed class Bevel : IMapSlices
     {
-        public IReadOnlyList<WheelSlice> Of(IMapContext context)
+        public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheel wheel)
         {
-            return [new WheelSlice("bevel", WheelPlace.DownRight, "Bevel", () => { }), new WheelSlice("mine", WheelPlace.Up, "Mine", () => { })];
+            return [new WheelSlice("bevel", "Bevel", Key.B, () => { }) { Place = WheelPlace.DownRight }, new WheelSlice("mine", "Mine", Key.M, () => { }) { Place = WheelPlace.Up }];
         }
     }
 
     private sealed class Broken : IMapSlices
     {
-        public IReadOnlyList<WheelSlice> Of(IMapContext context)
+        public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheel wheel)
         {
             throw new InvalidOperationException("no");
         }
