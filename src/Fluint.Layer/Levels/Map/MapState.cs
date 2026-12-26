@@ -67,6 +67,9 @@ public sealed record MapFollow(LevelDocument Document, MotionId What, string Vie
         init;
     }
 
+    /// <summary>Whether somebody drives it now. Marks of the selection and handles would only be in the way.</summary>
+    public bool Drives => TakesKeys && !IsOver && Before != null;
+
     /// <summary>The person has ended it. It is only still here to put the camera back when the level stops.</summary>
     public bool IsOver
     {

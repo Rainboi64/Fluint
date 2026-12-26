@@ -165,6 +165,25 @@ public sealed class FollowTests : IDisposable
     }
 
     [Fact]
+    public void WhoeverDrivesSeesNoHandles_AndHasThemAgainAfterEsc()
+    {
+        Begin();
+        Go(0.5);
+        Assert.NotEmpty(_map.Session.Selection.Objects);
+        Assert.Empty(Handles());
+        _map.Press(Key.Escape);
+        Assert.NotEmpty(_map.Session.Selection.Objects);
+        Assert.NotEmpty(Handles());
+
+        List<(Vector2, Vector2)> Handles()
+        {
+            var paper = new OthersTests.Paper(_map.Map.ViewOf(_view)!);
+            new SelectTool().Draw(_map.Map, paper);
+            return paper.OnScreen;
+        }
+    }
+
+    [Fact]
     public void AfterEsc_StopPutsTheViewBack_UnlessThePersonHasMovedIt()
     {
         var before = Camera;

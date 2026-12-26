@@ -56,6 +56,7 @@ While a level plays, a 3D view can go along with something. Click a machine that
 - Hold the right or the middle button, or use two fingers, to look around. The wheel comes closer. Two seconds after you have looked around, the camera comes behind again when the thing drives.
 - The camera does not go through what stands still. In front of a wall it comes closer, and goes back when there is space.
 - A flat view only moves sideways.
+- While you drive, the selection has no outline and no handles, so that they do not cover it.
 - **Esc** ends it. **Stop** puts the view back where it was before, unless you have moved it since Esc.
 
 ## For agents
