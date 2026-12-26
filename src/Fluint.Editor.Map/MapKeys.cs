@@ -280,7 +280,7 @@ public sealed class MapKeys
         Add(keys.Any(IsCommand), Command);
         Add(keys.Any(IsAlt), "Alt");
         Add(keys.Any(IsShift), "Shift");
-        return string.Join("+", words.Concat(keys.Where(key => !Chord.IsModifier(key)).Select(NameOf)));
+        return string.Join("+", words.Concat(keys.Where(key => !Chord.IsModifier(key)).Select(KeyNames.Of)));
 
         void Add(bool isThere, string word)
         {
@@ -408,26 +408,5 @@ public sealed class MapKeys
     private static bool IsAlt(Key key)
     {
         return key is Key.LeftAlt or Key.RightAlt;
-    }
-
-    private static string NameOf(Key key)
-    {
-        return key switch
-        {
-            Key.LeftBracket => "[",
-            Key.RightBracket => "]",
-            Key.Comma => ",",
-            Key.Period => ".",
-            Key.Minus => "-",
-            Key.Equal => "=",
-            Key.Slash => "/",
-            Key.Semicolon => ";",
-            Key.GraveAccent => "`",
-            Key.Escape => "Esc",
-            Key.PageUp => "Page Up",
-            Key.PageDown => "Page Down",
-            >= Key.D0 and <= Key.D9 => ((char)key).ToString(),
-            _ => key.ToString()
-        };
     }
 }

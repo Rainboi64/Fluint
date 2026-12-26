@@ -269,6 +269,10 @@ public interface IScript
     /// <summary>What a joint of the level does now, or null when there is none of that name.</summary>
     ScriptJoint? Joint(string name);
 
+    /// <summary>Whether somebody has taken over what the script is on and holds a key, by its name as in <see cref="Input.KeyNames" />. See <see cref="Machines.ILevelKeys" />.</summary>
+    /// <exception cref="ScriptException">There is no such key.</exception>
+    bool IsKeyHeld(string key);
+
     /// <summary>The nearest place on what a living thing grows on, or in one direction. When it grows on nothing, the point itself.</summary>
     /// <returns>Null when there is none in this direction.</returns>
     SurfacePoint? On(Vector3 point, Vector3 along = default);

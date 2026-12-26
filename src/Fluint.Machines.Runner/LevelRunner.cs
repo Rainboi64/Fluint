@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Fluint.Layer.DependencyInjection;
@@ -257,12 +258,19 @@ public sealed class LevelRunner(ModulePacket packet) : ILevelRunner
         var (movers, motion) = (Movers, document.Motion);
         Update(document, movers);
         var target = (long)Math.Round(seconds / LevelMotion.TimeStep);
+        KeyMoment[] pressed = [];
         if (motion.State != MotionState.Stopped && target < motion.Step)
         {
+            pressed = [.. motion.KeyMoments.Where(moment => moment.Step <= target)]; // What was pressed later is forgotten.
             End(document, movers);
         }
 
         Prepare(document, movers);
+        foreach (var moment in pressed)
+        {
+            motion.Plan(moment);
+        }
+
         motion.Continue(false);
         var step = motion.Step;
         while (step < target && !stop.IsCancellationRequested)
@@ -287,21 +295,35 @@ public sealed class LevelRunner(ModulePacket packet) : ILevelRunner
 
     private static string? Advance(LevelDocument document, IReadOnlyList<IMover> movers, ref long step)
     {
-        document.Motion.BeginStep();
-        foreach (var mover in movers)
+        var motion = document.Motion;
+        motion.BeginStep();
+        motion.BeInStep(true);
+        try
         {
-            if (mover.Step(document, step + 1) is { } stuck)
+            if (HeldKeys.Carry(document, step, movers) is { } refused)
             {
-                return After(step + 1, stuck);
+                return After(step + 1, refused);
+            }
+
+            foreach (var mover in movers)
+            {
+                if (mover.Step(document, step + 1) is { } stuck)
+                {
+                    return After(step + 1, stuck);
+                }
+            }
+
+            foreach (var mover in movers)
+            {
+                if (mover.Finish(document, step + 1) is { } stuck)
+                {
+                    return After(step + 1, stuck);
+                }
             }
         }
-
-        foreach (var mover in movers)
+        finally
         {
-            if (mover.Finish(document, step + 1) is { } stuck)
-            {
-                return After(step + 1, stuck);
-            }
+            motion.BeInStep(false);
         }
 
         step++;

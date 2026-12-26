@@ -8,8 +8,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Fluint.Layer.Ecs;
+using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
@@ -267,8 +269,14 @@ public sealed class LevelMotion
     private List<Throw> _throws = [], _throwsNext = [];
     private List<Touch> _touches = [], _touchesBefore = [];
 
+    // Which keys are held, from which step on. Those before _nextKeys have been carried out.
+    private readonly List<KeyMoment> _keyMoments = [];
+    private readonly HashSet<Entity> _hearing = [];
+    private int _nextKeys;
+
     // The versions of all parts together, when they were shown last.
     private long _moved;
+    private bool _isInStep;
 
     internal LevelMotion()
     {
@@ -402,6 +410,92 @@ public sealed class LevelMotion
     public void Add(in Throw thrown)
     {
         _throwsNext.Add(thrown);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Keys
+    // ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>What somebody has taken over with the keyboard, or null. Only <see cref="ILevelKeys" /> changes it.</summary>
+    public MotionId? Taken => _keyMoments.Count == 0 ? null : KeysAfter(Step).What;
+
+    /// <summary>The keys that are held in the step that is being made, or were in the last one.</summary>
+    public ImmutableArray<Key> Keys
+    {
+        get;
+        private set;
+    } = [];
+
+    /// <summary>What was held in this run and what is planned, in the order of the steps. The same moments in another run of the same level give the same result.</summary>
+    public IReadOnlyList<KeyMoment> KeyMoments => _keyMoments;
+
+    /// <summary>What the held keys do to joints at the moment. Only for whoever carries that out.</summary>
+    public Dictionary<(StableId Joint, KeyDoes Does), double> PressedJoints
+    {
+        get;
+    } = [];
+
+    /// <summary>Whether a key is held for an object: it belongs to what is taken over. For scripts. Several threads may ask at once.</summary>
+    public bool IsKeyHeld(Entity entity, Key key)
+    {
+        return Keys.Length > 0 && Keys.Contains(key) && _hearing.Contains(entity);
+    }
+
+    /// <summary>What is held after a step, as far as it is known now.</summary>
+    public KeyMoment KeysAfter(long step)
+    {
+        for (var i = _keyMoments.Count - 1; i >= 0; i--)
+        {
+            if (_keyMoments[i].Step <= step)
+            {
+                return _keyMoments[i];
+            }
+        }
+
+        return new KeyMoment(0, null, []);
+    }
+
+    /// <summary>From the next step on this is held, and nothing else is planned. Only for the <see cref="ILevelKeys" />.</summary>
+    public void Press(MotionId? what, ImmutableArray<Key> keys)
+    {
+        _keyMoments.RemoveAll(moment => moment.Step >= Step);
+        var before = KeysAfter(Step);
+        if (before.What != what || !before.Keys.AsSpan().SequenceEqual(keys.AsSpan()))
+        {
+            _keyMoments.Add(new KeyMoment(Step, what, keys));
+        }
+
+        _nextKeys = Math.Min(_nextKeys, _keyMoments.Count(moment => moment.Step < Step));
+    }
+
+    /// <summary>Plans what is held after a step that has not been made yet, in place of what was planned for the same one. Only for the <see cref="ILevelKeys" />.</summary>
+    public void Plan(KeyMoment moment)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(moment.Step, Step);
+        _keyMoments.RemoveAll(other => other.Step == moment.Step);
+        var at = _keyMoments.FindIndex(other => other.Step > moment.Step);
+        _keyMoments.Insert(at < 0 ? _keyMoments.Count : at, moment);
+        _nextKeys = Math.Min(_nextKeys, _keyMoments.Count(other => other.Step < Step));
+    }
+
+    /// <summary>Goes on to the keys that count for the step after this one. Only for the <see cref="ILevelRunner" />.</summary>
+    /// <returns>Whether they are others than before.</returns>
+    public bool NextKeys(long step)
+    {
+        var isNew = false;
+        for (; _nextKeys < _keyMoments.Count && _keyMoments[_nextKeys].Step <= step; _nextKeys++)
+        {
+            (Keys, isNew) = (_keyMoments[_nextKeys].Keys, true);
+        }
+
+        return isNew;
+    }
+
+    /// <summary>Says which objects belong to what is taken over. Only for the <see cref="ILevelRunner" />.</summary>
+    public void Hear(IEnumerable<Entity> entities)
+    {
+        _hearing.Clear();
+        _hearing.UnionWith(entities);
     }
 
     /// <summary>What an object moves with, if a hand can move that, or null. What goes where a script says obeys nobody else.</summary>
@@ -586,7 +680,10 @@ public sealed class LevelMotion
         _pushes.Clear();
         _throws.Clear();
         _throwsNext.Clear();
-        Hand = null;
+        _keyMoments.Clear();
+        _hearing.Clear();
+        PressedJoints.Clear();
+        (Hand, Keys, _nextKeys, _isInStep) = (null, [], 0, false);
         LooseThings = 0;
         (AreTouchesWanted, ArePlacesWanted) = (false, false);
     }
@@ -597,14 +694,21 @@ public sealed class LevelMotion
         Joints = joints;
     }
 
-    /// <summary>Called before each step: from here on <see cref="MovingPart.Before" /> is where everything is now.</summary>
+    /// <summary>
+    ///     Called before each step: from here on <see cref="MovingPart.Before" /> is where everything is now. In the middle of a step, for whoever gives a motor another speed there, it is
+    ///     only that: what was pushed, thrown and touched still counts.
+    /// </summary>
     public void BeginStep()
     {
-        (_touches, _touchesBefore) = (_touchesBefore, _touches);
-        _touches.Clear();
-        _pushes.Clear();
-        _throws.Clear();
-        (_throws, _throwsNext) = (_throwsNext, _throws);
+        if (!_isInStep)
+        {
+            (_touches, _touchesBefore) = (_touchesBefore, _touches);
+            _touches.Clear();
+            _pushes.Clear();
+            _throws.Clear();
+            (_throws, _throwsNext) = (_throwsNext, _throws);
+        }
+
         foreach (var part in Parts)
         {
             // What is loose knows its speed, and says where it is only after the last of several steps.
@@ -613,6 +717,12 @@ public sealed class LevelMotion
                 part.Settle();
             }
         }
+    }
+
+    /// <summary>A step is being made, or is done. Only for the <see cref="ILevelRunner" />.</summary>
+    public void BeInStep(bool isInStep)
+    {
+        _isInStep = isInStep;
     }
 
     /// <summary>Lets everybody see where the parts are now.</summary>
