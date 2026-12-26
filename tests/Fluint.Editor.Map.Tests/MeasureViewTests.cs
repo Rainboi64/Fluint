@@ -164,8 +164,9 @@ public sealed class MeasureViewTests : IDisposable
         _map.Map.Typed(Key.Y).Run!();
         _map.Frame();
         Assert.Equal(GuideTool.ToolId, _map.Map.State.Tool);
-        _map.Map.Typed(Key.V).Run!();
+        _map.Map.Typed(Key.Z).Run!();
         _map.Frame();
+        Assert.Equal("select", _map.Map.State.Tool);
         _map.Map.Typed(Key.D, Key.Y).Run!();
         Assert.Equal(GuideTool.ToolId, _map.Map.State.Tool);
     }
