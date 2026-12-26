@@ -2,6 +2,8 @@
 
 A level can have air. Then what falls, rolls or turns feels it by its shape: a plate falls slower than a stone, a dart turns its point to where it flies, a windmill turns in the wind, and a plane built from blocks takes off. Whether it flies well or badly depends on how it was built. Nothing in Fluint knows what a wing is.
 
+![A plane built from blocks, in a bend. The lines on the ground are 10 m apart](images/air/plane.png)
+
 A level without air is as empty as the moon. That is how every level begins, and there everything runs as it always did.
 
 ## Giving a level air
@@ -44,7 +46,7 @@ What we learned from building them:
 - **A tail keeps it straight**, like the feathers of a dart. When its front edge points down a little, it holds the nose up.
 - **A slow wing does not carry.** Half as fast is a quarter of the lift. The plane weighs 7.5 kg and needs about 10 m/s. Its script waits until it is faster before it climbs.
 - **More than about 10° is too steep.** Then the air tears off, the wing lifts no more and is held back much harder.
-- **A motor turns the plane the other way too.** Our first plane dropped its left wing and drove in circles. Now that wing is set steeper by 1.6° than the other one, and both go up a little to the outside. It still flies circles, which keeps it in the picture.
+- **A motor turns the plane the other way too.** So the left wing is set steeper by 1.6° than the other one, and both go up a little to the outside. Without that this plane hops, tips to the left and drops back to the ground, again and again. It still flies circles, which keeps it in the picture.
 - **Three blades are better than two.** With two, a step has to be divided into about five times as many parts.
 
 ## What it does not do
@@ -107,6 +109,22 @@ Sources: S. F. Hoerner, *Fluid-Dynamic Drag*, 1965, for boxes, balls, bowls, con
 | Each face for itself, without its neighbours | simple. But a wing of ten boards would be ten short wings, and a wing would lift far too little |
 | **Faces together, with numbers from wind tunnels** | what Fluint does |
 
+## Speed
+
+In the optimised build, on a Mac with an M4. A step may take 8.3 ms.
+
+| | a step |
+|---|---|
+| The plane with its script | 0.41 ms |
+| The windmill | 0.24 ms |
+| The glider in the air | 0.25 ms |
+| 50 crates that fall and tumble, without air | 0.09 to 0.17 ms |
+| The same in air, or in a wind with gusts | 0.6 ms |
+
+What lies still costs nothing more. The first step looks at all shapes once: 8 ms for the 50 crates, 40 ms for the parachute, which has the most faces. A script that places such a thing while the level plays pays that then.
+
+A level without air calculates the same as before to the last digit, and is as fast.
+
 ## For code
 
 | | |
@@ -116,4 +134,4 @@ Sources: S. F. Hoerner, *Fluid-Dynamic Drag*, 1965, for boxes, balls, bowls, con
 | `IAirShape.PushOn(...)` | the force and the torque for a place and a speed |
 | `IAirShape.HoldOn(...)` | how quickly that changes with the speed, to choose the parts of a step |
 
-The rules are in the module `Fluint.Machines.Air`, and nothing else knows them. Another module with an `IAirflow` replaces them. Without one there is no air, whatever the level says.
+The rules are in the module `Fluint.Machines.Air`, and nothing else knows them. Another module with an `IAirflow` replaces them. Without one there is no air, whatever the level says. It can be replaced while a level runs. When Fluint began without any and one is added later, `Fluint.Machines.Bodies` and `Fluint.Machines.Engine` find it only after they are replaced too, or after a new start. That is so for everything that a module can do without.
