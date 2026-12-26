@@ -388,24 +388,19 @@ internal sealed class Dynamics
     private double NeedOfAir()
     {
         var links = _mechanism.Links;
-        var holds = new AirHold[links.Length];
-        for (var i = 0; i < links.Length; i++)
-        {
-            holds[i] = _air!.Shapes[i]?.HoldOn(_air.Flow, links[i].Motion, _origin, SpeedAt(links[i], _origin), TurningOf(links[i])) ?? default;
-        }
-
         var need = 0.0;
         var (own, answer) = (new double[_ways], new double[_ways]);
         foreach (var way in _mechanism.Ways)
         {
-            var (turn, go) = _twists[way.Index];
+            var axis = way.Axis * way.Sign;
             var (hold, isFelt) = (0.0, false);
             for (var i = 0; i < links.Length; i++)
             {
-                if (_air!.Shapes[i] != null && Array.IndexOf(links[i].Path, way) >= 0)
+                if (_air!.Shapes[i] is { } shape && Array.IndexOf(links[i].Path, way) >= 0)
                 {
-                    var all = Math.Sqrt(Math.Max(0, Double3.Dot(turn, holds[i].Turning * turn))) + Math.Sqrt(Math.Max(0, Double3.Dot(go, holds[i].Going * go)));
-                    (hold, isFelt) = (hold + all * all, true);
+                    // About a point of the axis: from anywhere else the turning would look like going, and by far too much.
+                    var here = shape.HoldOn(_air.Flow, links[i].Motion, way.Point, SpeedAt(links[i], way.Point), TurningOf(links[i]));
+                    (hold, isFelt) = (hold + Double3.Dot(axis, (way.Slides ? here.Going : here.Turning) * axis), true);
                 }
             }
 
