@@ -5,6 +5,7 @@
 //
 
 using System.Collections.Generic;
+using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Mathematics;
@@ -16,29 +17,48 @@ namespace Fluint.Editor.Map.Rendering;
 [ViewLook(ViewLooks.Materials, "Render", 10, Letter = Key.R, IsFinished = true, Description = "The finished picture: the materials in the light of the level, without grid, marks and handles. It only shows; work on the level in another view.")]
 public sealed class MaterialsLook : IViewLook
 {
+    private const string Limited = "vec3 limited(vec3 light)\n{\nreturn light * min(1.0, 4.0 / max(max(light.r, light.g), max(light.b, 1e-4)));\n}\n";
+
     private const string Reflect = "vec3 base = to_light(color); Reflected seen = reflect_light(base, roughness, metalness, point, bent_normal, normal);";
 
-    /// <summary>Also what a pass without a shader of its own does. Glass comes last, over everything that is behind it.</summary>
-    internal static readonly IReadOnlyList<FacePass> Faces =
+    /// <summary>What a pass without a shader of its own does. Glass comes last, over everything that is behind it.</summary>
+    internal static readonly IReadOnlyList<FacePass> Faces = Of("to_screen");
+
+    /// <summary>The same as amounts of light. What is very bright is limited, or a small lamp in one of the samples of a pixel would fill all of it.</summary>
+    internal static readonly IReadOnlyList<FacePass> Lit = Of("limited");
+
+    private static IReadOnlyList<FacePass> Of(string shown) =>
     [
         new()
         {
             Name = "materials", Which = LookFaces.Solid, WithImages = true, WithLight = true,
-            Shader = Reflect + "out_color = vec4(to_screen(seen.scattered + seen.mirrored + base * glow), 1.0);"
+            Functions = Limited, Shader = Reflect + $"out_color = vec4({shown}(seen.scattered + seen.mirrored + base * glow), 1.0);"
         },
         new()
         {
             Name = "materials to look through", Which = LookFaces.SeeThrough, WithImages = true, WithLight = true, Test = LookDepth.InFront, Blend = LookBlend.Over,
-            Shader = Reflect + """
+            Functions = Limited, Shader = Reflect + $"""
                                float through = transparency * (1.0 - seen.share);
-                               out_color = vec4(to_screen((seen.scattered + base * glow) * (1.0 - transparency) + seen.mirrored), 1.0 - through);
+                               out_color = vec4({shown}((seen.scattered + base * glow) * (1.0 - transparency) + seen.mirrored), 1.0 - through);
                                """
         }
     ];
 
     public void Draw(IViewFrame frame)
     {
-        frame.DrawFaces(new FacePass());
+        var light = frame.SmoothTarget("light", Format.R16G16B16A16Float);
+        frame.DrawFaces(new FacePass { Into = [light] });
+        frame.DrawScreen(new ScreenPass
+        {
+            Name = "from light to the screen", Inputs = [light], Blend = LookBlend.Mix,
+            Shader = """
+                     vec4 all = texelFetch(input0, ivec2(pixel), 0);
+                     if (all.a <= 0.0) {
+                         discard;
+                     }
+                     out_color = vec4(with_grain(to_screen(all.rgb / all.a)), all.a);
+                     """
+        });
         // The material itself, but darker than any light would make it, so that nobody takes a cut face for a surface.
         frame.StyleSection(new SectionStyle(new Vector4(0, 0, 0, 1), new Vector4(0, 0, 0, 1), 0.5f, 0, 0.8f));
     }

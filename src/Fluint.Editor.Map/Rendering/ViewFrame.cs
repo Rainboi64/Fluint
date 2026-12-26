@@ -130,9 +130,16 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
 
     public void DrawFaces(FacePass pass)
     {
-        foreach (var part in pass.Shader == null ? MaterialsLook.Faces : [pass])
+        if (pass.Shader != null)
         {
-            Add(part);
+            Add(pass);
+            return;
+        }
+
+        var isLight = pass.Into is [LookTarget { Format: Format.R16G16B16A16Float or Format.R32G32B32A32Float }];
+        foreach (var part in isLight ? MaterialsLook.Lit : MaterialsLook.Faces)
+        {
+            Add(part with { Into = pass.Into });
         }
     }
 

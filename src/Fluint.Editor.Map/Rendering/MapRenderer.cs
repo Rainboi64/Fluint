@@ -674,7 +674,7 @@ internal sealed class MapRenderer : IDisposable
         }
 
         target.IsMoving = frame.IsMoving || closer?.IsMoving == true;
-        target.IsCovering = all.Any(step => step.Pass is FacePass { Into.Count: 0, Blend: LookBlend.Replace });
+        target.IsCovering = all.Any(step => step.Pass is FacePass { Blend: LookBlend.Replace } pass && (pass.Into.Count == 0 || (isFinished && ViewFrame.IsInPicture(pass))));
         _drawn++;
         target.IsSmooth(_factory, frame.IsSmooth || closer?.IsSmooth == true);
         // Their pictures come first and on their own: the lists of what is seen are one for all.

@@ -82,12 +82,13 @@ public enum LookFaces
 ///         <item><term><c>vec3 world(vec2 pixel, float depth)</c></term><description>The point of the level at a pixel.</description></item>
 ///         <item><term><c>float depth_of(vec3 point)</c></term><description>How far away a point is.</description></item>
 ///         <item><term><c>Surface surface_at(input0, ivec2 pixel)</c></term><description>What <c>surface()</c> of a face pass has written: <c>depth, normal, part, whole</c> and <c>point</c>, the point of the level. Where nothing is the depth is <c>nothing</c>.</description></item>
+///         <item><term><c>vec3 to_light(vec3 color)</c></term><description>A colour of the screen as an amount of light.</description></item>
+///         <item><term><c>vec3 to_screen(vec3 light)</c></term><description>The way back. What is brighter than the screen is pressed together and goes softly over into white, without another hue.</description></item>
+///         <item><term><c>vec3 with_grain(vec3 color)</c></term><description>A colour of the screen, half a step brighter or darker in each pixel. For the last pass: soft light then has no bands.</description></item>
 ///         <item><term><c>float noise(vec3 at)</c></term><description>Soft noise from -1 to 1 that changes over a distance of about 1.</description></item>
 ///     </list>
 ///     <para>And when <see cref="WithLight" /> is set, the light of the level itself. All of it counts in amounts of light, not in the numbers of a screen:</para>
 ///     <list type="table">
-///         <item><term><c>vec3 to_light(vec3 color)</c></term><description>A colour of the screen as an amount of light.</description></item>
-///         <item><term><c>vec3 to_screen(vec3 light)</c></term><description>The way back. What is brighter than the screen becomes softly white-hot: only the brightness is pressed, the hue stays.</description></item>
 ///         <item><term><c>vec3 to_sun, sun_color</c></term><description>The direction to the sun, and its light.</description></item>
 ///         <item><term><c>float sunlight(vec3 point, vec3 normal)</c></term><description>How much of the sun arrives at a face, from 0 in the shadow to 1. Only shadows, not the slant.</description></item>
 ///         <item><term><c>vec3 surroundings(vec3 direction, float softness)</c></term><description>The grey light from all around, 0 as in a mirror, 1 as on plaster.</description></item>
@@ -167,6 +168,10 @@ public abstract record LookPass
 ///         <item><term><c>vec3 bent_normal</c></term><description><c>normal</c>, with <see cref="WithImages" /> as the bumps of the material have it.</description></item>
 ///         <item><term><c>vec4 surface()</c></term><description>All of these except the colour, for a target with the format <c>R32G32B32A32Float</c>.</description></item>
 ///     </list>
+///     <para>
+///         Without a <see cref="LookPass.Shader" /> it draws the materials in the light of the level. Into a target whose format has numbers above 1, such as
+///         <c>R16G16B16A16Float</c>, it draws the light itself, and a later pass makes a picture of it with <c>to_screen</c>.
+///     </para>
 /// </remarks>
 public sealed record FacePass : LookPass
 {

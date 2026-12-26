@@ -117,8 +117,12 @@ The other looks stay simple and quick and do not know the light of the level.
   They light nothing, and the rougher something is, the less it shows them. A plain white wall is as bright as without them.
 - **The four strongest lamps throw shadows**, counted from where the camera is. What glows and is around a lamp lets its light out.
 
-Fluint adds no colour: a white wall without a sun or lamp of the level has the same red, green and blue. What is brighter than the screen can
-show becomes softly brighter and keeps its hue.
+Fluint adds no colour: a white wall without a sun or lamp of the level has the same red, green and blue.
+
+**From light to the screen.** Render adds up amounts of light, in numbers with 16 bits, and makes a picture of them at the very end. So what is behind glass and what is on
+the edge of a face are mixed as light mixes. What the screen can show comes out as it is. What is brighter is pressed together and goes softly over into white, without another
+hue. This is the bright half of the curve [Khronos PBR Neutral](https://github.com/KhronosGroup/ToneMapping/tree/main/PBR_Neutral). Its dark half is left out: it is made for a
+product before a white wall, and in a room it makes black iron blue. At last each pixel gets half a step more or less, so that soft light on a wall has no bands.
 
 What it does not do:
 

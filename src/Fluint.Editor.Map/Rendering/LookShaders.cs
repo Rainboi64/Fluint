@@ -159,6 +159,32 @@ internal static class LookShaders
             return float((n ^ (n >> 16u)) & 65535u) / 32767.5 - 1.0;
         }
 
+        vec3 to_light(vec3 shown)
+        {
+            return mix(shown / 12.92, pow((shown + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), shown));
+        }
+
+        // The tone curve is the bright half of Khronos PBR Neutral: what the screen can show comes out as it is, and what is brighter is pressed
+        // together and becomes white without going through another hue. The dark half takes 0.04 from everything, for a product before something
+        // white. In a room that is dimmer than that, black iron would become blue and bricks would glare.
+        vec3 to_screen(vec3 light)
+        {
+            const float straight = 0.8;
+            light = max(light, 0.0);
+            float most = max(light.r, max(light.g, light.b));
+            if (most > straight) {
+                float pressed = 1.0 - (1.0 - straight) * (1.0 - straight) / (most + 1.0 - 2.0 * straight);
+                light = mix(vec3(pressed), light * (pressed / most), 1.0 / (0.15 * (most - pressed) + 1.0));
+            }
+            return mix(light * 12.92, 1.055 * pow(max(light, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), light));
+        }
+
+        // Half a step of the screen up or down, another one for each pixel, the same for red, green and blue. A wall in soft light has no bands then.
+        vec3 with_grain(vec3 shown)
+        {
+            return shown + (chance(ivec3(pixel, 1)) + chance(ivec3(pixel, 2))) * 0.5 / 255.0;
+        }
+
         float noise(vec3 at)
         {
             ivec3 cell = ivec3(floor(at));
@@ -200,22 +226,6 @@ internal static class LookShaders
             vec3 mirrored;
             float share;
         };
-
-        vec3 to_light(vec3 shown)
-        {
-            return mix(shown / 12.92, pow((shown + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), shown));
-        }
-
-        vec3 to_screen(vec3 light)
-        {
-            const float straight = 0.8;
-            float most = max(light.r, max(light.g, light.b));
-            if (most > straight) {
-                light *= (straight + (1.0 - straight) * (1.0 - exp((straight - most) / (1.0 - straight)))) / most;
-            }
-            light = clamp(light, 0.0, 1.0);
-            return mix(light * 12.92, 1.055 * pow(max(light, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), light));
-        }
 
         // How much light passes, from sixteen pixels around the place. Every pixel is compared with the plane of the face at that pixel and
         // not at the place itself, so a face never shades itself and nothing has to be moved away from walls.
