@@ -310,4 +310,22 @@ public class AirTests(ITestOutputHelper output)
         Assert.True(host.Editor.Undo(host.Session).Ok);
         Assert.Equal(Fluint.Layer.Machines.Air.Usual, host.Level.Air);
     }
+
+    [Fact]
+    public void ACopyOfAPrefabFeelsTheAirLikeWhatItWasMadeOf()
+    {
+        using var host = new MachineHost();
+        Material(host, "light", 30);
+        Box(host, "one", new(-0.5f, 200, -0.5f), new(0.5f, 201, 0.5f), "light");
+        Box(host, "on-top", new(-0.5f, 201, -0.5f), new(0.5f, 201.5f, 0.5f), "light");
+        host.Do("""[{"op": "group", "objects": ["one", "on-top"], "name": "crate"}, {"op": "set_loose", "objects": ["crate"]}, {"op": "make_prefab", "objects": ["crate"], "prefab": "crate"}]""");
+        host.Do("""{"op": "place_copy", "prefab": "crate", "position": [20, 200, 0], "name": "second"}""");
+        Air(host);
+        host.Runner.RunTo(host.Level, 6);
+        var (first, second) = (Part(host, "crate").Speed, Part(host, "second").Speed);
+        output.WriteLine($"{first} and {second}");
+        // Without air it would be 58.9 m/s.
+        Assert.InRange(-first.Y, 15, 30);
+        Assert.Equal(first.Y, second.Y, 0.01);
+    }
 }

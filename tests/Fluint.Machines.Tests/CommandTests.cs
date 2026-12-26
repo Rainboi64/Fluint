@@ -85,6 +85,17 @@ public class CommandTests
     }
 
     [Fact]
+    public void TheStatusTellsTheAir()
+    {
+        using var host = Built();
+        Assert.DoesNotContain("There is air", Ask(host, "machine-status").Message);
+        host.Do("""{"op": "set_air"}""");
+        Assert.Contains("There is air of 1.225 kg/m³.", Ask(host, "machine-status").Message);
+        host.Do("""{"op": "set_air", "wind": [4, 0, -2], "gust": 3, "every": 8}""");
+        Assert.Contains("There is air of 1.225 kg/m³ with a wind of [4, 0, -2] m/s and gusts of 3 m/s more every 8 s.", Ask(host, "machine-status").Message);
+    }
+
+    [Fact]
     public void AMachineIsBuiltRunAndRead()
     {
         using var host = Built();
