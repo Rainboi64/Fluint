@@ -19,7 +19,7 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
     private readonly LevelMotion _motion = document.Motion;
     private LoosePlan _plan = LoosePlan.Read(document, forms, matter);
     private long _revision = document.ContentRevision;
-    private Air? _air = document.Air;
+    private (Air? Air, long Version) _air = (document.AirNow, document.Motion.PropertiesVersion);
     private bool _isNew = true;
     // Scripts have made something loose, so what stands still has to be known too.
     private bool _isWanted;
@@ -32,6 +32,17 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
 
     /// <summary>What of the things that scripts have made loose does not work.</summary>
     public IReadOnlyList<LooseProblem> Problems => _world?.Problems ?? [];
+
+    // A script can change it at any time.
+    private Air? AirNow()
+    {
+        if (_air.Version != _motion.PropertiesVersion)
+        {
+            _air = (document.AirNow, _motion.PropertiesVersion);
+        }
+
+        return _air.Air;
+    }
 
     public string? Update()
     {
@@ -51,7 +62,7 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
         }
 
         _revision = document.ContentRevision;
-        _air = document.Air;
+        _air = (document.AirNow, _motion.PropertiesVersion);
         var before = _plan;
         _plan = LoosePlan.Read(document, forms, matter, _isWanted);
         if (_motion.State == MotionState.Stopped)
@@ -92,7 +103,7 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
             }
         }
 
-        return _plan.Things.Count > 0 || _motion.LooseThings > 0 || HasFree() ? Present().Step(_air, (step - 0.5) * LevelMotion.TimeStep) : null;
+        return _plan.Things.Count > 0 || _motion.LooseThings > 0 || HasFree() ? Present().Step(AirNow(), (step - 0.5) * LevelMotion.TimeStep) : null;
     }
 
     private bool HasFree()

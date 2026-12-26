@@ -217,6 +217,12 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyDictionary<int, 
         }
     }
 
+    /// <summary>What a level holds for one object, or null when that is nothing in space.</summary>
+    public static LevelEntry? ReadOne(LevelDocument level, Entity entity)
+    {
+        return Read(level, entity, 0);
+    }
+
     private static LevelEntry? Read(LevelDocument level, Entity entity, int number, Func<Entity, bool>? isMoved = null)
     {
         var hasShape = level.TryGetSolid(entity, out var solid);
@@ -237,7 +243,7 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyDictionary<int, 
             Properties = role?.Properties ?? PropertyMap.Empty,
             Material = hasShape && solid.Faces.Length > 0 ? solid.Faces[0].Material : "",
             Group = level.GroupOf(entity) is { } group ? level.NameOf(group) : "",
-            Pose = new UprightPose(center, direction), Shape = new LevelBounds(bounds.Min - center, bounds.Max - center), ShapeDirection = direction, Turn = pose.Rotation
+            Pose = new UprightPose(center, direction), Shape = new LevelBounds(bounds.Min - center, bounds.Max - center), ShapeDirection = direction, Turn = pose.Rotation, Source = new ItemSource(level, entity)
         };
         return new LevelEntry(level.IdOf(entity), item, pose, hasShape ? solid : null, hasClass ? entityClass : null);
     }

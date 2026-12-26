@@ -8,8 +8,10 @@
 
 using System;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Properties;
 
 namespace Fluint.Layer.Playing;
 
@@ -83,7 +85,7 @@ public sealed record WorldPush(Vector3 Speed, Vector3 Turning)
 }
 
 /// <summary>An object while a script runs. It never changes; a changed object is a new one with the same number.</summary>
-public sealed record WorldObject
+public sealed record WorldObject : IItem
 {
     /// <summary>Which one it is. Objects that were in the level at the start come first, oldest first.</summary>
     public required int Number
@@ -157,6 +159,74 @@ public sealed record WorldObject
     {
         get;
         init;
+    }
+
+    /// <summary>Whether it is there but not to be seen or met.</summary>
+    public bool IsHidden
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether it is no thing in space, such as a joint or the air. It is only known to who points at it, and nobody meets it or counts it.</summary>
+    public bool IsOnlyPointedAt
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Where its other components are at rest, or null for what was made while something plays.</summary>
+    public ItemSource? Source
+    {
+        get;
+        init;
+    }
+
+    /// <summary>The components that are not what they are at rest.</summary>
+    public ItemParts Parts
+    {
+        get;
+        init;
+    } = ItemParts.None;
+
+    /// <summary>How large it is now along its own axes, when that is not as in the level.</summary>
+    public Vector3? OwnSize
+    {
+        get;
+        init;
+    }
+
+    /// <inheritdoc />
+    public Vector3 Size => OwnSize ?? Source?.Size ?? Shape.Size;
+
+    /// <summary>The same with another size. The middle of it stays.</summary>
+    public WorldObject WithSize(Vector3 size)
+    {
+        return this with { OwnSize = size, Shape = new LevelBounds(size * -0.5f, size * 0.5f), ShapeTurn = Quaternion.Identity };
+    }
+
+    /// <inheritdoc />
+    public bool TryGet<T>(out T part) where T : struct
+    {
+        part = default;
+        if (typeof(T) == typeof(Loose))
+        {
+            // A script can have made it loose, or have taken hold of it.
+            Source?.Document.Registry.TryGet(Source.Entity, out part);
+            return FallsWith != null;
+        }
+
+        if (!ReferenceEquals(Parts, ItemParts.None) && Parts.Knows(out part, out var isThere))
+        {
+            return isThere;
+        }
+
+        if (Source is { } source)
+        {
+            return source.Document.Registry.TryGet(source.Entity, out part);
+        }
+
+        return false;
     }
 
     /// <summary>The group it is in, or empty.</summary>

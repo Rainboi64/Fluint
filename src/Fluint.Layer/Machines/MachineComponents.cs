@@ -6,9 +6,11 @@
 
 #nullable enable
 
+using System;
 using System.Text.Json.Serialization;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Values;
 
 namespace Fluint.Layer.Machines;
@@ -63,7 +65,27 @@ public readonly record struct Joint(JointKind Kind, StableId Part, StableId On)
 [Component("fluint.joint_limits")]
 public readonly record struct JointLimits(
     [property: Value("The least it goes to: degrees for a hinge, metres for a slider.", Step = 1)] float Least,
-    [property: Value("The most it goes to: degrees for a hinge, metres for a slider.", Step = 1)] float Most);
+    [property: Value("The most it goes to: degrees for a hinge, metres for a slider.", Step = 1)] float Most) : IItemPart
+{
+    string IItemPart.Title => "Limits";
+
+    string IItemPart.About => "How far it goes to both sides.";
+
+    bool IItemPart.Fits(IItem item)
+    {
+        return JointUnits.Moves(item);
+    }
+
+    ValueInfo IItemPart.Describe(ValueInfo value, IItem item)
+    {
+        return value with { Unit = JointUnits.Place(item) };
+    }
+
+    string? IItemPart.WhyFixed(string? value)
+    {
+        return "Only while the level is stopped, because the machine is worked out anew with it.";
+    }
+}
 
 /// <summary>Moves a hinge or a slider while the machine runs.</summary>
 /// <remarks>
@@ -82,7 +104,27 @@ public readonly record struct Motor(
     [property: Value("The most it can give: N·m for a hinge, N for a slider. With more to do it becomes slower or stands still. 0 is as much as it takes.", Title = "Strongest", Min = 0, Step = 1)]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] float Strongest = 0,
     [property: Value("Faster than this it lets go: it no longer drives and no longer brakes, until Play or another speed. Only with a strongest force. 0 is never.", Title = "Lets go above", Min = 0, Step = 1)]
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] float LetsGo = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] float LetsGo = 0) : IItemPart
+{
+    string IItemPart.Title => "Motor";
+
+    string IItemPart.About => "Drives it by itself.";
+
+    bool IItemPart.Fits(IItem item)
+    {
+        return JointUnits.Moves(item);
+    }
+
+    ValueInfo IItemPart.Describe(ValueInfo value, IItem item)
+    {
+        return value with { Unit = value.Name == "strongest" ? JointUnits.Force(item) : JointUnits.Speed(item) };
+    }
+
+    Type? IItemPart.Ends(string value, IItem item)
+    {
+        return value == "speed" && item.TryGet<MotorPlace>(out _) ? typeof(MotorPlace) : null;
+    }
+}
 
 /// <summary>The <see cref="Motor" /> goes to one place and holds it, instead of going on and on. Then its speed is how fast it goes there, whatever its sign.</summary>
 /// <remarks>
@@ -92,7 +134,22 @@ public readonly record struct Motor(
 /// <param name="To">Counted as in <see cref="JointLimits" />. Beyond a limit it stays at that end.</param>
 [Component("fluint.motor_place")]
 public readonly record struct MotorPlace(
-    [property: Value("Where it goes and stays: degrees for a hinge, metres for a slider, counted from where the part is at rest.", Step = 1)] float To);
+    [property: Value("Where it goes and stays: degrees for a hinge, metres for a slider, counted from where the part is at rest.", Step = 1)] float To) : IItemPart
+{
+    string IItemPart.Title => "Goes to a place";
+
+    string IItemPart.About => "The motor goes to a place and stays there.";
+
+    bool IItemPart.Fits(IItem item)
+    {
+        return JointUnits.Moves(item) && item.TryGet<Motor>(out _);
+    }
+
+    ValueInfo IItemPart.Describe(ValueInfo value, IItem item)
+    {
+        return value with { Unit = JointUnits.Place(item) };
+    }
+}
 
 /// <summary>What holds a hinge or a slider back when it moves. It only matters where the machine feels its weight.</summary>
 /// <param name="Friction">Always the same, and what it takes to begin to move: N·m for a hinge, N for a slider.</param>
@@ -100,7 +157,22 @@ public readonly record struct MotorPlace(
 [Component("fluint.joint_resistance")]
 public readonly record struct JointResistance(
     [property: Value("Always the same against the movement, and what it takes to begin to move.", Min = 0, Step = 1)] float Friction,
-    [property: Value("Grows with the speed, like in oil.", Min = 0, Step = 0.1)] float Damping);
+    [property: Value("Grows with the speed, like in oil.", Min = 0, Step = 0.1)] float Damping) : IItemPart
+{
+    string IItemPart.Title => "Friction";
+
+    string IItemPart.About => "It does not move for nothing.";
+
+    bool IItemPart.Fits(IItem item)
+    {
+        return JointUnits.Moves(item);
+    }
+
+    ValueInfo IItemPart.Describe(ValueInfo value, IItem item)
+    {
+        return value with { Unit = value.Name == "friction" ? JointUnits.Force(item) : JointUnits.PerSpeed(item) };
+    }
+}
 
 /// <summary>A spring in a hinge or a slider. It pulls the part to one place, and twice as far away it pulls twice as hard.</summary>
 /// <remarks>With it the whole machine feels its weight, as with a motor that has a strongest force: a spring is a force, and a force only moves what has a weight.</remarks>
@@ -109,7 +181,22 @@ public readonly record struct JointResistance(
 [Component("fluint.joint_spring")]
 public readonly record struct JointSpring(
     [property: Value("How much harder it pulls the farther it is away.", Min = 0.001, Step = 1)] float Stiffness = 1,
-    [property: Value("Where it is relaxed: degrees for a hinge, metres for a slider. Beyond a limit, it presses the part against that end.", Step = 1)] float Relaxed = 0);
+    [property: Value("Where it is relaxed: degrees for a hinge, metres for a slider. Beyond a limit, it presses the part against that end.", Step = 1)] float Relaxed = 0) : IItemPart
+{
+    string IItemPart.Title => "Spring";
+
+    string IItemPart.About => "It pulls towards a place.";
+
+    bool IItemPart.Fits(IItem item)
+    {
+        return JointUnits.Moves(item);
+    }
+
+    ValueInfo IItemPart.Describe(ValueInfo value, IItem item)
+    {
+        return value with { Unit = value.Name == "relaxed" ? JointUnits.Place(item) : JointUnits.PerPlace(item) };
+    }
+}
 
 /// <summary>The gears of a joint. The position of the joint is the middle of the part's gear.</summary>
 /// <param name="Teeth">Of the part's gear.</param>
@@ -121,7 +208,22 @@ public readonly record struct GearPair(
     [property: Value("How many teeth the part's gear has.", Min = 1, Step = 1)] int Teeth = 1,
     [property: Value("How many teeth the other gear has.", Min = 1, Step = 1)] int OnTeeth = 1,
     [property: Value("The other gear is a ring with its teeth inside.")] bool Inside = false,
-    Vector3 Other = default);
+    Vector3 Other = default) : IItemPart
+{
+    string IItemPart.Title => "Teeth";
+
+    string IItemPart.About => "How two gears turn each other.";
+
+    bool IItemPart.Fits(IItem item)
+    {
+        return JointUnits.Is(item, JointKind.Gears);
+    }
+
+    string? IItemPart.WhyFixed(string? value)
+    {
+        return "Only while the level is stopped, because the machine is worked out anew with it.";
+    }
+}
 
 /// <summary>
 ///     One straight piece of a cable, from the part to the other one. At each end is a wheel that the cable lies on without slipping, or a
@@ -137,4 +239,58 @@ public readonly record struct GearPair(
 public readonly record struct Cable(
     [property: Value("The radius of the part's wheel, or 0 when the cable is tied to it. The sign says on which side of the cable the wheel is.", Step = 0.01, Unit = "m")] float Radius,
     [property: Value("The radius of the other wheel, or 0 when the cable is tied to it. The sign says on which side of the cable the wheel is.", Step = 0.01, Unit = "m")] float OnRadius,
-    Vector3 Other);
+    Vector3 Other) : IItemPart
+{
+    string IItemPart.Title => "Wheels";
+
+    string IItemPart.About => "What a cable runs around.";
+
+    bool IItemPart.Fits(IItem item)
+    {
+        return JointUnits.Is(item, JointKind.Cable);
+    }
+
+    string? IItemPart.WhyFixed(string? value)
+    {
+        return "Only while the level is stopped, because the machine is worked out anew with it.";
+    }
+}
+
+/// <summary>In what a joint counts, by its kind.</summary>
+internal static class JointUnits
+{
+    public static bool Is(IItem item, JointKind kind)
+    {
+        return item.TryGet<Joint>(out var joint) && joint.Kind == kind;
+    }
+
+    public static bool Moves(IItem item)
+    {
+        return item.TryGet<Joint>(out var joint) && joint.Kind is JointKind.Hinge or JointKind.Slider;
+    }
+
+    public static string Place(IItem item)
+    {
+        return Is(item, JointKind.Slider) ? "m" : "°";
+    }
+
+    public static string Speed(IItem item)
+    {
+        return Is(item, JointKind.Slider) ? "m/s" : "rpm";
+    }
+
+    public static string Force(IItem item)
+    {
+        return Is(item, JointKind.Slider) ? "N" : "N·m";
+    }
+
+    public static string PerPlace(IItem item)
+    {
+        return Is(item, JointKind.Slider) ? "N/m" : "N·m/°";
+    }
+
+    public static string PerSpeed(IItem item)
+    {
+        return Is(item, JointKind.Slider) ? "N·s/m" : "N·m/rpm";
+    }
+}

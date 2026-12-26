@@ -41,6 +41,9 @@ public interface IPlayStage
     /// <summary>The number of an object of the level, or -1.</summary>
     int NumberOf(StableId id);
 
+    /// <summary>Which object of the level has a number, or none. Also for what is no thing in space.</summary>
+    StableId IdOf(int number);
+
     /// <summary>The copies that something is in, from the outermost to the innermost.</summary>
     ImmutableArray<int> CopiesAround(int number);
 

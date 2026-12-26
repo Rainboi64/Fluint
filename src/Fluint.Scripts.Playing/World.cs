@@ -9,9 +9,11 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Playing;
+using Fluint.Layer.Properties;
 
 namespace Fluint.Scripts.Playing;
 
@@ -53,6 +55,13 @@ internal sealed partial class World
     private readonly Dictionary<int, string> _held = [];
     private readonly bool _forgets;
 
+    /// <summary>Finds what somebody has pointed at, from inside of these copies. Without it only the name counts.</summary>
+    public Func<ImmutableArray<int>, StableId, string, int>? Pointing
+    {
+        get;
+        init;
+    }
+
     /// <param name="objects">By number.</param>
     /// <param name="names">All names that are taken in the level.</param>
     /// <param name="forgets">Whether nobody will ask what each run did, because everything is put back at the end.</param>
@@ -75,10 +84,16 @@ internal sealed partial class World
 
         var sizes = objects.Select(item => (double)Math.Max(item.Bounds.Size.X, item.Bounds.Size.Z)).Where(size => size > 0).Order().ToList();
         _index = new SpatialIndex(sizes.Count == 0 ? 2 : Math.Clamp(sizes[sizes.Count / 2] * 1.5, 0.5, 32));
-        foreach (var item in objects)
+        foreach (var item in objects.Where(IsInSpace))
         {
             _index.Add(item.Number, item.Bounds);
         }
+    }
+
+    // Whether others can meet it.
+    private static bool IsInSpace(WorldObject item)
+    {
+        return item is { IsHidden: false, IsOnlyPointedAt: false };
     }
 
     /// <summary>All of them by number; null for those that were removed.</summary>
@@ -229,7 +244,7 @@ internal sealed partial class World
     /// <summary>The numbers of all objects that somebody outside of copies knows.</summary>
     private int[] All()
     {
-        return _all ??= [.. _objects.Where(item => item is { In: null } && (!_parts.ContainsKey(item.Number) || _opened.Contains(item.Number))).Select(item => item!.Number)];
+        return _all ??= [.. _objects.Where(item => item is { In: null } && IsInSpace(item) && (!_parts.ContainsKey(item.Number) || _opened.Contains(item.Number))).Select(item => item!.Number)];
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -332,19 +347,20 @@ internal sealed partial class World
         }
 
         var isWhole = _parts.TryGetValue(id, out var parts);
-        if (old == null || item == null || item.Place != old.Place || item.Pose != old.Pose || !item.Shape.Equals(old.Shape))
+        var (wasThere, isThere) = (old != null && IsInSpace(old), item != null && IsInSpace(item));
+        if (wasThere != isThere || old == null || item == null || item.Place != old.Place || item.Pose != old.Pose || !item.Shape.Equals(old.Shape))
         {
-            if (old != null && !isWhole)
+            if (wasThere && !isWhole)
             {
-                _index.Remove(id, old.Bounds);
+                _index.Remove(id, old!.Bounds);
             }
 
-            if (item != null && !isWhole)
+            if (isThere && !isWhole)
             {
-                _index.Add(id, item.Bounds);
+                _index.Add(id, item!.Bounds);
             }
 
-            _all = old == null || item == null ? null : _all;
+            _all = wasThere != isThere ? null : _all;
         }
 
         if (isWhole)
@@ -355,7 +371,8 @@ internal sealed partial class World
                 if (Find(part) is { } own && (item == null || own.FallsWith == null || own.FallsWith == item.FallsWith))
                 {
                     // Where the part is seen from the whole stays the same.
-                    Put(part, item == null || old == null ? null : Changed.Moved(own, MoveTo(part, item.Place.ToWorld(old.Place.ToLocal(own.Place)))));
+                    Put(part, item == null || old == null ? null
+                        : (item.Place == old.Place ? own : Changed.Moved(own, MoveTo(part, item.Place.ToWorld(old.Place.ToLocal(own.Place))))) with { IsHidden = item.IsHidden == old.IsHidden ? own.IsHidden : item.IsHidden });
                 }
             }
         }
@@ -454,7 +471,7 @@ internal sealed partial class World
                     Compare(run, request, decision, places, i);
                     break;
                 default:
-                    var key = (request.Block, request.Kind, request.Kind == WorldRequestKind.Property ? request.Text : "");
+                    var key = (request.Block, request.Kind, request.Kind is WorldRequestKind.Property or WorldRequestKind.Value ? request.Text : "");
                     var candidate = new Candidate(WeightOf(seed, request), i, request);
                     if (!best.TryGetValue(key, out var other) || candidate.IsBefore(other))
                     {
@@ -598,6 +615,12 @@ internal sealed partial class World
             print = AddTo(AddTo(print, item.Pose), item.Turn);
             print = Mix(Mix(print, item.Shape.Min), item.Shape.Max);
             print = SeededDice.Mix(print, item.ShapeDirection);
+            print = item.IsHidden ? SeededDice.Mix(print, 2) : print;
+            foreach (var (type, value) in item.Parts.All)
+            {
+                print = SeededDice.Mix(SeededDice.Mix(print, type.Name), value?.ToString() ?? "");
+            }
+
             print = item.Prefab.Length == 0 ? print : SeededDice.Mix(print, item.Prefab);
             print = item.FallsWith is { } whole ? Mix(Mix(SeededDice.Mix(print, (ulong)whole), item.Speed), item.Turning) : print;
             foreach (var (name, json) in item.Properties)
@@ -666,6 +689,7 @@ internal sealed partial class World
         weight = AddTo(weight, request.Pose);
         weight = request.Turn is { } turn ? AddTo(weight, turn) : weight;
         weight = SeededDice.Mix(SeededDice.Mix(weight, request.Text), BitConverter.DoubleToUInt64Bits(request.Number));
+        weight = request.Property is { } property ? SeededDice.Mix(weight, property.Write(request.Value)) : weight;
         if (request.Kind == WorldRequestKind.Place)
         {
             weight = AddTo(Mix(weight, request.Shape.Size), request.Shape.Pose);
@@ -791,7 +815,7 @@ internal sealed partial class World
     {
         public bool IsAbout(in WorldRequest other)
         {
-            return Request.Kind == other.Kind && (Request.Kind != WorldRequestKind.Property || Request.Text == other.Text);
+            return Request.Kind == other.Kind && (Request.Kind is not (WorldRequestKind.Property or WorldRequestKind.Value) || Request.Text == other.Text);
         }
     }
 
@@ -850,7 +874,22 @@ internal sealed partial class World
                 WorldRequestKind.Material => item with { Material = request.Text },
                 WorldRequestKind.Class => item with { Class = request.Text },
                 WorldRequestKind.Loose or WorldRequestKind.Push => item,
+                WorldRequestKind.Value => With(item, request.Property!.Change(item, request.Value)),
                 _ => item with { Class = item.Class.Length == 0 ? "thing" : item.Class, Properties = item.Properties.WithNumber(request.Text, request.Number) }
+            };
+        }
+
+        private static WorldObject With(WorldObject item, ItemChange? change)
+        {
+            return change switch
+            {
+                ItemChange.Paint paint => item with { Material = paint.Material },
+                ItemChange.Act act => item with { Class = act.Class, Properties = act.Properties },
+                ItemChange.Hide hide => item with { IsHidden = hide.IsHidden },
+                ItemChange.Grow grow => item.WithSize(grow.Size),
+                ItemChange.Put put => Moved(item, MoveTo(item.Number, put.Place)),
+                ItemChange.Have have => item with { Parts = have.Ends is { } ended ? item.Parts.With(have.Type, have.Value).With(ended, null) : item.Parts.With(have.Type, have.Value) },
+                _ => item
             };
         }
 
@@ -916,6 +955,11 @@ internal sealed partial class World
             }
 
             return world.Find(name);
+        }
+
+        public int Point(StableId id, string name)
+        {
+            return world.Pointing?.Invoke(copies, id, name) ?? Find(name);
         }
 
         public bool FindIn(in LevelBounds bounds, int except, List<int>? found)

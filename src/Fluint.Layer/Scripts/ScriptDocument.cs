@@ -203,6 +203,22 @@ public static class ScriptKinds
     public const string Increase = "increase:";
     public const string Call = "call:";
 
+    /// <summary>Something of the level or the prefab that somebody has pointed at. It is kept by its id, so another name does not matter.</summary>
+    public const string Item = "item";
+
+    /// <summary>What a property of an item is, by the name of the property: <c>get-property:motor.speed</c>. See <see cref="Properties.IItemProperties" />.</summary>
+    public const string GetProperty = "get-property:";
+
+    /// <summary>Sets a property of an item.</summary>
+    public const string SetProperty = "set-property:";
+
+    /// <summary>The name of the property that a box reads or sets, or null.</summary>
+    public static string? PropertyOf(string kind)
+    {
+        ArgumentNullException.ThrowIfNull(kind);
+        return kind.StartsWith(GetProperty, StringComparison.Ordinal) ? kind[GetProperty.Length..] : kind.StartsWith(SetProperty, StringComparison.Ordinal) ? kind[SetProperty.Length..] : null;
+    }
+
     /// <summary>Where a function begins.</summary>
     public const string Function = "function";
 

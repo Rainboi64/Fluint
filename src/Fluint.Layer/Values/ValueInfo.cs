@@ -27,7 +27,10 @@ public enum ValueKind
     Color,
 
     /// <summary>The path of a file in the project.</summary>
-    File
+    File,
+
+    /// <summary>A place and how something is turned there, as in <c>[2, 0, -3, 0, 90, 0]</c>. Only properties of a level have it, and no component.</summary>
+    Place
 }
 
 /// <summary>A value as <see cref="ValueAttribute" /> and the code describe it. Only text and numbers, so it can be kept: nothing of the module is in it.</summary>
@@ -115,6 +118,7 @@ public sealed record ValueInfo(string Name, string Title, string Description, Va
                 ValueKind.Number => "a number",
                 ValueKind.WholeNumber => "a whole number",
                 ValueKind.Truth => "true or false",
+                ValueKind.Place => "a place like [2, 0, -3], or with degrees [2, 0, -3, 0, 90, 0]",
                 ValueKind.Color => "a colour like \"#7fa650\"",
                 ValueKind.File => $"the path of a file in the project{(Endings == null ? "" : $" that ends in {string.Join(" or ", Endings)}")}",
                 _ when Choices != null => Choices.Count == 0 ? $"a {ChoicesFrom ?? "choice"}, but there is none" : $"one of {string.Join(", ", Choices.Select(choice => $"\"{choice}\""))}",

@@ -265,6 +265,8 @@ public sealed class LevelMotion
     private readonly Dictionary<string, LevelField> _fields = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
 
+    private readonly Dictionary<Entity, Dictionary<Type, object?>> _properties = [];
+
     private readonly List<Push> _pushes = [];
     private List<Throw> _throws = [], _throwsNext = [];
     private List<Touch> _touches = [], _touchesBefore = [];
@@ -353,6 +355,47 @@ public sealed class LevelMotion
     public void Put(string value, string json)
     {
         _values[value] = json;
+    }
+
+    /// <summary>
+    ///     Goes up when a component of an object is not what it was, see <see cref="Put(Entity, Type, object)" />. Whoever calculates with components compares it, and asks
+    ///     <see cref="LevelDocument.TryGetNow{T}" /> for them.
+    /// </summary>
+    public long PropertiesVersion
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>Says what a component of an object is while the level runs. The level itself keeps its own.</summary>
+    /// <param name="entity">Which object.</param>
+    /// <param name="type">The type of the component.</param>
+    /// <param name="value">What it is now, or null when the object does not have it.</param>
+    public void Put(Entity entity, Type type, object? value)
+    {
+        if (!_properties.TryGetValue(entity, out var known))
+        {
+            _properties.Add(entity, known = []);
+        }
+
+        if (!known.TryGetValue(type, out var before) || !Equals(before, value))
+        {
+            known[type] = value;
+            PropertiesVersion++;
+        }
+    }
+
+    /// <summary>Whether a component of an object is not what the level says, and what it is then. Null when the object does not have it now.</summary>
+    public bool IsChanged(Entity entity, Type type, out object? value)
+    {
+        value = null;
+        return _properties.Count > 0 && _properties.TryGetValue(entity, out var known) && known.TryGetValue(type, out value);
+    }
+
+    /// <summary>Whether anything was said about the components of an object.</summary>
+    public bool IsChanged(Entity entity)
+    {
+        return _properties.ContainsKey(entity);
     }
 
     /// <summary>Whether anybody wants to know about <see cref="Touches" />. Nobody has to notice them otherwise.</summary>
@@ -673,6 +716,8 @@ public sealed class LevelMotion
         _copies.Clear();
         _covered.Clear();
         _things.Clear();
+        PropertiesVersion += _properties.Count > 0 ? 1 : 0;
+        _properties.Clear();
         _fields.Clear();
         _values.Clear();
         _touches.Clear();

@@ -120,6 +120,15 @@ internal sealed class MachineForces
         }
     }
 
+    /// <summary>Takes over what else is said about a motor, a spring and what resists. Whether there is one stays the same.</summary>
+    public void Tune(PlannedJoint joint)
+    {
+        if (_joints.TryGetValue(joint, out var own))
+        {
+            (own.Strongest, own.LetsGo, own.Stiffness, own.Relaxed, own.Damping) = (joint.Strongest, joint.LetsGo, joint.Stiffness, joint.Relaxed, joint.Damping);
+        }
+    }
+
     /// <summary>Whether the motor in a joint has let go by itself.</summary>
     public bool HasLetGo(PlannedJoint joint)
     {

@@ -11,8 +11,10 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Playing;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -23,8 +25,9 @@ namespace Fluint.Scripts.Engine;
 ///     Then the boxes that belong together are gathered, from every event and every function. At the end it follows every event
 ///     through the functions it calls, because what may be done there depends on what it runs for.
 /// </remarks>
-internal sealed class Checking(Dictionary<string, BoxMethod> methods, string path, ScriptDocument script, Func<string, ScriptDocument> load, RunLimits limits)
+internal sealed class Checking(Dictionary<string, BoxMethod> methods, string path, ScriptDocument script, Func<string, ScriptDocument> load, RunLimits limits, IItemProperties? properties)
 {
+    private readonly List<CheckedItem> _items = [];
     private readonly List<BuiltFunction> _functions = [];
     private readonly List<ScriptProblem> _problems = [];
     private readonly HashSet<(string, string)> _said = [];
@@ -98,7 +101,8 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         return HasErrors ? null : new CheckedScript
         {
             NeedsObject = _needsObject, Path = path, Beat = script.Beat, Grid = script.Grid is { } grid ? grid with { Layers = LayersOf(_variables) } : null, GridName = script.GridName, Variables = [.. _variables], Functions = functions,
-            Events = [.. events.OrderBy(one => one.Name, StringComparer.Ordinal)], Surface = surface
+            Events = [.. events.OrderBy(one => one.Name, StringComparer.Ordinal)], Surface = surface,
+            Items = [.. _items], FindProperty = name => properties?.Find(name)
         };
     }
 
@@ -477,6 +481,14 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         {
             RecognizeVariable(box, start, kind[start.Length..]);
         }
+        else if (kind == ScriptKinds.Item)
+        {
+            RecognizeItem(box);
+        }
+        else if (ScriptKinds.PropertyOf(kind) is { } property)
+        {
+            RecognizeProperty(box, property, kind.StartsWith(ScriptKinds.SetProperty, StringComparison.Ordinal));
+        }
         else
         {
             Say(box.Label, $"There is no box \"{kind}\".", Similar(kind, ScriptOperations.All.Select(known => known.Name).Concat(methods.Keys)) ?? "script-boxes lists all there are.");
@@ -547,6 +559,54 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             _ => null
         };
         box.SetPins(value == null ? [.. cell] : [value, .. cell], box.Kind == CheckedKind.Get ? [new ScriptPin("value", type)] : [], box.Kind == CheckedKind.Get ? [] : [""], box.Kind != CheckedKind.Get);
+    }
+
+    private void RecognizeItem(BoxState box)
+    {
+        var id = box.Box.Set["id"] is { } json && ScriptTypes.Read(ScriptTypes.Text, json) is string text && StableId.TryParse(text, out var parsed) ? parsed : StableId.None;
+        var name = box.Box.Set["name"] is { } word ? ScriptTypes.Read(ScriptTypes.Text, word) as string ?? "" : "";
+        if (id.IsNone && name.Length == 0)
+        {
+            Say(box.Label, "It points at nothing.", "Drag something from the view or the list of objects here, or set its \"name\".");
+        }
+
+        var index = _items.FindIndex(item => item.Id == id && item.Name == name);
+        if (index < 0)
+        {
+            index = _items.Count;
+            _items.Add(new CheckedItem(id, name, box.Label));
+        }
+
+        box.Kind = CheckedKind.Method;
+        box.Direct = (typeof(PropertyBoxes).GetMethod(nameof(PropertyBoxes.Item))!, new CheckedInput("index", new CheckedValue.Typed(ScriptTypes.Whole, index)));
+        box.SetPins([.. PropertyBoxes.ItemInputs], [new ScriptPin("item", ScriptTypes.Block.Name)], [], false);
+    }
+
+    private void RecognizeProperty(BoxState box, string name, bool isSet)
+    {
+        if (properties?.Find(name) is not { } property)
+        {
+            Say(box.Label, properties == null ? "Nothing knows the properties of objects." : $"There is no property \"{name}\".",
+                properties == null ? $"This needs {nameof(IItemProperties)}, which no loaded module provides." : Similar(name, properties.All.Select(known => known.Name)) ?? "The command item-properties lists those of an object. A value that an object has for itself has \"own.\" in front.");
+            return;
+        }
+
+        if (isSet && property.WhyFixed is { } why)
+        {
+            Say(box.Label, $"A script cannot set \"{name}\". {why}", $"\"{ScriptKinds.GetProperty}{name}\" reads it.");
+        }
+
+        if (isSet && property.Value.Choices != null && box.Box.Set["to"] is { } typed && property.Parse(typed) is { } value && property.Problem(value) is { } problem)
+        {
+            Say(box.Label, problem);
+        }
+
+        var type = property.Type;
+        box.Kind = CheckedKind.Method;
+        box.Direct = ((isSet ? typeof(PropertyBoxes).GetMethod(nameof(PropertyBoxes.Set)) : typeof(PropertyBoxes).GetMethod(nameof(PropertyBoxes.Get)))!.MakeGenericMethod(type.Clr), new CheckedInput("property", new CheckedValue.Typed(ScriptTypes.Text, name)));
+        var item = new ScriptInput("item", ScriptTypes.Block.Name, "Whose. That of the object that the script is on when nothing is said.");
+        box.SetPins(isSet ? [item, new ScriptInput("to", type.Name, property.Value.Description) { IsNeeded = true, Min = property.Value.Min, Max = property.Value.Max }]
+            : [item, new ScriptInput("otherwise", type.Name, "What it gives when the object is gone or does not have it.")], isSet ? [] : [new ScriptPin("value", type.Name)], isSet ? [""] : [], isSet);
     }
 
     private void FindWires(BoxState box)
@@ -1020,8 +1080,9 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
     private static CheckedBox ToChecked(BoxState box, Dictionary<BoxState, int> index)
     {
-        var method = box.Kind == CheckedKind.Method ? box.Method!.Method : null;
-        return new CheckedBox(box.Box.Name, box.Label, box.Kind, box.Kind == CheckedKind.Event ? [] : InputsOf(box, index), box.OutputTypes,
+        var method = box.Kind != CheckedKind.Method ? null : box.Direct is { } direct ? direct.Method : box.Method!.Method;
+        var inputs = box.Kind == CheckedKind.Event ? [] : InputsOf(box, index);
+        return new CheckedBox(box.Box.Name, box.Label, box.Kind, box.Direct is { } own ? box.Box.Kind == ScriptKinds.Item ? [own.Hidden] : [.. inputs, own.Hidden] : inputs, box.OutputTypes,
             [.. box.Then.Select((name, output) => new CheckedStep(name, box.Next[output] is { } next ? index[next] : -1))])
         {
             Operation = box.Operation, Function = box.Function, Variable = box.Variable, NeedsDotNet = box.Kind == CheckedKind.Method,
@@ -1370,6 +1431,13 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         }
 
         public BoxMethod? Method
+        {
+            get;
+            set;
+        }
+
+        /// <summary>For a box of the language itself that is a method: which one, and what else it gets that nobody sees.</summary>
+        public (System.Reflection.MethodInfo Method, CheckedInput Hidden)? Direct
         {
             get;
             set;

@@ -11,9 +11,11 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Properties;
 
 namespace Fluint.Layer.Playing;
 
@@ -327,6 +329,14 @@ public interface IPlayWorld
     /// <summary>The number of an object by its name, or -1.</summary>
     int Find(string name);
 
+    /// <summary>The number of something that somebody has pointed at, or -1. From then on it is known, also when it is no thing in space. Not while anybody calculates.</summary>
+    /// <param name="id">Which one it was, in the level or in the prefab that it is seen from.</param>
+    /// <param name="name">What it was called. For a script that is used somewhere else, where nothing has the id.</param>
+    int Point(StableId id, string name)
+    {
+        return Find(name);
+    }
+
     /// <param name="bounds">Where to look. An object that only touches is not in it.</param>
     /// <param name="except">An object to leave out, or -1.</param>
     /// <param name="found">Gets the numbers in a fixed order, or null to only ask whether there is any.</param>
@@ -367,7 +377,10 @@ public enum WorldRequestKind
     Loose,
 
     /// <summary>Something loose is pushed.</summary>
-    Push
+    Push,
+
+    /// <summary>Another value of a property.</summary>
+    Value
 }
 
 /// <summary>Something a box wants to change. All of them are carried out together at the end of the moment.</summary>
@@ -391,6 +404,20 @@ public readonly record struct WorldRequest(WorldRequestKind Kind, string Box, in
     }
 
     public WorldLoose Loose
+    {
+        get;
+        init;
+    }
+
+    /// <summary>For a property: which one. Its name is <see cref="Text" /> too.</summary>
+    public ItemProperty? Property
+    {
+        get;
+        init;
+    }
+
+    /// <summary>For a property: what it should be.</summary>
+    public PropertyValue Value
     {
         get;
         init;

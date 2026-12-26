@@ -57,6 +57,7 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
     private byte[]?[] _marks = [];
     private long _nowBefore;
     private int _partsUsed;
+    private int[] _items = [];
     private ScriptProgram? _program;
     private Slot?[] _slots = [];
     private List<int> _written = [];
@@ -220,6 +221,21 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
         _hasVanished = _shown.Keys.Any(key => !events.Contains(key.Event));
         _program = next;
         _next = [.. next.Events.Select(NextOf)];
+        Point();
+    }
+
+    /// <summary>Finds what the script points at. Again when the level has changed.</summary>
+    public void Point()
+    {
+        _items = _program is { Script.Items: { Length: > 0 } items } ? [.. items.Select(item => world.Point(item.Id, item.Name))] : [];
+    }
+
+    /// <summary>The first thing it points at that is not there, or null.</summary>
+    public CheckedItem? Missing => Array.IndexOf(_items, -1) is >= 0 and var at ? _program!.Script.Items[at] : null;
+
+    public int ItemAt(int index)
+    {
+        return _items[index];
     }
 
     /// <summary>Keeps the variables by their names, for the next rules.</summary>

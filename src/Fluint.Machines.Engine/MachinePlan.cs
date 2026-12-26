@@ -65,6 +65,9 @@ internal sealed class PlannedJoint(Entity entity, StableId id, string name, Join
 /// <summary>The machines of a level, read once and used until something about them changes.</summary>
 internal sealed class MachinePlan
 {
+    /// <summary>Without a motor of its own a joint goes to a place this fast, in radians or metres per second: 30 turns in a minute.</summary>
+    public const double UsualTurning = Math.PI, UsualSpeed = 0.3;
+
     private const double SameDirection = 1e-4;
 
     private readonly LevelDocument _document;
@@ -79,7 +82,7 @@ internal sealed class MachinePlan
 
     private MachinePlan(LevelDocument document, IMatter? matter, IAirflow? airflow)
     {
-        (_document, _matter, _airflow, Air) = (document, matter, airflow, document.Air);
+        (_document, _matter, _airflow, Air) = (document, matter, airflow, document.AirNow);
     }
 
     public List<PlannedJoint> Joints { get; } = [];
@@ -143,30 +146,7 @@ internal sealed class MachinePlan
             {
                 PartName = Name(joint.Part) ?? "?", OnName = joint.On.IsNone ? "the level" : Name(joint.On) ?? "?"
             };
-            if (registry.TryGet<Motor>(entity, out var motor) && joint.Kind is JointKind.Hinge or JointKind.Slider && float.IsFinite(motor.Speed))
-            {
-                planned.Motor = ToOwn(joint.Kind, motor.Speed);
-                planned.Strongest = motor.Strongest > 0 && float.IsFinite(motor.Strongest) ? motor.Strongest : 0;
-                // One that always keeps its speed cannot let go of it.
-                planned.LetsGo = planned.Strongest > 0 && motor.LetsGo > 0 && float.IsFinite(motor.LetsGo) ? ToOwn(joint.Kind, motor.LetsGo) : 0;
-            }
-
-            if (planned.Motor != null && registry.TryGet<MotorPlace>(entity, out var goal) && float.IsFinite(goal.To))
-            {
-                planned.To = goal.To * (joint.Kind == JointKind.Slider ? 1 : Math.PI / 180);
-            }
-
-            if (registry.TryGet<JointSpring>(entity, out var spring) && joint.Kind is JointKind.Hinge or JointKind.Slider && spring.Stiffness > 0 && float.IsFinite(spring.Stiffness) && float.IsFinite(spring.Relaxed))
-            {
-                var angle = joint.Kind == JointKind.Slider ? 1 : Math.PI / 180;
-                (planned.Stiffness, planned.Relaxed) = (spring.Stiffness / angle, spring.Relaxed * angle);
-            }
-
-            if (registry.TryGet<JointResistance>(entity, out var resistance))
-            {
-                planned.Friction = float.IsFinite(resistance.Friction) ? Math.Max(0, resistance.Friction) : 0;
-                planned.Damping = float.IsFinite(resistance.Damping) ? Math.Max(0, resistance.Damping) / ToOwn(joint.Kind, 1) : 0;
-            }
+            ReadParts(_document, planned);
 
             Joints.Add(planned);
             ById.Add(id, planned);
@@ -180,6 +160,41 @@ internal sealed class MachinePlan
         string? Name(StableId id)
         {
             return registry.TryGetEntity(id, out var entity) ? _document.NameOf(entity) : null;
+        }
+    }
+
+    /// <summary>Reads what may be another one while a machine runs: its motor, its spring and its friction.</summary>
+    public static void ReadParts(LevelDocument document, PlannedJoint planned)
+    {
+        var (entity, joint) = (planned.Entity, planned.Joint);
+        (planned.Motor, planned.To, planned.Strongest, planned.LetsGo, planned.Stiffness, planned.Relaxed, planned.Friction, planned.Damping) = (null, null, 0, 0, 0, 0, 0, 0);
+        if (document.TryGetNow<Motor>(entity, out var motor) && joint.Kind is JointKind.Hinge or JointKind.Slider && float.IsFinite(motor.Speed))
+        {
+            planned.Motor = ToOwn(joint.Kind, motor.Speed);
+            planned.Strongest = motor.Strongest > 0 && float.IsFinite(motor.Strongest) ? motor.Strongest : 0;
+            // One that always keeps its speed cannot let go of it.
+            planned.LetsGo = planned.Strongest > 0 && motor.LetsGo > 0 && float.IsFinite(motor.LetsGo) ? ToOwn(joint.Kind, motor.LetsGo) : 0;
+        }
+
+        if (planned.Motor != null && document.TryGetNow<MotorPlace>(entity, out var goal) && float.IsFinite(goal.To))
+        {
+            planned.To = goal.To * (joint.Kind == JointKind.Slider ? 1 : Math.PI / 180);
+            if (planned.Motor == 0 && document.Motion.IsChanged(entity, typeof(MotorPlace), out _))
+            {
+                planned.Motor = joint.Kind == JointKind.Slider ? UsualSpeed : UsualTurning; // A script sends it somewhere, and nobody has said how fast.
+            }
+        }
+
+        if (document.TryGetNow<JointSpring>(entity, out var spring) && joint.Kind is JointKind.Hinge or JointKind.Slider && spring.Stiffness > 0 && float.IsFinite(spring.Stiffness) && float.IsFinite(spring.Relaxed))
+        {
+            var angle = joint.Kind == JointKind.Slider ? 1 : Math.PI / 180;
+            (planned.Stiffness, planned.Relaxed) = (spring.Stiffness / angle, spring.Relaxed * angle);
+        }
+
+        if (document.TryGetNow<JointResistance>(entity, out var resistance))
+        {
+            planned.Friction = float.IsFinite(resistance.Friction) ? Math.Max(0, resistance.Friction) : 0;
+            planned.Damping = float.IsFinite(resistance.Damping) ? Math.Max(0, resistance.Damping) / ToOwn(joint.Kind, 1) : 0;
         }
     }
 
@@ -669,7 +684,7 @@ internal sealed class MachinePlan
     }
 
     /// <summary>The air of the level, or null when it has none, or nobody who knows about air is there.</summary>
-    public Air? Air { get; }
+    public Air? Air { get; set; }
 
     /// <summary>What the air sees of a mechanism, or null when there is none.</summary>
     public LinkAir? AirAround(Mechanism mechanism)

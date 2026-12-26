@@ -266,6 +266,12 @@ public interface IScript
     /// <summary>An object by its name, or none. In a copy of a prefab one of that copy comes first.</summary>
     ScriptBlock Find(string name);
 
+    /// <summary>What a property of an object is, as it was before this moment. See <see cref="Properties.IItemProperties" />.</summary>
+    /// <param name="item">Which object.</param>
+    /// <param name="property">The name of the property, such as <c>motor.speed</c>.</param>
+    /// <param name="otherwise">What to give when the object is gone or does not have it.</param>
+    T Get<T>(ScriptBlock item, string property, T otherwise);
+
     /// <summary>What a joint of the level does now, or null when there is none of that name.</summary>
     ScriptJoint? Joint(string name);
 
@@ -287,6 +293,12 @@ public interface IScriptChanges
     void Move(ScriptBlock block, Pose place, bool needsRoom = false);
 
     void Remove(ScriptBlock block);
+
+    /// <summary>Sets a property of an object. One that is gone needs no change.</summary>
+    /// <param name="item">Which object.</param>
+    /// <param name="property">The name of the property, such as <c>motor.speed</c>.</param>
+    /// <param name="value">What it should be. A number outside of its range becomes the nearest one in it.</param>
+    void Set<T>(ScriptBlock item, string property, T value);
 
     void SetMaterial(ScriptBlock block, string material);
 

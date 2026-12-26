@@ -16,6 +16,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Playing;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -43,6 +44,7 @@ internal sealed class ActorRun : IDisposable
     private readonly LevelDocument _document;
     private readonly ICellGridFactory _grids;
     private readonly Dictionary<string, ScriptJoint?> _joints = new(StringComparer.Ordinal);
+    private readonly Dictionary<int, JointNow?> _jointsAt = [];
     private readonly Lock _jointsGate = new();
     private readonly RunLimits _limits;
     private readonly SharedHub _shared;
@@ -241,7 +243,17 @@ internal sealed class ActorRun : IDisposable
         actor.Simulation = new ScriptSimulation(Stage.From(who?.Copies ?? [], path), grid == null ? null : _grids.Create(grid), SeededDice.Mix(SeededDice.Mix((ulong)index, path), who?.Name ?? ""), actor.Settings, _limits,
             _scheduler, HasCells(program) ? _limits.CoresFor(null) : 1, _cancel.Token) { Home = actor, Links = links };
         actor.Simulation.Use(program);
+        LookAtItems(actor);
         return actor;
+    }
+
+    private static void LookAtItems(Actor actor)
+    {
+        if (actor.Simulation?.Missing is { } item)
+        {
+            var problem = ScriptFrame.MissingItem(item);
+            actor.Fault = new ScriptProblem(problem.Box, problem.Message, problem.Hint);
+        }
     }
 
     // Whether it does something for every cell, so that it is worth to share the work of it alone.
@@ -347,6 +359,7 @@ internal sealed class ActorRun : IDisposable
             lock (_jointsGate)
             {
                 _joints.Clear();
+                _jointsAt.Clear();
             }
 
             Stage.Follow();
@@ -605,6 +618,20 @@ internal sealed class ActorRun : IDisposable
         }
     }
 
+    private JointNow? JointAt(int number)
+    {
+        lock (_jointsGate)
+        {
+            if (!_jointsAt.TryGetValue(number, out var known))
+            {
+                var id = Stage.IdOf(number);
+                _jointsAt.Add(number, known = !id.IsNone && _machines is { } machines && machines.Read(_document, id) is var reading ? new JointNow(reading.Value ?? 0, reading.Speed ?? 0, reading.MotorForce ?? 0) : null);
+            }
+
+            return known;
+        }
+    }
+
     private StableId? IdOfJoint(string name)
     {
         foreach (var entity in _document.FindByName(name))
@@ -654,6 +681,12 @@ internal sealed class ActorRun : IDisposable
         if ((_stage.Update() ?? _shared.Update()) is { } reason)
         {
             return reason;
+        }
+
+        foreach (var actor in _actors.Where(actor => actor.Fault == null))
+        {
+            actor.Simulation?.Point();
+            LookAtItems(actor);
         }
 
         // Those whose list or settings are others than before begin anew, and the rest goes on.
@@ -844,6 +877,11 @@ internal sealed class ActorRun : IDisposable
         public ScriptJoint? Joint(string name)
         {
             return run.JointNamed(name);
+        }
+
+        public JointNow? Joint(ScriptBlock joint)
+        {
+            return run.JointAt(joint.Number);
         }
 
         public bool IsKeyHeld(Key key)

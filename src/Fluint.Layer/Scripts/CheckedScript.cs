@@ -10,7 +10,9 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Reflection;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Playing;
+using Fluint.Layer.Properties;
 
 namespace Fluint.Layer.Scripts;
 
@@ -76,6 +78,20 @@ public sealed record CheckedScript
         get;
         init;
     }
+
+    /// <summary>What its boxes point at, by the number that is in the code.</summary>
+    public ImmutableArray<CheckedItem> Items
+    {
+        get;
+        init;
+    } = [];
+
+    /// <summary>Finds a property by its name. It belongs to a module, like the methods in here.</summary>
+    public Func<string, ItemProperty?> FindProperty
+    {
+        get;
+        init;
+    } = _ => null;
 
     /// <summary>
     ///     For a script that says what something looks like: the function in <see cref="Functions" /> that does. It takes
@@ -385,3 +401,9 @@ public interface IScriptChecker : IModule
     /// <summary>What is known about a script that is still being drawn: what is wrong, and which pins every box has. It takes the same work as a check.</summary>
     ScriptReading Read(string path, ScriptDocument script, Func<string, ScriptDocument> load, RunLimits limits);
 }
+
+/// <summary>Something that a script points at.</summary>
+/// <param name="Id">Which one, or none when only the name was typed.</param>
+/// <param name="Name">What it was called when somebody pointed at it. For a script that is used where nothing has the id.</param>
+/// <param name="Box">The box, for messages.</param>
+public sealed record CheckedItem(StableId Id, string Name, string Box);

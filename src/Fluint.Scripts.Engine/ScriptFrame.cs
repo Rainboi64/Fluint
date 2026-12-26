@@ -14,7 +14,9 @@ using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Playing;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -111,7 +113,7 @@ internal sealed class ScriptPart
             return;
         }
 
-        var key = (run, request.Block, request.Kind, request.Kind == WorldRequestKind.Property ? request.Text : "");
+        var key = (run, request.Block, request.Kind, request.Kind is WorldRequestKind.Property or WorldRequestKind.Value ? request.Text : "");
         if (_latest.TryGetValue(key, out var index))
         {
             Requests[index] = request;
@@ -384,6 +386,85 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         return new ScriptBlock(_run.World.Find(name));
     }
 
+    /// <summary>What a box points at, by its number.</summary>
+    public ScriptBlock ItemAt(int index)
+    {
+        var number = _run.ItemAt(index);
+        return number >= 0 ? new ScriptBlock(number) : throw MissingItem(_program.Script.Items[index] with { Box = Label });
+    }
+
+    /// <summary>What to say when nothing is there any more that a script points at.</summary>
+    public static ScriptException MissingItem(CheckedItem item)
+    {
+        return new ScriptException(item.Box, item.Name.Length == 0 ? "What it points at is not here." : $"It points at \"{item.Name}\", which is not here.", "It was deleted, or the script is used somewhere else. Point it at something else, or give something this name.");
+    }
+
+    public T Get<T>(ScriptBlock item, string property, T otherwise)
+    {
+        if (Find(item) is not { } found)
+        {
+            return otherwise;
+        }
+
+        var known = PropertyOf(property);
+        var home = _run.Home;
+        return known.Read(known.IsMeasured ? new MeasuredItem(found, home == null ? null : () => home.Joint(item)) : found) is { } value ? value.As<T>() : otherwise;
+    }
+
+    private ItemProperty PropertyOf(string name)
+    {
+        return _program.Script.FindProperty(name) ?? throw Mistake($"There is no property \"{name}\".", "Its module is gone, or it has another name now.");
+    }
+
+    void IScriptChanges.Set<T>(ScriptBlock item, string property, T value)
+    {
+        CheckGrows();
+        var known = PropertyOf(property);
+        if (known.WhyFixed is { } fixedWhy)
+        {
+            throw Mistake($"A script cannot set \"{property}\". {fixedWhy}", null);
+        }
+
+        var wanted = PropertyValue.From(value);
+        if (known.Problem(wanted) is { } problem)
+        {
+            throw Mistake(problem, null);
+        }
+
+        wanted = known.Within(wanted);
+        if (NewBlocks.PlaceOf(item) != null)
+        {
+            Ask(item, number => new WorldRequest(WorldRequestKind.Value, Label, number, Text: property) { Property = known, Value = wanted });
+            return;
+        }
+
+        if (Find(item) is not { } found)
+        {
+            return;
+        }
+
+        var change = !known.Fits(found) || (found is { IsOnlyPointedAt: true, In: not null } && known.Part.Length > 0) ? null : known.Change(found, wanted);
+        switch (change)
+        {
+            case null:
+                throw Mistake($"\"{found.Name}\" cannot have another \"{property}\".", found is { IsOnlyPointedAt: true, In: not null } ? "It is in a copy of a prefab, and joints only work in the level itself." : "It is not something that has this.");
+            case ItemChange.Put put:
+                Change.Move(item, put.Place);
+                break;
+            case ItemChange.Have have when have.Type == typeof(Loose):
+                Change.SetLoose(item, have.Value != null, have.Value is Loose { Apart: true });
+                break;
+            default:
+                if (change is ItemChange.Have or ItemChange.Hide or ItemChange.Grow)
+                {
+                    CheckPlays($"set \"{property}\"");
+                }
+
+                Ask(item, number => new WorldRequest(WorldRequestKind.Value, Label, number, Text: property) { Property = known, Value = wanted });
+                break;
+        }
+    }
+
     public ScriptJoint? Joint(string name)
     {
         return _run.Home?.Joint(name);
@@ -537,7 +618,7 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
     {
         if (_run.Home == null)
         {
-            throw Mistake($"Only a script on an object can {what}, because things only fall while the level plays.", "Put the script on an object with the operation add_script of level-edit.");
+            throw Mistake($"Only a script on an object can {what}, because that only counts while the level plays.", "Put the script on an object with the operation add_script of level-edit.");
         }
     }
 

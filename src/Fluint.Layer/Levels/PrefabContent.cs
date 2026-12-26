@@ -75,6 +75,25 @@ public sealed record LevelPiece(StableId Id, string Name, Solid? Solid, Pose Pos
             : LevelBounds.Around(Solid!.Vertices.Select(vertex => Pose.ToWorld(vertex.Position).ToVector3()));
     }
 
+    /// <summary>The same piece when everything around the origin becomes larger or smaller.</summary>
+    /// <param name="factor">How much, along each axis.</param>
+    public LevelPiece Stretched(Vector3 factor)
+    {
+        var place = Pose with { Position = Stretch(Pose.Position).ToVector3() };
+        var solid = Solid;
+        if (solid != null)
+        {
+            (solid, place) = solid.Map(Pose, Stretch, factor.X * factor.Y * factor.Z < 0);
+        }
+
+        return this with { Solid = solid, Pose = place, TexturePose = TexturePose == Pose ? place : TexturePose };
+
+        Double3 Stretch(Double3 point)
+        {
+            return new Double3(point.X * factor.X, point.Y * factor.Y, point.Z * factor.Z);
+        }
+    }
+
     internal LevelPiece In(string copy, Pose pose)
     {
         return this with { Name = $"{copy}/{Name}", Pose = pose.ToWorld(Pose) };
@@ -218,7 +237,7 @@ public sealed class PrefabContent
             {
                 _pieces = _make != null ? _make()
                     : _original != null
-                    ? [.. _original.Pieces.Select(Sized)]
+                    ? [.. _original.Pieces.Select(piece => piece.Stretched(_factor))]
                     : [.. Source!.Objects().SelectMany(entity => Source.IsHidden(entity)
                         ? Source.PiecesOf(entity, true).Select(piece => piece with { IsHidden = true })
                         : Source.PiecesOf(entity, true))];
@@ -262,23 +281,6 @@ public sealed class PrefabContent
                 }
             }
         }
-    }
-
-    private LevelPiece Sized(LevelPiece piece)
-    {
-        var place = piece.Pose with { Position = Stretch(piece.Pose.Position).ToVector3() };
-        var solid = piece.Solid;
-        if (solid != null)
-        {
-            (solid, place) = solid.Map(piece.Pose, Stretch, _factor.X * _factor.Y * _factor.Z < 0);
-        }
-
-        return piece with { Solid = solid, Pose = place, TexturePose = piece.TexturePose == piece.Pose ? place : piece.TexturePose };
-    }
-
-    private Double3 Stretch(Double3 point)
-    {
-        return new Double3(point.X * _factor.X, point.Y * _factor.Y, point.Z * _factor.Z);
     }
 
     // A cube of a metre that stands where the prefab would. Its material has a colour that nobody overlooks.

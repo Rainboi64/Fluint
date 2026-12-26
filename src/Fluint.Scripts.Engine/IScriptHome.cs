@@ -7,6 +7,7 @@
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -30,6 +31,9 @@ internal interface IScriptHome
 
     /// <summary>What a joint does now, or null. Several may ask at once.</summary>
     ScriptJoint? Joint(string name);
+
+    /// <summary>What a joint that somebody points at does now, or null. Several may ask at once.</summary>
+    JointNow? Joint(ScriptBlock joint);
 
     /// <summary>Whether a key is held for its object. Several may ask at once.</summary>
     bool IsKeyHeld(Key key);

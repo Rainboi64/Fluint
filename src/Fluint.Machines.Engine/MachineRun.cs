@@ -33,8 +33,6 @@ internal sealed class MachineRun
     // What somebody has set, in N·m or N.
     private readonly Dictionary<PlannedJoint, double> _frictions = [];
 
-    // Without a motor of its own a joint goes to a place this fast, in radians or metres per second: 30 turns in a minute.
-    private const double UsualTurning = Math.PI, UsualSpeed = 0.3;
     private MovingPart[] _parts = [];
     private MachineForces? _forces;
 
@@ -44,6 +42,9 @@ internal sealed class MachineRun
     // All that a hand has or had, with or without weight.
     private readonly Dictionary<Mechanism, Taken> _taken = [];
     private bool _isLost;
+
+    // Up to where it knows what scripts have changed about joints.
+    private long _properties;
 
     // The last one that was made. What the level says is only as new as the last picture.
     private long _step;
@@ -62,6 +63,7 @@ internal sealed class MachineRun
     {
         (_document, _motion, _revision, _matter, _airflow) = (document, document.Motion, document.Revision, matter, airflow);
         _plan = MachinePlan.Read(document, matter, airflow);
+        _properties = _motion.PropertiesVersion;
         _isLost = _motion.State != MotionState.Stopped && !TakeUp(_plan);
     }
 
@@ -78,12 +80,13 @@ internal sealed class MachineRun
             return "The machine was stopped, because it has changed.";
         }
 
-        if (_revision == _document.Revision)
+        // What scripts have changed is over when the level stops. While it plays, the next step takes it over.
+        if (_revision == _document.Revision && (_properties == _motion.PropertiesVersion || _motion.State != MotionState.Stopped))
         {
             return null;
         }
 
-        _revision = _document.Revision;
+        (_revision, _properties) = (_document.Revision, _motion.PropertiesVersion);
         var plan = MachinePlan.Read(_document, _matter, _airflow);
         if (_motion.State != MotionState.Stopped && plan.IsSameMachine(_plan) && TakeUp(plan))
         {
@@ -96,6 +99,56 @@ internal sealed class MachineRun
         _taken.Clear();
         _frictions.Clear();
         return _motion.State == MotionState.Stopped ? null : "The machine was stopped and put back, because one of its parts or joints was changed.";
+    }
+
+    /// <summary>Takes over what scripts have changed about the joints and the air since the last step.</summary>
+    private void TakeProperties()
+    {
+        _properties = _motion.PropertiesVersion;
+        _plan.Air = _document.AirNow;
+        foreach (var joint in _plan.Joints)
+        {
+            if (!_motion.IsChanged(joint.Entity))
+            {
+                continue;
+            }
+
+            var before = (joint.Motor, joint.To, joint.Strongest, joint.LetsGo, joint.Stiffness, joint.Relaxed, joint.Friction, joint.Damping);
+            MachinePlan.ReadParts(_document, joint);
+            var now = (joint.Motor, joint.To, joint.Strongest, joint.LetsGo, joint.Stiffness, joint.Relaxed, joint.Friction, joint.Damping);
+            if (before == now)
+            {
+                continue;
+            }
+
+            if (joint.Used == null || joint.Mechanism == null)
+            {
+                continue; // Something is wrong with it, and that was said when the level began to play.
+            }
+
+            // A motor, a strongest force or a spring that was not there makes another calculation of it.
+            if ((before.Motor != null, before.Strongest > 0, before.LetsGo > 0, before.Stiffness > 0) != (now.Motor != null, now.Strongest > 0, now.LetsGo > 0, now.Stiffness > 0))
+            {
+                Show(); // It goes on from what the joints say.
+                TakeUp(MachinePlan.Read(_document, _matter, _airflow));
+                _plan.Mechanisms.ForEach(_forces!.Wake);
+                return;
+            }
+
+            _forces?.Tune(joint);
+            if (before.Friction != now.Friction)
+            {
+                _frictions.Remove(joint);
+                _forces?.Brake(joint, now.Friction);
+            }
+
+            if (before.Motor != now.Motor || before.To != now.To)
+            {
+                Set(joint, now.Motor, PlaceIn(joint, now.To), false);
+            }
+
+            _forces?.Wake(joint.Mechanism);
+        }
     }
 
     // Goes on with another reading of the same machine, from what the joints say.
@@ -334,6 +387,11 @@ internal sealed class MachineRun
     /// <summary>Moves everything to where it is at a step, and says what is stuck, or null.</summary>
     public string? Advance(long next)
     {
+        if (_properties != _motion.PropertiesVersion)
+        {
+            TakeProperties();
+        }
+
         _step = next;
         if (_motion.Hand != null || _motion.Throws.Count > 0 || _taken.Count > 0)
         {
@@ -742,7 +800,7 @@ internal sealed class MachineRun
 
         var isSlider = joint.Joint.Kind == JointKind.Slider;
         var speed = _motors.TryGetValue(joint, out var now) ? now.Speed : joint.Motor;
-        Set(joint, speed is { } known and not 0 ? known : isSlider ? UsualSpeed : UsualTurning, PlaceIn(joint, isSlider ? given : given * Math.PI / 180), true);
+        Set(joint, speed is { } known and not 0 ? known : isSlider ? MachinePlan.UsualSpeed : MachinePlan.UsualTurning, PlaceIn(joint, isSlider ? given : given * Math.PI / 180), true);
     }
 
     private void Set(PlannedJoint joint, double? own, double? to, bool isSet)

@@ -7,6 +7,9 @@
 #nullable enable
 
 using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Values;
 
 namespace Fluint.Layer.Machines;
@@ -23,4 +26,14 @@ namespace Fluint.Layer.Machines;
 /// <param name="Apart">For a group: its objects are not held together, and each falls for itself.</param>
 [Component("fluint.loose")]
 public readonly record struct Loose(
-    [property: Value("The objects of the group are not held together: each falls for itself. Otherwise the group is one piece.", Title = "Falls apart")] bool Apart = false);
+    [property: Value("The objects of the group are not held together: each falls for itself. Otherwise the group is one piece.", Title = "Falls apart")] bool Apart = false) : IItemPart
+{
+    string IItemPart.Title => "Loose";
+
+    string IItemPart.About => "It falls and collides while the level plays.";
+
+    bool IItemPart.Fits(IItem item)
+    {
+        return item.Size != Vector3.Zero || item.TryGet<GroupMarker>(out _) || item.TryGet<PrefabLink>(out _);
+    }
+}

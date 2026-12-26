@@ -9,12 +9,13 @@ using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Playing;
+using Fluint.Layer.Properties;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
 
 /// <summary>Knows the boxes there are and checks scripts with them.</summary>
-public sealed class ScriptChecker(ModulePacket packet) : IScriptChecker
+public sealed class ScriptChecker(ModulePacket packet, IItemProperties? properties = null) : IScriptChecker
 {
     private readonly InstancedView<Dictionary<string, BoxMethod>> _methods = packet.ViewInstances(BoxMethod.Find);
 
@@ -22,7 +23,7 @@ public sealed class ScriptChecker(ModulePacket packet) : IScriptChecker
     {
         // Arrays, because others keep this while the engine is replaced: the compiler gives [..] a type of the module it is in.
         return ScriptOperations.All.Select(operation => new ScriptBoxInfo(operation.Name, operation.About, operation.Inputs, operation.Outputs, operation.Then ?? [], operation.OnlyCalculates, false))
-            .Concat(ScriptSurfaces.Boxes).Concat(_methods.Value.Values.Select(method => method.Info)).Select(info => info with
+            .Append(PropertyBoxes.Info).Concat(ScriptSurfaces.Boxes).Concat(_methods.Value.Values.Select(method => method.Info)).Select(info => info with
             {
                 Inputs = info.Inputs.Select(input => input with { Choices = input.Choices?.ToArray() }).ToArray(), Outputs = info.Outputs.ToArray(), Then = info.Then.ToArray()
             }).OrderBy(info => info.Name, StringComparer.Ordinal).ToArray();
@@ -34,7 +35,7 @@ public sealed class ScriptChecker(ModulePacket packet) : IScriptChecker
         ArgumentNullException.ThrowIfNull(script);
         ArgumentNullException.ThrowIfNull(load);
         ArgumentNullException.ThrowIfNull(limits);
-        return new Checking(_methods.Value, path, script, load, limits).Run(out problems);
+        return new Checking(_methods.Value, path, script, load, limits, properties).Run(out problems);
     }
 
     public ScriptReading Read(string path, ScriptDocument script, Func<string, ScriptDocument> load, RunLimits limits)
@@ -43,7 +44,7 @@ public sealed class ScriptChecker(ModulePacket packet) : IScriptChecker
         ArgumentNullException.ThrowIfNull(script);
         ArgumentNullException.ThrowIfNull(load);
         ArgumentNullException.ThrowIfNull(limits);
-        var checking = new Checking(_methods.Value, path, script, load, limits);
+        var checking = new Checking(_methods.Value, path, script, load, limits, properties);
         IReadOnlyList<ScriptProblem> problems;
         try
         {

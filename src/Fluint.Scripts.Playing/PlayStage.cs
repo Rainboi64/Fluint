@@ -71,6 +71,12 @@ internal sealed partial class PlayStage : IPlayStage
     // A repeat is two things: all others that it shows, by which the rest of the level knows it, and the whole with the first in it, which its script moves.
     private readonly Dictionary<(Dictionary<Entity, int> Numbers, Entity Repeat), int> _wholes = [];
 
+    // Of every copy whose parts are known: what is in it, and their numbers.
+    private readonly Dictionary<int, (LevelDocument Source, Dictionary<Entity, int> Numbers)> _inside = [];
+
+    // What is no thing in space, but somebody has pointed at it.
+    private readonly Dictionary<int, Entity> _pointedAt = [];
+
     // What was above the ground when it was last put somewhere. Empty in a level without a ground.
     private readonly HashSet<int> _above = [];
     private bool _hasGround;
@@ -82,7 +88,7 @@ internal sealed partial class PlayStage : IPlayStage
     {
         (_document, _isActor, _prefabs) = (document, isActor, prefabs);
         var entries = LevelWriter.Read(document, IsMovedWhole).Where(entry => document.Registry.TryGetEntity(entry.Id, out var entity) && !document.IsHidden(entity)).Select((entry, i) => entry with { Shown = entry.Shown with { Number = i } }).ToList();
-        _world = new World([.. entries.Select(entry => entry.Shown)], document.Objects().Select(document.NameOf), true) { TakeApart = TakeApart };
+        _world = new World([.. entries.Select(entry => entry.Shown)], document.Objects().Select(document.NameOf), true) { TakeApart = TakeApart, Pointing = Point };
         foreach (var entry in entries)
         {
             document.Registry.TryGetEntity(entry.Id, out var entity);
@@ -131,6 +137,82 @@ internal sealed partial class PlayStage : IPlayStage
     public int NumberOf(StableId id)
     {
         return _document.Registry.TryGetEntity(id, out var entity) ? _numbers.GetValueOrDefault(entity, -1) : -1;
+    }
+
+    public StableId IdOf(int number)
+    {
+        return _pointedAt.TryGetValue(number, out var entity) || (_origins.ElementAtOrDefault(number) is { Owner: { } owner, Pieces.IsDefault: true } && (entity = owner) != default) ? _document.IdOf(entity) : StableId.None;
+    }
+
+    // From inside of these copies: what is nearest counts, and what is there under the id before what only has the name.
+    private int Point(ImmutableArray<int> copies, StableId id, string name)
+    {
+        for (var i = copies.Length; !id.IsNone && i >= 0; i--)
+        {
+            var (source, numbers) = i == 0 ? (_document, _numbers) : _inside.GetValueOrDefault(copies[i - 1]);
+            if (source != null && source.Registry.TryGetEntity(id, out var entity) && source.Registry.Has<ObjectName>(entity) | source.Registry.Has<Air>(entity))
+            {
+                return NumberFor(source, numbers, entity, copies[..i]);
+            }
+        }
+
+        for (var i = copies.Length; name.Length > 0 && i >= 0; i--)
+        {
+            var (source, numbers) = i == 0 ? (_document, _numbers) : _inside.GetValueOrDefault(copies[i - 1]);
+            foreach (var entity in source?.FindByName(name) ?? [])
+            {
+                if (NumberFor(source!, numbers, entity, copies[..i]) is var found and >= 0)
+                {
+                    return found;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    private int NumberFor(LevelDocument source, Dictionary<Entity, int> numbers, Entity entity, ImmutableArray<int> copies)
+    {
+        if (_wholes.TryGetValue((numbers, entity), out var whole))
+        {
+            return whole;
+        }
+
+        if (numbers.TryGetValue(entity, out var known))
+        {
+            return _world.Find(known) == null ? -1 : known;
+        }
+
+        OpenMade();
+        if (source.Registry.Has<GroupMarker>(entity) && !source.IsHidden(entity))
+        {
+            Gather(source, entity, numbers, copies);
+            return numbers.GetValueOrDefault(entity, -1);
+        }
+
+        var isTop = copies.IsEmpty;
+        var hidden = isTop && source.IsHidden(entity) ? LevelWriter.ReadOne(source, entity) : null;
+        var number = _world.Add(id => hidden != null ? hidden.Shown with { Number = id, IsHidden = true }
+            : new WorldObject
+            {
+                Number = id, Name = source.NameOf(entity), Pose = new UprightPose(source.PoseOf(entity).Position, UprightPose.DirectionOf(source.PoseOf(entity).Rotation)), Turn = source.PoseOf(entity).Rotation,
+                Shape = new LevelBounds(Vector3.Zero, Vector3.Zero), ShapeTurn = Quaternion.Identity, In = isTop ? null : copies[^1], IsOnlyPointedAt = true, Source = new ItemSource(source, entity)
+            });
+        numbers.Add(entity, number);
+        _world.Dirty.Remove(number);
+        if (hidden != null)
+        {
+            _origins.Add(new Origin(entity, _world.Find(number)!, null, default));
+            return number;
+        }
+
+        _origins.Add(null);
+        if (isTop)
+        {
+            _pointedAt.Add(number, entity);
+        }
+
+        return number;
     }
 
     public ImmutableArray<int> CopiesAround(int number)
@@ -334,7 +416,7 @@ internal sealed partial class PlayStage : IPlayStage
             {
                 Number = id, Name = source.NameOf(entity), In = copy, Pose = new UprightPose(world.Position, UprightPose.DirectionOf(world.Rotation)), Turn = world.Rotation,
                 Shape = new LevelBounds(local.Min - center, local.Max - center), ShapeTurn = Quaternion.Identity, Material = MaterialOf(own[0]), Class = role.ClassName,
-                Properties = role.Properties, Group = source.GroupOf(entity) is { } group ? source.NameOf(group) : ""
+                Properties = role.Properties, Group = source.GroupOf(entity) is { } group ? source.NameOf(group) : "", Source = new ItemSource(source, entity)
             });
             _origins.Add(new Origin(owner, _world.Find(number)!, $"{name}/{source.NameOf(entity)}", [.. own.Select(piece => piece with { Pose = back.ToLocal(piece.Pose) })]) { InCopy = back });
             numbers.Add(entity, number);
@@ -342,6 +424,7 @@ internal sealed partial class PlayStage : IPlayStage
         }
 
         _world.Bind(copy, parts, true);
+        _inside[copy] = (source, numbers);
         foreach (var entity in source.Objects())
         {
             Act(source, entity, numbers, $"{name}/{source.NameOf(entity)}", owner, copies, links);
@@ -750,6 +833,19 @@ internal sealed partial class PlayStage : IPlayStage
 
     private void Show(LevelMotion motion, int number, WorldObject? item, Origin? origin)
     {
+        if (item is { Parts: var changed } && !ReferenceEquals(changed, ItemParts.None) && item.In == null && (origin?.Owner ?? (_pointedAt.TryGetValue(number, out var pointed) ? pointed : null)) is { } owned)
+        {
+            foreach (var (type, value) in changed.All)
+            {
+                motion.Put(owned, type, value);
+            }
+        }
+
+        if (item is { IsOnlyPointedAt: true })
+        {
+            return;
+        }
+
         if (_split.Contains(number) || (origin == null && item is { Shape.Size: var size } && (size.X <= 0 || item.MadeBy == null)))
         {
             return; // Its parts are there instead, or it is a group.
@@ -765,7 +861,7 @@ internal sealed partial class PlayStage : IPlayStage
         }
 
         var isInLevel = origin is { Owner: not null, Pieces.IsDefault: true };
-        if (item == null)
+        if (item is null or { IsHidden: true })
         {
             motion.Take(number);
             _things.Remove(number);
@@ -945,7 +1041,7 @@ internal sealed partial class PlayStage : IPlayStage
 
     private static bool LooksLike(WorldObject item, WorldObject other)
     {
-        return item.Material == other.Material && item.Class == other.Class && item.FallsWith == other.FallsWith && item.Properties.Equals(other.Properties);
+        return item.Material == other.Material && item.Class == other.Class && item.FallsWith == other.FallsWith && item.IsHidden == other.IsHidden && item.OwnSize == other.OwnSize && item.Properties.Equals(other.Properties);
     }
 
     private ImmutableArray<LevelPiece> PiecesFor(WorldObject item, Origin? origin)
@@ -958,13 +1054,19 @@ internal sealed partial class PlayStage : IPlayStage
         else if (origin is { Owner: { } entity } && _document.Registry.IsAlive(entity))
         {
             var back = origin.AtRest.Place;
-            pieces = [.. _document.PiecesOf(entity).Select(piece => piece with { Pose = back.ToLocal(piece.Pose) })];
+            pieces = [.. _document.PiecesOf(entity, origin.AtRest.IsHidden).Select(piece => piece with { Pose = back.ToLocal(piece.Pose) })];
         }
         else
         {
             var size = item.Shape.Size;
             var place = Pose.At(new Vector3(0, size.Y / -2, 0));
             pieces = [new LevelPiece(StableId.None, item.Name, null, place, place) { Box = new PieceBox(size, item.Material) }];
+        }
+
+        if (item.OwnSize is { } wanted && origin is { AtRest.Size: var before })
+        {
+            var factor = new Vector3(By(wanted.X, before.X), By(wanted.Y, before.Y), By(wanted.Z, before.Z));
+            pieces = [.. pieces.Select(piece => piece.Stretched(factor))];
         }
 
         // What a copy as a whole is made of cannot be said, so only one piece gets another material.
@@ -980,6 +1082,11 @@ internal sealed partial class PlayStage : IPlayStage
         }
 
         return pieces;
+    }
+
+    private static float By(float now, float before)
+    {
+        return before > 0 ? now / before : 1;
     }
 
     private static string MaterialOf(LevelPiece piece)

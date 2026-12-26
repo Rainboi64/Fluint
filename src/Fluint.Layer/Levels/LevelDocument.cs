@@ -306,6 +306,21 @@ public sealed class LevelDocument
         return newest;
     }
 
+    /// <summary>The air as it is now: while the level plays, a script can have changed it.</summary>
+    public Air? AirNow => AirEntry() is { } entry && TryGetNow<Air>(entry, out var air) ? air : null;
+
+    /// <summary>A component as it is now: while the level plays, a script can have changed it. When it does not play, it is the one in the level.</summary>
+    public bool TryGetNow<T>(Entity entity, out T part) where T : struct
+    {
+        if (Motion.IsChanged(entity, typeof(T), out var changed))
+        {
+            part = changed is T own ? own : default;
+            return changed != null;
+        }
+
+        return Registry.TryGet(entity, out part);
+    }
+
     /// <summary>The air of the level, or null when it has none.</summary>
     public Air? Air => AirEntry() is { } entry && Registry.TryGet<Air>(entry, out var air) ? air : null;
 
