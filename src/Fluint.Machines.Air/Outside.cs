@@ -76,14 +76,19 @@ internal sealed class Outside
     private sealed class Group(List<Face> faces)
     {
         public readonly List<Face> Faces = faces;
-        public Double3 Normal, U, V, Corner;
+        public Double3 Normal, U, V, Corner, Min, Max;
         public double Width, Height, Area;
+
+        /// <summary>How much of the rectangle around it there is.</summary>
+        public double Fill => Math.Max(1e-9, Area / Math.Max(1e-12, Width * Height));
 
         public Group Measure()
         {
             Normal = Faces.Aggregate(Double3.Zero, (sum, face) => sum + face.Area).Normalized();
             Area = Faces.Sum(face => face.Size);
             var corners = Faces.SelectMany(face => face.Corners).ToArray();
+            Min = new Double3(Faces.Min(face => face.Min.X), Faces.Min(face => face.Min.Y), Faces.Min(face => face.Min.Z));
+            Max = new Double3(Faces.Max(face => face.Max.X), Faces.Max(face => face.Max.Y), Faces.Max(face => face.Max.Z));
             var edges = Faces.SelectMany(face => face.Corners.Select((corner, i) => Flat(face.Corners[(i + 1) % face.Corners.Length] - corner))).OrderByDescending(edge => edge.Length).Take(16);
             var best = double.MaxValue;
             foreach (var edge in edges.Where(edge => edge.Length > 1e-6))
@@ -182,11 +187,11 @@ internal sealed class Outside
         return new AirShape([.. sheets], [.. places]);
     }
 
+    // Twice as far as it goes from its middle. The box around it would be another one when it is turned.
     private double SizeOf()
     {
-        var min = new Double3(_blocks.Min(block => block.Min.X), _blocks.Min(block => block.Min.Y), _blocks.Min(block => block.Min.Z));
-        var max = new Double3(_blocks.Max(block => block.Max.X), _blocks.Max(block => block.Max.Y), _blocks.Max(block => block.Max.Z));
-        return (max - min).Length;
+        var middle = _faces.Aggregate(Double3.Zero, (sum, face) => sum + PolygonMath.Center(face.Corners) * face.Size) / _faces.Sum(face => face.Size);
+        return 2 * _faces.Max(face => face.Corners.Max(corner => (corner - middle).Length));
     }
 
     private void FindPatches()
@@ -242,17 +247,6 @@ internal sealed class Outside
                 {
                     Join(other);
                 }
-
-                if (_blocks.Count > 1)
-                {
-                    foreach (var other in ordered)
-                    {
-                        if (other.Block != all[i].Block && !other.IsTaken && AreBeside(all[i], other))
-                        {
-                            Join(other);
-                        }
-                    }
-                }
             }
 
             groups.Add(new Group(all).Measure());
@@ -281,29 +275,71 @@ internal sealed class Outside
         }
 
         return groups;
-
-        static bool AreBeside(Face a, Face b)
-        {
-            return a.Min.X < b.Max.X + Touches && b.Min.X < a.Max.X + Touches && a.Min.Y < b.Max.Y + Touches && b.Min.Y < a.Max.Y + Touches && a.Min.Z < b.Max.Z + Touches && b.Min.Z < a.Max.Z + Touches;
-        }
     }
 
-    // Two halves with something between them.
+    // What is made of several blocks that touch, or has something between its two halves. A stick under a wing is not a part of the wing, because the two together would leave most of the
+    // rectangle around them empty.
     private static Group? Together(Group a, Group b)
     {
-        if (Double3.Dot(a.Normal, b.Normal) < Parallel || a.Faces.Concat(b.Faces).Any(face => face.Patch!.Faces.Count > 1))
-        {
-            return null;
-        }
-
-        var (one, other) = (a.Faces[0].Corners[0], b.Faces[0].Corners[0]);
-        if (Math.Abs(Double3.Dot(other - one, a.Normal)) > Touches + 0.02 * Math.Max(a.Width, a.Height))
+        var straight = Double3.Dot(a.Normal, b.Normal);
+        if (straight < SameWay || !b.Faces.TrueForAll(face => Double3.Dot(face.Normal, a.Faces[0].Normal) > SameWay) || !(AreTouching(a, b) || (straight > Parallel && AreInLine(a, b))))
         {
             return null;
         }
 
         var both = new Group([.. a.Faces, .. b.Faces]).Measure();
-        return both.Area >= Filled * both.Width * both.Height ? both : null;
+        return both.Area >= Math.Min(Filled, 0.95 * (a.Area + b.Area) / (a.Area / a.Fill + b.Area / b.Fill)) * both.Width * both.Height ? both : null;
+    }
+
+    private static bool AreInLine(Group a, Group b)
+    {
+        return !a.Faces.Concat(b.Faces).Any(face => face.Patch!.Faces.Count > 1)
+               && Math.Abs(Double3.Dot(b.Faces[0].Corners[0] - a.Faces[0].Corners[0], a.Normal)) <= Touches + 0.02 * Math.Max(a.Width, a.Height);
+    }
+
+    private static bool AreTouching(Group a, Group b)
+    {
+        return IsNear(a.Min, a.Max, b.Min, b.Max) && a.Faces.Exists(one => IsNear(one.Min, one.Max, b.Min, b.Max) && b.Faces.Exists(other => IsNear(one.Min, one.Max, other.Min, other.Max) && AreTouching(one, other)));
+
+        static bool IsNear(Double3 min, Double3 max, Double3 otherMin, Double3 otherMax)
+        {
+            return min.X < otherMax.X + Touches && otherMin.X < max.X + Touches && min.Y < otherMax.Y + Touches && otherMin.Y < max.Y + Touches && min.Z < otherMax.Z + Touches && otherMin.Z < max.Z + Touches;
+        }
+    }
+
+    // The boxes around two faces say nothing about that: they are larger when the same thing is turned.
+    private static bool AreTouching(Face a, Face b)
+    {
+        for (var i = 0; i < a.Corners.Length; i++)
+        {
+            for (var j = 0; j < b.Corners.Length; j++)
+            {
+                if (Between(a.Corners[i], a.Corners[(i + 1) % a.Corners.Length], b.Corners[j], b.Corners[(j + 1) % b.Corners.Length]) < Touches)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return IsOn(a.Corners[0], b) || IsOn(b.Corners[0], a);
+
+        // When no edges are near each other, one can still lie on the other as a whole.
+        static bool IsOn(Double3 point, Face face)
+        {
+            return Math.Abs(Double3.Dot(point - face.Corners[0], face.Normal)) < Touches && Block.IsIn(face.Corners, point, Block.DropOf(face.Area));
+        }
+    }
+
+    // How near two edges come to each other.
+    private static double Between(Double3 a, Double3 toA, Double3 b, Double3 toB)
+    {
+        var (u, v, w) = (toA - a, toB - b, a - b);
+        var (uu, uv, vv, uw, vw) = (Double3.Dot(u, u), Double3.Dot(u, v), Double3.Dot(v, v), Double3.Dot(u, w), Double3.Dot(v, w));
+        var across = uu * vv - uv * uv;
+        var s = across > 1e-12 * uu * vv ? Math.Clamp((uv * vw - vv * uw) / across, 0, 1) : 0;
+        var t = vv > 0 ? Math.Clamp((uv * s + vw) / vv, 0, 1) : 0;
+        s = uu > 0 ? Math.Clamp((uv * t - uw) / uu, 0, 1) : 0;
+        return (w + u * s - v * t).Length;
     }
 
     // ---------------------------------------------------------------------------------------------------------

@@ -23,8 +23,7 @@ internal sealed class Block
         foreach (var corners in faces)
         {
             var area = PolygonMath.AreaVector(corners);
-            var (x, y, z) = (Math.Abs(area.X), Math.Abs(area.Y), Math.Abs(area.Z));
-            _faces.Add((corners, SolidPlane.FromPointNormal(PolygonMath.Center(corners), area), area, x >= y && x >= z ? 0 : y >= z ? 1 : 2));
+            _faces.Add((corners, SolidPlane.FromPointNormal(PolygonMath.Center(corners), area), area, DropOf(area)));
             foreach (var corner in corners)
             {
                 min = new Double3(Math.Min(min.X, corner.X), Math.Min(min.Y, corner.Y), Math.Min(min.Z, corner.Z));
@@ -153,8 +152,15 @@ internal sealed class Block
         return all;
     }
 
-    // Seen along the axis that the face looks to most.
-    private static bool IsIn(Double3[] corners, Double3 point, int drop)
+    /// <summary>The axis that a face looks to most.</summary>
+    public static int DropOf(Double3 area)
+    {
+        var (x, y, z) = (Math.Abs(area.X), Math.Abs(area.Y), Math.Abs(area.Z));
+        return x >= y && x >= z ? 0 : y >= z ? 1 : 2;
+    }
+
+    /// <summary>Whether a point is inside of an outline, both seen along an axis.</summary>
+    public static bool IsIn(Double3[] corners, Double3 point, int drop)
     {
         var (a, b) = ((drop + 1) % 3, (drop + 2) % 3);
         var (x, y, isIn) = (point[a], point[b], false);
