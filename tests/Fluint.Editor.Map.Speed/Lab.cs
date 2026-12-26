@@ -148,7 +148,7 @@ internal sealed class Lab : IDisposable
     }
 
     public TextureView Draw(MapView view, float scale, IReadOnlyCollection<StableId>? selected = null, IReadOnlyCollection<StableId>? others = null,
-        StableId hovered = default, (SceneObject, LevelSelection, IReadOnlyList<SolidElement>)? edited = null, (StableId, PieceName)? piece = null)
+        StableId hovered = default, (SceneObject, LevelSelection, IReadOnlyList<SolidElement>)? edited = null)
     {
         if (Get<IMaterialScripts>().Version is var made && made != _scripts)
         {
@@ -157,7 +157,7 @@ internal sealed class Lab : IDisposable
         }
 
         Scene.Update(Document);
-        Renderer.Update(Scene, new Palette(new ThemeValues()), selected ?? [], others ?? [], hovered, edited, piece);
+        Renderer.Update(Scene, new Palette(new ThemeValues()), selected ?? [], others ?? [], hovered, edited);
         return Renderer.Draw(view, new Vector2(scale, scale), 1, Look ?? (view.IsFlat ? "wireframe" : ViewLooks.Materials), ShowsHidden);
     }
 

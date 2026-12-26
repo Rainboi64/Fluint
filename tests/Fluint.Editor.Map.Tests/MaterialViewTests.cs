@@ -169,33 +169,17 @@ public sealed class MaterialViewTests : IDisposable
     }
 
     [Fact]
-    public void WhatHasGrownShowsImagesInTheView_InPicturesAndInExports()
+    public void ACopyOfAPrefabShowsImagesInTheView_InPicturesAndInExports()
     {
-        _map.Host.Project.Write("scripts/post.script", """
-            {"fluint_script":1}
-            {"name":"foot","box":"grow-from-point","then":"post"}
-            {"name":"post","box":"make-block","set":{"long":4,"thick":1,"material":"bark"},"from":{"at":"foot.place"},"then":"arms"}
-            {"name":"arms","box":"repeat","set":{"times":2},"then":{"each":"arm"}}
-            {"name":"around","box":"times","set":{"b":180},"from":{"a":"arms.number"}}
-            {"name":"aside","box":"turn","set":{"tilt":90},"from":{"from":"post.top","around":"around"}}
-            {"name":"arm","box":"make-block","set":{"long":3,"thick":0.6,"material":"wood"},"from":{"at":"aside"}}
-            """u8.ToArray());
-        Do("""{"op":"grow","script":"post","name":"post","position":[0,0,0]}""");
-        _map.Host.Packet.GetSingleton<IPrefabs>().Update(_map.Document, TimeSpan.MaxValue);
+        Do("""
+           [{"op":"create_box","name":"stem","min":[-0.5,0,-0.5],"max":[0.5,4,0.5],"material":"bark"},{"op":"create_box","name":"arm","min":[0.5,3,-0.3],"max":[3.5,3.6,0.3],"material":"wood"},
+            {"op":"make_prefab","objects":["stem","arm"],"prefab":"post","name":"post"},{"op":"place_copy","prefab":"post","name":"second","position":[0,0,4],"rotation":[10,90,30]}]
+           """);
         var plain = Picture();
         Material("bark");
         DrawUntil(1);
-        Assert.Equal(36, CornersWithImage());
-        Assert.NotEqual(plain, Picture()); // Bark is brown by its name, and the image is white.
-
-        // One that was changed by hand, and that leans.
-        Do("""{"op":"change_piece","object":"post","pieces":["arm 1"],"material":"bark"}""");
-        Draw(3);
         Assert.Equal(72, CornersWithImage());
-
-        // The pattern goes along with each piece, two metres wide and half a metre high, however it leans.
-        var arm = Assert.Single(_map.Document.PiecesOf(_map.Document.FindByName("post.arm 1")[0]));
-        Assert.Equal(Pose.Identity, arm.TexturePose);
+        Assert.NotEqual(plain, Picture()); // Bark is brown by its name, and the image is white.
 
         var export = _map.Host.Packet.GetSingleton<ILevelExport>();
         var scene = export.BuildScene(_map.Document);

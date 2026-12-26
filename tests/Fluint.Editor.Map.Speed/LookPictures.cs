@@ -77,7 +77,7 @@ internal static class LookPictures
             lab.Restart(lab.Get<ILevelDocuments>().Open(level));
         }
 
-        lab.Get<IPrefabs>().Update(lab.Document, TimeSpan.MaxValue);
+        lab.Get<IPrefabs>().Update(lab.Document);
     }
 
     /// <summary>

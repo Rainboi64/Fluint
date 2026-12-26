@@ -26,22 +26,22 @@ public sealed class LanguageTests : IDisposable
     /// <summary>What the box "x" gives, which is a number.</summary>
     private double Number(string lines, string output = "")
     {
-        return _host.Look($$"""
-            {{lines}}
-            {"name":"moved","box":"plus","from":{"a":"x{{(output.Length == 0 ? "" : $".{output}")}}"},"set":{"b":{{Up}}}}
+        return _host.Look($$$"""
+            {{{lines}}}
+            {"name":"moved","box":"plus","from":{"a":"x{{{(output.Length == 0 ? "" : $".{output}")}}}"},"set":{"b":{{{Up}}}}}
             {"name":"surface","box":"surface","from":{"glow":"moved"}}
             """).Glow - Up;
     }
 
     private double Number(string box, string set, string output)
     {
-        return Number($$"""{"name":"x","box":"{{box}}",{{set}}}""", output);
+        return Number($$$"""{"name":"x","box":"{{{box}}}",{{{set}}}}""", output);
     }
 
     private bool Truth(string box, string set)
     {
-        return Number($$"""
-            {"name":"is","box":"{{box}}",{{set}}}
+        return Number($$$"""
+            {"name":"is","box":"{{{box}}}",{{{set}}}}
             {"name":"x","box":"choose","from":{"is":"is"},"set":{"yes":1,"no":0}}
             """) > 0.5;
     }

@@ -48,14 +48,14 @@ public class SharedVolumeTests(ITestOutputHelper output)
             var (a, b) = (solids[random.Next(solids.Length)], solids[random.Next(solids.Length)]);
             var (first, second) = Places(random, round);
             var expected = ColumnsOneByOne.SharedVolume(triangulator, a, first, b, second);
-            var found = level.Host.Queries.SharedVolume(a, first, b, second);
+            var found = level.Host.Queries.Compare(a, first, b, second).OverlapVolume!.Value;
             var text = $"seed {seed}, round {round}: {first} and {second}, {expected} m³ before and {found} now";
             Assert.True(Math.Abs(found - expected) <= 0.5e-6 + Margin, text);
             // One that is halfway between two millionths can go to either.
             others += found.Equals(Math.Round(expected, 6)) ? 0 : 1;
             most = Math.Max(most, Math.Abs(found - expected));
             (sharing, nothing) = found > 0 ? (sharing + 1, nothing) : (sharing, nothing + 1);
-            Assert.True(Math.Abs(found - level.Host.Queries.SharedVolume(b, second, a, first)) < 1.01e-6, text);
+            Assert.True(Math.Abs(found - level.Host.Queries.Compare(b, second, a, first).OverlapVolume!.Value) < 1.01e-6, text);
         }
 
         output.WriteLine($"{sharing} pairs share something and {nothing} do not. {others} were rounded to the other side, the most is {most:0.0e0} m³.");

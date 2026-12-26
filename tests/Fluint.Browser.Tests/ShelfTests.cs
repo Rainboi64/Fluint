@@ -69,7 +69,7 @@ public sealed class ShelfTests : IDisposable
             var documents = Packet.GetSingleton<ILevelDocuments>();
             Shelf = new Shelf(Store);
             Shelf.Connect(Workspace, new Projects(Workspace, documents, Packet.GetSingleton<ILevelEditor>(), folder), new Keeper(Workspace, documents, Packet.GetSingleton<IVirtualFileSystem>(), Store),
-                Packet.GetSingleton<IBackground>(), null, null, new Shelf.Surroundings(show => show(), () => { }, _ => { }, (text, _) => Said.Add(text), (name, content) => Given.Add((name, content))));
+                Packet.GetSingleton<IBackground>(), null, null, new Shelf.Surroundings(show => show(), _ => { }, (text, _) => Said.Add(text), (name, content) => Given.Add((name, content))));
         }
 
         public string Root => Workspace.ProjectFolder;
@@ -167,7 +167,7 @@ public sealed class ShelfTests : IDisposable
     public void TwoProjects_KeepTheirOwnChanges_AlsoWhenThePageIsLoadedAgain()
     {
         var tab = Load();
-        tab.Bring("town.zip", ("town/levels/a.level", Level), ("town/scripts/door.script", "x"));
+        tab.Bring("town.zip", ("town/levels/a.level", Level), ("town/materials/door.script", "x"));
         tab.Edit("tower");
         tab.Workspace.Documents.Add(tab.Packet.GetSingleton<ILevelDocuments>().Create()); // It was never saved.
         tab.Workspace.Current = tab.Workspace.Documents[1];
@@ -197,7 +197,7 @@ public sealed class ShelfTests : IDisposable
             var town = tab.Workspace.Documents[0];
             Assert.Single(town.FindByName("tower"));
             Assert.True(town.IsModified);
-            Assert.Equal("x", File.ReadAllText(Path.Combine(tab.Root, "scripts", "door.script")));
+            Assert.Equal("x", File.ReadAllText(Path.Combine(tab.Root, "materials", "door.script")));
             Assert.Equal(Level.Length, new FileInfo(Path.Combine(tab.Root, "levels", "a.level")).Length);
             Assert.False(Directory.Exists(Path.Combine(tab.Root, Keeper.Folder)));
         }
@@ -224,9 +224,9 @@ public sealed class ShelfTests : IDisposable
     public void ItSavesWhenTheHandRests_AndNowAndThenWhenItDoesNot_AndOnlyWhatHasChanged()
     {
         var tab = Load();
-        tab.Bring("town.zip", ("levels/a.level", Level), ("scripts/door.script", "x"));
+        tab.Bring("town.zip", ("levels/a.level", Level), ("materials/door.script", "x"));
         tab.Pass(Keeper.Longest);
-        Assert.Contains("scripts/door.script", Assert.Single(tab.Store.Saves));
+        Assert.Contains("materials/door.script", Assert.Single(tab.Store.Saves));
         tab.Edit("a");
         tab.Pass(Keeper.Rest / 10);
         Assert.Single(tab.Store.Saves);
@@ -347,7 +347,7 @@ public sealed class ShelfTests : IDisposable
     public void AZip_GoesOutAndInAgain_AndIsTheSameToTheLastBit()
     {
         var tab = Load();
-        tab.Bring("town.zip", ("town/levels/a.level", Level), ("town/scripts/door.script", "x\r\ny"), ("town/deep/er/z.bin", "\u0001\u0002"));
+        tab.Bring("town.zip", ("town/levels/a.level", Level), ("town/materials/door.script", "x\r\ny"), ("town/deep/er/z.bin", "\u0001\u0002"));
         var before = FilesOf(tab.Root);
         File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(tab.Root, ".trash")).FullName, "old"), "x");
         var zip = tab.Give();
@@ -445,23 +445,23 @@ public sealed class ShelfTests : IDisposable
         var tab = Load();
         var folder = new MemoryStore.Entry("town") { IsFolder = true };
         folder.Files["levels/a.level"] = (1000, Encoding.UTF8.GetBytes(Level));
-        folder.Files["scripts/door.script"] = (1000, "x"u8.ToArray());
-        folder.Files["scripts/bell.script"] = (1000, "x"u8.ToArray());
+        folder.Files["materials/door.script"] = (1000, "x"u8.ToArray());
+        folder.Files["materials/bell.script"] = (1000, "x"u8.ToArray());
         folder.Files["old.txt"] = (1000, "x"u8.ToArray());
         _database.Projects["f"] = folder;
         tab.Store.Read("f");
         tab.Pass();
-        File.WriteAllText(Path.Combine(tab.Root, "scripts/door.script"), "mine");
-        tab.Shelf.Changed(new ChangedOutside("f", [new StoredFile("scripts/door.script", 2000, 6), new StoredFile("scripts/bell.script", 2000, 4)], ["old.txt"]), "theirsding"u8.ToArray());
-        Assert.Equal("theirs", File.ReadAllText(Path.Combine(tab.Root, "scripts/door.script")));
-        Assert.Equal("ding", File.ReadAllText(Path.Combine(tab.Root, "scripts/bell.script")));
-        Assert.Equal("mine", File.ReadAllText(Path.Combine(tab.Root, "scripts/door (from the browser).script")));
+        File.WriteAllText(Path.Combine(tab.Root, "materials/door.script"), "mine");
+        tab.Shelf.Changed(new ChangedOutside("f", [new StoredFile("materials/door.script", 2000, 6), new StoredFile("materials/bell.script", 2000, 4)], ["old.txt"]), "theirsding"u8.ToArray());
+        Assert.Equal("theirs", File.ReadAllText(Path.Combine(tab.Root, "materials/door.script")));
+        Assert.Equal("ding", File.ReadAllText(Path.Combine(tab.Root, "materials/bell.script")));
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(tab.Root, "materials/door (from the browser).script")));
         Assert.False(File.Exists(Path.Combine(tab.Root, "old.txt")));
         Assert.Contains("door", Assert.Single(tab.Said));
 
         // Only what is new here goes back.
         tab.Edit("tower");
         tab.Rest();
-        Assert.Equal([".kept/0.level", ".kept/open.json", "scripts/door (from the browser).script"], tab.Store.Saves[^1].Order(StringComparer.Ordinal));
+        Assert.Equal([".kept/0.level", ".kept/open.json", "materials/door (from the browser).script"], tab.Store.Saves[^1].Order(StringComparer.Ordinal));
     }
 }

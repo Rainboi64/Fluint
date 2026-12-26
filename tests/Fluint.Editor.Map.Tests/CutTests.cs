@@ -359,27 +359,6 @@ public class CutTests
         Assert.Equal(2, map.Document.Objects().Count); // On it one can build.
     }
 
-    [Fact]
-    public void WhatHasGrownIsNotCut_AndSaysWhy()
-    {
-        using var map = new MapDriver();
-        map.Host.Project.Write("scripts/tree.script", File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "samples", "leafy-tree.script")));
-        Assert.True(map.Host.Editor.ExecuteJson(map.Session, """{"op":"grow","script":"tree","name":"oak","position":[0,0,0],"settings":{"Levels":0}}""").Ok);
-        Patient.Until(() => map.Document.Growths.Of(map.Document.IdOf(map.Document.FindByName("oak")[0])).Progress == 1, () => map.Frame());
-
-        map.Session.Grid = new LevelGrid(0.05f, true);
-        map.Press(Key.B);
-        map.MoveTo(LevelView.Front, V(0, 0.5f, 0));
-        map.Wheel(12); // Close enough for the thin trunk.
-        Assert.Equal(["oak"], Names(map));
-        map.Drag(LevelView.Front, V(0, 0.5f, 0), V(0.5f, 1, 0));
-        Assert.True(map.Map.Transform.IsRunning);
-        Type(map, "-1");
-        Assert.Contains("oak has grown", map.Map.Message.Text);
-        Done(map);
-        Assert.Equal(["oak"], Names(map));
-    }
-
     [Theory]
     [InlineData(LevelView.Top)]
     [InlineData(LevelView.Front)]

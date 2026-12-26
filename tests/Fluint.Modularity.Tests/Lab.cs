@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Fluint.Layer;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Modularity;
@@ -80,6 +81,19 @@ public sealed class Lab : IDisposable
         get;
         private set;
     } = null!;
+
+    /// <summary>Loads a real module, but from the module store, so that it can leave again.</summary>
+    public void Load(string module, string note = "1")
+    {
+        var version = Store.AddVersion(module, new Dictionary<string, byte[]>
+        {
+            [$"{module}.dll"] = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "swapped", $"{module}.dll")),
+            ["note.txt"] = Encoding.UTF8.GetBytes(note)
+        });
+        var report = Swapper.Swap(module, version);
+        Assert.True(report.Succeeded, report.ToString());
+        Assert.True(report.Unload?.Collected != false, report.ToString());
+    }
 
     /// <summary>Starts the program again. Without a <see cref="Stop" /> before it, that is a start after a crash.</summary>
     public void Start(params string[] arguments)

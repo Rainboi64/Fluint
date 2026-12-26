@@ -17,7 +17,6 @@ using Fluint.Layer.Levels.Lights;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -222,31 +221,6 @@ public sealed class LookTests : IDisposable
         Update(a);
         Assert.Equal(1, _renderer.Geometry.SolidBounds!.Value.Max.X); // It throws no shadow either.
         Assert.Equal(1, Draw(ViewLooks.Materials));
-    }
-
-    [Fact]
-    public void ShadowsGoAlongWithAMachineThatRuns()
-    {
-        var runner = _map.Host.Packet.GetSingleton<ILevelRunner>();
-        _map.Box("floor", new Vector3(-3, -1, -3), new Vector3(3, 0, 3));
-        _map.Box("part", Vector3.Zero, Vector3.One);
-        Assert.True(_map.Host.Editor.ExecuteJson(_map.Session, """{"op":"create_joint","kind":"slider","name":"rail","part":"part","at":[0,0,0],"axis":[1,0,0],"speed":60}""").Ok);
-        Update();
-        Draw(ViewLooks.Materials);
-        runner.RunTo(_map.Document, 0.1);
-        Update();
-        Draw(ViewLooks.Materials);
-        var drawn = _renderer.Light.Drawn;
-        runner.RunTo(_map.Document, 0.2);
-        Update();
-        Assert.Equal((1, drawn + 1), (Draw(ViewLooks.Materials), _renderer.Light.Drawn));
-
-        // Far out of where everything was at rest, and still inside of what the shadows cover.
-        runner.RunTo(_map.Document, 0.5);
-        Update();
-        Assert.True(_renderer.Geometry.SolidBounds!.Value.Max.X > 4);
-        Assert.Equal((0, drawn + 1), (0, _renderer.Light.Drawn));
-        Assert.Empty(_failed);
     }
 
     [Fact]
@@ -496,31 +470,6 @@ public sealed class LookWindowTests : IDisposable
         }
 
         Assert.Equal("4", Assert.Single(_lab.Map.State.Views, view => view.Value.Look != null).Key);
-    }
-
-    [Fact]
-    public void WhatAsksForItIsDrawnOverAFinishedPicture()
-    {
-        var overlay = new Counted();
-        IReadOnlyList<IMapOverlay> overlays = [overlay];
-        _lab.Map.Overlays = () => overlays;
-        _lab.Window.Looks.Choose("2", ViewLooks.Materials);
-        _lab.Frame(3);
-        overlay.Views.Clear();
-        _lab.Frame();
-        Assert.Contains("2", overlay.Views);
-    }
-
-    private sealed class Counted : IMapOverlay
-    {
-        public List<string> Views { get; } = [];
-
-        public bool IsForFinished => true;
-
-        public void Draw(IMapContext context, IMapPainter painter)
-        {
-            Views.Add(painter.View.Id);
-        }
     }
 
     [Fact]
