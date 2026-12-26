@@ -48,7 +48,10 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILevelHand? hand
     // Whether anything is marked as loose, and the revision of the level when that was looked up.
     private (LevelDocument? Document, long Revision, bool Is) _hasLoose;
 
-    // Whether any joint has keys, looked up at the same time.
+    // What was under the mouse last and whether it hears keys. The mouse asks in every picture.
+    private (StableId Id, long Revision, MotionId? What) _keyed = (default, -1, null);
+
+    // Whether any script listens to keys, looked up when the level changes.
     private bool _hasKeys;
 
     // Whether a run can leave something behind that is not in the level.
@@ -92,7 +95,7 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILevelHand? hand
         if (_hasLoose.Document != document || _hasLoose.Revision != document.ContentRevision)
         {
             _hasLoose = (document, document.ContentRevision, HasAny<Loose>(document));
-            _hasKeys = HasAny<JointKeys>(document);
+            _hasKeys = scripts?.ListenersIn(document).Count > 0;
         }
 
         _canKeep = _hasLoose.Is || CanKeep(document, scripts);
@@ -168,7 +171,7 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILevelHand? hand
 
     public bool TakesClick(IMapContext context, Vector2 point)
     {
-        return IsShown && (PartAt(context, point) != Part.None || MarkAt(context, point) != null || MoverAt(context, point) != null);
+        return IsShown && (PartAt(context, point) != Part.None || MarkAt(context, point) != null || MoverAt(context, point) != null || KeyedAt(context, point) != null);
     }
 
     public void Click(IMapContext context, Vector2 point)
@@ -190,6 +193,9 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILevelHand? hand
             case Part.None when MoverAt(context, point) is { } hit:
                 _hand!.Press(context, hit, point);
                 break;
+            case Part.None when KeyedAt(context, point) is { } what:
+                context.State.GoAlong(context.Document, what, context.View.Id, true);
+                break;
         }
     }
 
@@ -201,8 +207,30 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILevelHand? hand
     // watched and played with, so there it does not matter which tool one works with elsewhere.
     private MapHit? MoverAt(IMapContext context, Vector2 point)
     {
-        var isForHand = context.IsFinished(context.View.Id) || !IsBusy(context) || MachineVerbs.IsTool(context.State.Tool);
-        return _hand != null && isForHand && context.Document.Motion.State == MotionState.Playing ? context.PickMover(point) : null;
+        return _hand != null && IsForHand(context) ? context.PickMover(point) : null;
+    }
+
+    private static bool IsForHand(IMapContext context)
+    {
+        return context.Document.Motion.State == MotionState.Playing && (context.IsFinished(context.View.Id) || !IsBusy(context) || MachineVerbs.IsTool(context.State.Tool));
+    }
+
+    // What no hand can move, because it stands still or goes where a script says, can be taken over too.
+    private MotionId? KeyedAt(IMapContext context, Vector2 point)
+    {
+        if (!_hasKeys || !IsForHand(context) || context.Pick(point) is not [var hit, ..] || hit.Id.IsNone)
+        {
+            return null;
+        }
+
+        var document = context.Document;
+        if (_keyed.Id != hit.Id || _keyed.Revision != document.ContentRevision)
+        {
+            _keyed = (hit.Id, document.ContentRevision, document.Registry.TryGetEntity(hit.Id, out var entity)
+                ? new[] { hit.Id, OuterOf(document, entity) }.Select(id => (MotionId?)new MotionId(id)).FirstOrDefault(what => HasKeys(document, what!.Value)) : null);
+        }
+
+        return _keyed.What;
     }
 
     public void Drag(IMapContext context, Vector2 point)
@@ -222,15 +250,15 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILevelHand? hand
             context.Session.Selection = LevelSelection.Of(OuterOf(context.Document, entity));
         }
 
-        if (hit.Mover is { Object.IsNone: false } what && context.Document.Registry.TryGetEntity(what.Object, out var part) && HasKeys(context.Document, part))
+        if (hit.Mover is { } what && HasKeys(context.Document, what))
         {
             context.State.GoAlong(context.Document, what, context.View.Id, true);
         }
     }
 
-    private static bool HasKeys(LevelDocument document, Entity part)
+    private bool HasKeys(LevelDocument document, MotionId what)
     {
-        return MachineMembers.Of(document, part).Joints.Any(document.Registry.Has<JointKeys>);
+        return scripts?.KeysOf(document, what) != null;
     }
 
     // What a click selects: the outermost group.

@@ -9,7 +9,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
@@ -44,7 +43,6 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
         {
             DrawNow(ui, context, joint.Kind, document.IdOf(entity));
             DrawMotor(ui, context, entity, joint.Kind, id);
-            DrawKeys(ui, context, entity, joint.Kind, id);
             DrawResistance(ui, context, entity, joint.Kind, id, now);
             DrawSpring(ui, context, entity, joint.Kind, id);
             DrawLimits(ui, context, entity, joint.Kind, id);
@@ -123,81 +121,6 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
         {
             Values(ui, context, "set_motor", entity, place);
         }
-    }
-
-    // Which keys move it when somebody has taken its machine over.
-    private void DrawKeys(IPanelUi ui, IMapContext context, Entity entity, JointKind kind, string id)
-    {
-        if (!context.Document.Registry.TryGet<JointKeys>(entity, out var keys) || keys.Items.IsDefaultOrEmpty)
-        {
-            if (ui.Link($"keys.{id}", texts.Text("keys.give", "Move it with keys"), hint: texts.Text("keys.give.hint", "While the level plays, a click on the machine takes it over, and then these keys move it. Esc gives them back.")))
-            {
-                context.ExecuteJson(UsualKeys.Give(context.Document, entity), texts.Text("card.keys", "Keys"));
-            }
-
-            return;
-        }
-
-        ui.Text(texts.Text("keys.title", "Keys, while the level plays"), ThemeColor.Muted);
-        string[] ways = [texts.Text("keys.speed", "runs at"), texts.Text("keys.place", "goes to"), texts.Text("keys.friction", "brakes with")];
-        for (var i = 0; i < keys.Items.Length; i++)
-        {
-            var item = keys.Items[i];
-            var (name, does, value) = (KeyNames.Of(item.Key), ways[(int)item.Does], (double)item.Value);
-            if (ui.Choice($"key.{i}.{id}", ref name, KeyChoices, texts.Text("keys.key", "Key"), true))
-            {
-                Replace(context, id, item, SetKey(id, name, item.Does, item.Value));
-            }
-
-            if (ui.Choice($"key.does.{i}.{id}", ref does, ways, texts.Text("keys.does", "Then it")) && Array.IndexOf(ways, does) is >= 0 and var chosen && chosen != (int)item.Does)
-            {
-                Replace(context, id, item, SetKey(id, name, (KeyDoes)chosen, UsualFor((KeyDoes)chosen, kind)));
-            }
-
-            var unit = (item.Does, kind) switch
-            {
-                (KeyDoes.Speed, JointKind.Hinge) => "rpm", (KeyDoes.Speed, _) => "m/s", (KeyDoes.Place, JointKind.Hinge) => "°", (KeyDoes.Place, _) => "m", (_, JointKind.Hinge) => "N·m", _ => "N"
-            };
-            if (ui.Number($"key.value.{i}.{id}", ref value, null, null, does, null, kind == JointKind.Slider && item.Does != KeyDoes.Friction ? 0.01 : 1, unit))
-            {
-                Change(ui, context, LevelJson.Serialize(SetKey(id, KeyNames.Of(item.Key), item.Does, (float)value)));
-            }
-
-            if (ui.Link($"key.remove.{i}.{id}", texts.Text("keys.remove", "Take {0} away", KeyNames.Of(item.Key))))
-            {
-                context.ExecuteJson(LevelJson.Serialize(Without(id, item)));
-            }
-        }
-
-        if (ui.Link($"key.add.{id}", texts.Text("keys.add", "Add a key")) && KeyChoices.FirstOrDefault(name => keys.Items.All(item => KeyNames.Of(item.Key) != name)) is { } free)
-        {
-            context.ExecuteJson(LevelJson.Serialize(SetKey(id, free, keys.Items[^1].Does, keys.Items[^1].Value)));
-        }
-    }
-
-    // The most usual ones. Any other can be typed.
-    private static readonly string[] KeyChoices = ["W", "A", "S", "D", "Q", "E", "R", "F", "Space", "Up", "Down", "Left", "Right", "1", "2", "3", "4"];
-
-    private static float UsualFor(KeyDoes does, JointKind kind)
-    {
-        return does switch { KeyDoes.Speed => JointMaker.SpeedOf(kind), KeyDoes.Place => kind == JointKind.Hinge ? 30 : 0.3f, _ => 100 };
-    }
-
-    private static Dictionary<string, object> SetKey(string joint, string key, KeyDoes does, float value)
-    {
-        return new Dictionary<string, object> { ["op"] = "set_key", ["joints"] = new[] { joint }, ["key"] = key, [does.ToString().ToLowerInvariant()] = value };
-    }
-
-    private static Dictionary<string, object> Without(string joint, JointKey item)
-    {
-        var request = SetKey(joint, KeyNames.Of(item.Key), item.Does, item.Value);
-        request["remove"] = true;
-        return request;
-    }
-
-    private static void Replace(IMapContext context, string joint, JointKey old, Dictionary<string, object> request)
-    {
-        context.ExecuteJson(LevelJson.Serialize(new[] { Without(joint, old), request }));
     }
 
     // Only while it runs, and only in a machine that feels its weight: nothing else knows a force.

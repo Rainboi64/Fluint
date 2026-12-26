@@ -58,6 +58,13 @@ public sealed class ScriptBoxAttribute(string name, string description, [CallerL
         set;
     }
 
+    /// <summary>Other words that people look for it with, besides its title and what it says about itself, with spaces between them: "press input keyboard".</summary>
+    public string Words
+    {
+        get;
+        set;
+    } = "";
+
     /// <summary>
     ///     Whether it does something, and so has its place in the order of white wires. One that does not only calculates: it is
     ///     asked as often as somebody needs it, and always has the same answer.
@@ -111,6 +118,10 @@ public enum ScriptWhen
 [AttributeUsage(AttributeTargets.Parameter)]
 public sealed class NoneWithoutWireAttribute : Attribute;
 
+/// <summary>Marks an input that is the name of a key, as in <see cref="Input.KeyNames" />. So it is known which keys a script listens to before it runs.</summary>
+[AttributeUsage(AttributeTargets.Parameter)]
+public sealed class KeyNameAttribute : Attribute;
+
 /// <summary>Marks an event: a method that says when it happens, see <see cref="ScriptWhen" />. Its other parameters are inputs.</summary>
 /// <param name="name">What files call it.</param>
 /// <param name="description">When it happens.</param>
@@ -136,6 +147,13 @@ public sealed class ScriptEventAttribute(string name, string description, [Calle
         get;
         set;
     }
+
+    /// <summary>Other words that people look for it with, besides its title and what it says about itself, with spaces between them: "press input keyboard".</summary>
+    public string Words
+    {
+        get;
+        set;
+    } = "";
 
     /// <summary>The kind of signals it waits for, see <see cref="ScriptSignal.Kind" />.</summary>
     public string On
@@ -176,6 +194,20 @@ public sealed class ScriptEventAttribute(string name, string description, [Calle
 
     /// <summary>A method of the same class that gets an <see cref="IScript" /> and gives the outputs of the event.</summary>
     public string? Gives
+    {
+        get;
+        set;
+    }
+
+    /// <summary>For an event that can go several ways: the names of its white outputs. <see cref="Way" /> says which of them it takes.</summary>
+    public string[] Then
+    {
+        get;
+        set;
+    } = [""];
+
+    /// <summary>With several in <see cref="Then" />: a method of the same class that gets an <see cref="IScript" /> and says which one it is this time, from 0.</summary>
+    public string? Way
     {
         get;
         set;
@@ -314,6 +346,20 @@ public interface IScriptChanges
 
     /// <summary>Something that is there as long as this box shows it whenever its event happens.</summary>
     void Show(ScriptShape shape);
+
+    /// <summary>Takes something over with the keyboard, as a click does. Whoever plays drives it from the next step on. Only while a level plays.</summary>
+    /// <param name="block">An object, a group or a copy. The scripts on it and on its machine hear the keys.</param>
+    void TakeOver(ScriptBlock block);
+
+    /// <summary>Gives back what is taken over, whoever took it.</summary>
+    void GiveBack();
+
+    /// <summary>Lets the view of whoever plays go along with something, until something else is taken over. Only while a level plays.</summary>
+    /// <param name="block">An object, a group or a copy.</param>
+    /// <param name="distance">How far behind it, in metres.</param>
+    /// <param name="height">How far above its middle, in metres.</param>
+    /// <param name="soft">How many seconds it takes to come behind it when it turns.</param>
+    void Follow(ScriptBlock block, double distance, double height, double soft);
 }
 
 
@@ -347,6 +393,13 @@ public sealed record ScriptBoxInfo(string Name, string About, IReadOnlyList<Scri
         get;
         init;
     }
+
+    /// <summary>See <see cref="ScriptBoxAttribute.Words" />.</summary>
+    public string Words
+    {
+        get;
+        init;
+    } = "";
 
     /// <summary>The module it comes from, or null.</summary>
     public string? Module
@@ -426,6 +479,13 @@ public sealed record ScriptInput(string Name, string Type, string About)
 
     /// <summary>What can be chosen. Such an input is typed and takes no wire.</summary>
     public IReadOnlyList<string>? Choices
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether it is the name of a key, see <see cref="KeyNameAttribute" />.</summary>
+    public bool IsKey
     {
         get;
         init;

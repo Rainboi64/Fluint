@@ -193,6 +193,13 @@ public sealed record CheckedEvent(string Name, ScriptEach Each, MethodInfo Next,
         init;
     } = -1;
 
+    /// <summary>See <see cref="ScriptEventAttribute.Way" />: which of the white outputs of its box it takes. Null when there is only one.</summary>
+    public MethodInfo? Way
+    {
+        get;
+        init;
+    }
+
     /// <summary>See <see cref="ScriptEventAttribute.Repeats" />.</summary>
     public bool Repeats
     {
@@ -345,6 +352,13 @@ public sealed record CheckedStep(string Output, int Box);
 /// <param name="IsLazy">Whether it must only be worked out when it is needed. A function that calls itself relies on it.</param>
 public sealed record CheckedInput(string Name, CheckedValue Value, bool IsLazy = false)
 {
+    /// <summary>See <see cref="ScriptInput.IsKey" />.</summary>
+    public bool IsKey
+    {
+        get;
+        init;
+    }
+
     /// <summary>A number that comes over a wire is brought back into these.</summary>
     public double? Min
     {

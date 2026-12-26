@@ -38,6 +38,8 @@ internal sealed class ActorRun : IDisposable
     // A beat that is much shorter than a step. More often in one step nobody could see it.
     private const int MostRounds = 256;
 
+    private static readonly ScriptSignal OneStep = new(ScriptSignal.Step);
+
     private readonly List<Actor> _actors = [];
     private readonly Dictionary<string, CheckedScript> _checked = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Rules> _rules = new(StringComparer.Ordinal);
@@ -62,6 +64,9 @@ internal sealed class ActorRun : IDisposable
     private readonly Dictionary<(int Item, string Name), object> _settings = [];
     private HashSet<string>? _wanted;
     private IReadOnlyList<HeightField> _grounds = [];
+
+    private long _keysVersion;
+    private bool _hasNew;
     private long _now;
     private long _revision;
     private IPlayStage? _stage;
@@ -206,6 +211,8 @@ internal sealed class ActorRun : IDisposable
         {
             _actors.Add(Create(who, i, scripts.Items[i].Path, script => GivenSettings.Of(who, scripts.Items[i], script), scripts.Items[i].Settings));
         }
+
+        _hasNew = true;
     }
 
     private Actor Create(StageActor? who, int index, string path, Func<ScriptDocument, PropertyMap> settingsFor, PropertyMap own)
@@ -246,6 +253,7 @@ internal sealed class ActorRun : IDisposable
             _scheduler, HasCells(program) ? _limits.CoresFor(null) : 1, _cancel.Token) { Home = actor, Links = links };
         actor.Simulation.Use(program);
         KnowJoints(actor.Simulation, program);
+        actor.Listen(program);
         return actor;
     }
 
@@ -352,8 +360,17 @@ internal sealed class ActorRun : IDisposable
 
         var before = _now;
         NoticeTouches();
+        NoticeKeys(before);
         Deliver(before);
         _now = TimeAt(step);
+        foreach (var actor in _actors)
+        {
+            if (actor.HearsSteps)
+            {
+                actor.Simulation!.Tell(OneStep, _now - actor.Born);
+            }
+        }
+
         if (!_actors.Exists(actor => actor.Next <= _now))
         {
             // Nobody looks at the level in this step, so nobody has to know where everything is.
@@ -570,7 +587,7 @@ internal sealed class ActorRun : IDisposable
     private void NoticeTouches()
     {
         var motion = _document.Motion;
-        motion.AreTouchesWanted = _actors.Exists(actor => actor.Hears(ScriptSignal.Touched));
+        motion.AreTouchesWanted = _actors.Exists(actor => actor.HearsTouches);
         motion.ArePlacesWanted = true;
         foreach (var touch in motion.Touches)
         {
@@ -596,6 +613,88 @@ internal sealed class ActorRun : IDisposable
                 }
             }
         }
+    }
+
+    /// <summary>Tells those who are on what is taken over which keys went down or up. In all steps without a change it only compares two numbers.</summary>
+    private void NoticeKeys(long now)
+    {
+        var motion = _document.Motion;
+        if (_keysVersion == motion.KeysVersion && !_hasNew)
+        {
+            return;
+        }
+
+        (_keysVersion, _hasNew) = (motion.KeysVersion, false);
+        var isHeard = motion.TakenInStep is { } what ? HeardBy(what) : null;
+        foreach (var actor in _actors)
+        {
+            var isTaken = actor.Who is { } who && isHeard?.Invoke(who) == true;
+            if (!isTaken && !actor.IsTaken)
+            {
+                continue;
+            }
+
+            var held = isTaken ? motion.Keys : [];
+            if (isTaken && !actor.IsTaken)
+            {
+                Tell(ScriptSignal.TakenOver);
+            }
+
+            foreach (var key in held.Except(actor.Keys))
+            {
+                Tell(ScriptSignal.Key, KeyNames.Of(key), 1);
+            }
+
+            foreach (var key in actor.Keys.Except(held))
+            {
+                Tell(ScriptSignal.Key, KeyNames.Of(key), 0);
+            }
+
+            if (!isTaken)
+            {
+                Tell(ScriptSignal.GivenBack);
+            }
+
+            (actor.IsTaken, actor.Keys) = (isTaken, held);
+
+            void Tell(string kind, string text = "", double number = 0)
+            {
+                actor.Simulation?.Tell(new ScriptSignal(kind) { Text = text, Number = number }, now - actor.Born);
+            }
+        }
+    }
+
+    /// <summary>The scripts that hear the keys when something is taken over.</summary>
+    public IEnumerable<(string Path, PropertyMap Settings)> ThatHear(MotionId what)
+    {
+        if (_actors.Count == 0)
+        {
+            return [];
+        }
+
+        var isHeard = HeardBy(what);
+        return _actors.Where(actor => actor.Who is { } who && isHeard(who)).Select(actor => (actor.Path, actor.Settings));
+    }
+
+    /// <summary>Whether a script hears the keys when something is taken over: it is on that, on something of the same machine, or on a group or a copy around it.</summary>
+    private Func<StageActor, bool> HeardBy(MotionId what)
+    {
+        var numbers = new HashSet<int>();
+        var owner = _document.Registry.TryGetEntity(what.Object, out var entity) ? entity : (Entity?)null;
+        if (what.Object.IsNone)
+        {
+            foreach (var thing in _document.Motion.Things)
+            {
+                if (thing.Number == what.Thing || thing.FallsWith == what.Thing)
+                {
+                    numbers.UnionWith(Stage.TouchedWith(thing.Number));
+                    owner ??= thing.Owner;
+                }
+            }
+        }
+
+        var all = owner is { } known ? MachineMembers.Of(_document, known).All(_document).ToHashSet() : [];
+        return who => (who.Owner is { } own && all.Contains(own)) || numbers.Contains(who.Number) || who.Copies.Any(numbers.Contains);
     }
 
     // Of a group that nobody knows as a whole it is the first object in it.
@@ -814,6 +913,7 @@ internal sealed class ActorRun : IDisposable
             }
 
             simulation.Use(actor.Fault == null ? rules.Program : null);
+            actor.Listen(rules.Program);
         }
     }
 
@@ -896,9 +996,42 @@ internal sealed class ActorRun : IDisposable
         /// <summary>Why it cannot run, or null.</summary>
         public ScriptProblem? Error => Fault ?? (run.RulesOf(path) is { Program: null } rules ? rules.Problems.FirstOrDefault(problem => problem.IsError) ?? new ScriptProblem("", "It cannot run.", null) : null);
 
-        public bool Hears(string signal)
+        /// <summary>Whether it wants to know what touches it. This and the next are asked in every step, so they are found out only once.</summary>
+        public bool HearsTouches
         {
-            return run.RulesOf(path).Program?.Events.Any(one => one.Event.On == signal) == true;
+            get;
+            private set;
+        }
+
+        /// <summary>Whether something in it happens in every step.</summary>
+        public bool HearsSteps
+        {
+            get;
+            private set;
+        }
+
+        /// <summary>Whether what it is on is taken over.</summary>
+        public bool IsTaken
+        {
+            get;
+            set;
+        }
+
+        /// <summary>The keys that are held for it.</summary>
+        public ImmutableArray<Key> Keys
+        {
+            get;
+            set;
+        } = [];
+
+        public void Listen(ScriptProgram? program)
+        {
+            (HearsTouches, HearsSteps) = (Hears(ScriptSignal.Touched), Hears(ScriptSignal.Step));
+
+            bool Hears(string signal)
+            {
+                return program?.Events.Any(one => one.Event.On == signal) == true;
+            }
         }
 
         /// <summary>Whether it does something for every cell.</summary>
@@ -927,7 +1060,7 @@ internal sealed class ActorRun : IDisposable
 
         public bool IsKeyHeld(Key key)
         {
-            return who?.Owner is { } owner && run._document.Motion.IsKeyHeld(owner, key);
+            return Keys.Contains(key);
         }
 
         public SurfacePoint? On(Vector3 point, Vector3 along)
@@ -947,6 +1080,16 @@ internal sealed class ActorRun : IDisposable
         public void Tell(ScriptSignal signal)
         {
             run._news.Add(signal);
+        }
+
+        public void TakeOver(ScriptBlock block)
+        {
+            run._document.Motion.TakeOver(block.IsNone ? null : run.Stage.MotionOf(block.Number));
+        }
+
+        public void Follow(ScriptBlock block, double distance, double height, double soft)
+        {
+            run._document.Motion.Camera = new MotionCamera(run.Stage.MotionOf(block.Number), distance, height, soft);
         }
 
         /// <summary>Does something, and notes what goes wrong.</summary>

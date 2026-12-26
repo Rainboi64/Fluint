@@ -13,8 +13,8 @@ using System.Threading;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
-using Fluint.Layer.Mathematics;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Mathematics;
 using Fluint.Layer.Playing;
 using Fluint.Layer.Properties;
 using Fluint.Layer.Scripts;
@@ -43,6 +43,15 @@ internal sealed class ScriptPart
     {
         get;
     } = [];
+
+    /// <summary>What to take over with the keyboard, in this order. None gives back.</summary>
+    public List<ScriptBlock> Takes
+    {
+        get;
+    } = [];
+
+    /// <summary>How the view should go along with something from now on, or null.</summary>
+    public (ScriptBlock Block, double Distance, double Height, double Soft)? Camera;
 
     public List<WorldRequest> Requests
     {
@@ -95,6 +104,8 @@ internal sealed class ScriptPart
         Pieces.Clear();
         Signals.Clear();
         Gives.Clear();
+        Takes.Clear();
+        Camera = null;
         CellAdds.Clear();
         Shared.Clear();
         _latest.Clear();
@@ -567,11 +578,34 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         Ask(block, number => new WorldRequest(WorldRequestKind.Push, Label, number) { Push = new WorldPush(speed, turning) });
     }
 
+    void IScriptChanges.TakeOver(ScriptBlock block)
+    {
+        CheckPlays("take something over");
+        Part.Takes.Add(Find(block) != null || NewBlocks.PlaceOf(block) != null ? block : throw Mistake("What it takes over is not there.", "It needs an object, a group or a copy."));
+    }
+
+    void IScriptChanges.GiveBack()
+    {
+        CheckPlays("give something back");
+        Part.Takes.Add(ScriptBlock.None);
+    }
+
+    void IScriptChanges.Follow(ScriptBlock block, double distance, double height, double soft)
+    {
+        CheckPlays("move the camera");
+        if (!double.IsFinite(distance) || !double.IsFinite(height) || !double.IsFinite(soft) || distance < 0 || soft < 0)
+        {
+            throw Mistake("The camera needs finite numbers, and a distance and a softness of 0 or more.", null);
+        }
+
+        Part.Camera = (Find(block) != null || NewBlocks.PlaceOf(block) != null ? block : throw Mistake("What the camera should follow is not there.", "It needs an object, a group or a copy."), distance, height, soft);
+    }
+
     private void CheckPlays(string what)
     {
         if (_run.Home == null)
         {
-            throw Mistake($"Only a script on an object can {what}, because that only counts while the level plays.", "Put the script on an object with the operation add_script of level-edit.");
+            throw Mistake($"Only a script on an object can {what}, because that only happens while the level plays.", "Put the script on an object with the operation add_script of level-edit.");
         }
     }
 

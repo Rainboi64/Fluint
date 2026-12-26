@@ -5,6 +5,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using BepuPhysics;
 using Fluint.Layer.Levels;
@@ -39,6 +40,35 @@ internal sealed partial class World
         {
             body.Outside = null;
         }
+    }
+
+    /// <summary>What the air does at this moment, only to show it.</summary>
+    public void AirOn(double time, ICollection<AirTouch> touches)
+    {
+        if (_air is not { } air || _airflow == null)
+        {
+            return;
+        }
+
+        var flow = air.At(time);
+        foreach (var body in _bodies)
+        {
+            var what = body.Part is { } part ? new MotionId(part.Id) : MotionId.Of(body.Number);
+            var now = _simulation.Bodies[body.Handle];
+            var motion = TurnedAs(body, now.Pose.Orientation);
+            var middle = now.Pose.Position.ToDouble();
+            motion = motion with { Shift = middle - motion.Turned(body.Middle) };
+            var shape = body.Outside ??= _airflow.ShapeOf(body.Pieces);
+            shape.TouchesOn(flow, motion, middle, now.Velocity.Linear.ToDouble(), now.Velocity.Angular.ToDouble(), what, touches);
+        }
+    }
+
+    // From how it was turned at rest to how it is turned now, without where it is.
+    private static RigidMotion TurnedAs(Body body, Quaternion now)
+    {
+        var turn = now * Quaternion.Conjugate(body.AtRest);
+        var length = turn.Length();
+        return new RigidMotion(turn.X / length, turn.Y / length, turn.Z / length, turn.W / length, Double3.Zero);
     }
 
     private void Blow(Air? air, double time)
@@ -109,10 +139,8 @@ internal sealed partial class World
         var now = _simulation.Bodies[body.Handle];
         now.ComputeInverseInertia(out var tensor);
         var (lightness, ease) = ((double)now.LocalInertia.InverseMass, new Inertia(tensor.XX, tensor.YY, tensor.ZZ, tensor.YX, tensor.ZY, tensor.ZX));
-        var turn = now.Pose.Orientation * Quaternion.Conjugate(body.AtRest);
-        var length = turn.Length();
         // The air is the same everywhere, so only how it is turned counts and not where it is.
-        var motion = new RigidMotion(turn.X / length, turn.Y / length, turn.Z / length, turn.W / length, Double3.Zero);
+        var motion = TurnedAs(body, now.Pose.Orientation);
         var weight = new Double3(0, -Falling.Gravity, 0);
         var (from, fromTurning) = (now.Velocity.Linear.ToDouble(), now.Velocity.Angular.ToDouble());
         var hold = shape.HoldOn(flow, motion, motion.Turned(body.Middle), from + weight * step, fromTurning);

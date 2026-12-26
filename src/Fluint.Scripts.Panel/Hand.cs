@@ -222,7 +222,7 @@ internal sealed class Hand(Board board, Offers offers, Items items, ILocalizatio
         var group = "";
         foreach (var choice in board.Editor.Choices(drawing, board.Function, pulled).Where(choice => _only?.Invoke(choice) != false))
         {
-            items.Add(new PanelMenuItem(choice.Kind, choice.Title, choice.Group, choice.Problem == null, group.Length > 0 && group != choice.Group) { Hint = choice.Problem ?? (choice.About.Length > 0 ? choice.About : null) });
+            items.Add(new PanelMenuItem(choice.Kind, choice.Title, choice.Group, choice.Problem == null, group.Length > 0 && group != choice.Group) { Hint = choice.Problem ?? (choice.About.Length > 0 ? choice.About : null), Words = choice.Words });
             group = choice.Group;
         }
 

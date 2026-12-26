@@ -38,4 +38,10 @@ internal interface IScriptHome
 
     /// <summary>Passes something on to whom it is for. Called when the moment is carried out.</summary>
     void Tell(ScriptSignal signal);
+
+    /// <summary>Takes something over with the keyboard, or with none gives it back. Called when the moment is carried out.</summary>
+    void TakeOver(ScriptBlock block);
+
+    /// <summary>Lets the view go along with something. Called when the moment is carried out.</summary>
+    void Follow(ScriptBlock block, double distance, double height, double soft);
 }

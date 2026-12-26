@@ -179,10 +179,6 @@
 {"op": "create_joint", "kind": "hinge", "name": "my steering-rod-left", "part": "my steering-rod", "on": "my knuckle-left", "at": [-13.4403, 0.2, 12.1091], "axis": [0, 1, 0]},
 {"op": "create_joint", "kind": "hinge", "name": "my steering-rod-right", "part": "my steering-rod", "on": "my knuckle-right", "at": [-13.4403, 0.2, 12.8909], "axis": [0, 1, 0]},
 {"op": "set_loose", "objects": ["my bed"]},
-{"op": "set_key", "joints": ["my rear-axle-left", "my rear-axle-right"], "key": "W", "speed": -170},
-{"op": "set_key", "joints": ["my rear-axle-left", "my rear-axle-right"], "key": "S", "speed": 70},
-{"op": "set_key", "joints": ["my steering"], "key": "A", "place": 26},
-{"op": "set_key", "joints": ["my steering"], "key": "D", "place": -26},
-{"op": "set_key", "joints": ["my rear-axle-left", "my rear-axle-right", "my front-axle-left", "my front-axle-right"], "key": "Space", "friction": 300},
+{"op": "add_script", "objects": ["my bed"], "script": "cart"},
 {"op": "group", "objects": ["my bed", "my seat", "my seat-back", "my nose", "my rear-leg-left", "my rear-wheel-left", "my rear-wheel-left-hub", "my rear-leg-right", "my rear-wheel-right", "my rear-wheel-right-hub", "my front-leg", "my front-beam", "my knuckle-left", "my steering-arm-left", "my front-wheel-left", "my front-wheel-left-hub", "my knuckle-right", "my steering-arm-right", "my front-wheel-right", "my front-wheel-right-hub", "my steering-rod"], "name": "my cart"}
 ]

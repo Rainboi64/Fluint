@@ -6,7 +6,9 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using Fluint.Implementation.Geometry.Tests.Support;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
@@ -28,7 +30,8 @@ internal static class RunFilm
     ///     each goes from the west to the east through the front half.
     /// </param>
     /// <param name="followed">The name of an object that the view goes along with, always from the same side. <paramref name="near" /> counts as without it.</param>
-    public static void Take(Lab lab, string folder, string level, int seconds, int rate, float near, string? held = null, string? followed = null)
+    /// <param name="air">What is shown of the air, as in "arrows,smoke".</param>
+    public static void Take(Lab lab, string folder, string level, int seconds, int rate, float near, string? held = null, string? followed = null, string? air = null)
     {
         Directory.CreateDirectory(folder);
         LookPictures.Open(lab, level, 0);
@@ -39,6 +42,8 @@ internal static class RunFilm
             return (Path: parts[0], From: parts.Length > 1 ? double.Parse(parts[1], CultureInfo.InvariantCulture) : 0, To: parts.Length > 2 ? double.Parse(parts[2], CultureInfo.InvariantCulture) : seconds);
         }).ToList();
         var runner = lab.Get<ILevelRunner>();
+        var map = air == null ? null : MapOver(lab, Enum.Parse<AirMarks>(air, true));
+        var (looks, draws) = (new Stopwatch(), new Stopwatch());
         var along = followed == null ? default : lab.Document.FindByName(followed).Single();
         for (var i = 0; i <= seconds * rate; i++)
         {
@@ -69,7 +74,20 @@ internal static class RunFilm
                 view = new MapView(LevelView.Perspective, new LevelCamera(middle + view.Camera.Position - view.Camera.Target, middle, view.Camera.Zoom), view.Size);
             }
 
-            LookPictures.Save(lab, lab.Draw(view, 1), Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"{i:0000}.png")));
+            LookPictures.Save(lab, lab.Draw(view, 1), Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"{i:0000}.png")), pixels =>
+            {
+                looks.Start();
+                map?.Update(new ScriptedInput(), 1.0 / rate, null, true);
+                looks.Stop();
+                draws.Start();
+                map?.Draw(new PixelPainter(view, pixels));
+                draws.Stop();
+            });
+        }
+
+        if (map != null)
+        {
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"All of the editor with the air: {looks.Elapsed.TotalMilliseconds / (seconds * rate + 1):0.00} ms for each picture, and {draws.Elapsed.TotalMilliseconds / (seconds * rate + 1):0.00} ms to draw the marks, most of it for the points of the film"));
         }
 
         // What there is at the end, for whoever looks for a mistake in a script.
@@ -77,6 +95,17 @@ internal static class RunFilm
         {
             Console.WriteLine($"{kind.Count(),4} × {kind.Key}: {string.Join(", ", kind.First().Variables.Select(variable => $"{variable.Name} = {variable.Value}"))}{string.Concat(kind.First().Problems.Select(problem => $" {problem.Message}"))}");
         }
+    }
+
+    // The editor with the marks of all modules, over the same level.
+    private static MapController MapOver(Lab lab, AirMarks air)
+    {
+        lab.Workspace.Documents.Add(lab.Document);
+        lab.Workspace.Current = lab.Document;
+        IReadOnlyList<IMapOverlay> overlays = [.. lab.Packet.GetInstances<IMapOverlay>()];
+        var map = new MapController(lab.Workspace, lab.Get<ILevelEditor>(), lab.Get<ILevelDocuments>(), lab.Get<ISolidTriangulator>(), () => []) { Overlays = () => overlays };
+        map.State.Air = air;
+        return map;
     }
 
     // From the south and above, with the first ground in the middle when there is one.

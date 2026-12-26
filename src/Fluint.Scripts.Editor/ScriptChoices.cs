@@ -99,7 +99,7 @@ internal sealed class ScriptChoices(ILocalizationManager? texts, IScriptRunner r
 
     private static ScriptChoice Choice(Found one, string pin)
     {
-        return new ScriptChoice(one.Info.Name, one.Title, one.Group, one.Info.About, pin) { Problem = one.Problem };
+        return new ScriptChoice(one.Info.Name, one.Title, one.Group, one.Info.About, pin, one.Info.Words) { Problem = one.Problem };
     }
 
     private Found Named(ScriptBoxInfo box)

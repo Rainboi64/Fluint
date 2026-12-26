@@ -38,6 +38,20 @@ public readonly record struct RigidMotion(double X, double Y, double Z, double W
         return None with { Shift = shift };
     }
 
+    /// <summary>From the origin to where something is.</summary>
+    public static RigidMotion Of(Pose pose)
+    {
+        var turn = pose.Rotation;
+        return new RigidMotion(turn.X, turn.Y, turn.Z, turn.W, pose.Position);
+    }
+
+    /// <summary>The movement that takes this one back.</summary>
+    public RigidMotion Back()
+    {
+        var turn = new RigidMotion(-X, -Y, -Z, W, Double3.Zero);
+        return turn with { Shift = turn.Turned(Double3.Zero - Shift) };
+    }
+
     /// <summary>Where a point goes.</summary>
     public Double3 Moved(Double3 point)
     {

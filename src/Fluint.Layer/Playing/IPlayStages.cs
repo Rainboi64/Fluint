@@ -44,6 +44,9 @@ public interface IPlayStage
     /// <summary>Which object of the level has a number, or none. Also for what is no thing in space.</summary>
     StableId IdOf(int number);
 
+    /// <summary>What an object is where things move: the object of the level that it is or belongs to, or by itself when a script has made it.</summary>
+    MotionId MotionOf(int number);
+
     /// <summary>The copies that something is in, from the outermost to the innermost.</summary>
     ImmutableArray<int> CopiesAround(int number);
 

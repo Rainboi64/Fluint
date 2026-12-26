@@ -461,7 +461,7 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
         _after = _due.Count == 0 ? [] : [.. _program.Events.Where(one => one.Event.When == ScriptWhen.After && Happens(one.Event) && IsSo(one, null))];
     }
 
-    /// <summary>Which events happen in this moment, by name, and those that wait for news once for each.</summary>
+    /// <summary>Which events happen in this moment, in the order of their names, and those that wait for news once for each.</summary>
     private List<(EventCode Event, ScriptSignal? News)> Due(ScriptProgram program, long now)
     {
         var due = new List<(EventCode Event, ScriptSignal? News)>();
@@ -496,7 +496,13 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
             }
         }
 
-        return due;
+        // Who takes something over does so before the keys, and who gives it back after them, whatever the boxes are called.
+        return due.Exists(one => Turn(one.News) != 0) ? [.. due.OrderBy(one => Turn(one.News))] : due;
+
+        static int Turn(ScriptSignal? news)
+        {
+            return news?.Kind switch { ScriptSignal.TakenOver => -1, ScriptSignal.GivenBack => 1, _ => 0 };
+        }
     }
 
     /// <summary>Makes everything as it was after the last whole moment.</summary>
@@ -723,6 +729,16 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
         Know(parts);
         foreach (var part in parts)
         {
+            foreach (var block in part.Takes)
+            {
+                Home?.TakeOver(block);
+            }
+
+            if (part.Camera is { } camera)
+            {
+                Home?.Follow(camera.Block, camera.Distance, camera.Height, camera.Soft);
+            }
+
             foreach (var signal in part.Signals)
             {
                 if (Home != null)
@@ -786,6 +802,16 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
 
         foreach (var part in parts)
         {
+            for (var i = 0; i < part.Takes.Count; i++)
+            {
+                part.Takes[i] = Known(part.Takes[i]);
+            }
+
+            if (part.Camera is { } camera)
+            {
+                part.Camera = camera with { Block = Known(camera.Block) };
+            }
+
             for (var i = 0; i < part.Signals.Count; i++)
             {
                 part.Signals[i] = part.Signals[i] with { To = Known(part.Signals[i].To), From = Known(part.Signals[i].From), About = Known(part.Signals[i].About) };
