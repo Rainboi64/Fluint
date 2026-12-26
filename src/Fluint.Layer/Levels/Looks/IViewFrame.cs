@@ -50,7 +50,7 @@ public interface IViewFrame
     /// </summary>
     bool ShowsHidden => false;
 
-    /// <summary>Whether the level has so many things that drawing all of them once more takes noticeable time. A look can then do with fewer passes over the faces.</summary>
+    /// <summary>Whether the level is made of so many pieces that drawing all of them once more takes noticeable time. A look can then do with fewer passes over the faces.</summary>
     bool IsCrowded => false;
 
     /// <summary>Seconds that go on. A view whose look has asked for them is drawn all the time, so only ask when something really moves.</summary>

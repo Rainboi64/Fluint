@@ -105,8 +105,11 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
         return new LookTarget(name, format, 1, true);
     }
 
-    /// <summary>Whether the picture needs several samples for every pixel, because faces are drawn into it or with its depth.</summary>
-    public bool IsSmooth => _steps.Any(step => step.Pass is FacePass pass && IsInPicture(pass));
+    /// <summary>
+    ///     Whether the picture needs several samples for every pixel, because faces are drawn into it or with its depth. Faint faces all over each
+    ///     other do not ask for them in a crowd: nobody sees the edge of one, and the lines over them need one sample too then, which is most of the time.
+    /// </summary>
+    public bool IsSmooth => _steps.Any(step => step.Pass is FacePass pass && IsInPicture(pass) && !(isCrowded && pass is { Test: LookDepth.Any, Blend: not LookBlend.Replace }));
 
     /// <summary>Whether a pass draws into the picture, or beside it into something smooth.</summary>
     public static bool IsInPicture(LookPass pass)

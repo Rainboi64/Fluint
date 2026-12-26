@@ -36,6 +36,12 @@ internal static class Drawing
             float narrow; // 1 where it belongs to something so narrow that both of its sides are outlines, or to the small end of that
         };
 
+        // The edges of leaves, and of copies that are far away. There how far away things are says enough, without the direction of their faces.
+        bool is_tiny()
+        {
+            return whole > 0.0 && v_span.y - v_span.x < 24.0 * frame_scale;
+        }
+
         // Two pixels beside each other, in the row or column of this pixel that goes across the line, so far from the line. What is between them changes
         // evenly. Faces are not exact, and a line on a face is not behind it.
         vec2 sight_at(sampler2D seen, float away)
@@ -46,6 +52,10 @@ internal static class Drawing
             bool is_dot = is_crowded || v_span.y - v_span.x < 6.0 * frame_scale;
             float first = is_dot ? floor(at + 0.5) : floor(at);
             float one = metres(depth);
+            if (is_crowded && is_tiny()) {
+                float there = texelFetch(seen, clamp(is_flat ? ivec2(int(pixel.x), int(first)) : ivec2(int(first), int(pixel.y)), ivec2(0), textureSize(seen, 0) - 1), 0).x;
+                return vec2(there > 0.0 ? smoothstep(-2.0, -1.0, (there - depth) / one) : 1.0, 0.5);
+            }
             float slack = one * 0.3 + 0.0005 + abs(depth) * 0.00002;
             vec2 result = vec2(0.0);
             for (int i = 0; i < (is_dot ? 1 : 2); i++) {
@@ -73,6 +83,9 @@ internal static class Drawing
             float visible = sight_at(seen, 0.0).x;
             if (visible <= 0.0) {
                 return Sight(0.0, 0.0, 0.0);
+            }
+            if (is_crowded && is_tiny()) {
+                return Sight(visible, 0.5, 0.0);
             }
             vec2 left = sight_at(seen, 1.3);
             vec2 right = sight_at(seen, -1.3);

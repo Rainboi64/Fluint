@@ -220,7 +220,13 @@ internal static class MapShaders
             half_width *= 1.0 - 0.25 * speck; // It is never an outline with its whole width.
             // Room for the round ends and the soft border.
             float reach = max(half_width, 0.5) + 0.75;
-            vec2 at = point + along * (at_end > 0.5 ? pixels - middle + reach : -middle - reach) + across * side * reach;
+            float past = reach;
+            #ifdef LOOK
+            if (line_whole > 0.0 && pixels < 24.0 * u_seam.z) {
+                past = 1.0; // Round ends would be half of all that is drawn of a leaf, and nobody sees them.
+            }
+            #endif
+            vec2 at = point + along * (at_end > 0.5 ? pixels - middle + past : -middle - past) + across * side * reach;
             vec4 clip = at_end > 0.5 ? clip_to : clip_from;
             clip.xy = (at / u_screen.xy - 0.5) * vec2(2.0, 2.0 * UP) * clip.w;
             gl_Position = clip;

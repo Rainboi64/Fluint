@@ -650,7 +650,7 @@ internal sealed class MapRenderer : IDisposable
         var (width, height) = target.Size;
         var size = new Vector2(width, height);
         var time = (float)(Stopwatch.GetElapsedTime(_start).TotalSeconds % 3600);
-        var frame = new ViewFrame(view, size, scale, false, time, Palette, isFinished, showsHidden, _geometry.Things.Count > Crowd);
+        var frame = new ViewFrame(view, size, scale, false, time, Palette, isFinished, showsHidden, _geometry.Pieces > Crowd);
         Ask(frame);
         ViewFrame? closer = null;
         if (!isFinished && (_isEditing || !_inside.IsNone))
@@ -676,7 +676,7 @@ internal sealed class MapRenderer : IDisposable
         target.IsMoving = frame.IsMoving || closer?.IsMoving == true;
         target.IsCovering = all.Any(step => step.Pass is FacePass { Into.Count: 0, Blend: LookBlend.Replace });
         _drawn++;
-        target.IsSmooth(_factory, all.Any(step => step.Pass is FacePass pass && ViewFrame.IsInPicture(pass)));
+        target.IsSmooth(_factory, frame.IsSmooth || closer?.IsSmooth == true);
         // Their pictures come first and on their own: the lists of what is seen are one for all.
         CutLight? open = null;
         if (view.Section is { } section && _scene != null)
@@ -1578,7 +1578,7 @@ internal sealed class MapRenderer : IDisposable
     // For what is smooth. More look hardly better, and four are what every graphics card can do.
     private const int Samples = 4;
 
-    // So many things are a crowd, see IViewFrame.IsCrowded.
+    // So many pieces are a crowd, see IViewFrame.IsCrowded.
     private const int Crowd = 20_000;
 
     private static SwapChainDescriptor Describe(int width, int height, int samples = 1)
