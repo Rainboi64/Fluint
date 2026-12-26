@@ -21,7 +21,7 @@ namespace Fluint.UI.Base.Panels;
 /// <inheritdoc cref="IPanelOverlays" />
 /// <remarks>
 ///     The one with the keyboard is a popup of ImGui: that already closes with a click outside, and nothing below it can be hovered. The
-///     others are windows that never take the keyboard.
+///     others are windows that never take the keyboard. One that fills the window is an ordinary window too, so that a box and a dialog can open above it.
 /// </remarks>
 public sealed class PanelOverlays : IPanelOverlays
 {
@@ -45,7 +45,7 @@ public sealed class PanelOverlays : IPanelOverlays
         _overlays = packet.ViewInstances<IReadOnlyList<IPanelOverlay>>(modules => [.. modules.OfType<IPanelOverlay>()]);
     }
 
-    public bool HasKeyboard => _box != null || _overlays.Value.Any(overlay => IsOpen(overlay) && PlaceOf(overlay).TakesKeyboard);
+    public bool HasKeyboard => _box != null || _overlays.Value.Any(overlay => IsOpen(overlay) && PlaceOf(overlay) is { TakesKeyboard: true } or { Fills: true });
 
     private PanelHand? Hand => (_host as PanelHost)?.Hand;
 
@@ -82,7 +82,12 @@ public sealed class PanelOverlays : IPanelOverlays
         var (lines, linesSpace) = free is var (at, room) ? (new Vector2(at.X, at.Y), new Vector2(room.X, room.Y)) : (corner, space);
         var open = _overlays.Value.Where(IsOpen).Select(overlay => (Overlay: overlay, Place: PlaceOf(overlay))).ToList();
         _taken.Clear();
-        foreach (var (overlay, place) in open.Where(entry => !entry.Place.TakesKeyboard))
+        foreach (var (overlay, place) in open.Where(entry => entry.Place.Fills))
+        {
+            DrawFull(overlay, place, corner, space, isHeld);
+        }
+
+        foreach (var (overlay, place) in open.Where(entry => entry.Place is { TakesKeyboard: false, Fills: false }))
         {
             DrawLine(overlay, place, lines, linesSpace, isHeld, fades);
         }
@@ -93,7 +98,7 @@ public sealed class PanelOverlays : IPanelOverlays
         }
 
         // Only one can have the keyboard. The one that has it keeps it.
-        var boxes = open.Where(entry => entry.Place.TakesKeyboard).ToList();
+        var boxes = open.Where(entry => entry.Place is { TakesKeyboard: true, Fills: false }).ToList();
         var (box, where) = boxes.FirstOrDefault(entry => entry.Overlay.Id == _box) is { Overlay: not null } same ? same : boxes.FirstOrDefault();
         foreach (var (other, _) in boxes.Where(entry => entry.Overlay != box))
         {
@@ -109,6 +114,36 @@ public sealed class PanelOverlays : IPanelOverlays
         {
             DrawBox(box, where, corner, space, isHeld);
         }
+    }
+
+    private void DrawFull(IPanelOverlay overlay, OverlayPlace place, Vector2 corner, Vector2 size, bool isHeld)
+    {
+        var isTop = place.Edge == OverlayEdge.Top;
+        var high = MathF.Max(size.Y - place.Distance, 1);
+        var side = MathF.Max(MathF.Round((size.X - place.Width) / 2), 24);
+        ImGui.SetNextWindowPos(corner + new Vector2(0, isTop ? place.Distance : 0));
+        ImGui.SetNextWindowSize(new Vector2(size.X, high));
+        // A little above the middle, where it looks like the middle.
+        var free = place.Height > 0 ? (high - place.Height) * 0.42f : 0;
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(side, MathF.Round(MathF.Max(free, Math.Clamp(high * 0.05f, 12, 44)))));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 0);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0);
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, ImGuiTheme.ColorOf(_theme.Current, ThemeColor.Backdrop));
+        ImGui.Begin(NameOf(overlay.Id), ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoNav);
+        ImGui.PopStyleColor();
+        ImGui.PopStyleVar(3);
+        if (!ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup))
+        {
+            Front.Bring();
+        }
+
+        // Its parts stand on the same ground, without an edge around each.
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+        ImGui.BeginDisabled(isHeld);
+        _host.Draw(overlay.Id);
+        ImGui.EndDisabled();
+        ImGui.PopStyleColor();
+        ImGui.End();
     }
 
     private void DrawBox(IPanelOverlay overlay, OverlayPlace place, Vector2 corner, Vector2 size, bool isHeld)

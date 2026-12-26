@@ -45,16 +45,16 @@ internal sealed class Shelf(IProjectStore store) : IProjectShelf
     private (string Name, Steps<byte[]> Steps, IBackgroundWork Work)? _packing;
 
     private IReadOnlyList<ShelvedProject> _all = [];
-    private string? _first;
+    private string? _first, _last;
 
     public IReadOnlyList<ShelvedProject> All
     {
         get
         {
-            // The open one is first, so that nothing moves away under the hand when it is saved.
-            if (_first != Current)
+            // The open one is first, so that nothing moves away under the hand when it is saved. As long as none is open, it is the one to go on with.
+            if (_first != (Current ?? _last))
             {
-                _first = Current;
+                _first = Current ?? _last;
                 _all = Sorted(_all);
             }
 
@@ -96,6 +96,27 @@ internal sealed class Shelf(IProjectStore store) : IProjectShelf
     {
         var title = name == null ? Free(Text("new", "project")) : Checked(name);
         Next(_projects.PrepareNew(title), () => _keeper.Begin(NewId(), title, isWorth: true), null);
+    }
+
+    public void Begin(string name, IReadOnlyList<ProjectFile> files)
+    {
+        var title = Free(Checked(name, exceptFor: null, mayBeTaken: true));
+        Next(_projects.Prepare(title, files), () => _keeper.Begin(NewId(), title), null);
+    }
+
+    /// <summary>When nothing is open yet: an empty project, which is only kept once somebody does something in it. So there always is one, also behind the start screen.</summary>
+    /// <returns>Whether it was needed.</returns>
+    public bool BeginEmpty()
+    {
+        if (_projects.IsOpen)
+        {
+            return false;
+        }
+
+        var title = Free(Text("new", "project"));
+        _projects.PrepareNew(title)();
+        _keeper.Begin(NewId(), title);
+        return true;
     }
 
     public void Open(string id)
@@ -208,7 +229,7 @@ internal sealed class Shelf(IProjectStore store) : IProjectShelf
 
     public void Listed(StoredList list)
     {
-        _keepsNothing = list.KeepsNothing;
+        (_keepsNothing, _last) = (list.KeepsNothing, list.Last);
         _all = Sorted(list.Projects.Select(project => new ShelvedProject(project.Id, project.Name, DateTime.UnixEpoch.AddMilliseconds(project.Changed), (long)project.Size, project.IsFolder, project.IsElsewhere)));
         Room = list.Room is { } room ? new ShelfRoom((long)room.Used, (long)room.Limit, room.IsSafe) : null;
         foreach (var gone in _pictures.Keys.Where(id => All.All(project => project.Id != id) && id != _keeper.Id).ToList())
@@ -328,15 +349,21 @@ internal sealed class Shelf(IProjectStore store) : IProjectShelf
             return;
         }
 
-        using var textures = _graphics.CreateTextureFactory();
-        var texture = textures.CreateTexture(width, height);
-        texture.SetData(pixels);
+        var texture = ToTexture(_graphics, width, height, pixels);
         if (_pictures.TryGetValue(id, out var before))
         {
             before.Picture?.Dispose();
         }
 
         _pictures[id] = (texture, true);
+    }
+
+    public static ITexture ToTexture(IGraphicsFactory graphics, int width, int height, byte[] pixels)
+    {
+        using var textures = graphics.CreateTextureFactory();
+        var texture = textures.CreateTexture(width, height);
+        texture.SetData(pixels);
+        return texture;
     }
 
     /// <summary>Call it once per frame.</summary>
@@ -448,7 +475,7 @@ internal sealed class Shelf(IProjectStore store) : IProjectShelf
                || (_projects.IsOpen && _keeper.Id != exceptFor && _keeper.IsStored && string.Equals(_keeper.Title, name, StringComparison.OrdinalIgnoreCase));
     }
 
-    private string Checked(string name, string? exceptFor = null)
+    private string Checked(string name, string? exceptFor = null, bool mayBeTaken = false)
     {
         name = name.Trim();
         if (ProjectPaths.Split(name).Length != 1)
@@ -456,7 +483,7 @@ internal sealed class Shelf(IProjectStore store) : IProjectShelf
             throw new LevelEditException("invalid_name", Text("slash", "The name of a project cannot have a / in it."));
         }
 
-        return !IsTaken(name, exceptFor) ? name : throw new LevelEditException("name_taken", Text("taken", "There is a project called {0} already.", name));
+        return mayBeTaken || !IsTaken(name, exceptFor) ? name : throw new LevelEditException("name_taken", Text("taken", "There is a project called {0} already.", name));
     }
 
     private string Free(string wanted)

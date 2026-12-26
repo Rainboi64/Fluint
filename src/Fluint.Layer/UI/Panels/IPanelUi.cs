@@ -78,6 +78,9 @@ public interface IPanelUi
     /// <param name="note">A few quieter words behind it, such as where it belongs.</param>
     void Heading(string text, bool main = false, string? note = null);
 
+    /// <summary>The name of a whole screen, in larger letters, for a panel that fills the window.</summary>
+    void Title(string text);
+
     /// <summary>Text that wraps at the edge. <see cref="ThemeColor.Muted" /> is for hints, <see cref="ThemeColor.Problem" /> for what is wrong.</summary>
     void Text(string text, ThemeColor color = ThemeColor.Text);
 
@@ -288,7 +291,8 @@ public interface IPanelUi
     /// <param name="width">How wide the narrow part is, in points.</param>
     /// <param name="main">Shows the main part.</param>
     /// <param name="side">Shows the narrow part.</param>
-    void Side(string id, float width, Action main, Action side);
+    /// <param name="first">Whether the narrow part comes first: at the left, or above.</param>
+    void Side(string id, float width, Action main, Action side, bool first = false);
 
     /// <summary>The person can pick up the control that was shown last, and take it to another one, also in another panel.</summary>
     /// <remarks>

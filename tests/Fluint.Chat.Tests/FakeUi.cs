@@ -42,6 +42,11 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
         Show(null, text);
     }
 
+    public void Title(string text)
+    {
+        Show(null, text);
+    }
+
     public void Text(string text, ThemeColor color = ThemeColor.Text)
     {
         Show(null, text);
@@ -105,7 +110,7 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
         return new Scope(() => { });
     }
 
-    public void Side(string id, float width, Action main, Action side)
+    public void Side(string id, float width, Action main, Action side, bool first = false)
     {
         main();
         side();

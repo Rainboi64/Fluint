@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Editor.Map.Start;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
@@ -18,11 +19,17 @@ namespace Fluint.Editor.Map.Ui;
 
 /// <summary>What the editor can do now, with the keys that do it at this moment: everything in the menus, and what has a key but no line in a menu.</summary>
 /// <remarks>Together with the wheel this is <see cref="IPanelHost.ActionsOf" />, which the search and everybody else ask who wants to show keys.</remarks>
-internal sealed class ActionList(MapController map, MainMenu menus, ILocalizationManager? texts)
+internal sealed class ActionList(MapController map, MainMenu menus, Func<StartScreen> start, ILocalizationManager? texts)
 {
     public IReadOnlyList<PanelAction> Now()
     {
         var all = menus.All.SelectMany(menu => menu.Entries().Select(entry => Of(entry, menu.Title)));
+        if (start().IsOpen)
+        {
+            // Nothing else has a key behind it.
+            return [.. Starting(), .. all.Select(action => action.Binding is MapKeys.New or MapKeys.Open or MapKeys.Commander ? action : action with { Keys = [] })];
+        }
+
         // Whoever is in the middle of something has all the keys, until it is done or given up.
         return map.Transform.IsRunning || (map.IsDragging && !map.IsToolWaiting) ? [.. Doing(), .. all.Select(action => action with { Keys = [] })] : [.. all, .. Others()];
     }
@@ -86,6 +93,15 @@ internal sealed class ActionList(MapController map, MainMenu menus, ILocalizatio
         {
             yield return Of($"go.{binding[(binding.LastIndexOf('.') + 1)..]}", title, binding) with { IsForNow = isWalking, Condition = isWalking ? null : Text("fly.held", "with the right mouse button") };
         }
+    }
+
+    private IEnumerable<PanelAction> Starting()
+    {
+        var screen = start();
+        yield return Of("start.new", Text("start.new", "Begin a new level"), MapKeys.StartNew, () => screen.Do(StartScreen.New)) with { IsForNow = true };
+        yield return Of("start.open", Text("start.open", "Choose what to open"), MapKeys.StartOpen, () => screen.Do(StartScreen.Choose)) with { IsForNow = true };
+        yield return Of("done", Text("start.chosen", "Open what is chosen"), MapKeys.Build, () => screen.Do(screen.Chosen)) with { IsForNow = true };
+        yield return Of("escape", Text("start.leave", "Leave the start screen"), MapKeys.Cancel, screen.Hide) with { IsForNow = true };
     }
 
     private IEnumerable<PanelAction> Doing()

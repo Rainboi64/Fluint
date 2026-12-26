@@ -9,6 +9,7 @@ using System.Text;
 using Fluint.Layer;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Runtime;
 using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
@@ -201,6 +202,64 @@ public sealed class ShelfTests : IDisposable
             Assert.Equal(Level.Length, new FileInfo(Path.Combine(tab.Root, "levels", "a.level")).Length);
             Assert.False(Directory.Exists(Path.Combine(tab.Root, Keeper.Folder)));
         }
+    }
+
+    [Fact]
+    public void BehindTheStartScreenIsAnEmptyProject_WhichIsKeptOnceSomebodyBuildsInIt()
+    {
+        var tab = Load();
+        Assert.True(tab.Shelf.BeginEmpty());
+        tab.Rest();
+        Patient.Until(() => tab.Shelf.IsKept, tab.Rest); // So anything else can be opened without a question. The system may report the new folder a moment later.
+        Assert.Empty(tab.Store.Saves);
+        Assert.Null(tab.Shelf.Current);
+        tab.Edit("tower");
+        tab.Rest();
+        Assert.Equal("project", Assert.Single(tab.Shelf.All).Name);
+        Assert.False(tab.Shelf.BeginEmpty()); // There is one.
+        Assert.Single(tab.Current.Objects());
+    }
+
+    [Fact]
+    public void WhatWasOpenLastComesFirst_AndNothingIsReadBeforeSomebodyWantsIt()
+    {
+        var tab = Load();
+        tab.Bring("town.zip", ("levels/a.level", Level));
+        tab.Rest();
+        var town = tab.Shelf.Current!;
+        tab.Bring("bridge.zip", ("levels/b.level", Level));
+        tab.Rest();
+        tab.Shelf.Open(town);
+        tab.Pass();
+        tab.Store.Close();
+
+        tab = Load();
+        Assert.Equal(["town", "bridge"], tab.Shelf.All.Select(project => project.Name));
+        Assert.Empty(_database.Held);
+        tab.Shelf.BeginEmpty();
+        Assert.Equal("town", tab.Shelf.All[0].Name);
+        tab.Shelf.Open(tab.IdOf("bridge"));
+        tab.Pass();
+        Assert.Equal(["bridge", "town"], tab.Shelf.All.Select(project => project.Name));
+    }
+
+    [Fact]
+    public void ASampleOfAModuleBecomesAProjectWithAFreeName()
+    {
+        var tab = Load();
+        tab.Bring("marbles.zip", ("levels/a.level", Level));
+        tab.Rest();
+        tab.Shelf.Begin("marbles", [new ProjectFile("operations.json", """[{"op":"create_box","min":[0,0,0],"max":[1,1,1]}]"""u8.ToArray()), new ProjectFile("scripts/a.script", "x"u8.ToArray())]);
+        tab.Pass();
+        Assert.Single(tab.Current.Objects());
+        Assert.Equal("marbles 2", Path.GetFileName(tab.Root));
+        Assert.True(File.Exists(Path.Combine(tab.Root, "scripts", "a.script")));
+        Assert.Null(tab.Shelf.Current); // A copy that nobody has changed is not worth keeping.
+        tab.Shelf.Begin("bad", [new ProjectFile("operations.json", """[{"op":"create_box","min":[0,0,0],"max":[1,1,1]}]"""u8.ToArray())]);
+        tab.Pass();
+        Assert.Equal("bad", Path.GetFileName(tab.Root));
+        Assert.Throws<LevelEditException>(() => tab.Shelf.Begin("worse", [new ProjectFile("../out.level", "x"u8.ToArray())]));
+        Assert.Equal("bad", Path.GetFileName(tab.Root));
     }
 
     [Fact]

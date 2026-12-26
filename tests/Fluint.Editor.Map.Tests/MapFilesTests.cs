@@ -7,6 +7,7 @@
 using System.Text;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 using Fluint.Levels.Tests;
@@ -247,6 +248,10 @@ public sealed class MapFilesTests : IDisposable
         }
 
         public void New(string? name = null)
+        {
+        }
+
+        public void Begin(string name, IReadOnlyList<ProjectFile> files)
         {
         }
 

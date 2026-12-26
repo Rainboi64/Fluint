@@ -36,6 +36,11 @@ using (var client = new HttpClient())
 Console.WriteLine($"Fluint: files in memory after {Stopwatch.GetElapsedTime(began).TotalMilliseconds:0} ms, in {AppContext.BaseDirectory}");
 CommandKey.IsMac = Page.IsMac();
 var workspace = new LevelWorkspace("/projects/none");
+if (Page.Option("open") == "")
+{
+    workspace.Start.Show(); // Nobody has said what to open, so the person is asked.
+}
+
 var manager = new InstanceManager(new StartupManifest(args, "", ""),
     configureServices: services =>
     {

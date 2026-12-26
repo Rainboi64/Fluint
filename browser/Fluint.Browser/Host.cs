@@ -25,7 +25,9 @@ namespace Fluint.Browser;
 internal sealed class Host : IPuppet
 {
     private readonly ILevelDocuments _documents;
+    private readonly IGraphicsFactory _graphics;
     private readonly ILogger _logger;
+    private readonly OutsideFiles _outside;
     private readonly Projects _projects;
     private readonly Shelf _shelf;
     private readonly ILocalizationManager? _texts;
@@ -38,10 +40,11 @@ internal sealed class Host : IPuppet
     public Host(ILevelDocuments documents, ILevelEditor editor, LevelWorkspace workspace, ILogger logger, IVirtualFileSystem files, IOutsideFiles outside,
         IProjectShelf shelf, IBackground background, ModulePacket packet, ILocalizationManager? texts = null)
     {
-        (_documents, _workspace, _logger, _texts, _shelf) = (documents, workspace, logger, texts, (Shelf)shelf);
+        (_documents, _workspace, _logger, _texts, _shelf, _outside) = (documents, workspace, logger, texts, (Shelf)shelf, (OutsideFiles)outside);
+        _graphics = packet.CreateScoped<IGraphicsFactory>();
         _projects = new Projects(workspace, documents, editor, "/projects");
-        _shelf.Connect(workspace, _projects, new Keeper(workspace, documents, files, PageStore.Only), background, packet.CreateScoped<IGraphicsFactory>(), texts,
-            new Shelf.Surroundings(((OutsideFiles)outside).Arrive, Page.Opened, Page.Say, Page.Give));
+        _shelf.Connect(workspace, _projects, new Keeper(workspace, documents, files, PageStore.Only), background, _graphics, texts,
+            new Shelf.Surroundings(_outside.Arrive, Page.Opened, Page.Say, Page.Give));
     }
 
     public void SetPossessed(IWindow possessor)
@@ -93,13 +96,21 @@ internal sealed class Host : IPuppet
                 break;
             case "shelf":
                 _shelf.Listed(Read<StoredList>(wish[1]));
-                break;
-            case "project":
-                if (!_shelf.Arrived(Read<StoredProject>(wish[1]), Page.TakeFile()))
+                if (_workspace.Start.IsOpen)
                 {
-                    Page.Refused("");
+                    Ask();
                 }
 
+                break;
+            case "project":
+                _shelf.Arrived(Read<StoredProject>(wish[1]), Page.TakeFile());
+                break;
+            case "nothing":
+                Ask(); // What the address names is not there.
+                break;
+            case "samplepicture":
+                var measure = wish[1].Split(':');
+                _outside.Pictured(measure[0], Shelf.ToTexture(_graphics, int.Parse(measure[1], CultureInfo.InvariantCulture), int.Parse(measure[2], CultureInfo.InvariantCulture), Page.TakeFile()));
                 break;
             case "saved":
                 _shelf.Saved(Read<Saved>(wish[1]));
@@ -125,6 +136,15 @@ internal sealed class Host : IPuppet
         return JsonSerializer.Deserialize<T>(text, JsonSerializerOptions.Web)!;
     }
 
+    // The person says what to open, when nothing is.
+    private void Ask()
+    {
+        if (_shelf.BeginEmpty())
+        {
+            _workspace.Start.Show(_workspace.Current);
+        }
+    }
+
     private void Arrived(string name, byte[] content, bool isWorth)
     {
         try
@@ -145,7 +165,7 @@ internal sealed class Host : IPuppet
         void Refuse(string why)
         {
             Page.Say(why, true);
-            Page.Refused(name);
+            Ask();
         }
     }
 }

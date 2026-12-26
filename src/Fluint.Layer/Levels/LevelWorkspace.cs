@@ -87,6 +87,12 @@ public sealed class LevelWorkspace
         get;
     } = new();
 
+    /// <summary>Whether the person still has to choose what to work on.</summary>
+    public StartDesk Start
+    {
+        get;
+    } = new();
+
     /// <summary>The document commands work on when they do not say which.</summary>
     public LevelDocument? Current
     {
