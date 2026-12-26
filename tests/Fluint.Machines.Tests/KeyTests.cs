@@ -252,6 +252,34 @@ public sealed class KeyTests : IDisposable
     }
 
     [Fact]
+    public void AMachineTwiceAsLargeGoesTwiceAsFarByTheSameKey()
+    {
+        using var host = new MachineHost();
+        host.Do("""
+            [{"op": "create_box", "name": "lift", "min": [0, 0, 0], "max": [1, 1, 1]},
+             {"op": "create_joint", "kind": "slider", "name": "up", "part": "lift", "at": [0.5, 0.5, 0.5], "axis": [0, 1, 0], "speed": 0},
+             {"op": "set_key", "joints": ["up"], "key": "E", "place": 1.5},
+             {"op": "set_key", "joints": ["up"], "key": "Q", "speed": 2},
+             {"op": "scale", "objects": ["lift", "up"], "factor": [2, 2, 2], "pivot": [0, 0, 0]}]
+            """);
+        Assert.True(host.Level.Registry.TryGet<JointKeys>(host.Level.FindByName("up").Single(), out var keys));
+        Assert.Equal([(Key.E, 3f), (Key.Q, 2f)], keys.Items.Select(key => (key.Key, key.Value)));
+    }
+
+    // A name is what people see, what commands take and what files of scripts have, so each has to lead back to its key.
+    [Fact]
+    public void EveryKeyIsFoundByItsName()
+    {
+        var all = Enum.GetValues<Key>().Distinct().Where(key => key != Key.Unknown).ToList();
+        Assert.All(all, key =>
+        {
+            Assert.True(KeyNames.TryParse(KeyNames.Of(key), out var found) && found == key, $"{key}");
+            Assert.True(KeyNames.TryParse($" {key} ".ToUpperInvariant(), out found) && found == key, $"{key}");
+        });
+        Assert.False(KeyNames.TryParse("nothing", out _));
+    }
+
+    [Fact]
     public void ACopyHasItsOwnKeys()
     {
         _host.Do("""[{"op": "group", "objects": ["arm", "post"], "name": "crane"}, {"op": "duplicate", "objects": ["crane"], "offset": [20, 0, 0]}]""");
