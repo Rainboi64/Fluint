@@ -24,6 +24,9 @@ public interface IMapOverlay : IModule
     /// </summary>
     bool IsForFinished => false;
 
+    /// <summary>Those with a higher number are drawn over the others, and are asked first whether a click is for them.</summary>
+    int Order => 0;
+
     /// <summary>Called once for every picture, before the editor looks at what has changed.</summary>
     void Update(IMapContext context)
     {

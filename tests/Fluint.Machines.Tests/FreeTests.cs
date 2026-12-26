@@ -345,6 +345,9 @@ public class FreeTests(ITestOutputHelper output)
         Cart(host, "cart", 0, 0, 0);
         Assert.Equal((1, 0), (host.Machines.Inspect(host.Level).Free, host.Machines.Inspect(host.Level).Problems.Count));
         host.Do("""{"op": "set_loose", "objects": ["cart"], "loose": false}""");
+        // Somebody may push the wheels of a model by hand. It wants to drive when something turns them.
+        Assert.Empty(host.Machines.Inspect(host.Level).Problems);
+        host.Do("""{"op": "set_motor", "joint": "cart-axle-0", "speed": 60}""");
         var problem = Assert.Single(host.Machines.Inspect(host.Level).Problems);
         Assert.Equal("stands_still", problem.Code);
         Assert.Contains("Mark cart as loose", problem.Message);

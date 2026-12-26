@@ -248,6 +248,7 @@ public sealed record MachineProblem(string Code, string Message, IReadOnlyList<S
     }
 
     /// <summary>See <see cref="LevelFinding.Measured" />. For <c>gears_apart</c>: <c>distance</c> and <c>needed</c>, in metres. For <c>gear_teeth</c>: <c>teeth</c> there are.</summary>
+    [JsonIgnore]
     public IReadOnlyDictionary<string, double> Measured
     {
         get;

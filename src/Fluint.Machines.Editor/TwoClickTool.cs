@@ -34,6 +34,8 @@ public abstract class TwoClickTool : MachineTool
         private set;
     }
 
+    private protected override bool HasBegun => First != null;
+
     /// <summary>What the mouse is on.</summary>
     private protected FoundAxis? Hover
     {

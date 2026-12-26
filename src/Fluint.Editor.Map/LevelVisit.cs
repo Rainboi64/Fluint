@@ -42,7 +42,7 @@ public sealed class LevelVisit : ILevelVisit
         _map = new MapController(workspace, editor, documents, triangulator, () => [], new MapKeys(bindings), prefabs, texts, library, images, scripts) { KnownOperations = () => [] };
         var forms = packet.ViewInstances<IReadOnlyList<EntityForm>>(modules => [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms)]);
         _map.FormOf = name => forms.Value.FirstOrDefault(form => form.ClassName == name);
-        var overlays = packet.ViewInstances<IReadOnlyList<IMapOverlay>>(modules => [.. modules.OfType<IMapOverlay>()]);
+        var overlays = packet.ViewInstances<IReadOnlyList<IMapOverlay>>(modules => [.. modules.OfType<IMapOverlay>().OrderBy(overlay => overlay.Order)]);
         _map.Overlays = () => overlays.Value;
         _map.Followed.Keys = keys;
         var looks = packet.ViewInstances<IReadOnlyList<ViewLookEntry>>(ViewLooks.Among);

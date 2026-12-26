@@ -16,7 +16,7 @@ namespace Fluint.Levels.Commands;
 
 [Command("level-check", "Looks for mistakes in the whole level: solids that overlap or float, duplicates, doorways that are too small or blocked, " +
                         "stairs that are too steep or too low, entities inside solids and broken geometry. Every finding names the objects and the place. " +
-                        "Hidden objects are left out. Set explain to read what each rule notices, what it does not and its limits.",
+                        "Hidden objects are left out. What level-repair can repair has a code and its repairs. Set explain to read what each rule notices, what it does not and its limits.",
     Access = CommandAccess.Read)]
 [CommandThread(CommandThread.Caller)]
 public sealed class LevelCheck(LevelWorkspace? workspace = null, ILevelChecker? checker = null, ILevelEditor? editor = null, IPrefabs? prefabs = null,
@@ -36,13 +36,12 @@ public sealed class LevelCheck(LevelWorkspace? workspace = null, ILevelChecker? 
         }
 
         // In a large level the rules take seconds. The window does not wait for them: they look at a copy, on the thread of the caller.
-        var (level, wanted) = OnMain(() => (Level.CopyToRead(), arguments.Objects.Length == 0 ? null : Need(editor).Find(Session, arguments.Objects)
-            .SelectMany(entity => Level.AllMembersOf(entity).Prepend(entity)).Select(Level.NameOf).ToHashSet()));
+        var (level, isWanted) = OnMain(() => (Level.CopyToRead(), arguments.Objects.Length == 0 ? null : Findings.About(Level, Need(editor).Find(Session, arguments.Objects))));
         var report = Need(checker).Check(level, arguments.Rules, Settings(arguments.Set));
         var findings = report.Findings;
-        if (wanted != null)
+        if (isWanted != null)
         {
-            findings = findings.Where(finding => finding.Objects.Any(wanted.Contains)).ToList();
+            findings = findings.Where(isWanted).ToList();
         }
 
         var headline = findings.Count == 0 ? $"Nothing found by {string.Join(", ", report.Rules)}." : $"{findings.Count} findings";
@@ -51,17 +50,21 @@ public sealed class LevelCheck(LevelWorkspace? workspace = null, ILevelChecker? 
             headline += $" These rules could not finish: {string.Join("; ", report.Failed)}";
         }
 
-        var shown = findings.Take(arguments.Limit).ToList();
+        var shown = findings.Take(arguments.Limit).Select(finding => (Finding: finding, Repairs: checker!.RepairsFor(level, finding))).ToList();
         var counts = new SortedDictionary<string, int>(findings.CountBy(finding => finding.Rule).ToDictionary(), StringComparer.Ordinal);
         return Answer(new
         {
             findings.Count,
             ByRule = counts.Count > 0 ? counts : null,
-            Findings = shown.Select(finding => new { finding.Rule, finding.Message, finding.Objects, finding.Place }),
+            Findings = shown.Select(one => new
+            {
+                one.Finding.Rule, one.Finding.Message, one.Finding.Objects, one.Finding.Place, Code = one.Finding.Code.Length > 0 ? one.Finding.Code : null,
+                Repairs = one.Repairs.Count > 0 ? one.Repairs.Select(repair => new { repair.Id, Title = repair.Title.ToString() }) : null
+            }),
             NotListed = findings.Count > shown.Count ? findings.Count - shown.Count : (int?)null,
             Failed = report.Failed.Count > 0 ? report.Failed : null
-        }, TextFor(headline, () => string.Concat(shown.Select(finding => string.Create(CultureInfo.InvariantCulture,
-            $"{finding.Rule,-10} {finding.Message}{(finding.Place is { } at ? $" At {at.X:0.##} {at.Y:0.##} {at.Z:0.##}." : "")}\n"))) + headline));
+        }, TextFor(headline, () => string.Concat(shown.Select(one => string.Create(CultureInfo.InvariantCulture,
+            $"{one.Finding.Rule,-10} {one.Finding.Message}{(one.Finding.Place is { } at ? $" At {at.X:0.##} {at.Y:0.##} {at.Z:0.##}." : "")}{RepairTexts.For(one.Finding, one.Repairs)}\n"))) + headline));
     }
 
     private static Dictionary<string, double> Settings(string[] texts)

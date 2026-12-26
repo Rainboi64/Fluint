@@ -122,14 +122,20 @@ public sealed class LevelChecker(ModulePacket packet, ILevelEditor? editor = nul
     // Anybody can add repairs. A broken one must not take away those of the others.
     private static IReadOnlyList<LevelRepair> FoundBy(ILevelRepair repair, LevelDocument document, LevelFinding finding)
     {
+        var found = new List<LevelRepair>();
         try
         {
-            return [.. repair.Find(document, finding)];
+            foreach (var one in repair.Find(document, finding))
+            {
+                found.Add(one);
+            }
         }
         catch (Exception)
         {
-            return [];
+            // What it had found until then is tried like everything else.
         }
+
+        return found;
     }
 
     private List<ILevelRule> Rules()
