@@ -9,6 +9,7 @@ using Fluint.Editor.Map.Rendering;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Lights;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
@@ -74,6 +75,33 @@ internal static class LookPictures
 
     /// <summary>Shows a level: a file of a project, operations as for level-edit in a file ending in .json, or the word forest. The sample house when nothing is said.</summary>
     public static void Open(Lab lab, string? level, int pieces)
+    {
+        OpenOnly(lab, level, pieces);
+        if (lab.Air != "")
+        {
+            // Not as edits: those look for the files of prefabs, and a forest has none. A sun only when the level has none itself.
+            if (!lab.Get<ILevelLights>().Of(lab.Document).HasOwnSun)
+            {
+                Add(LevelLighting.SunClass, new Pose(new Vector3(0, 30, 0), Pose.RotationFromDegrees(new Vector3(-40, 35, 0))));
+            }
+
+            Add(LevelLighting.SkyClass, Pose.At(new Vector3(2, 30, 0)));
+            if (lab.Air == "mist")
+            {
+                Add(LevelLighting.MistClass, Pose.Identity);
+            }
+        }
+
+        void Add(string kind, Pose pose)
+        {
+            var entity = lab.Document.Registry.Create();
+            lab.Document.Registry.Set(entity, new ObjectName($"{kind} of the tool"));
+            lab.Document.Registry.Set(entity, pose);
+            lab.Document.Registry.Set(entity, new EntityClass(kind, PropertyMap.Empty));
+        }
+    }
+
+    private static void OpenOnly(Lab lab, string? level, int pieces)
     {
         if (level == "forest")
         {

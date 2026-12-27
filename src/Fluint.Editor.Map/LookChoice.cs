@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Fluint.Layer.Diagnostics;
@@ -149,17 +150,29 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
         }
     }
 
-    /// <summary>How finely a view is drawn. Only for looks that differ, which are the finished ones.</summary>
+    /// <summary>How finely a view is drawn, and how bright. Only for looks that differ, which are the finished ones.</summary>
     internal IReadOnlyList<PanelMenuItem> Qualities(string view)
     {
-        var chosen = map.State.Views.GetValueOrDefault(view)?.Quality ?? PictureQuality.Automatic;
+        var info = map.State.Views.GetValueOrDefault(view);
+        var chosen = info?.Quality ?? PictureQuality.Automatic;
         return !IsFinished(view) ? [] :
         [
             Item(PictureQuality.Automatic, texts.Text("quality.automatic", "Quality: automatic"), texts.Text("quality.automatic.hint", "Balanced. When moving the camera is too slow on this computer it changes to quick, and stays so until Fluint is started again.")) with { StartsGroup = true },
             Item(PictureQuality.Quick, texts.Text("quality.quick", "Quality: quick"), texts.Text("quality.quick.hint", "No dark corners, sharp shadows, and nothing gets better while the camera stands still.")),
             Item(PictureQuality.Balanced, texts.Text("quality.balanced", "Quality: balanced"), texts.Text("quality.balanced.hint", "Everything, and the picture gets better for a moment when the camera stands still.")),
-            Item(PictureQuality.Best, texts.Text("quality.best", "Quality: best"), texts.Text("quality.best.hint", "The same, but it gets better for a second."))
+            Item(PictureQuality.Best, texts.Text("quality.best", "Quality: best"), texts.Text("quality.best.hint", "The same, but it gets better for a second.")),
+            new PanelMenuItem("exposure.usual", texts.Text("exposure.usual", "Brightness: by itself"), StartsGroup: true)
+            {
+                IsChosen = info?.Exposure == null, Hint = texts.Text("exposure.usual.hint", "Under a sky as an eye that has got used to it. Without a sky as bright as the lights of the level make it.")
+            },
+            new PanelMenuItem("exposure.more", texts.Text("exposure.more", "Brighter")) { Hint = Now() },
+            new PanelMenuItem("exposure.less", texts.Text("exposure.less", "Darker")) { Hint = Now() }
         ];
+
+        string Now()
+        {
+            return texts.Text("exposure.now", "Now {0} steps. One step up is twice as bright.", (info?.Exposure ?? 0).ToString("+0.#;-0.#;0", CultureInfo.InvariantCulture));
+        }
 
         PanelMenuItem Item(PictureQuality quality, string label, string hint)
         {
@@ -170,6 +183,17 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
     /// <summary>Does what a line of those says. False when it is none of them.</summary>
     internal bool ChooseQuality(string view, string item)
     {
+        if (item is "exposure.usual" or "exposure.more" or "exposure.less")
+        {
+            if (map.State.Views.TryGetValue(view, out var now))
+            {
+                float? wanted = item == "exposure.usual" ? null : Math.Clamp((now.Exposure ?? 0) + (item == "exposure.more" ? 0.5f : -0.5f), -10, 10);
+                Keep(view, now with { Exposure = wanted });
+            }
+
+            return true;
+        }
+
         if (!item.StartsWith("quality.", StringComparison.Ordinal) || !Enum.TryParse<PictureQuality>(item["quality.".Length..], true, out var quality))
         {
             return false;
@@ -177,12 +201,16 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
 
         if (map.State.Views.TryGetValue(view, out var before) && before.Quality != quality)
         {
-            var now = before with { Quality = quality };
-            change?.Invoke(view, now);
-            map.State.Views[view] = now;
+            Keep(view, before with { Quality = quality });
         }
 
         return true;
+    }
+
+    private void Keep(string view, MapViewInfo now)
+    {
+        change?.Invoke(view, now);
+        map.State.Views[view] = now;
     }
 
     /// <summary>One line for every look, with a mark at the one that a view has.</summary>

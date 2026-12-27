@@ -31,7 +31,15 @@ public sealed class MaterialsLook : IViewLook
             float one = 2.0 * u_top.w / u_size.y / width;
             float disc = dot(way, to_sun) > 0.0 ? 1.0 - smoothstep(1.0 - one, 1.0 + one, away) : 0.0;
             vec3 light = has_sky ? sky(way, 0.0) + sun_color * 40.0 * disc * smoothstep(-0.002, 0.002, way.y) : to_light(theme_pane);
-            return has_mist ? through_mist(light, u_eye.xyz, u_eye.xyz + way * 60000.0, texture(input0, place).xz) : light;
+            if (!has_mist) {
+                return light;
+            }
+            vec2 lit = texture(input0, place).xz;
+            // Somebody who stands above the mist sees it end at the horizon. It does not end there like a table, some of it is always higher.
+            vec3 far = normalize(vec3(way.x, min(way.y, -0.001), way.z));
+            float above = (1.0 - exp(-u_mist.x * u_mist.z * 20.0)) * exp(-max(way.y, 0.0) * 14.0);
+            light = mix(light, through_mist(light, u_eye.xyz, u_eye.xyz + far * 60000.0, lit), way.y > 0.0 ? above : 0.0);
+            return through_mist(light, u_eye.xyz, u_eye.xyz + way * 60000.0, lit);
         }
 
         """;

@@ -289,6 +289,42 @@ public sealed class LookTests : IDisposable
     }
 
     [Fact]
+    public void TheSkyIsCalculatedWhenTheSunOrTheAirChanges_AndLooksAtTheLevelWhenThatChanges()
+    {
+        _map.Box("a", Vector3.Zero, Vector3.One);
+        Do("""{"op":"create_entity","name":"sun","class":"sun","position":[0,9,0],"rotation":[-50,35,0]}""");
+        Do("""{"op":"create_entity","name":"sky","class":"sky","position":[2,9,0]}""");
+        Draw(ViewLooks.Materials);
+        Assert.Equal((1, 2), (_renderer.Light.Skies, _renderer.Light.Drawn)); // One picture for the sun, and one for all that the sky sees.
+        Assert.Empty(_failed);
+
+        Do("""{"op":"create_box","name":"b","min":[3,0,0],"max":[4,1,1]}""");
+        Draw(ViewLooks.Materials);
+        Assert.Equal((1, 4), (_renderer.Light.Skies, _renderer.Light.Drawn));
+
+        // Only the height of the sun counts. The picture is turned to it.
+        Do("""{"op":"rotate","objects":["sun"],"axis":"y","degrees":40}""");
+        Draw(ViewLooks.Materials);
+        Assert.Equal(1, _renderer.Light.Skies);
+        Do("""{"op":"create_entity","name":"mist","class":"mist","position":[0,0,0]}""");
+        Do("""{"op":"set_entity","objects":["sky"],"set":{"haze":4}}""");
+        foreach (var view in Enum.GetValues<LevelView>())
+        {
+            Draw(ViewLooks.Materials, view);
+        }
+
+        Assert.Equal(2, _renderer.Light.Skies);
+        Assert.Empty(_failed);
+
+        void Do(string operation)
+        {
+            var result = _map.Host.Editor.ExecuteJson(_map.Session, operation);
+            Assert.True(result.Ok, result.Error?.Message);
+            Update();
+        }
+    }
+
+    [Fact]
     public void ViewsThatSeeOtherLampsDoNotTakeTheShadowsFromEachOther()
     {
         _map.Box("a", Vector3.Zero, Vector3.One);

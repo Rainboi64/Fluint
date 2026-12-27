@@ -628,6 +628,9 @@ public sealed class CommandTests : IDisposable
         Do("map-look", new { view = "front", quality = "best" });
         Assert.Equal(PictureQuality.Best, _host.Workspace.Map.Views["3"].Quality);
         Assert.Contains("best quality", Text("map-look"));
+        Do("map-look", new { view = "front", exposure = "1.5" });
+        Assert.Equal(1.5f, _host.Workspace.Map.Views["3"].Exposure);
+        Assert.Contains("no brightness", Fail("map-look", new { view = "front", exposure = "bright" }));
         Assert.Equal(_host.Workspace.Map.Views["3"], MapViews.From(MapViews.StateOf(_host.Workspace.Map.Views["3"])));
     }
 

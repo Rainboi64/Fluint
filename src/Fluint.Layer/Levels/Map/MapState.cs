@@ -28,7 +28,8 @@ public enum MapGizmo
 /// <param name="Section">Where it cuts the level open, or null when it shows all of it.</param>
 /// <param name="ShowsHidden">Whether a look that draws lines also shows, dashed, those that are behind something. See <see cref="IViewFrame.ShowsHidden" />.</param>
 /// <param name="Quality">How much its look may ask of the graphics card.</param>
-public sealed record MapViewInfo(LevelView Direction, string? Look = null, ViewSection? Section = null, bool ShowsHidden = false, PictureQuality Quality = PictureQuality.Automatic);
+/// <param name="Exposure">How much brighter it is, see <see cref="IViewFrame.Exposure" />.</param>
+public sealed record MapViewInfo(LevelView Direction, string? Look = null, ViewSection? Section = null, bool ShowsHidden = false, PictureQuality Quality = PictureQuality.Automatic, float? Exposure = null);
 
 /// <summary>Where a view was last drawn, in points from the window's top-left corner.</summary>
 public readonly record struct MapPane(Vector2 Position, Vector2 Size)

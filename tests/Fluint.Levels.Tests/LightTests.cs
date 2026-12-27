@@ -25,6 +25,20 @@ public sealed class LightTests : IDisposable
     }
 
     [Fact]
+    public void ASkyAndMistAreInALevelOnlyWhenSomebodyPutsThemThere()
+    {
+        Assert.Equal((null, null), (Light.Sky, Light.Mist));
+        _level.Do("""{"op": "create_entity", "name": "sky", "class": "sky", "position": [0,9,0], "properties": {"haze": 3}}""");
+        _level.Do("""{"op": "create_entity", "name": "mist", "class": "mist", "position": [0,2,0], "properties": {"distance": 39.12, "color": "#ff0000"}}""");
+        Assert.Equal((1f, 3f), (Light.Sky!.Strength, Light.Sky.Haze));
+        Assert.False(Light.HasOwnSun); // It is lit by the usual one.
+        var mist = Light.Mist!.Value;
+        Assert.Equal((0.1, 2f, 6f, Vector3.UnitX), (Math.Round(mist.Thick, 4), mist.Bottom, mist.Height, mist.Color));
+        _level.Do("""{"op": "delete", "objects": ["sky", "mist"]}""");
+        Assert.Equal((null, null), (Light.Sky, Light.Mist));
+    }
+
+    [Fact]
     public void ALevelWithoutASunHasAWhiteOne()
     {
         _level.Do("""{"op": "create_box", "name": "box", "min": [0,0,0], "max": [1,1,1]}""");

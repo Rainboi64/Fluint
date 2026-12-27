@@ -88,6 +88,9 @@ internal sealed class LevelLight : IDisposable
     /// <summary>What the level has. For tests.</summary>
     public LevelLighting Lighting => _lighting;
 
+    /// <summary>How often a sky was calculated. For tests.</summary>
+    public int Skies => _sky.Calculated;
+
     /// <summary>How many pictures of shadows were drawn. For measuring and tests.</summary>
     public int Drawn
     {

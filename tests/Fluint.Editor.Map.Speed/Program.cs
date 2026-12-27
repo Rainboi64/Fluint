@@ -32,6 +32,7 @@ internal static class Program
         {
             using var lab = new Lab(backend, Text("--project"));
             lab.Quality = Enum.TryParse<PictureQuality>(Text("--quality"), true, out var quality) ? quality : lab.Quality;
+            lab.Air = Text("--air") ?? "";
             LookPictures.Take(lab, looks, Text("--level"), Text("--look"), Text("--view"), Number("--pieces", 100_000), Text("--cut"), args.Contains("--hidden"), Text("--select"), Text("--from"));
             return 0;
         }
@@ -46,6 +47,7 @@ internal static class Program
         if (Text("--turn") is { } turn)
         {
             using var lab = new Lab(backend, Text("--project"));
+            lab.Air = Text("--air") ?? "";
             EdgePictures.Turn(lab, turn, Text("--look") ?? "sketch", Number("--frames", 200), Text("--level"), Text("--from"), args.Contains("--refined"));
             return 0;
         }
@@ -82,7 +84,7 @@ internal static class Program
 
         if (args.Contains("--times"))
         {
-            Measure.Looks(backend, Text("--project"), Text("--level"), Number("--pieces", 100_000), Number("--frames", 40), Text("--look"), args.Contains("--cut"), Text("--from"));
+            Measure.Looks(backend, Text("--project"), Text("--level"), Number("--pieces", 100_000), Number("--frames", 40), Text("--look"), args.Contains("--cut"), Text("--from"), Text("--air") ?? "", args.Contains("--moving"));
             return 0;
         }
 

@@ -499,6 +499,11 @@ public sealed class SectionWindowTests : IDisposable
         _lab.Frame(2);
         _lab.Panels.Press(panel, "look.quality.quick");
         Assert.Equal(PictureQuality.Quick, _lab.Map.State.Views["2"].Quality);
+        _lab.Panels.Press(panel, "look.exposure.more");
+        _lab.Panels.Press(panel, "look.exposure.more");
+        Assert.Equal(1f, _lab.Map.State.Views["2"].Exposure);
+        _lab.Panels.Press(panel, "look.exposure.usual");
+        Assert.Null(_lab.Map.State.Views["2"].Exposure);
         _lab.Panels.Press(panel, "look.section");
         Assert.Null(Of("2"));
         Assert.Equal(CommandStatus.Success, _lab.Ask("map-cut", new { view = "2", across = "z", at = 1 }).Status);

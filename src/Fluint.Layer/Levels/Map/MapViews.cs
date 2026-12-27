@@ -73,6 +73,11 @@ public static class MapViews
             state["quality"] = view.Quality.ToString().ToLowerInvariant();
         }
 
+        if (view.Exposure is { } exposure)
+        {
+            state["exposure"] = exposure.ToString(CultureInfo.InvariantCulture);
+        }
+
         return JsonSerializer.SerializeToElement(state);
     }
 
@@ -81,7 +86,8 @@ public static class MapViews
     {
         return new MapViewInfo(LevelViews.TryParse(Read("direction"), out var direction) ? direction : LevelView.Perspective, Read("look"),
             ViewSection.TryParse(Read("section"), out var section) ? section : null, Read("hidden_lines") == "shown",
-            Enum.TryParse<PictureQuality>(Read("quality"), true, out var quality) && Enum.IsDefined(quality) ? quality : PictureQuality.Automatic);
+            Enum.TryParse<PictureQuality>(Read("quality"), true, out var quality) && Enum.IsDefined(quality) ? quality : PictureQuality.Automatic,
+            float.TryParse(Read("exposure"), CultureInfo.InvariantCulture, out var exposure) && float.IsFinite(exposure) ? Math.Clamp(exposure, -10, 10) : null);
 
         string? Read(string name)
         {

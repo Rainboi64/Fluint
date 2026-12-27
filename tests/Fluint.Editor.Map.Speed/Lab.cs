@@ -146,6 +146,13 @@ internal sealed class Lab : IDisposable
         return Document.IdOf(Document.FindByName(name).Single());
     }
 
+    /// <summary>What levels get in addition: nothing, "sky", or "mist" for a sky and mist.</summary>
+    public string Air
+    {
+        get;
+        set;
+    } = "";
+
     /// <summary>How finely looks are drawn. Never automatic, because what is measured must not depend on how fast it was before.</summary>
     public PictureQuality Quality
     {
