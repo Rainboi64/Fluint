@@ -35,6 +35,22 @@ public sealed record SkyLight(
     [Value("How bright it is. 1 is as bright as the real one beside the sun of the level.", Min = 0, Max = 20, Step = 0.05)] float Strength = 1,
     [Value("How much dust and water is in the air. 0 is dark and clear as on a high mountain, 1 a usual day, 5 a white one.", Min = 0, Max = 10, Step = 0.1)] float Haze = 1);
 
+/// <summary>What an entity of the class <c>mist</c> has. The mist is everywhere, thickest where the entity is and below, and thinner above.</summary>
+/// <param name="Distance">See its description.</param>
+/// <param name="Height">See its description.</param>
+/// <param name="Color">See its description.</param>
+public sealed record MistAir(
+    [Value("How far one can see in it, in metres. What is farther away is hardly there any more.", Min = 1, Max = 10000, Step = 1, Unit = "m")] float Distance = 80,
+    [Value("Every so many metres above its place there is only a third of it.", Min = 0.1, Max = 1000, Step = 0.5, Unit = "m")] float Height = 6,
+    [Value("Its own colour. White takes that of the light in it.")] MaterialColor? Color = null);
+
+/// <summary>The mist as somebody calculates with it.</summary>
+/// <param name="Thick">How much a metre of it takes away where it is thickest.</param>
+/// <param name="Bottom">Up to here it is thickest.</param>
+/// <param name="Height">Every so many metres above that there is only a third of it (1/e).</param>
+/// <param name="Color">Its colour as amounts of light.</param>
+public readonly record struct LevelMist(float Thick, float Bottom, float Height, Vector3 Color);
+
 /// <summary>The sun as somebody calculates with it.</summary>
 /// <param name="Towards">The direction from the level to the sun, with the length 1.</param>
 /// <param name="Color">Its strength in red, green and blue, as amounts of light and not as the numbers of a screen.</param>
@@ -61,8 +77,12 @@ public readonly record struct LevelLamp(Vector3 Position, Vector3 Color);
 /// <param name="HasOwnSun">Whether somebody has put it into the level. Otherwise it is <see cref="LevelSun.Default" />.</param>
 /// <param name="Lamps">All other lights, also those in copies of prefabs.</param>
 /// <param name="Sky">The sky, or null when there is none. Then everything around is grey.</param>
-public sealed record LevelLighting(LevelSun Sun, bool HasOwnSun, IReadOnlyList<LevelLamp> Lamps, SkyLight? Sky = null)
+/// <param name="Mist">The mist, or null when the air is clear.</param>
+public sealed record LevelLighting(LevelSun Sun, bool HasOwnSun, IReadOnlyList<LevelLamp> Lamps, SkyLight? Sky = null, LevelMist? Mist = null)
 {
+    /// <summary>The class of the entity that is the mist. Of several that are not hidden the oldest counts.</summary>
+    public const string MistClass = "mist";
+
     /// <summary>The class of the entity that is the sky. Of several that are not hidden the oldest counts.</summary>
     public const string SkyClass = "sky";
 
@@ -82,5 +102,5 @@ public sealed record LevelLighting(LevelSun Sun, bool HasOwnSun, IReadOnlyList<L
     public static IReadOnlyList<EntityForm> Forms
     {
         get;
-    } = [new EntityForm(SunClass, typeof(SunLight)) { HasDirection = true, StartsAbove = true, FirstRotation = new Vector3(-50, 35, 0) }, new EntityForm(LampClass, typeof(LampLight)), new EntityForm(SkyClass, typeof(SkyLight)) { StartsAbove = true }];
+    } = [new EntityForm(SunClass, typeof(SunLight)) { HasDirection = true, StartsAbove = true, FirstRotation = new Vector3(-50, 35, 0) }, new EntityForm(LampClass, typeof(LampLight)), new EntityForm(SkyClass, typeof(SkyLight)) { StartsAbove = true }, new EntityForm(MistClass, typeof(MistAir))];
 }

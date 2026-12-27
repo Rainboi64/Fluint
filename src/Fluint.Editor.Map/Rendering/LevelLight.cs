@@ -137,6 +137,11 @@ internal sealed class LevelLight : IDisposable
             pictures.Sky.Dispose();
         }
 
+        if (_lighting.Mist is { } mist)
+        {
+            (constants.Mist, constants.MistColor) = (new Vector4(mist.Thick, mist.Bottom, mist.Height, 0), new Vector4(mist.Color, 0));
+        }
+
         (constants.Sun, constants.SunColor) = (new Vector4(sun.Towards, 0), new Vector4(sun.Color, lamps.Count));
         if (_geometry.SolidBounds is not { } bounds)
         {

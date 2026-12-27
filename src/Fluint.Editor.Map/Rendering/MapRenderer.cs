@@ -425,7 +425,8 @@ internal sealed class MapRenderer : IDisposable
     /// <param name="look">The name of an <see cref="IViewLook" />. One that is not there or does not work is replaced by <see cref="ViewLooks.Plain" />.</param>
     /// <param name="showsHidden">See <see cref="IViewFrame.ShowsHidden" />.</param>
     /// <param name="quality">How much a look may ask for.</param>
-    public TextureView Draw(MapView view, Vector2 scale, float gridSize, string look = ViewLooks.Plain, bool showsHidden = false, PictureQuality quality = PictureQuality.Automatic)
+    /// <param name="exposure">See <see cref="IViewFrame.Exposure" />.</param>
+    public TextureView Draw(MapView view, Vector2 scale, float gridSize, string look = ViewLooks.Plain, bool showsHidden = false, PictureQuality quality = PictureQuality.Automatic, float? exposure = null)
     {
         var isAutomatic = quality == PictureQuality.Automatic;
         quality = isAutomatic ? _automatic : quality;
@@ -453,7 +454,7 @@ internal sealed class MapRenderer : IDisposable
             var isFinished = entry?.About.IsFinished == true;
             // Colours and images of materials come from files, so they can change while the level stays the same.
             // How large the grid is cannot be seen in a finished picture.
-            var shows = (view.Camera, view.Size, _sceneVersion, Palette.Version, _geometry.Uploads, _textures.Version + _lookPipelines.Version + (_cut?.Looks.Version ?? 0), isFinished ? 0 : gridSize, number, view.Section, showsHidden, quality);
+            var shows = (view.Camera, view.Size, _sceneVersion, Palette.Version, _geometry.Uploads, _textures.Version + _lookPipelines.Version + (_cut?.Looks.Version ?? 0), isFinished ? 0 : gridSize, number, view.Section, showsHidden, quality, exposure);
             if (target.Shows == shows && !target.IsMoving)
             {
                 var isRefining = target.Round + 1 < target.Rounds;
@@ -477,7 +478,7 @@ internal sealed class MapRenderer : IDisposable
 
             try
             {
-                Draw(view, target, scale.Y, gridSize, entry, showsHidden, quality);
+                Draw(view, target, scale.Y, gridSize, entry, showsHidden, quality, exposure);
                 (target.Shows, target.Marks) = (shows, _highlightVersion);
                 return target.Picture.TextureView;
             }
@@ -528,19 +529,19 @@ internal sealed class MapRenderer : IDisposable
         return _targets.TryGetValue(view, out var target) && target.IsCovering;
     }
 
-    private void Draw(MapView view, Target target, float scale, float gridSize, ViewLookEntry? look, bool showsHidden, PictureQuality quality)
+    private void Draw(MapView view, Target target, float scale, float gridSize, ViewLookEntry? look, bool showsHidden, PictureQuality quality, float? exposure)
     {
         var pipelines = view.Section == null ? _lookPipelines : Cut.Looks;
         var isFinished = look?.About.IsFinished == true;
         var (width, height) = target.Size;
         var size = new Vector2(width, height);
         var time = (float)(Stopwatch.GetElapsedTime(_start).TotalSeconds % 3600);
-        var frame = new ViewFrame(view, size, scale, false, time, Palette, isFinished, showsHidden, _geometry.Pieces > Crowd, quality, target.Round);
+        var frame = new ViewFrame(view, size, scale, false, time, Palette, isFinished, showsHidden, _geometry.Pieces > Crowd, quality, target.Round, _light.Lighting, exposure);
         Ask(frame);
         ViewFrame? closer = null;
         if (_isEditing || !_inside.IsNone)
         {
-            closer = new ViewFrame(view, size, scale, true, time, Palette, isFinished, showsHidden, false, quality, target.Round);
+            closer = new ViewFrame(view, size, scale, true, time, Palette, isFinished, showsHidden, false, quality, target.Round, _light.Lighting, exposure);
             Ask(closer);
         }
 
@@ -1548,7 +1549,7 @@ internal sealed class MapRenderer : IDisposable
         }
 
         /// <summary>What was drawn last time. When it is the same again there is nothing to do.</summary>
-        public (LevelCamera, Vector2, int, int, int, int, float, int, ViewSection?, bool, PictureQuality) Shows
+        public (LevelCamera, Vector2, int, int, int, int, float, int, ViewSection?, bool, PictureQuality, float?) Shows
         {
             get;
             set;

@@ -13,7 +13,7 @@ namespace Fluint.Levels.Operations;
 /// <summary>Classes that most games know by these names.</summary>
 public sealed class CommonEntities : IEntityCatalog
 {
-    public IReadOnlyList<string> Classes { get; } = ["player_start", LevelLighting.SunClass, LevelLighting.LampClass, LevelLighting.SkyClass, "spawn_point", "trigger", "sound"];
+    public IReadOnlyList<string> Classes { get; } = ["player_start", LevelLighting.SunClass, LevelLighting.LampClass, LevelLighting.SkyClass, LevelLighting.MistClass, "spawn_point", "trigger", "sound"];
 
     public IReadOnlyList<EntityForm> Forms { get; } = [.. LevelLighting.Forms, new EntityForm("trigger", typeof(Trigger)) { IsUnseen = true }];
 

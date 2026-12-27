@@ -261,6 +261,8 @@ internal static class LookShaders
             vec4 u_shades;         // of the shadows of lamps the rows of pixels in all, in the third number; then how fast the soft edge of a shadow of the sun gets wider
             vec4 u_sky;            // 1 when there is one
             vec4 u_sky_form;       // the middle of the level and how far it reaches
+            vec4 u_mist;           // how much a metre takes away where it is thickest, up to where that is, how many metres above it is a third
+            vec4 u_mist_color;
             vec4 u_lamps[32];      // place and the number of its shadows from 1, colour and how far it reaches
         };
 
@@ -274,6 +276,7 @@ internal static class LookShaders
         #define sun_color u_sun_color.rgb
 
         #define has_sky (u_sky.x > 0.5)
+        #define has_mist (u_mist.x > 0.0)
 
         // How much of all light reaches a place: of what is around it, of the sun, and of the sky on a matt face and in a mirror.
         struct Shade {
@@ -491,7 +494,7 @@ internal static class LookShaders
             vec2 seen = vec2(0.0);
             float whole = 0.0;
             // Each direction stands for all those around it, so its shadows have wide edges: a hand on the face, or a few pixels where those are larger.
-            float wide = max(0.25 / (2.0 * u_sky_form.w / 512.0), 2.5);
+            float wide = max(0.12 / (2.0 * u_sky_form.w / 512.0), 2.5);
             for (int i = 0; i < 16; i++) {
                 vec3 to = sky_way(i);
                 float angle = (turned + float(i) * 0.618) * 6.2831853;
@@ -506,6 +509,49 @@ internal static class LookShaders
             }
             whole /= 16.0;
             return (seen + whole * 0.5) / (all + 0.5);
+        }
+
+        // How thick the mist is at a height, and how much of it is on a straight way.
+        float mist_at(float height)
+        {
+            return u_mist.x * exp(-max(height - u_mist.y, 0.0) / u_mist.z);
+        }
+
+        float mist_between(vec3 from, vec3 to)
+        {
+            vec2 above = vec2(from.y, to.y) - u_mist.y;
+            vec2 below = mix(above, u_mist.z * (1.0 - exp(-max(above, 0.0) / u_mist.z)), step(vec2(0.0), above));
+            float rise = to.y - from.y;
+            float thick = abs(rise) < 0.01 ? mist_at((from.y + to.y) * 0.5) : u_mist.x * (below.y - below.x) / rise;
+            return thick * distance(from, to);
+        }
+
+        // Whether a place in the air is in the sun.
+        float is_sunny(vec3 point)
+        {
+            if (u_sun.w < 0.5) {
+                return 1.0;
+            }
+            vec3 at = in_sun(point);
+            bool is_near = in_near(at) > 0.5;
+            vec4 form = is_near ? u_near_shadows : u_all_shadows;
+            vec2 place = ((at.xy - form.xy) / form.z * vec2(0.5, 0.5 * UP) + 0.5) * form.w;
+            if (place.x < 0.0 || place.y < 0.0 || place.x >= form.w || place.y >= form.w) {
+                return 1.0;
+            }
+            float hit = is_near ? texelFetch(u_near_map, ivec2(place), 0).x : texelFetch(u_all_map, ivec2(place), 0).x;
+            return hit > 0.0 && hit < at.z ? 0.0 : 1.0;
+        }
+
+        // Light that comes through the mist to the viewer, and the light in the mist itself: how much of it is in the sun, and how much sees the sky. The sun is the brighter the more one looks towards it.
+        vec3 through_mist(vec3 light, vec3 from, vec3 to, vec2 lit)
+        {
+            float left = exp(-mist_between(from, to));
+            float towards = dot(normalize(to - from), to_sun);
+            const float g = 0.6;
+            float bright = 0.25 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * towards, 1.5);
+            vec3 around = has_sky ? (sky(vec3(0.0, 1.0, 0.0), 1.0) + sky(vec3(0.0, -1.0, 0.0), 1.0)) * 0.5 : vec3(0.3);
+            return light * left + (sun_color * bright * lit.x + around * mix(0.2, 1.0, lit.y)) * u_mist_color.rgb * (1.0 - left);
         }
 
         vec3 surroundings(vec3 direction, float softness)

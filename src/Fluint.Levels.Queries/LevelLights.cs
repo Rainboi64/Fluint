@@ -19,6 +19,7 @@ public sealed class LevelLights : ILevelLights
 {
     private static readonly EntityForm Sun = LevelLighting.Forms.Single(form => form.ClassName == LevelLighting.SunClass);
     private static readonly EntityForm Sky = LevelLighting.Forms.Single(form => form.ClassName == LevelLighting.SkyClass);
+    private static readonly EntityForm Mist = LevelLighting.Forms.Single(form => form.ClassName == LevelLighting.MistClass);
     private static readonly EntityForm Lamp = LevelLighting.Forms.Single(form => form.ClassName == LevelLighting.LampClass);
 
     public LevelLighting Of(LevelDocument document)
@@ -26,6 +27,7 @@ public sealed class LevelLights : ILevelLights
         ArgumentNullException.ThrowIfNull(document);
         LevelSun? sun = null;
         SkyLight? sky = null;
+        LevelMist? mist = null;
         var lamps = new List<LevelLamp>();
         // A forest is thousands of copies of a few prefabs, and hardly any of those has a light in it.
         var lit = new Dictionary<PrefabContent, LevelPiece[]>(ReferenceEqualityComparer.Instance);
@@ -61,7 +63,7 @@ public sealed class LevelLights : ILevelLights
             }
         }
 
-        return sun == null && sky == null && lamps.Count == 0 ? LevelLighting.Default : new LevelLighting(sun ?? LevelSun.Default, sun != null, lamps, sky);
+        return sun == null && sky == null && mist == null && lamps.Count == 0 ? LevelLighting.Default : new LevelLighting(sun ?? LevelSun.Default, sun != null, lamps, sky, mist);
 
         void AddRepeated(Entity entity, RepeatContent repeated)
         {
@@ -89,6 +91,12 @@ public sealed class LevelLights : ILevelLights
             {
                 sky ??= (SkyLight)Sky.Read(role.Properties);
             }
+            else if (role.ClassName == LevelLighting.MistClass)
+            {
+                // Somebody sees a fiftieth of what is as far away as they can see, as weather stations count it.
+                var values = (MistAir)Mist.Read(role.Properties);
+                mist ??= new LevelMist(3.912f / Math.Max(values.Distance, 0.01f), (float)pose.Position.Y, Math.Max(values.Height, 0.01f), Amounts(values.Color, 1));
+            }
             else
             {
                 lamps.Add(LampOf(role.Properties, pose));
@@ -110,7 +118,7 @@ public sealed class LevelLights : ILevelLights
 
     private static bool IsLight(string name)
     {
-        return name is LevelLighting.SunClass or LevelLighting.LampClass or LevelLighting.SkyClass;
+        return name is LevelLighting.SunClass or LevelLighting.LampClass or LevelLighting.SkyClass or LevelLighting.MistClass;
     }
 
     private static Vector3 Amounts(MaterialColor? color, float strength)

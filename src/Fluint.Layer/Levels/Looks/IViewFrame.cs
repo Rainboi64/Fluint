@@ -7,6 +7,7 @@
 #nullable enable
 
 using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Levels.Lights;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
@@ -52,6 +53,12 @@ public interface IViewFrame
 
     /// <summary>Whether the level is made of so many pieces that drawing all of them once more takes noticeable time. A look can then do with fewer passes over the faces.</summary>
     bool IsCrowded => false;
+
+    /// <summary>The light and the air that the level has.</summary>
+    LevelLighting Lighting => LevelLighting.Default;
+
+    /// <summary>How much brighter somebody wants the picture, in steps that are each twice as bright as the one before, or null when nobody has said anything.</summary>
+    float? Exposure => null;
 
     /// <summary>How much this look may ask of the graphics card.</summary>
     PictureQuality Quality => PictureQuality.Balanced;
@@ -115,6 +122,13 @@ public interface IViewFrame
     /// </summary>
     /// <param name="surfaces">See <see cref="OpennessOf" />.</param>
     ILookTarget SunlitOf(ILookTarget surfaces);
+
+    /// <summary>
+    ///     How much of the mist between the viewer and each place is in the sun, from 0 to 1. It is what makes rays. Give it to a <see cref="FacePass" /> without a
+    ///     shader as its third input, or read it in a shader of your own with <c>on_surface(input0, depth).xy</c> for <c>through_mist</c>. Only ask when the level has mist.
+    /// </summary>
+    /// <param name="surfaces">See <see cref="OpennessOf" />.</param>
+    ILookTarget LitMistOf(ILookTarget surfaces);
 
     /// <summary>A depth buffer of its own for <see cref="FacePass.Depth" />, as large as the view. That of <see cref="Picture" /> also decides what of the selection is behind something.</summary>
     ILookTarget DepthTarget(string name);

@@ -228,7 +228,7 @@ internal static class Atmosphere
             }
             if (is_down) {
                 // The land far away is grey. Fluint gives it no colour. After the sun has set it still has the light of the sky.
-                vec3 from_sky = texture(u_often, (vec2(sun.y * 0.5 + 0.5, 0.05) * 31.0 + 0.5) / 32.0).rgb * 0.6;
+                vec3 from_sky = texture(u_often, (vec2(sun.y * 0.5 + 0.5, 0.05) * 31.0 + 0.5) / 32.0).rgb * 0.9;
                 light += left * (sun_at(ground + 0.001, sun.y) * max(sun.y, 0.0) / pi + from_sky) * 0.3;
             }
             out_color = vec4(light * pi * u_before.rgb, 1.0);

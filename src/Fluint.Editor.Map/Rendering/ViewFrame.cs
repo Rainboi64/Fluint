@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Levels.Lights;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
@@ -38,7 +39,7 @@ internal sealed record LookTarget(string Name, Format? Format, float Part, bool 
 /// <summary>Writes down what a look wants.</summary>
 /// <param name="isFinished">Whether it is a finished picture, see <see cref="ViewLookAttribute.IsFinished" />. The usual lines are then drawn as a pass of the look, because the shaders of the editor know nothing about that.</param>
 internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool isInside, float time, Palette palette, bool isFinished = false, bool showsHidden = false, bool isCrowded = false,
-    PictureQuality quality = PictureQuality.Balanced, int round = 0) : IViewFrame
+    PictureQuality quality = PictureQuality.Balanced, int round = 0, LevelLighting? lighting = null, float? exposure = null) : IViewFrame
 {
     // As in MapShaders.LinePixel.
     private const string UsualLine = "out_color = vec4(color, strength * cover(v_span.z * 2.0));";
@@ -69,6 +70,10 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
     public PictureQuality Quality => quality;
 
     public int Round => round;
+
+    public LevelLighting Lighting => lighting ?? LevelLighting.Default;
+
+    public float? Exposure => exposure;
 
     /// <summary>How often it is to be drawn in all.</summary>
     public int Rounds
@@ -110,6 +115,8 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
     private static readonly IOpenness Openness = new CornerShade();
 
     private static readonly ISunlit Sunlit = new SoftSun();
+
+    private static readonly ILitMist LitMist = new SunRays();
 
     public Vector4 ColorOf(ThemeColor color)
     {
@@ -156,6 +163,11 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
         return Openness.Draw(this, surfaces);
     }
 
+    public ILookTarget LitMistOf(ILookTarget surfaces)
+    {
+        return LitMist.Draw(this, surfaces);
+    }
+
     public ILookTarget SunlitOf(ILookTarget surfaces)
     {
         return Sunlit.Draw(this, surfaces);
@@ -175,10 +187,10 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
         }
 
         var isLight = pass.Into is [LookTarget { Format: Format.R16G16B16A16Float or Format.R32G32B32A32Float }];
-        foreach (var part in !isLight ? MaterialsLook.Faces : pass.Inputs.Count == 0 ? MaterialsLook.Lit : MaterialsLook.LitAsFound)
+        foreach (var part in !isLight ? MaterialsLook.Faces : pass.Inputs.Count == 0 ? MaterialsLook.Lit : pass.Inputs.Count == 2 ? MaterialsLook.LitAsFound : MaterialsLook.LitInMist)
         {
-            // Glass is not among what that was found with.
-            Add(part with { Into = pass.Into, Inputs = isLight && part.Which == LookFaces.Solid ? pass.Inputs : [] });
+            // Glass is not among what that was found with. Only of the mist it takes what is behind it.
+            Add(part with { Into = pass.Into, Inputs = isLight && (part.Which == LookFaces.Solid || pass.Inputs.Count > 2) ? pass.Inputs : [] });
         }
     }
 

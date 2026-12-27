@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System;
 using System.Collections.Generic;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
@@ -29,7 +30,8 @@ public sealed class MaterialsLook : IViewLook
             float away = length(cross(way, to_sun)) / width;
             float one = 2.0 * u_top.w / u_size.y / width;
             float disc = dot(way, to_sun) > 0.0 ? 1.0 - smoothstep(1.0 - one, 1.0 + one, away) : 0.0;
-            return sky(way, 0.0) + sun_color * 40.0 * disc * smoothstep(-0.002, 0.002, way.y);
+            vec3 light = has_sky ? sky(way, 0.0) + sun_color * 40.0 * disc * smoothstep(-0.002, 0.002, way.y) : to_light(theme_pane);
+            return has_mist ? through_mist(light, u_eye.xyz, u_eye.xyz + way * 60000.0, texture(input0, place).xz) : light;
         }
 
         """;
@@ -43,22 +45,43 @@ public sealed class MaterialsLook : IViewLook
     /// <summary>The same as amounts of light. Pressed together, or one sample in the sun would outshine the three beside it in the shade, and the edge would have steps.</summary>
     internal static readonly IReadOnlyList<FacePass> Lit = Of("pressed");
 
-    /// <summary>The same with what was found out before: the first input says how open each place is, the second how much of the sun reaches it.</summary>
-    internal static readonly IReadOnlyList<FacePass> LitAsFound = Of("pressed", "vec3 found = on_surface(input0, depth);\nShade shade = Shade(found.x, sunlit(input1, point, normal, depth), found.y, found.z);\n");
+    /// <summary>The same with <see cref="LitAsFound" /> and rays of the sun in the mist, from the third input.</summary>
+    internal static readonly IReadOnlyList<FacePass> LitInMist;
 
-    private static IReadOnlyList<FacePass> Of(string shown, string shade = Asked) =>
+    static MaterialsLook()
+    {
+        LitInMist = Of("pressed", Found, "on_surface(input2, depth).xy");
+    }
+
+    private const string Found = "vec3 found = on_surface(input0, depth);\nShade shade = Shade(found.x, sunlit(input1, point, normal, depth), found.y, found.z);\n";
+
+    /// <summary>The same with what was found out before: the first input says how open each place is, the second how much of the sun reaches it.</summary>
+    internal static readonly IReadOnlyList<FacePass> LitAsFound = Of("pressed", Found);
+
+    private static IReadOnlyList<FacePass> Of(string shown, string shade = Asked, string rays = "vec2(0.5)") =>
     [
         new()
         {
             Name = "materials", Which = LookFaces.Solid, WithImages = true, WithLight = true,
-            Shader = shade + Reflect + $"out_color = vec4({shown}(seen.scattered + seen.mirrored + base * glow), 1.0);"
+            Shader = shade + Reflect + $$"""
+                                       vec3 light = seen.scattered + seen.mirrored + base * glow;
+                                       if (has_mist && !frame_flat) {
+                                           light = through_mist(light, u_eye.xyz, point, {{rays}});
+                                       }
+                                       out_color = vec4({{shown}}(light), 1.0);
+                                       """
         },
         new()
         {
             Name = "materials to look through", Which = LookFaces.SeeThrough, WithImages = true, WithLight = true, Test = LookDepth.InFront, Blend = LookBlend.Over,
-            Shader = Asked + Reflect + $"""
+            Shader = Asked + Reflect + $$"""
                                float through = transparency * (1.0 - seen.share);
-                               out_color = vec4({shown}((seen.scattered + base * glow) * (1.0 - transparency) + seen.mirrored), 1.0 - through);
+                               vec3 light = (seen.scattered + base * glow) * (1.0 - transparency) + seen.mirrored;
+                               // What is behind the glass has its mist already, and loses in the glass what is of the mist before it.
+                               if (has_mist && !frame_flat) {
+                                   light = light * exp(-mist_between(u_eye.xyz, point)) + through_mist(vec3(0.0), u_eye.xyz, point, {{rays}}) * (1.0 - through);
+                               }
+                               out_color = vec4({{shown}}(light), 1.0 - through);
                                """
         }
     ];
@@ -66,15 +89,22 @@ public sealed class MaterialsLook : IViewLook
     public void Draw(IViewFrame frame)
     {
         var light = frame.SmoothTarget("light", Format.R16G16B16A16Float);
+        var (sky, mist) = (frame.Lighting.Sky, frame.Lighting.Mist);
+        // The sky belongs to the level. Over a group that somebody is inside of there is none, and no plan has one.
+        var hasBehind = (sky != null || mist != null) && frame is { IsInside: false, View.IsFlat: false };
         if (frame.Quality == PictureQuality.Quick)
         {
+            DrawBehind(null);
             frame.DrawFaces(new FacePass { Into = [light] });
         }
         else
         {
             var surfaces = frame.Target("surfaces", Format.R32G32B32A32Float);
             frame.DrawFaces(new FacePass { Name = "surfaces", Which = LookFaces.Solid, Into = [surfaces], Shader = "out_color = surface();" });
-            frame.DrawFaces(new FacePass { Into = [light], Inputs = [frame.OpennessOf(surfaces), frame.SunlitOf(surfaces)] });
+            var rays = mist != null && !frame.View.IsFlat ? frame.LitMistOf(surfaces) : null;
+            var (open, sun) = (frame.OpennessOf(surfaces), frame.SunlitOf(surfaces));
+            DrawBehind(rays);
+            frame.DrawFaces(new FacePass { Into = [light], Inputs = rays == null ? [open, sun] : [open, sun, rays] });
         }
 
         ILookTarget whole = light, covered = light;
@@ -96,24 +126,73 @@ public sealed class MaterialsLook : IViewLook
             });
         }
 
+        // Without a sky nothing is brighter or darker than somebody has made it. With one the picture is as bright as an eye would have it, unless somebody has
+        // said something else.
+        var brightness = frame.Exposure == null && sky != null && !frame.IsInside ? Brightness(frame, whole) : null;
         frame.DrawScreen(new ScreenPass
         {
-            Name = "from light to the screen", Inputs = [whole, covered], Blend = LookBlend.Mix, WithLight = true, Functions = Behind,
+            Name = "from light to the screen", Inputs = brightness == null ? [whole, covered] : [whole, covered, brightness], Blend = LookBlend.Mix,
+            Values = [new Vector4(MathF.Pow(2, frame.Exposure ?? 0), 0, 0, 0)],
             Shader = $$"""
                      vec3 all = texelFetch(input0, ivec2(pixel), 0).rgb;
                      float cover = texelFetch(input1, ivec2(pixel), 0).{{(whole == light ? "a" : "b")}};
-                     if (has_sky && !frame_flat && cover < 1.0) {
-                         all += pressed(behind()) * (1.0 - cover);
-                         cover = 1.0;
-                     }
                      if (cover <= 0.0) {
                          discard;
                      }
-                     out_color = vec4(with_grain(to_screen(released(all / cover))), cover);
+                     out_color = vec4(with_grain(to_screen(released(all / cover) * {{(brightness == null ? "values[0].x" : "texelFetch(input2, ivec2(0), 0).x")}})), cover);
                      """
         });
         // The material itself, but darker than any light would make it, so that nobody takes a cut face for a surface.
         frame.StyleSection(new SectionStyle(new Vector4(0, 0, 0, 1), new Vector4(0, 0, 0, 1), 0.5f, 0, 0.8f));
+        return;
+
+        void DrawBehind(ILookTarget? rays)
+        {
+            if (hasBehind)
+            {
+                frame.DrawScreen(new ScreenPass
+                {
+                    Name = "what is behind the level", Into = [light], WithLight = true, Inputs = rays == null ? [] : [rays], Functions = rays == null ? Behind.Replace("texture(input0, place).xz", "vec2(0.5)") : Behind,
+                    Shader = "out_color = vec4(pressed(behind()), 1.0);"
+                });
+            }
+        }
+    }
+
+    /// <summary>A single pixel that says how bright to make the picture. Darkness is made lighter, but it stays darker than light, as for an eye that has got used to it.</summary>
+    private static ILookTarget Brightness(IViewFrame frame, ILookTarget light)
+    {
+        var (small, one) = (frame.Target("light of a part", Format.R16G16B16A16Float, 1 / 32f), frame.Target("brightness", Format.R16G16B16A16Float, 1e-6f));
+        frame.DrawScreen(new ScreenPass
+        {
+            Name = "light of parts", Into = [small], Inputs = [light],
+            Shader = """
+                     float all = 0.0;
+                     for (int i = 0; i < 16; i++) {
+                         vec2 at = (floor(pixel) + (vec2(float(i & 3), float(i >> 2)) + 0.5) / 4.0) / u_target.xy;
+                         all += log2(max(dot(released(texture(input0, at).rgb), vec3(0.2126, 0.7152, 0.0722)), 0.0005));
+                     }
+                     out_color = vec4(all / 16.0, 0.0, 0.0, 1.0);
+                     """
+        });
+        frame.DrawScreen(new ScreenPass
+        {
+            Name = "brightness", Into = [one], Inputs = [small],
+            Shader = """
+                     ivec2 size = textureSize(input0, 0);
+                     vec2 all = vec2(0.0);
+                     for (int y = 0; y < size.y; y++) {
+                         for (int x = 0; x < size.x; x++) {
+                             // The middle counts more than the border.
+                             vec2 away = (vec2(float(x), float(y)) + 0.5) / vec2(size) * 2.0 - 1.0;
+                             all += vec2(texelFetch(input0, ivec2(x, y), 0).x, 1.0) * (1.0 - 0.35 * dot(away, away));
+                         }
+                     }
+                     float usual = exp2(all.x / all.y);
+                     out_color = vec4(clamp(pow(0.22 / usual, 0.65), 0.4, 12.0), 0.0, 0.0, 1.0);
+                     """
+        });
+        return one;
     }
 }
 

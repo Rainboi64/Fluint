@@ -104,7 +104,7 @@ internal struct ScriptConstants
 [StructLayout(LayoutKind.Sequential)]
 internal struct LightConstants
 {
-    public Vector4 Sun, SunColor, ShadowRight, ShadowTop, ShadowForward, AllShadows, NearShadows, Shades, Sky, SkyForm;
+    public Vector4 Sun, SunColor, ShadowRight, ShadowTop, ShadowForward, AllShadows, NearShadows, Shades, Sky, SkyForm, Mist, MistColor;
     public LampConstants Lamps;
 }
 
