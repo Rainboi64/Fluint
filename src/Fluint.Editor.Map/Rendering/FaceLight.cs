@@ -44,7 +44,7 @@ internal sealed class FaceLight : IDisposable
 
     // How long a whole frame should take, and how long the rays in it may take in any case, in milliseconds. While the camera or something in the level moves or somebody does anything else, and
     // so long after it in seconds, everything has to stay quick, and when there is no time left the light waits. Every so many frames has no rays, to see what the rest takes.
-    private const double Aim = 24, Least = 7, AimMoving = 10, LeastMoving = 1.5, Rest = 0.2;
+    private const double Aim = 24, Least = 7, AimMoving = 6, LeastMoving = 1.5, Rest = 0.2;
     private const int Pause = 16;
 
     // How many of them the card may have at the same time.
