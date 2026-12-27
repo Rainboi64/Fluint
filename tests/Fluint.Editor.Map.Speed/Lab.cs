@@ -146,6 +146,13 @@ internal sealed class Lab : IDisposable
         return Document.IdOf(Document.FindByName(name).Single());
     }
 
+    /// <summary>How finely looks are drawn. Never automatic, because what is measured must not depend on how fast it was before.</summary>
+    public PictureQuality Quality
+    {
+        get;
+        set;
+    } = PictureQuality.Balanced;
+
     /// <summary>Whether looks that can do so show hidden lines.</summary>
     public bool ShowsHidden
     {
@@ -164,7 +171,7 @@ internal sealed class Lab : IDisposable
 
         Scene.Update(Document);
         Renderer.Update(Scene, new Palette(new ThemeValues()), selected ?? [], others ?? [], hovered, edited);
-        return Renderer.Draw(view, new Vector2(scale, scale), 1, Look ?? (view.IsFlat ? "wireframe" : ViewLooks.Materials), ShowsHidden);
+        return Renderer.Draw(view, new Vector2(scale, scale), 1, Look ?? (view.IsFlat ? "wireframe" : ViewLooks.Materials), ShowsHidden, Quality);
     }
 
     /// <summary>Waits until the graphics card has nothing to do any more.</summary>

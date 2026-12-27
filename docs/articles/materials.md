@@ -48,7 +48,7 @@ A face is shown in the first of these that there is:
 
 A face whose material has an image shows it, repeated every `width` × `height` metres (1 × 1 when nothing is said), in the 3D view, in `level-picture` and in exports. PNG and JPEG work. `samples/materials` has bricks, planks and grass to try: copy its two folders into a project. `tools/make-sample-textures.py` drew them.
 
-**Colour and image.** With an image, a chosen colour is its **tint**: the two are multiplied, so white, or no colour at all, leaves the image as it is. The order is the same as above, the level before the prefab before the file, but without the last step: a colour that only the name suggests never tints. That colour is shown as long as the image is being read, and when it cannot be read. A material without an image looks as it always did.
+**Colour and image.** With an image, a chosen colour is its **tint**: the two are multiplied, so white, or no colour at all, leaves the image as it is. The order is the same as above, the level before the prefab before the file, but without the last step: a colour that only the name suggests never tints. That colour is shown as long as the image is being read, and when it cannot be read. Looks that draw no images, such as Sketch, show the colour that the image has from far away, times the tint. A material without an image looks as it always did.
 
 `materials-from-level` writes colours into files. Add an image to such a file and it is tinted; `material-set wood surface.color=` takes the colour away.
 

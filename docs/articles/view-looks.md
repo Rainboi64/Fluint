@@ -105,7 +105,7 @@ depend on looks.
 
 **Render** shows what [the values of a material](materials.md#how-it-reflects-light) say: metal mirrors, glass lets through, plaster is dull.
 It is also the look that runs [materials that are scripts](materials.md#a-script-as-a-material). The others show the colour that such a material has on the whole.
-The other looks stay simple and quick and do not know the light of the level.
+The other looks stay simple and quick and do not know the light of the level. Where a material has an image, they show the colour that this image has from far away.
 
 ![Steel, brass, glass and paint](images/looks/materials-metal.png)
 
@@ -130,6 +130,20 @@ something, takes no light away. Every look can ask for it with `frame.OpennessOf
 **Shadows of the sun are sharp where they begin and soft far away**, because the sun is a disc and no point. How large it is in the sky is the value **Size** on the sun, 1.5 degrees
 when nothing is said. Close to a pot its shadow has every leaf; nine metres below a roof the edge is 20 centimetres wide, and the single tiles are gone. After Fernando, *Percentage-Closer
 Soft Shadows* (2005). Every look can ask for it with `frame.SunlitOf(surfaces)`. What is behind glass has shadows that are sharp everywhere.
+
+**The picture gets better while the camera stands still.** While something moves it is drawn once, with four samples in every pixel. Then the same picture is drawn 15 more times in the
+next frames, each time shifted by another part of a pixel, with corners and soft shadows asked in other places, and all of them are mixed. So edges, thin things and shadows get
+finer and never flicker. After a quarter of a second it is done, and the view costs nothing. Pointing at something or selecting it does not begin again. Pictures for agents and
+for the shell wait until it is done.
+
+| Quality | in the menu behind the small arrow of a view in Render, in the menu **View**, or `map-look --quality best` |
+|---|---|
+| **Automatic** | balanced, and quick from then on when moving the camera takes more than 30 milliseconds for each picture |
+| **Quick** | no dark corners, sharp shadows, and nothing gets better |
+| **Balanced** | all of it, 16 times |
+| **Best** | all of it, 64 times |
+
+It belongs to the view and is kept with the layout.
 
 **From light to the screen.** Render adds up amounts of light, in numbers with 16 bits, and makes a picture of them at the very end. So what is behind glass and what is on
 the edge of a face are mixed as light mixes. What the screen can show comes out as it is. What is brighter is pressed together and goes softly over into white, without another
@@ -200,6 +214,9 @@ It is in the list as soon as its module is there. With `--hotswap` a module can 
 | `DrawLines` | all edges, as wide as you say |
 | `DrawScreen` | every pixel once, usually from what other passes have drawn |
 | `Target`, `DepthTarget` | pictures of its own for `Into`, `Inputs` and `Depth` |
+| `Refine`, `Round`, `Kept` | draws the same picture again while nothing changes, says which time it is, and gives a target that keeps what is in it from one time to the next. Mix with the part `1.0 / (frame_round + 1.0)` and every time counts the same |
+| `Quality` | how much the person lets a look ask for |
+| `OpennessOf`, `SunlitOf` | how open each place is, and how much of the sun reaches it, see [The light](#the-light) |
 | `SmoothTarget` | the same with four samples in every pixel, for colours of faces with smooth edges. Whoever reads it gets the average. Numbers such as depths belong into a `Target`, because the average of two depths is a place where nothing is |
 | `DrawGround` | the grid on the ground, for a look that wants something over it |
 
@@ -294,7 +311,7 @@ Metal, at 3200 by 1800 points, with everything in view:
 
 | | House, 3D | Forest of 100,000 pieces, 3D | the forest from the front | the forest in four views |
 |---|---|---|---|---|
-| Render | 1.0 | 6.4 | 6.5 | 16.9 |
+| Render | 5.0 | 9.1 | 7.6 | 23.3 |
 | Sketch | 3.1 | 12.5 | 13.5 | 18.4 |
 | Lines | 3.1 | 13.9 | 14.1 | 25.1 |
 | Blueprint | 3.0 | 17.0 | 27.0 | 39.8 |
@@ -303,11 +320,11 @@ Metal, at 3200 by 1800 points, with everything in view:
 | Wireframe | 1.0 | 10.7 | 18.8 | 42.7 |
 | X-ray | 1.2 | 7.8 | 12.6 | 14.8 |
 
-Each of the four lamps with shadows adds about a quarter of a millisecond to Render on the whole screen.
+A lamp with shadows adds about a quarter of a millisecond to Render on the whole screen, and nothing where it does not reach.
 
 While a view is not cut, cutting costs nothing. In a forest of 20,000 pieces, moving the plane takes the processor half a millisecond for each
 picture, and the graphics card is not busier than without a cut, because it draws less. `--times --cut` measures it.
 
-The smooth edges of the faces are the larger part of what Render, Colours and Solid take in a forest.
+The smooth edges of the faces are the larger part of what Colours and Solid take in a forest. The numbers of Render are those of **Balanced** while the camera moves.
 
 A view in which nothing changes is not drawn again and costs nothing.
