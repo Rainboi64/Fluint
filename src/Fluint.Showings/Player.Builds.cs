@@ -358,18 +358,27 @@ public sealed partial class Player
         }
 
         build.KeysFor = now;
-        return build.Keys = [.. build.Next.Parts.SelectMany(part => KeysNow(build, part))];
+        return build.Keys = [.. build.Next.Parts.SelectMany((part, index) => KeysNow(build, part, index == 0))];
     }
 
-    private IReadOnlyList<string> KeysNow(Build build, ShowingStep part)
+    // The first one has to be possible now. When something is selected or another tool is in the hand, that is put away first. The others will be when it is their turn, so their keys are the last known ones.
+    private IReadOnlyList<string> KeysNow(Build build, ShowingStep part, bool isFirst)
     {
+        if (part.Does is not { } does)
+        {
+            return ShownFor([], part);
+        }
+
+        const string away = "map.cancel";
         try
         {
-            return ShownFor(part.Does == null ? [] : StrokesFor(part.Does, build.View, build.Level), part);
+            build.Known[does] = StrokesFor(does, build.View, build.Level);
+            return ShownFor(build.Known[does], part);
         }
         catch (LevelEditException)
         {
-            return []; // Something else is in the hand, or it is only possible after what stands before it. The sentence is enough then.
+            var known = build.Known.GetValueOrDefault(does) ?? panels!.WheelKeys?.KeysOf(does).Take(1).ToList() ?? [];
+            return ShownFor([.. isFirst && known.Count > 0 ? panels!.WheelKeys?.KeysOf(away).Take(1) ?? [] : [], .. known], part);
         }
     }
 
@@ -432,6 +441,9 @@ public sealed partial class Player
         public bool IsDone => At >= Steps.Count;
 
         public ShowingStep Next => Steps[Math.Min(At, Steps.Count - 1)];
+
+        /// <summary>The keys that did something when it was possible.</summary>
+        public Dictionary<string, IReadOnlyList<KeyStroke>> Known { get; } = [];
 
         public LevelBounds? Missing;
         public long Revision = -1;
