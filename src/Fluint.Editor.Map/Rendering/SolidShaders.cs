@@ -390,8 +390,15 @@ internal static class SolidShaders
         #ifndef AS_FOUND
             // Under something that lies there nobody knows the light, and nobody sees it, until what lies there is faded because somebody works on something else. Then it is as around it.
             if (all.a <= 0.0) {
-                Hit over = meet(net.start, looks, 1000.0);
-                for (int step = 1; step <= 16 && over.is_behind && over.far >= 0.0 && all.a <= 0.0; step *= 2) {
+                // Really under it, and not just in the corner beside it: what is on the other side of a wall must not come out there.
+                bool is_under = true;
+                vec3 beside = normalize(cross(looks, abs(looks.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))) * 0.01;
+                for (int i = 0; i < 4 && is_under; i++) {
+                    Hit over = meet(net.start + beside, looks, 1000.0);
+                    is_under = over.is_behind && over.far >= 0.0;
+                    beside = cross(looks, beside);
+                }
+                for (int step = 1; step <= 16 && is_under && all.a <= 0.0; step *= 2) {
                     for (int i = 0; i < 16; i++) {
                         all += light_at(net, net.cell + (ivec2(i & 3, i >> 2) - 1) * step, true);
                     }

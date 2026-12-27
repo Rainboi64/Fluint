@@ -267,9 +267,9 @@ internal static class LookShaders
                 ivec2 there = clamp(cell + away, ivec2(0), last);
                 vec4 found = texelFetch(from, there, 0);
                 vec4 light = found.x < 0.0 ? vec4(0.0) : vec4(found.xzw, 1.0);
-                // How far it is away in depth and from the plane, both in parts of what may be.
-                float apart = abs(found.y - depth) / room;
+                // How far it is away in depth and from the plane, both in parts of what may be. Along a face that one sees from the side the depth changes quickly.
                 float side = start + dot(floor((vec2(there) + which) * one) + 0.5, across);
+                float apart = abs(found.y - depth) / room * max(abs(ahead + side), 0.03);
                 float off = found.y <= 0.0 ? 100.0 : abs(back + ahead * found.y + side * (frame_flat ? 1.0 : found.y)) / thick * 0.5;
                 if (i < 4) {
                     float weight = (away.x == 1 ? t.x : 1.0 - t.x) * (away.y == 1 ? t.y : 1.0 - t.y) * max(1.0 - apart, 0.0) * max(1.0 - off, 0.0);
