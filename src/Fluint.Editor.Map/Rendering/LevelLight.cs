@@ -25,8 +25,8 @@ namespace Fluint.Editor.Map.Rendering;
 ///     or the sun has changed. In a large level its pixels are large. There every camera has a second, finer one of what is near it. That
 ///     one moves in large steps of whole pixels, so its edges do not crawl.
 ///     <para>
-///         The strongest lamps have six pictures each, one to every side, all next to each other in one large picture for all views.
-///         That one, too, is only drawn again when the level or the lamps have changed.
+///         Every lamp has six pictures, one to every side, all next to each other in one large picture for all views. The four strongest of the level have
+///         larger ones. Each is only drawn again when the level or the lamps have changed.
 ///     </para>
 /// </remarks>
 internal sealed class LevelLight : IDisposable
@@ -37,10 +37,11 @@ internal sealed class LevelLight : IDisposable
     // Half the width of the finer picture in metres: at least and at most, and in parts of how far away is what the camera looks at.
     private const float NearLeast = 8, NearMost = 64, NearPart = 0.8f;
 
-    // The pictures of a lamp: pixels, how far the square reaches one metre away (a little more than needed, so that the pixels around a place are
-    // always there), and where a lamp begins to see.
-    private const int LampPixels = 512;
-    private const float LampHalf = LampPixels / (LampPixels - 6f), LampNear = 0.02f;
+    // Where a lamp begins to see.
+    private const float LampNear = 0.02f;
+
+    // How bright white paper still is where the light of a lamp ends.
+    private const float Darkest = 0.01f;
 
     // What glows and is around a lamp is its bulb, and lets its light out.
     private static readonly FacePass LampPass = new() { Name = "shadows of lamps", Which = LookFaces.Solid, Shader = "if (glow > 0.0) {\ndiscard;\n}\nout_color = vec4(depth, 0.0, 0.0, 1.0);" };
@@ -60,6 +61,9 @@ internal sealed class LevelLight : IDisposable
     private readonly IConstantBuffer _thingConstants;
     private readonly ITexture _nothing;
     private LevelLighting _lighting = LevelLighting.Default;
+    private IReadOnlyList<LevelLamp> _strongest = [];
+    private readonly IPipeline _empty;
+    private readonly List<IDisposable> _owned = [];
     private (LevelDocument? Document, int Version) _of;
 
     public LevelLight(IGraphicsFactory factory, LevelGeometry geometry, LookPipelines pipelines, ILevelLights? lights)
@@ -73,6 +77,10 @@ internal sealed class LevelLight : IDisposable
         using var textures = factory.CreateTextureFactory();
         _nothing = textures.CreateTexture(1, 1, Format.R8G8B8A8UNorm);
         _nothing.SetData(new byte[4]);
+        var vertex = Own(factory.CreateShader(ShaderStage.Vertex, LookShaders.FarVertex, VertexType.Unknown, []));
+        _empty = Own(factory.CreatePipeline(vertex, Own(factory.CreateShader(ShaderStage.Pixel, "layout(location = 0) out vec4 out_color;\n\nvoid main()\n{\nout_color = vec4(0.0);\n}\n", VertexType.Unknown, [])),
+            vertex.InputLayout, Own(factory.CreateBlendState(false, Blend.One, Blend.Zero, BlendOperation.Add, Blend.One, Blend.Zero, BlendOperation.Add)),
+            Own(factory.CreateDepthStencilState(true, true, ComparisonFunction.Always)), Own(factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, false, true, false)), new Viewport(0, 0, 1, 1), PrimitiveTopology.TriangleList));
     }
 
     /// <summary>What the level has. For tests.</summary>
@@ -97,6 +105,7 @@ internal sealed class LevelLight : IDisposable
         if (_of != of)
         {
             _lighting = _lights.Of(document);
+            _strongest = [.. _lighting.Lamps.OrderByDescending(Brightness)];
             _of = of;
         }
     }
@@ -120,9 +129,9 @@ internal sealed class LevelLight : IDisposable
         }
 
         DrawLamps(commands, pictures, lamps, bounds, open);
-        constants.Shades = new Vector4(LampHalf, LampPixels, pictures.LampRows * LampPixels, MathF.Tan(Math.Clamp(sun.Size, 0, 20) * MathF.PI / 360));
+        constants.Shades = new Vector4(0, 0, pictures.Lamps.Places.Length == 0 ? 0 : LampPictures.HeightFor(pictures.Lamps.Places.Length), MathF.Tan(Math.Clamp(sun.Size, 0, 20) * MathF.PI / 360));
         Fill();
-        var shades = pictures.LampMap?.TextureView ?? _nothing.View;
+        var shades = pictures.Lamps.Map?.TextureView ?? _nothing.View;
         if (sun.Color == Vector3.Zero)
         {
             return new LightInView(_lightConstants, constants, shades, _nothing.View, _nothing.View);
@@ -169,8 +178,8 @@ internal sealed class LevelLight : IDisposable
         {
             for (var i = 0; i < lamps.Count; i++)
             {
-                constants.Lamps[i * 2] = new Vector4(lamps[i].Position, pictures.Shades.IndexOf(lamps[i].Position) + 1);
-                constants.Lamps[i * 2 + 1] = new Vector4(lamps[i].Color, 0);
+                constants.Lamps[i * 2] = new Vector4(lamps[i].Position, Array.IndexOf(pictures.Lamps.Places, lamps[i].Position) + 1);
+                constants.Lamps[i * 2 + 1] = new Vector4(lamps[i].Color, ReachOf(lamps[i]));
             }
         }
     }
@@ -179,6 +188,11 @@ internal sealed class LevelLight : IDisposable
     {
         _shared.Dispose();
         _nothing.Dispose();
+        foreach (var item in Enumerable.Reverse(_owned))
+        {
+            item.Dispose();
+        }
+
         _frameConstants.Dispose();
         _handConstants.Dispose();
         _groundConstants.Dispose();
@@ -186,65 +200,107 @@ internal sealed class LevelLight : IDisposable
         _lightConstants.Dispose();
     }
 
+    private T Own<T>(T made) where T : IDisposable
+    {
+        _owned.Add(made);
+        return made;
+    }
+
     private static float Snapped(float number, float step)
     {
         return MathF.Round(number / step) * step;
     }
 
-    // Every pixel is lit by every lamp, so there is a limit: those that are brightest where the camera is. The first ones have shadows.
+    // Every pixel asks every lamp, so there is a limit: those that are brightest where the camera is.
     private IReadOnlyList<LevelLamp> Lamps(MapView view)
     {
-        if (_lighting.Lamps.Count <= LookShaders.MostShades)
+        if (_strongest.Count <= LookShaders.MostLamps)
         {
-            return _lighting.Lamps;
+            return _strongest;
         }
 
         var eye = view.IsFlat ? view.Camera.Target : view.Camera.Position;
-        return [.. _lighting.Lamps.OrderByDescending(lamp => (lamp.Color.X + lamp.Color.Y + lamp.Color.Z) / (1 + Vector3.DistanceSquared(lamp.Position, eye))).Take(LookShaders.MostLamps)];
+        return [.. _strongest.OrderByDescending(lamp => Brightness(lamp) / (1 + Vector3.DistanceSquared(lamp.Position, eye))).Take(LookShaders.MostLamps)];
     }
 
-    /// <summary>Draws what the strongest lamps of a view see. When views want different ones, the picture is that of the view that comes next.</summary>
+    // It gets weaker with the square of the distance and never ends. Where nobody sees it any more it is made to end, so that what is far away need not ask.
+    private static float ReachOf(LevelLamp lamp)
+    {
+        return MathF.Sqrt(Math.Max(lamp.Color.X, Math.Max(lamp.Color.Y, lamp.Color.Z)) / Darkest);
+    }
+
+    private static float Brightness(LevelLamp lamp)
+    {
+        return lamp.Color.X + lamp.Color.Y + lamp.Color.Z;
+    }
+
+    /// <summary>Draws what the lamps of a view see, as far as it is not there yet.</summary>
     private void DrawLamps(ICommandList commands, LightPictures pictures, IReadOnlyList<LevelLamp> lamps, LevelBounds bounds, CutLight? open)
     {
-        var count = Math.Min(lamps.Count, LookShaders.MostShades);
-        var isSame = pictures.LampsOf == (_geometry.Uploads, open?.Section) && pictures.Shades.Count == count;
-        for (var i = 0; i < count && isSame; i++)
+        var all = pictures.Lamps;
+        var slots = Math.Min(_strongest.Count, LampPictures.Most);
+        var isNew = all.Of != (_geometry.Uploads, open?.Section) || all.Map == null || all.Places.Length != slots;
+        if (isNew)
         {
-            isSame = pictures.Shades.Contains(lamps[i].Position);
+            if (all.Places.Length != slots)
+            {
+                all.Dispose();
+                all.Places = new Vector3?[slots];
+                all.UsedAt = new long[slots];
+            }
+
+            all.Of = (_geometry.Uploads, open?.Section);
+            Array.Clear(all.Places);
+            if (slots == 0)
+            {
+                return;
+            }
+
+            all.Map ??= _factory.CreateSwapchain(new SwapChainDescriptor(LampPictures.Width, LampPictures.HeightFor(slots), true, false, SwapEffect.Discard, Format.R32Float));
         }
 
-        if (isSame)
+        var now = ++all.Clock;
+        List<int>? missing = null;
+        foreach (var lamp in lamps)
         {
-            return;
+            var slot = Array.IndexOf(all.Places, lamp.Position);
+            if (slot < 0)
+            {
+                // The strongest of the level have the large pictures, whatever a view sees. Among the others the one goes that nobody has asked for the longest.
+                slot = Enumerable.Range(0, Math.Min(slots, LampPictures.Large)).FirstOrDefault(i => _strongest[i].Position == lamp.Position, -1);
+                if (slot < 0)
+                {
+                    slot = Enumerable.Range(LampPictures.Large, slots - LampPictures.Large).MinBy(i => all.Places[i] == null ? -1 : all.UsedAt[i]);
+                }
+
+                all.Places[slot] = lamp.Position;
+                (missing ??= []).Add(slot);
+            }
+
+            all.UsedAt[slot] = now;
         }
 
-        pictures.LampsOf = (_geometry.Uploads, open?.Section);
-        pictures.Shades.Clear();
-        for (var i = 0; i < count; i++)
-        {
-            pictures.Shades.Add(lamps[i].Position);
-        }
-
-        if (pictures.LampRows != count)
-        {
-            pictures.LampRows = count;
-            pictures.LampMap?.Dispose();
-            pictures.LampMap = count == 0 ? null : _factory.CreateSwapchain(new SwapChainDescriptor(6 * LampPixels, count * LampPixels, true, false, SwapEffect.Discard, Format.R32Float));
-        }
-
-        if (pictures.LampMap is not { } map)
+        if (missing == null || all.Map is not { } map)
         {
             return;
         }
 
         Drawn++;
-        for (var row = 0; row < count; row++)
+        var isFirst = isNew;
+        foreach (var slot in missing)
         {
-            var eye = pictures.Shades[row];
+            var eye = all.Places[slot]!.Value;
             var range = LampNear * 2;
             foreach (var corner in bounds.Corners())
             {
                 range = Math.Max(range, Vector3.Distance(corner, eye) + 1);
+            }
+
+            var (left, top, pixels) = LampPictures.PartOf(slot);
+            var reach = LampPictures.HalfOf(pixels);
+            if (!isNew)
+            {
+                Empty(commands, map, new Viewport(left, top, 6 * pixels, pixels));
             }
 
             for (var side = 0; side < 6; side++)
@@ -253,14 +309,26 @@ internal sealed class LevelLight : IDisposable
                 var way = side % 2 == 0 ? 1 : -1;
                 var forward = (side / 2) switch { 0 => new Vector3(way, 0, 0), 1 => new Vector3(0, way, 0), _ => new Vector3(0, 0, way) };
                 var up = side / 2 == 1 ? Vector3.UnitZ : Vector3.UnitY;
-                var half = LampNear * LampHalf;
-                Draw(commands, map, new Viewport(side * LampPixels, row * LampPixels, LampPixels, LampPixels), row + side == 0, LampPass,
-                    new ViewCut(eye, Vector3.Cross(forward, up), up, forward, LampHalf), new Vector4(eye, 1),
+                var half = LampNear * reach;
+                Draw(commands, map, new Viewport(left + side * pixels, top, pixels, pixels), isFirst, LampPass, new ViewCut(eye, Vector3.Cross(forward, up), up, forward, reach), new Vector4(eye, 1),
                     Matrix.LookAtRH(eye, eye + forward, up), Matrix.PerspectiveOffCenterRH(-half, half, -half, half, LampNear, range), open);
+                isFirst = false;
             }
         }
 
         map.Present();
+    }
+
+    // A graphics card can only clear all of a picture. So for one part of it a triangle is drawn that is infinitely far away.
+    private void Empty(ICommandList commands, ISwapChain map, Viewport part)
+    {
+        commands.Clear();
+        commands.Begin("Map: clear a lamp", _empty);
+        commands.SetRenderTarget(map.TextureView, map.DepthStencilView);
+        commands.SetViewport(part);
+        commands.Draw(3);
+        commands.End();
+        commands.Submit();
     }
 
     private void Draw(ICommandList commands, ShadowPicture picture, Axes axes, ShadowForm form, CutLight? open)
@@ -409,35 +477,83 @@ internal sealed class LightPictures : IDisposable
         get;
     } = new();
 
-    public ISwapChain? LampMap
+    public LampPictures Lamps
+    {
+        get;
+    } = new();
+
+    public void Dispose()
+    {
+        All.Dispose();
+        Lamps.Dispose();
+    }
+}
+
+/// <summary>What the lamps see, in one large picture: six squares beside each other for each of them. Every lamp keeps its place in it, whichever view asks.</summary>
+internal sealed class LampPictures : IDisposable
+{
+    /// <summary>So many have a place, and so many of those a large one.</summary>
+    public const int Most = 32, Large = 4;
+
+    private const int LargePixels = 512, SmallPixels = 256;
+
+    public const int Width = 6 * LargePixels;
+
+    public ISwapChain? Map
     {
         get;
         set;
     }
 
-    public int LampRows
+    /// <summary>Where the lamps are that have been drawn.</summary>
+    public Vector3?[] Places
     {
         get;
         set;
-    }
-
-    /// <summary>Where the lamps are that it shows, and what of the level.</summary>
-    public List<Vector3> Shades
-    {
-        get;
     } = [];
 
-    public (int, ViewSection?) LampsOf
+    /// <summary>When each was last needed, on the <see cref="Clock" />.</summary>
+    public long[] UsedAt
+    {
+        get;
+        set;
+    } = [];
+
+    public long Clock
+    {
+        get;
+        set;
+    }
+
+    /// <summary>What of the level it shows.</summary>
+    public (int, ViewSection?) Of
     {
         get;
         set;
     } = (-1, null);
 
+    /// <summary>The large ones are below each other, and after them two small ones in each row. The shader counts in the same way.</summary>
+    public static (int Left, int Top, int Pixels) PartOf(int slot)
+    {
+        return slot < Large ? (0, slot * LargePixels, LargePixels) : ((slot - Large) % 2 * 6 * SmallPixels, Large * LargePixels + (slot - Large) / 2 * SmallPixels, SmallPixels);
+    }
+
+    public static int HeightFor(int slots)
+    {
+        var (_, top, pixels) = PartOf(slots - 1);
+        return top + pixels;
+    }
+
+    /// <summary>How far a square reaches one metre away: a little more than needed, so that the pixels around a place are always there.</summary>
+    public static float HalfOf(int pixels)
+    {
+        return pixels / (pixels - 6f);
+    }
+
     public void Dispose()
     {
-        All.Dispose();
-        LampMap?.Dispose();
-        (LampMap, LampRows, LampsOf) = (null, 0, (-1, null));
+        Map?.Dispose();
+        (Map, Of) = (null, (-1, null));
     }
 }
 

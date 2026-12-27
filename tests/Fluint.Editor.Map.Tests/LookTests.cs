@@ -187,7 +187,7 @@ public sealed class LookTests : IDisposable
     }
 
     [Fact]
-    public void ShadowsOfLampsAreDrawnWhenTheLevelOrALampChanges_ForTheStrongestOnes()
+    public void ShadowsOfLampsAreDrawnWhenTheLevelOrALampChanges_ForAllOfThem()
     {
         _map.Box("a", Vector3.Zero, Vector3.One);
         Do("lamp", 3);
@@ -204,7 +204,7 @@ public sealed class LookTests : IDisposable
         Assert.Equal(4, _renderer.Light.Drawn);
 
         // The strongest ones come first, and moving the camera away from all of them changes nothing.
-        for (var i = 0; i < LookShaders.MostShades + 2; i++)
+        for (var i = 0; i < LampPictures.Large + 2; i++)
         {
             Do($"more-{i}", i + 5);
         }
@@ -220,6 +220,32 @@ public sealed class LookTests : IDisposable
         {
             var result = _map.Host.Editor.ExecuteJson(_map.Session, FormattableString.Invariant($$$"""{"op":"create_entity","name":"{{{name}}}","class":"light","position":[3,3,3],"properties":{"intensity":{{{intensity}}}}}"""));
             Assert.True(result.Ok, result.Error?.Message);
+        }
+    }
+
+    [Fact]
+    public void ViewsThatSeeOtherLampsDoNotTakeTheShadowsFromEachOther()
+    {
+        _map.Box("a", Vector3.Zero, Vector3.One);
+        for (var i = 0; i < LookShaders.MostLamps + 8; i++)
+        {
+            var result = _map.Host.Editor.ExecuteJson(_map.Session, FormattableString.Invariant($$$"""{"op":"create_entity","name":"lamp-{{{i}}}","class":"light","position":[{{{i * 10}}},3,3]}"""));
+            Assert.True(result.Ok, result.Error?.Message);
+        }
+
+        Update();
+        Look(0);
+        Look(230);
+        var drawn = _renderer.Light.Drawn;
+        Look(0);
+        Look(230);
+        Assert.Equal(drawn, _renderer.Light.Drawn);
+        Assert.Empty(_failed);
+
+        void Look(float x)
+        {
+            _map.Map.Session.Cameras[LevelView.Top.Id()] = new LevelCamera(new Vector3(x, 0, 0), new Vector3(x, 0, 0), 0.05f) { View = LevelView.Top };
+            Assert.Equal(1, Draw(ViewLooks.Materials, LevelView.Top));
         }
     }
 

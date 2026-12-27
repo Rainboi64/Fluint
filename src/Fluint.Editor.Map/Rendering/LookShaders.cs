@@ -35,9 +35,6 @@ internal static class LookShaders
     /// <summary>How many lamps a view can have.</summary>
     public const int MostLamps = 16;
 
-    /// <summary>How many of them throw shadows: the strongest ones. Each takes about a quarter of a millisecond in a large view.</summary>
-    public const int MostShades = 4;
-
     // OpenGL counts the rows of a target from the bottom, everybody else from the top.
     private const string Up =
         """
@@ -252,8 +249,8 @@ internal static class LookShaders
             vec4 u_shadow_forward;
             vec4 u_all_shadows;    // middle, half the width in metres, pixels
             vec4 u_near_shadows;   // the same, no pixels when there is no such picture
-            vec4 u_shades;         // of the shadows of lamps: half the width of a picture one metre away, its pixels, the rows of pixels in all; and how fast the soft edge of a shadow of the sun gets wider
-            vec4 u_lamps[32];      // place and the number of its shadows from 1, colour
+            vec4 u_shades;         // of the shadows of lamps the rows of pixels in all, in the third number; then how fast the soft edge of a shadow of the sun gets wider
+            vec4 u_lamps[32];      // place and the number of its shadows from 1, colour and how far it reaches
         };
 
         TEXTURE_2D(13, u_lamp_map);
@@ -357,8 +354,14 @@ internal static class LookShaders
             vec3 n = vec3(dot(normal, right), dot(normal, top), dot(normal, forward));
             float straight = dot(n, vec3(at, 1.0));
 
-            float one = 2.0 * u_shades.x / u_shades.y;
-            vec2 place = (at / u_shades.x * vec2(0.5, 0.5 * UP) + 0.5) * u_shades.y - 0.5;
+            // The first four have large pictures below each other, the others small ones, two in a row.
+            int pixels = number < 4 ? 512 : 256;
+            ivec2 first = number < 4 ? ivec2(0, number * 512) : ivec2(((number - 4) & 1) * 1536, 2048 + ((number - 4) >> 1) * 256);
+            first.x += (axis * 2 + (side < 0.0 ? 1 : 0)) * pixels;
+            float width = float(pixels);
+            float reach = width / (width - 6.0);
+            float one = 2.0 * reach / width;
+            vec2 place = (at / reach * vec2(0.5, 0.5 * UP) + 0.5) * width - 0.5;
             vec2 cell = floor(place);
             vec2 t = place - cell;
             vec2 s = 1.0 - t;
@@ -367,8 +370,6 @@ internal static class LookShaders
             weights[1] = (3.0 * t * t * t - 6.0 * t * t + 4.0) / 6.0;
             weights[2] = (3.0 * s * s * s - 6.0 * s * s + 4.0) / 6.0;
             weights[3] = t * t * t / 6.0;
-            int pixels = int(u_shades.y);
-            ivec2 first = ivec2(axis * 2 + (side < 0.0 ? 1 : 0), number) * pixels;
             #ifndef VULKAN
             first.y = int(u_shades.z) - first.y - pixels;
             #endif
@@ -457,8 +458,13 @@ internal static class LookShaders
                 if (i > 0) {
                     vec3 way = u_lamps[i * 2 - 2].xyz - point;
                     float squared = max(dot(way, way), 0.01);
+                    float reach = u_lamps[i * 2 - 1].w;
+                    float far = squared / (reach * reach);
+                    if (far >= 1.0) {
+                        continue;
+                    }
                     to = way / sqrt(squared);
-                    light = u_lamps[i * 2 - 1].rgb / squared;
+                    light = u_lamps[i * 2 - 1].rgb / squared * (1.0 - far * far) * (1.0 - far * far);
                 }
                 float n_light = dot(normal, to);
                 if (n_light <= 0.0) {
@@ -505,6 +511,15 @@ internal static class LookShaders
         };
         return $"{LookVertex(isFinished)}{(withImages ? "" : "#define ALL_FACES\n")}bool is_wanted(float material, float transparency)\n{{\nreturn {(isFinished ? "material > 0.5 && " : "")}{wanted};\n}}\n";
     }
+
+    /// <summary>The same as <see cref="ScreenVertex" />, but as far away as the depth buffer can count.</summary>
+    public const string FarVertex =
+        """
+        void main()
+        {
+            gl_Position = vec4(VERTEX_ID == 1 ? 3.0 : -1.0, VERTEX_ID == 2 ? 3.0 : -1.0, 1.0, 1.0);
+        }
+        """;
 
     /// <summary>A triangle that is larger than the target, so that it covers all of it.</summary>
     public const string ScreenVertex =

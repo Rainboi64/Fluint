@@ -115,7 +115,8 @@ The other looks stay simple and quick and do not know the light of the level.
 - **Everything around is grey**, brightest at the horizon and darker below. The level does not mirror itself.
 - **Metal mirrors white panels** as well: one above, three upright ones and two low ones, as somebody puts them around a product to take a picture of it.
   They light nothing, and the rougher something is, the less it shows them. A plain white wall is as bright as without them.
-- **The four strongest lamps throw shadows**, counted from where the camera is. What glows and is around a lamp lets its light out.
+- **Every lamp stops at walls** and throws shadows. What glows and is around a lamp lets its light out. A lamp shines as far as white paper is still a hundredth as bright as in the sun:
+  one of strength 1 ten metres, one of strength 4 twenty. What is farther away does not ask for it.
 
 Fluint adds no colour: a white wall without a sun or lamp of the level has the same red, green and blue.
 
@@ -135,10 +136,11 @@ product before a white wall, and in a room it makes black iron blue. At last eac
 
 What it does not do:
 
-- At most 16 lamps shine in a view, those that are brightest where the camera is. **From the fifth on they shine through walls.**
+- At most 16 lamps shine in a view, those that are brightest where the camera is.
 - Things to look through throw no shadow, and several behind each other are not sorted.
 - Shadows are pictures of 2048 by 2048 points: one for the whole level, and in a 3D view a finer one of where it looks, 16 metres wide when the camera is close and up to 128 when it
-  is far away. Outside of that they are coarse in a very large level. A lamp has six pictures of 512 by 512.
+  is far away. Outside of that they are coarse in a very large level. The four strongest lamps of a level have six pictures of 512 by 512 each, the others of 256 by 256, so their shadows are
+  coarser.
 
 Shadows are drawn again only when the level, a light or the place of the finer picture has changed, not when the camera moves a
 little.
