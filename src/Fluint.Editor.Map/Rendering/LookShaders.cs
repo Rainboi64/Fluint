@@ -206,23 +206,16 @@ internal static class LookShaders
             return all.y > 0.001 ? all.x / all.y : likely;
         }
 
-        // In a picture as large as the view, the pixel itself or the one beside it that is as far away.
-        float at_depth(sampler2D from, float depth)
+        // Light between 0 and 1, however bright it is, and the way back. Pixels and samples are mixed like that, because the eye sees the edge of a bright thing
+        // where half of a pixel is covered, and not where a little of it outshines the rest (Karis, "Tone Mapping", 2013).
+        vec3 pressed(vec3 light)
         {
-            ivec2 last = textureSize(from, 0) - 1;
-            vec2 own = texelFetch(from, ivec2(pixel), 0).xy;
-            float room = metres(depth) * 4.0 + depth * 0.002;
-            if (abs(own.y - depth) < room) {
-                return own.x;
-            }
-            for (int i = 0; i < 8; i++) {
-                int j = i < 4 ? i : i + 1;
-                vec2 there = texelFetch(from, clamp(ivec2(pixel) + ivec2(j % 3 - 1, j / 3 - 1), ivec2(0), last), 0).xy;
-                if (abs(there.y - depth) < abs(own.y - depth)) {
-                    own = there;
-                }
-            }
-            return own.x;
+            return light / (1.0 + max(light.r, max(light.g, light.b)));
+        }
+
+        vec3 released(vec3 light)
+        {
+            return light / max(1.0 - max(light.r, max(light.g, light.b)), 0.002);
         }
 
         // Half a step of the screen up or down, another one for each pixel, the same for red, green and blue. A wall in soft light has no bands then.
@@ -336,6 +329,32 @@ internal static class LookShaders
             float near = inside > 0.0 ? passes(u_near_map, u_near_shadows, at, slope) : 1.0;
             float far = inside < 1.0 ? passes(u_all_map, u_all_shadows, at, slope) : 1.0;
             return mix(far, near, inside);
+        }
+
+        // What was found for this pixel or one beside it, on a face that is as far away and turned to the sun too. On an edge between a face in the sun and one
+        // that is turned away, a sample must not take the light of the other face, or thin things in the sun waver. When nothing fits, it asks for itself.
+        float sunlit(sampler2D from, vec3 point, vec3 normal, float depth)
+        {
+            if (dot(normal, to_sun) <= 0.0) {
+                return 0.0;
+            }
+            float room = metres(depth) * 4.0 + depth * 0.002;
+            vec2 own = texelFetch(from, ivec2(pixel), 0).xy;
+            if (own.x >= 0.0 && abs(own.y - depth) < room) {
+                return own.x;
+            }
+            ivec2 last = textureSize(from, 0) - 1;
+            float nearest = room;
+            float light = -1.0;
+            for (int i = 0; i < 8; i++) {
+                int j = i < 4 ? i : i + 1;
+                vec2 there = texelFetch(from, clamp(ivec2(pixel) + ivec2(j % 3 - 1, j / 3 - 1), ivec2(0), last), 0).xy;
+                if (there.x >= 0.0 && abs(there.y - depth) < nearest) {
+                    nearest = abs(there.y - depth);
+                    light = there.x;
+                }
+            }
+            return light >= 0.0 ? light : sunlight(point, normal);
         }
 
         // How much of a lamp arrives at a face. There are six pictures around it, and the comparison is that of the sun. Only here the plane of

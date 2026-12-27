@@ -224,6 +224,42 @@ public sealed class LookTests : IDisposable
     }
 
     [Fact]
+    public void WhenPicturesTakeTooLongTheyGetSimplerByThemselves_ButNotWhenSomebodyHasChosen()
+    {
+        var (seen, pause) = (PictureQuality.Automatic, 0);
+        _looks = [.. _looks, new ViewLookEntry(new ViewLookAttribute("slow", "Slow", 100) { IsFinished = true }, new TestLook(frame =>
+        {
+            seen = frame.Quality;
+            Thread.Sleep(pause);
+            frame.DrawFaces(new FacePass { Shader = Good });
+        }))];
+        _map.Box("a", Vector3.Zero, Vector3.One);
+        Update();
+        Move(PictureQuality.Automatic);
+        Assert.Equal(PictureQuality.Balanced, seen);
+
+        pause = 35;
+        Move(PictureQuality.Best);
+        Assert.Equal(PictureQuality.Best, seen);
+        Move(PictureQuality.Automatic);
+        Assert.Equal(PictureQuality.Quick, seen);
+
+        // Going back would make it slow again at once.
+        pause = 0;
+        Move(PictureQuality.Automatic);
+        Assert.Equal(PictureQuality.Quick, seen);
+
+        void Move(PictureQuality quality)
+        {
+            for (var i = 0; i < 60; i++)
+            {
+                _map.Map.Session.Cameras[LevelView.Perspective.Id()] = new LevelCamera(new Vector3(9 + i * 0.01f, 5, 9), Vector3.Zero, 50) { View = LevelView.Perspective };
+                _renderer.Draw(_map.Map.ViewOf(LevelView.Perspective.Id())!, new Vector2(1, 1), 1, "slow", quality: quality);
+            }
+        }
+    }
+
+    [Fact]
     public void AStillViewIsRefinedUntilItIsDone_AndPointingAtSomethingDoesNotBeginAgain()
     {
         var rounds = new List<int>();

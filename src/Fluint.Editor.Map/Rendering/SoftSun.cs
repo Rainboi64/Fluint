@@ -15,7 +15,7 @@ internal interface ISunlit
     /// <summary>Adds the passes for it.</summary>
     /// <param name="frame">The view.</param>
     /// <param name="surfaces">What <c>surface()</c> has written.</param>
-    /// <returns>A target with the part of the sun, from 0 to 1, and the depth that it belongs to.</returns>
+    /// <returns>A target with the part of the sun, from 0 to 1 or -1 on a face that is turned away from it, and the depth that it belongs to.</returns>
     ILookTarget Draw(IViewFrame frame, ILookTarget surfaces);
 }
 
@@ -92,7 +92,7 @@ internal sealed class SoftSun : ISunlit
                      }
                      float towards = dot(here.normal, to_sun);
                      if (towards <= 0.0) {
-                         out_color.x = 0.0;
+                         out_color.x = -1.0; // Nothing that somebody beside it could use.
                          return;
                      }
                      vec3 at = in_sun(here.point);
@@ -121,7 +121,7 @@ internal sealed class SoftSun : ISunlit
                          near[i] = texelFetch(input0, clamp(ivec2(pixel) + ivec2(i % 4 - 2, i / 4 - 2), ivec2(0), last), 0).xyz;
                          widest = max(widest, near[i].z);
                      }
-                     if (own.y <= 0.0 || widest <= 2.0) {
+                     if (own.y <= 0.0 || own.x < 0.0 || widest <= 2.0) {
                          return;
                      }
                      float left = near[9].y - own.y;
@@ -133,7 +133,7 @@ internal sealed class SoftSun : ISunlit
                      vec2 all = vec2(0.0);
                      for (int i = 0; i < 16; i++) {
                          vec2 away = vec2(float(i % 4 - 2), float(i / 4 - 2));
-                         float weight = near[i].y > 0.0 ? max(1.0 - abs(near[i].y - own.y - dot(slope, away)) / room, 0.0) : 0.0;
+                         float weight = near[i].y > 0.0 && near[i].x >= 0.0 ? max(1.0 - abs(near[i].y - own.y - dot(slope, away)) / room, 0.0) : 0.0;
                          all += vec2(near[i].x, 1.0) * weight;
                      }
                      if (all.y > 0.0) {

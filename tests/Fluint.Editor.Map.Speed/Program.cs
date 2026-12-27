@@ -45,8 +45,8 @@ internal static class Program
 
         if (Text("--turn") is { } turn)
         {
-            using var lab = new Lab(backend);
-            EdgePictures.Turn(lab, turn, Text("--look") ?? "sketch", Number("--frames", 200));
+            using var lab = new Lab(backend, Text("--project"));
+            EdgePictures.Turn(lab, turn, Text("--look") ?? "sketch", Number("--frames", 200), Text("--level"), Text("--from"), args.Contains("--refined"));
             return 0;
         }
 

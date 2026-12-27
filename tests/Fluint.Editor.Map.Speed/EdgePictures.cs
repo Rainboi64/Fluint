@@ -66,16 +66,38 @@ internal static class EdgePictures
     /// <param name="folder">Where the pictures go: 0000.png, 0001.png and so on.</param>
     /// <param name="look">The name of a look.</param>
     /// <param name="frames">How many. Each turns by a twentieth of a degree.</param>
-    public static void Turn(Lab lab, string folder, string look, int frames)
+    /// <param name="lab">Draws.</param>
+    /// <param name="folder">For a picture of each frame.</param>
+    /// <param name="look">How.</param>
+    /// <param name="frames">How many.</param>
+    /// <param name="level">Another level than the one with the edges, for <see cref="LookPictures.Open" />.</param>
+    /// <param name="from">Where the camera begins, for <see cref="LookPictures.CameraFrom" />. It turns about what it looks at.</param>
+    /// <param name="isRefined">Whether every frame is refined first. What still wavers then is not noise.</param>
+    public static void Turn(Lab lab, string folder, string look, int frames, string? level = null, string? from = null, bool isRefined = false)
     {
         Directory.CreateDirectory(folder);
-        Open(lab);
-        lab.Look = look;
-        for (var i = -20; i < frames; i++)
+        if (level == null)
         {
-            var (sin, cos) = MathF.SinCos((25 + Math.Max(i, 0) * 0.05f) * MathF.PI / 180);
-            var view = new MapView(LevelView.Perspective, new LevelCamera(new Vector3(sin * 17, 6, cos * 17), new Vector3(0, 1, -1), 42), Size);
+            Open(lab);
+        }
+        else
+        {
+            LookPictures.Open(lab, level, 0);
+        }
+
+        var begin = from == null ? new LevelCamera(new Vector3(MathF.Sin(25 * MathF.PI / 180) * 17, 6, MathF.Cos(25 * MathF.PI / 180) * 17), new Vector3(0, 1, -1), 42) : LookPictures.CameraFrom(from);
+        var beside = begin.Position - begin.Target;
+        lab.Look = look;
+        for (var i = -60; i < frames; i++)
+        {
+            var (sin, cos) = MathF.SinCos(Math.Max(i, 0) * 0.05f * MathF.PI / 180);
+            var view = new MapView(LevelView.Perspective, begin with { Position = begin.Target + new Vector3(beside.X * cos + beside.Z * sin, beside.Y, beside.Z * cos - beside.X * sin) }, Size);
             var picture = lab.Draw(view, 1);
+            while (isRefined && lab.Renderer.IsRefining(view.Id))
+            {
+                picture = lab.Draw(view, 1);
+            }
+
             if (i >= 0)
             {
                 LookPictures.Save(lab, picture, Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"{i:0000}.png")));

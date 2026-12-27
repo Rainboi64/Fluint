@@ -111,7 +111,7 @@ public interface IViewFrame
 
     /// <summary>
     ///     How much of the sun reaches each place: 0 in the shadow and 1 outside of it, with an edge that is sharp near what throws the shadow and soft far away.
-    ///     Give it to a <see cref="FacePass" /> without a shader as its second input, or read it in a shader of your own with <c>at_depth(input0, depth)</c>.
+    ///     Give it to a <see cref="FacePass" /> without a shader as its second input, or read it in a face pass with light of your own with <c>sunlit(input0, point, normal, depth)</c>.
     /// </summary>
     /// <param name="surfaces">See <see cref="OpennessOf" />.</param>
     ILookTarget SunlitOf(ILookTarget surfaces);

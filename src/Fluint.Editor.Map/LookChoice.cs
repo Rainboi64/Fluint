@@ -155,7 +155,7 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
         var chosen = map.State.Views.GetValueOrDefault(view)?.Quality ?? PictureQuality.Automatic;
         return !IsFinished(view) ? [] :
         [
-            Item(PictureQuality.Automatic, texts.Text("quality.automatic", "Quality: automatic"), texts.Text("quality.automatic.hint", "Balanced, or quick when this computer is too slow for that.")) with { StartsGroup = true },
+            Item(PictureQuality.Automatic, texts.Text("quality.automatic", "Quality: automatic"), texts.Text("quality.automatic.hint", "Balanced. When moving the camera is too slow on this computer it changes to quick, and stays so until Fluint is started again.")) with { StartsGroup = true },
             Item(PictureQuality.Quick, texts.Text("quality.quick", "Quality: quick"), texts.Text("quality.quick.hint", "No dark corners, sharp shadows, and nothing gets better while the camera stands still.")),
             Item(PictureQuality.Balanced, texts.Text("quality.balanced", "Quality: balanced"), texts.Text("quality.balanced.hint", "Everything, and the picture gets better for a moment when the camera stands still.")),
             Item(PictureQuality.Best, texts.Text("quality.best", "Quality: best"), texts.Text("quality.best.hint", "The same, but it gets better for a second."))

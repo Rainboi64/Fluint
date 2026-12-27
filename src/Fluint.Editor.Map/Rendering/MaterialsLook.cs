@@ -17,30 +17,28 @@ namespace Fluint.Editor.Map.Rendering;
 [ViewLook(ViewLooks.Materials, "Render", 10, Letter = Key.R, IsFinished = true, Description = "The finished picture: the materials in the light of the level, without grid and marks. Only what is selected or pointed at is marked in it.")]
 public sealed class MaterialsLook : IViewLook
 {
-    private const string Limited = "vec3 limited(vec3 light)\n{\nreturn light * min(1.0, 4.0 / max(max(light.r, light.g), max(light.b, 1e-4)));\n}\n";
-
     private const string Reflect = "vec3 base = to_light(color); Reflected seen = reflect_light(base, roughness, metalness, point, bent_normal, normal, open, sunny);\n";
 
     /// <summary>What a pass without a shader of its own does. Glass comes last, over everything that is behind it.</summary>
     internal static readonly IReadOnlyList<FacePass> Faces = Of("to_screen");
 
-    /// <summary>The same as amounts of light. What is very bright is limited, or a small lamp in one of the samples of a pixel would fill all of it.</summary>
-    internal static readonly IReadOnlyList<FacePass> Lit = Of("limited");
+    /// <summary>The same as amounts of light. Pressed together, or one sample in the sun would outshine the three beside it in the shade, and the edge would have steps.</summary>
+    internal static readonly IReadOnlyList<FacePass> Lit = Of("pressed");
 
     /// <summary>The same with what was found out before: the first input says how open each place is, the second how much of the sun reaches it.</summary>
-    internal static readonly IReadOnlyList<FacePass> LitAsFound = Of("limited", "on_surface(input0, depth)", "at_depth(input1, depth)");
+    internal static readonly IReadOnlyList<FacePass> LitAsFound = Of("pressed", "on_surface(input0, depth)", "sunlit(input1, point, normal, depth)");
 
     private static IReadOnlyList<FacePass> Of(string shown, string open = "1.0", string sunny = "sunlight(point, normal)") =>
     [
         new()
         {
             Name = "materials", Which = LookFaces.Solid, WithImages = true, WithLight = true,
-            Functions = Limited, Shader = $"float open = {open};\nfloat sunny = {sunny};\n" + Reflect + $"out_color = vec4({shown}(seen.scattered + seen.mirrored + base * glow), 1.0);"
+            Shader = $"float open = {open};\nfloat sunny = {sunny};\n" + Reflect + $"out_color = vec4({shown}(seen.scattered + seen.mirrored + base * glow), 1.0);"
         },
         new()
         {
             Name = "materials to look through", Which = LookFaces.SeeThrough, WithImages = true, WithLight = true, Test = LookDepth.InFront, Blend = LookBlend.Over,
-            Functions = Limited, Shader = "float open = 1.0;\nfloat sunny = sunlight(point, normal);\n" + Reflect + $"""
+            Shader = "float open = 1.0;\nfloat sunny = sunlight(point, normal);\n" + Reflect + $"""
                                float through = transparency * (1.0 - seen.share);
                                out_color = vec4({shown}((seen.scattered + base * glow) * (1.0 - transparency) + seen.mirrored), 1.0 - through);
                                """
@@ -89,7 +87,7 @@ public sealed class MaterialsLook : IViewLook
                      if (cover <= 0.0) {
                          discard;
                      }
-                     out_color = vec4(with_grain(to_screen(all / cover)), cover);
+                     out_color = vec4(with_grain(to_screen(released(all / cover))), cover);
                      """
         });
         // The material itself, but darker than any light would make it, so that nobody takes a cut face for a surface.
