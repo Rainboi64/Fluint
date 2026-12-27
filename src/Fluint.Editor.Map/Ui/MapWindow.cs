@@ -550,15 +550,16 @@ public sealed class MapWindow : IDisposable
         }
 
         var isOpen = _keyMap.IsOpen;
+        var isPressed = _controller.Keys.IsPressed(input, MapKeys.KeyMap, isOpen) && (isOpen || IsFree(input, io, Start.IsOpen));
         var screen = ImGui.GetMainViewport();
         _keyMap.Draw(new KeyMapFrame(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y),
             Start.IsOpen ? StartPanel.PanelId : _panels.Keyboard ?? MapViews.PanelOf(_controller.State.ActiveView))
         {
-            IsPressed = (isOpen || IsFree(input, io, Start.IsOpen)) && _controller.Keys.IsPressed(input, MapKeys.KeyMap, isOpen),
+            IsPressed = isPressed,
             IsHeld = _controller.Keys.IsHeld(input, MapKeys.KeyMap),
             Modifiers = (input.IsCommandHeld() ? KeyModifiers.Command : 0) | (input.IsAltHeld() ? KeyModifiers.Alt : 0) | (input.IsShiftHeld() ? KeyModifiers.Shift : 0),
             IsOtherPressed = isOpen && Array.Exists(AllKeys, input.IsKeyJustPressed),
-            IsGivenUp = IsAsking || _overlays is { HasBox: true },
+            IsGivenUp = (isOpen || isPressed) && (IsAsking || _overlays is { HasBox: true }),
             Uncovered = _overlays?.Lines
         });
     }
@@ -743,7 +744,11 @@ public sealed class MapWindow : IDisposable
         }
 
         var isHot = ImGui.IsItemHovered() || _keyMap.IsOpen;
-        Theme.Tooltip(_controller.Keys.Describe(Text("line.keys", "What every key does now"), MapKeys.KeyMap));
+        if (ImGui.IsItemHovered())
+        {
+            Theme.Tooltip(_controller.Keys.Describe(Text("line.keys", "What every key does now"), MapKeys.KeyMap));
+        }
+
         var list = ImGui.GetWindowDrawList();
         if (isHot)
         {

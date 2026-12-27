@@ -105,6 +105,12 @@ public sealed record KeyStroke(string Name, IReadOnlyList<Key> Keys)
     public static KeyStroke Of(params IReadOnlyList<Key> keys)
     {
         ArgumentNullException.ThrowIfNull(keys);
+        // Most are one key, and the texts of the window ask for them on every frame.
+        if (keys is [var one] && KeyMapContent.ModifierOf(one) == KeyModifiers.None)
+        {
+            return new KeyStroke(KeyNames.OnKeyboard(one), keys);
+        }
+
         var held = keys.Aggregate(KeyModifiers.None, (all, key) => all | KeyMapContent.ModifierOf(key));
         return new KeyStroke(string.Join("+", NamesOf(held).Concat(keys.Where(key => KeyMapContent.ModifierOf(key) == KeyModifiers.None).Select(KeyNames.OnKeyboard))), keys);
     }
