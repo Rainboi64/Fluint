@@ -26,6 +26,12 @@
         <TrimmerRootAssembly Include="System.Collections.Immutable"/>
     </ItemGroup>
 
+    <!-- Libraries that are large, and of which Fluint calls a small part by name. They do not say themselves that this is allowed. -->
+    <ItemGroup>
+        <TrimmableAssembly Include="OpenTK.Graphics"/>
+        <TrimmableAssembly Include="Newtonsoft.Json"/>
+    </ItemGroup>
+
     <Import Project="..\WebGL.props"/>
     <Import Project="..\cimgui\cimgui.props"/>
 
