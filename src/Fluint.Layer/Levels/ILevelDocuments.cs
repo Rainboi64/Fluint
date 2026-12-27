@@ -7,6 +7,7 @@
 #nullable enable
 
 using System.Collections.Generic;
+using System.IO;
 using Fluint.Layer.Ecs;
 
 namespace Fluint.Layer.Levels;
@@ -63,11 +64,34 @@ public interface ILevelDocuments : IModule
     /// <exception cref="LevelEditException">It is something else, or is damaged.</exception>
     LevelDocument FromBytes(byte[] content);
 
+    /// <summary>Begins to follow a level with what <see cref="ToBytes" /> would give, for whoever needs that again and again.</summary>
+    /// <param name="isPrefab">See <see cref="LevelDocument.IsPrefab" />.</param>
+    ILevelDraft Draft(bool isPrefab);
+
     /// <summary>
     ///     Whether the document's file was changed, moved or deleted by something else since it was opened or saved, for
     ///     example by a Git checkout. False for a document without a file. It reads the file.
     /// </summary>
     bool HasChangedOnDisk(LevelDocument document);
+}
+
+/// <summary>
+///     The file of a level that goes on changing. Only the lines of the objects that have changed are made anew, so it costs little to have it up to date, however large
+///     the level is. It belongs to one thread at a time, which can be another one than that of the level.
+/// </summary>
+public interface ILevelDraft
+{
+    /// <summary>How many bytes <see cref="WriteTo" /> writes.</summary>
+    long Length
+    {
+        get;
+    }
+
+    /// <summary>Takes over what has changed, with a pause after every object. All news have to be told, one after the other.</summary>
+    IEnumerable<object?> Taking(LevelNews news);
+
+    /// <summary>Writes the file as it is after the last news.</summary>
+    void WriteTo(Stream stream);
 }
 
 /// <summary>

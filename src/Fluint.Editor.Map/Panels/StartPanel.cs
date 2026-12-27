@@ -88,6 +88,7 @@ public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) 
         void Mine()
         {
             ui.Title("Fluint");
+            Kept();
             Row(StartScreen.New, Text("start.new", "New level"), Icons.Add, start.NameOf(MapKeys.StartNew));
             using (ui.PersonOnly())
             {
@@ -112,6 +113,58 @@ public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) 
             if (start.Problem is { } problem)
             {
                 ui.Text(problem, ThemeColor.Problem);
+            }
+        }
+
+        void Kept()
+        {
+            var kept = start.Kept;
+            if (kept.Shown.Count + kept.ThrownAway.Count == 0)
+            {
+                return;
+            }
+
+            ui.Heading(Text("kept.title", "Unsaved work"));
+            foreach (var offer in kept.Shown)
+            {
+                var id = KeptOffers.IdOf(offer);
+                if (ui.Row(id, kept.TitleOf(offer), selected: start.Chosen == id, hint: kept.HintOf(offer), look: new RowLook(Icons.Block, ThemeColor.Pending) { End = kept.TimeOf(offer), IsRoomy = true }) is RowAction.Select or RowAction.Activate)
+                {
+                    wanted = id;
+                }
+
+                using (ui.Line())
+                {
+                    if (ui.Link($"{id}.open", Text("kept.open", "Open")))
+                    {
+                        wanted = id;
+                    }
+
+                    using (ui.PersonOnly())
+                    {
+                        if (ui.Link($"{id}.throw", Text("kept.throw", "Throw away"), ThemeColor.Muted))
+                        {
+                            window.Files.Try(() => kept.ThrowAway(offer));
+                        }
+                    }
+                }
+            }
+
+            if (kept.More > 0)
+            {
+                ui.Text(Text("kept.more", "{0} more after these", kept.More), ThemeColor.Muted);
+            }
+
+            foreach (var offer in kept.ThrownAway)
+            {
+                using (ui.Line())
+                {
+                    ui.Text(Text("kept.is_thrown", "{0}, thrown away", kept.TitleOf(offer)), ThemeColor.Muted);
+                    if (ui.Link($"{KeptOffers.IdOf(offer)}.back", Text("kept.back", "Bring back"), hint: Text("kept.back.hint", "It is deleted when Fluint is closed")))
+                    {
+                        window.Files.Try(() => kept.BringBack(offer));
+                    }
+                }
             }
         }
 

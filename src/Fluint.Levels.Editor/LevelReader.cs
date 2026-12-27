@@ -17,10 +17,13 @@ namespace Fluint.Levels.Editor;
 /// <summary>Makes a document from the content of a file. Levels and prefabs are the same here.</summary>
 internal static class LevelReader
 {
+    /// <param name="path">For the messages.</param>
+    /// <param name="bytes">The content of the file.</param>
+    /// <param name="isPrefab">What it has to be, or null when the path says so.</param>
     /// <exception cref="LevelEditException">It is something else, or is damaged.</exception>
-    public static LevelDocument Read(string path, byte[] bytes)
+    public static LevelDocument Read(string path, byte[] bytes, bool? isPrefab = null)
     {
-        var content = LevelText.Read(path, bytes, out var lines);
+        var content = LevelText.Read(path, bytes, isPrefab ?? LevelFiles.IsPrefab(path), out var lines);
         return ToDocument(path, content, lines);
     }
 

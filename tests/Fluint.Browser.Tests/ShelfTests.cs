@@ -9,6 +9,7 @@ using System.Text;
 using Fluint.Layer;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Keeping;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Runtime;
 using Fluint.Layer.Threading;
@@ -91,7 +92,7 @@ public sealed class ShelfTests : IDisposable
 
         public void Rest()
         {
-            Pass(Keeper.Rest);
+            Pass(KeepTimer.Rest);
         }
 
         public void Edit(string name)
@@ -284,14 +285,14 @@ public sealed class ShelfTests : IDisposable
     {
         var tab = Load();
         tab.Bring("town.zip", ("levels/a.level", Level), ("materials/door.script", "x"));
-        tab.Pass(Keeper.Longest);
+        tab.Pass(KeepTimer.Longest);
         Assert.Contains("materials/door.script", Assert.Single(tab.Store.Saves));
         tab.Edit("a");
-        tab.Pass(Keeper.Rest / 10);
+        tab.Pass(KeepTimer.Rest / 10);
         Assert.Single(tab.Store.Saves);
         tab.Rest();
         Assert.Equal([".kept/0.level", ".kept/open.json"], tab.Store.Saves[1].Order());
-        tab.Pass(Keeper.Longest);
+        tab.Pass(KeepTimer.Longest);
         Assert.Equal(2, tab.Store.Saves.Count);
         for (var i = 0; i < 20; i++)
         {
@@ -370,7 +371,7 @@ public sealed class ShelfTests : IDisposable
         Assert.Equal("town", Path.GetFileName(tab.Root)); // Going away would lose the tower.
         Assert.False(tab.Shelf.IsKept);
         _database.Limit = long.MaxValue;
-        tab.Pass(Keeper.Again);
+        tab.Pass(KeepTimer.Again);
         Assert.Null(tab.Shelf.Problem);
         Assert.True(tab.Shelf.IsKept);
         Assert.Contains(".kept/0.level", _database.Projects[town].Files.Keys);

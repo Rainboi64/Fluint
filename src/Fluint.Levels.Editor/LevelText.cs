@@ -34,30 +34,57 @@ internal static class LevelText
     public static byte[] Write(LevelFile content, bool isPrefab = false)
     {
         var components = content.Components.ToLookup(component => component.ObjectId);
-        var text = new StringBuilder($$"""{"{{(isPrefab ? PrefabHeader : Header)}}":{{Version}},"unit":"{{Unit}}","axes":"{{Axes}}"}""").Append('\n');
+        var text = new StringBuilder(FirstLine(isPrefab));
         foreach (var id in content.Objects.Order())
         {
-            text.Append($"{{\"{Id}\":\"{id}\"");
-            foreach (var component in components[id].OrderBy(component => component.TypeName != Name)
-                         .ThenBy(component => component.TypeName, StringComparer.Ordinal))
-            {
-                // Values are kept as somebody wrote them, maybe on several lines. In JSON those line ends mean nothing: in a
-                // text they are written as \n.
-                text.Append(',').Append(LevelJson.Serialize(component.TypeName)).Append(':')
-                    .Append(component.Json.Replace("\r", "").Replace("\n", ""));
-            }
-
-            text.Append("}\n");
+            AddLine(text, id, components[id]);
         }
 
         return Utf8.GetBytes(text.ToString());
     }
 
+    /// <summary>The line about the file.</summary>
+    public static byte[] Begin(bool isPrefab)
+    {
+        return Utf8.GetBytes(FirstLine(isPrefab));
+    }
+
+    /// <summary>The line of one object.</summary>
+    /// <param name="id">The object.</param>
+    /// <param name="components">All of it.</param>
+    /// <param name="text">To write with. What was in it is gone.</param>
+    public static byte[] Line(StableId id, IEnumerable<LevelFileComponent> components, StringBuilder text)
+    {
+        AddLine(text.Clear(), id, components);
+        return Utf8.GetBytes(text.ToString());
+    }
+
+    private static string FirstLine(bool isPrefab)
+    {
+        return $$"""{"{{(isPrefab ? PrefabHeader : Header)}}":{{Version}},"unit":"{{Unit}}","axes":"{{Axes}}"}""" + "\n";
+    }
+
+    private static void AddLine(StringBuilder text, StableId id, IEnumerable<LevelFileComponent> components)
+    {
+        text.Append($"{{\"{Id}\":\"{id}\"");
+        foreach (var component in components.OrderBy(component => component.TypeName != Name)
+                     .ThenBy(component => component.TypeName, StringComparer.Ordinal))
+        {
+            // Values are kept as somebody wrote them, maybe on several lines. In JSON those line ends mean nothing: in a
+            // text they are written as \n.
+            text.Append(',').Append(LevelJson.Serialize(component.TypeName)).Append(':')
+                .Append(component.Json.Replace("\r", "").Replace("\n", ""));
+        }
+
+        text.Append("}\n");
+    }
+
     /// <param name="path">For the messages.</param>
     /// <param name="bytes">The content of the file.</param>
+    /// <param name="isPrefab">What it has to be.</param>
     /// <param name="lines">The line of every object, to say where a problem is.</param>
     /// <exception cref="LevelEditException">It is no level, or is damaged.</exception>
-    public static LevelFile Read(string path, byte[] bytes, out IReadOnlyDictionary<StableId, int> lines)
+    public static LevelFile Read(string path, byte[] bytes, bool isPrefab, out IReadOnlyDictionary<StableId, int> lines)
     {
         var found = new Dictionary<StableId, int>();
         var components = new List<LevelFileComponent>();
@@ -70,7 +97,7 @@ internal static class LevelText
                 "Choose one of the two versions in Git, then open the level again.");
         }
 
-        CheckHeader(path, texts[0]);
+        CheckHeader(path, texts[0], isPrefab);
         for (var i = 1; i < texts.Count; i++)
         {
             if (!string.IsNullOrWhiteSpace(texts[i]))
@@ -141,9 +168,15 @@ internal static class LevelText
         }
     }
 
-    private static void CheckHeader(string path, string line)
+    /// <summary>Whether the first line says that it is a prefab. Whether the rest is right is another question.</summary>
+    public static bool IsPrefab(ReadOnlySpan<byte> bytes)
     {
-        var (key, kind) = LevelFiles.IsPrefab(path) ? (PrefabHeader, "prefab") : (Header, "level");
+        return bytes.StartsWith(Encoding.UTF8.GetBytes($"{{\"{PrefabHeader}\""));
+    }
+
+    private static void CheckHeader(string path, string line, bool isPrefab)
+    {
+        var (key, kind) = isPrefab ? (PrefabHeader, "prefab") : (Header, "level");
         JsonElement header;
         try
         {

@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.IO;
 using Fluint.Layer.Chat;
 using Fluint.Layer.Commands;
+using Fluint.Layer.Levels.Keeping;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Scripts;
@@ -89,6 +90,12 @@ public sealed class LevelWorkspace
 
     /// <summary>Whether the person still has to choose what to work on.</summary>
     public StartDesk Start
+    {
+        get;
+    } = new();
+
+    /// <summary>The copies of what is not saved. Ask <see cref="IKeptWork" />.</summary>
+    public KeptDesk Kept
     {
         get;
     } = new();

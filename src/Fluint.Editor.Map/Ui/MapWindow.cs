@@ -20,6 +20,7 @@ using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Keeping;
 using Fluint.Layer.Levels.Lights;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
@@ -85,6 +86,7 @@ public sealed class MapWindow : IDisposable
     private LayoutChange? _layoutChange;
     private MaterialChange? _materialChange;
     private MapNote? _note;
+    private string? _keptProblem;
     private MapWalker _walker = new();
     private int _themeVersion;
     private string _title = "";
@@ -97,7 +99,7 @@ public sealed class MapWindow : IDisposable
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
         IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null, IWheel? wheel = null,
         IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null, IImageReader? reader = null, IWindowCapture? capture = null,
-        ILevelViewRenderer? renderer = null, IFolderDialog? folders = null, IKeyMap? keyMap = null)
+        ILevelViewRenderer? renderer = null, IFolderDialog? folders = null, IKeyMap? keyMap = null, IKeptWork? kept = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -150,7 +152,7 @@ public sealed class MapWindow : IDisposable
         };
         _fingers = new VisitInput(_controller);
         _storage = storage;
-        Start = StartScreen.For(packet, workspace, new SmallPictures(factory, background, reader), _files, _controller, texts, outside, shelf,
+        Start = StartScreen.For(packet, workspace, new KeptOffers(kept, _files, Tell, texts), new SmallPictures(factory, background, reader), _files, _controller, texts, outside, shelf,
             storage == null ? null : new RecentLevels(workspace, storage.State, capture, renderer, background), documents, editor, folders, _dialogs.Open);
         _dialogs.OtherFolder = Start.Door is FolderDoor { HasFolders: true } door ? door.ChooseFolder : null;
         RecallWalker();
@@ -254,6 +256,7 @@ public sealed class MapWindow : IDisposable
         FollowNote();
         FollowMaterials();
         FollowWalker();
+        FollowKept();
         Looks.Follow();
         (_controller.ReadClipboard, _controller.WriteClipboard) = (() => window.Clipboard, text => window.Clipboard = text);
         DrawFrame(window);
@@ -379,6 +382,19 @@ public sealed class MapWindow : IDisposable
         {
             _walker = walker;
             Try(() => _storage?.State.Set(StoredIn, WalkerKey, walker));
+        }
+    }
+
+    // Said once, and again when it is something else.
+    private void FollowKept()
+    {
+        if (Start.Kept.Problem is var problem && problem != _keptProblem)
+        {
+            _keptProblem = problem;
+            if (problem != null)
+            {
+                _controller.Say(problem, true);
+            }
         }
     }
 

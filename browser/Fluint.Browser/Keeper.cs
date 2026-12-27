@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Keeping;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Browser;
@@ -32,8 +33,7 @@ internal sealed class Keeper(LevelWorkspace workspace, ILevelDocuments documents
 
     private const string Index = Folder + "/open.json";
 
-    /// <summary>It waits until the hand rests, but not longer than <see cref="Longest" />. What did not work is tried again after <see cref="Again" />.</summary>
-    internal static readonly TimeSpan Rest = TimeSpan.FromSeconds(1.5), Longest = TimeSpan.FromSeconds(15), Again = TimeSpan.FromSeconds(30);
+    private readonly KeepTimer _timer = new();
 
     // What the store has, or for a project that is not there yet what it began with.
     private Dictionary<string, (long Length, DateTime Changed)> _files = [];
@@ -41,8 +41,6 @@ internal sealed class Keeper(LevelWorkspace workspace, ILevelDocuments documents
 
     private (long Files, long Levels) _kept, _seen;
     private Sent? _sent;
-    private TimeSpan _changed, _firstChange, _failed;
-    private bool _isWaiting;
 
     /// <summary>What it is called in the store.</summary>
     public string Id
@@ -95,8 +93,7 @@ internal sealed class Keeper(LevelWorkspace workspace, ILevelDocuments documents
         (_files, _drafts) = (Look(), [.. drafts ?? []]);
         _seen = Now();
         _kept = isWorth ? (-1, -1) : _seen;
-        _isWaiting = isWorth;
-        (_changed, _firstChange) = (TimeSpan.MinValue / 2, TimeSpan.MinValue / 2);
+        _timer.Begin(isWorth);
     }
 
     /// <summary>What is open is somebody else's by now, so it goes to the store as another project.</summary>
@@ -112,17 +109,13 @@ internal sealed class Keeper(LevelWorkspace workspace, ILevelDocuments documents
         var now = Now();
         if (now != _seen)
         {
-            (_seen, _changed) = (now, time);
-            if (!_isWaiting)
-            {
-                (_isWaiting, _firstChange) = (true, time);
-            }
+            _seen = now;
+            _timer.Notice(time);
         }
 
-        if (_sent == null && _isWaiting && (time - _changed >= Rest || time - _firstChange >= Longest) && (Problem == null || time - _failed >= Again))
+        if (_sent == null && _timer.IsDue(time, Problem != null))
         {
-            _failed = time; // In case it does not work.
-            Save();
+            Save(time);
         }
     }
 
@@ -152,7 +145,8 @@ internal sealed class Keeper(LevelWorkspace workspace, ILevelDocuments documents
         else
         {
             // What was sent is not there, so the next time it is sent once more with what has changed until then.
-            (Problem, _isWaiting) = (saved.Result == "again" ? null : saved.Result, true);
+            Problem = saved.Result == "again" ? null : saved.Result;
+            _timer.Fail();
         }
     }
 
@@ -175,9 +169,9 @@ internal sealed class Keeper(LevelWorkspace workspace, ILevelDocuments documents
         }
     }
 
-    private void Save()
+    private void Save(TimeSpan? time = null)
     {
-        _isWaiting = false;
+        _timer.Start(time);
         var state = Now();
         var there = Look();
         // What begins with a dot is written by Fluint itself, for Git, and nobody would miss it.
@@ -281,8 +275,7 @@ internal sealed class Keeper(LevelWorkspace workspace, ILevelDocuments documents
             }
 
             var level = documents.FromBytes(File.ReadAllBytes(Path.Combine(folder, kept.Draft)));
-            (level.Path, level.FileFingerprint, level.IsPrefab) = (kept.Path, kept.Fingerprint, LevelFiles.IsPrefab(kept.Draft));
-            level.SavedRevision = kept.IsModified ? -1 : level.Revision;
+            level.ComeBackAs(kept.Path, kept.Fingerprint, LevelFiles.IsPrefab(kept.Draft), kept.IsModified);
             return level;
         }).ToList();
         Directory.Delete(Path.Combine(folder, Folder), true);

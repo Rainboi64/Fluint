@@ -44,6 +44,11 @@ public sealed class StartList(ModulePacket packet) : StartCommand<StartList.Argu
     {
         var start = Start;
         List<string> lines = [start.IsOpen ? "The start screen is shown. It goes away by itself when a level is opened or changed." : "The start screen is not shown."];
+        if (start.Kept.Shown.Count > 0)
+        {
+            lines.Add($"Unsaved work that a Fluint has left behind which ended unexpectedly: {string.Join("; ", start.Kept.Shown.Select(offer => $"{start.Kept.TitleOf(offer)}, {start.Kept.TimeOf(offer)}"))}. The command kept lists it, and kept-open opens it.");
+        }
+
         Add("Last opened:", start.Door.Last);
         Add("Samples, of which a copy is opened:", start.Samples);
         return string.Join('\n', lines);

@@ -428,7 +428,8 @@ public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents
         return texts.Text(name, english, values);
     }
 
-    private bool Try(Action action)
+    /// <summary>The person sees what goes wrong.</summary>
+    internal bool Try(Action action)
     {
         try
         {

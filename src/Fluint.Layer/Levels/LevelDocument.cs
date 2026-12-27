@@ -122,6 +122,17 @@ public sealed class LevelDocument
 
     public bool IsModified => Revision != SavedRevision;
 
+    /// <summary>Makes a level that was read from a copy what it was when that was written: with its own file, and with changes that are not in it.</summary>
+    /// <param name="path">See <see cref="Path" />.</param>
+    /// <param name="fingerprint">See <see cref="FileFingerprint" />.</param>
+    /// <param name="isPrefab">See <see cref="IsPrefab" />.</param>
+    /// <param name="isModified">Whether there was something to save.</param>
+    public void ComeBackAs(string? path, string? fingerprint, bool isPrefab, bool isModified)
+    {
+        (Path, FileFingerprint, IsPrefab) = (path, fingerprint, isPrefab);
+        SavedRevision = isModified ? -1 : Revision;
+    }
+
     /// <summary>
     ///     Who else is here from other programs and what they may do, or null while the level is not shared. Set by the
     ///     multiplayer module.

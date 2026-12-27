@@ -37,6 +37,15 @@ public sealed class ApplicationDatabaseOptions
         get;
         init;
     } = TimeProvider.System;
+
+    /// <summary>
+    ///     The folder for <see cref="ApplicationDatabase.Kept" />. Null means a folder beside the database.
+    /// </summary>
+    public string? KeptFolder
+    {
+        get;
+        init;
+    }
 }
 
 /// <summary>
@@ -71,6 +80,7 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
         ModuleHistory = new SqliteModuleHistory(database, options.TimeProvider);
         Work = new SqliteWorkStore(database);
         TemporaryWork = new SqliteWorkStore(_temporary, "m");
+        Kept = new KeptFiles(options.KeptFolder ?? KeptFolderBeside(database.Path));
     }
 
     /// <summary>
@@ -97,6 +107,12 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     ///     The underlying database, for the host and for tests. Modules do not get this.
     /// </summary>
     public SqliteDatabase Database
+    {
+        get;
+    }
+
+    /// <summary>What survives when this program ends unexpectedly. Files and not rows, because they are large and are written on other threads.</summary>
+    public KeptFiles Kept
     {
         get;
     }
@@ -217,13 +233,13 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
                                               or UnauthorizedAccessException)
         {
             warn($"Safe mode: the state database could not be opened, so nothing is remembered in this run. {exception.Message}");
-            return OpenTemporary();
+            return OpenTemporary(KeptFolderBeside(DefaultPath)); // Unsaved work is safe also then.
         }
 
-        static ApplicationDatabase OpenTemporary()
+        static ApplicationDatabase OpenTemporary(string? kept = null)
         {
             var folder = Directory.CreateTempSubdirectory("fluint-state-").FullName;
-            var storage = Open(Path.Combine(folder, DefaultFileName));
+            var storage = Open(Path.Combine(folder, DefaultFileName), new ApplicationDatabaseOptions { KeptFolder = kept });
             storage._temporaryFolder = folder;
 
             // A trial ends with Environment.Exit, which runs no "using" and no "finally".
@@ -233,7 +249,7 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     }
 
     /// <summary>
-    ///     Hands this open database to the module container, under the two contracts modules may ask for.
+    ///     Hands this open database to the module container, under the contracts modules may ask for.
     ///     Pass it to <c>InstanceManager</c> as <c>configureServices: storage.RegisterWith</c>.
     /// </summary>
     /// <remarks>
@@ -246,6 +262,7 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
 
         services.AddInstance<IApplicationStorage>(this);
         services.AddInstance<IStorageInspector>(this);
+        services.AddInstance<IKeptFiles>(Kept);
     }
 
     string IStorageInspector.Path => Database.Path;
@@ -257,6 +274,7 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
 
     public void Dispose()
     {
+        Kept.Dispose();
         _temporary.Dispose();
         Database.Dispose();
 
@@ -264,6 +282,11 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
         {
             Directory.Delete(folder, true);
         }
+    }
+
+    private static string KeptFolderBeside(string database)
+    {
+        return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(database))!, KeptFiles.FolderName);
     }
 
     private static bool IsDamage(SqliteException exception)

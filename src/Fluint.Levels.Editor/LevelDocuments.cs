@@ -88,9 +88,16 @@ public sealed class LevelDocuments(IVirtualFileSystem? project = null, IPrefabs?
     public LevelDocument FromBytes(byte[] content)
     {
         ArgumentNullException.ThrowIfNull(content);
-        var document = LevelReader.Read("the copied level", content);
+        var isPrefab = LevelText.IsPrefab(content);
+        var document = LevelReader.Read("the copied level", content, isPrefab);
+        document.IsPrefab = isPrefab;
         prefabs?.Update(document);
         return document;
+    }
+
+    public ILevelDraft Draft(bool isPrefab)
+    {
+        return new LevelDraft(isPrefab);
     }
 
     private static void CheckEnding(string path)
@@ -133,22 +140,17 @@ public sealed class LevelDocuments(IVirtualFileSystem? project = null, IPrefabs?
         var components = new List<LevelFileComponent>();
         foreach (var entity in objects)
         {
-            foreach (var component in document.Registry.GetComponents(entity))
-            {
-                if (component.Value is UnknownComponents unknown)
-                {
-                    components.AddRange(unknown.Values
-                        .Select(pair => new LevelFileComponent(component.EntityId, pair.Key, pair.Value)));
-                }
-                else
-                {
-                    components.Add(new LevelFileComponent(component.EntityId, component.TypeName,
-                        LevelJson.Serialize(component.Value)));
-                }
-            }
+            components.AddRange(TextOf(document.Registry.GetComponents(entity)));
         }
 
         return new LevelFile(objects.Select(document.IdOf).ToList(), components);
+    }
+
+    internal static IEnumerable<LevelFileComponent> TextOf(IReadOnlyList<ComponentRecord> components)
+    {
+        return components.SelectMany(component => component.Value is UnknownComponents unknown
+            ? unknown.Values.Select(pair => new LevelFileComponent(component.EntityId, pair.Key, pair.Value))
+            : [new LevelFileComponent(component.EntityId, component.TypeName, LevelJson.Serialize(component.Value))]);
     }
 
     private LevelFile ReadOld(string path, byte[] bytes)

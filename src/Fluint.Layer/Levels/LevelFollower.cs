@@ -36,18 +36,21 @@ public sealed class LevelFollower
     private List<List<LevelNews.Item>> _read = [];
     // Everything from here on was read. From the end to the beginning: what is destroyed meanwhile only moves things to the beginning that were read already.
     private int _rest;
+    private readonly bool _hasPrefabs;
     private long _prefabs = -1;
 
-    public LevelFollower(LevelDocument level)
+    /// <param name="level">The one that changes.</param>
+    /// <param name="withPrefabs">Whether the copy has to know what is in the prefabs. The file of a level does not have that.</param>
+    public LevelFollower(LevelDocument level, bool withPrefabs = true)
     {
         ArgumentNullException.ThrowIfNull(level);
-        _level = level;
+        (_level, _hasPrefabs) = (level, withPrefabs);
         _rest = level.Registry.EntityCount;
         _ = new Listener(this, level.Registry);
     }
 
     /// <summary>Whether there is something that the copy does not know. Costs nothing to ask.</summary>
-    public bool HasNews => _rest > 0 || _changed.Count > 0 || _next.Count > 0 || _read.Count > 0 || _prefabs != _level.Prefabs.Version;
+    public bool HasNews => _rest > 0 || _changed.Count > 0 || _next.Count > 0 || _read.Count > 0 || (_hasPrefabs && _prefabs != _level.Prefabs.Version);
 
     /// <summary>An empty level for the first news.</summary>
     public LevelDocument NewCopy()
@@ -122,7 +125,7 @@ public sealed class LevelFollower
     public LevelNews Take()
     {
         LevelPrefabs? prefabs = null;
-        if (_prefabs != _level.Prefabs.Version)
+        if (_hasPrefabs && _prefabs != _level.Prefabs.Version)
         {
             _prefabs = _level.Prefabs.Version;
             prefabs = new LevelPrefabs();
@@ -191,6 +194,9 @@ public sealed class LevelNews
 
     /// <summary>What is new, different or gone.</summary>
     public IReadOnlySet<StableId> Changed => field ??= _objects.SelectMany(block => block).Select(item => item.Id).ToHashSet();
+
+    /// <summary>The same with all that is in them, or null for one that is gone, in the order in which it was read. When one is there twice, the later one counts.</summary>
+    public IEnumerable<(StableId Id, IReadOnlyList<ComponentRecord>? Components)> Objects => _objects.SelectMany(block => block).Select(item => (item.Id, item.Components));
 
     /// <summary>Whether what copies of prefabs show may be different.</summary>
     public bool HasPrefabs => _prefabs != null;
