@@ -42,9 +42,9 @@ internal sealed class FaceLight : IDisposable
     // a word, so this begins small.
     private const double FirstRays = 1024, FewestRays = 4096, MostRays = 60_000;
 
-    // How long a whole frame should take, and how long the rays in it may take in any case, in milliseconds. While the camera or something in the level moves or somebody does anything else, and
-    // so long after it in seconds, everything has to stay quick, and when there is no time left the light waits. Every so many frames has no rays, to see what the rest takes.
-    private const double Aim = 24, Least = 7, AimMoving = 6, LeastMoving = 1.5, Rest = 0.2;
+    // How long a whole frame should take, and how long the rays in it may take in any case, in milliseconds. While the camera or something in the level moves, and so long after
+    // it in seconds, everything has to stay quick, and when there is no time left the light waits. A hand on the pointer or the keys leaves it more, because the picture stays as it is. Every so many frames has no rays, to see what the rest takes.
+    private const double Aim = 24, Least = 7, AimMoving = 6, AimUsed = 11, LeastMoving = 1.5, Rest = 0.2;
     private const int Pause = 16;
 
     // How many of them the card may have at the same time.
@@ -73,7 +73,7 @@ internal sealed class FaceLight : IDisposable
     private long _last, _arrived;
     private double _rate, _rest = -1;
     private int _most = (int)FirstRays;
-    private long _moved;
+    private long _moved, _used;
     private Vector3 _eye;
     private double _fewest = FewestRays;
     private bool _isKnown;
@@ -157,7 +157,7 @@ internal sealed class FaceLight : IDisposable
     /// <summary>Somebody moves the pointer, types or presses something. For a moment there are no more rays than there is time for.</summary>
     public void Attend()
     {
-        _moved = Stopwatch.GetTimestamp();
+        _used = Stopwatch.GetTimestamp();
     }
 
     /// <summary>Does a part of the work.</summary>
@@ -374,8 +374,9 @@ internal sealed class FaceLight : IDisposable
             return _sent.Count > 0 && _rest < 0 ? null : Signed(0, true, 0);
         }
 
-        var isMoving = Stopwatch.GetElapsedTime(_moved).TotalSeconds < Rest;
-        var time = isMoving ? AimMoving - _rest : Math.Max(Aim - _rest, Least);
+        var isShown = Stopwatch.GetElapsedTime(_moved).TotalSeconds < Rest;
+        var isMoving = isShown || Stopwatch.GetElapsedTime(_used).TotalSeconds < Rest;
+        var time = isMoving ? (isShown ? AimMoving : AimUsed) - _rest : Math.Max(Aim - _rest, Least);
         if (isMoving && time < LeastMoving && !isDark)
         {
             return null;
