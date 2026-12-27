@@ -1,0 +1,11 @@
+{
+  "fluint_material": 1,
+  "surface": {
+    "image": "textures/paving.jpg",
+    "normal": "textures/paving bumps.jpg",
+    "width": 2,
+    "height": 2,
+    "color": "#d08a66",
+    "roughness": 0.7
+  }
+}

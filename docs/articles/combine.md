@@ -16,8 +16,8 @@ Select two blocks or more and press **Cmd+J**, or Ctrl+J. The result is there at
 
 The view can be moved meanwhile. With one block selected, or none, the tool first asks for the others: click them.
 
-The same is in the menu Object and in the panel Details as Join, Overlap and Subtract, and on the [wheel](wheel.md) as Combine when several blocks are
-selected. While the tool is in use, Details shows what it does, and **Keep**, which leaves the other blocks where they are. The keys are
+The same is in the menu Object and in the panel Details as Join, Overlap and Subtract, and on the [wheel](wheel.md) behind Cut
+when several blocks are selected (`Q C J`). While the tool is in use, Details shows what it does, and **Keep**, which leaves the other blocks where they are. The keys are
 `map.tool.combine`, and `map.join`, `map.overlap` and `map.subtract`, which have none until you give them some.
 
 ## As operations

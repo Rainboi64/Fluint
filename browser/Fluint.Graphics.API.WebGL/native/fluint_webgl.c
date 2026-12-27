@@ -41,3 +41,4 @@ void fluint_webgl_shape_12(int a, int b, int c, int d, int e) { }
 void fluint_webgl_shape_13(int a, int b, int c, int d, int e, int f) { }
 void fluint_webgl_shape_14(int a, int b, int c, int d, int e, int f, int g) { }
 void fluint_webgl_shape_15(int a, int b, int c, int d, int e, int f, int g, int h, int i) { }
+void fluint_webgl_shape_16(int a, int b, int c, int d, int e, int f, int g, int h, int i, int j) { }

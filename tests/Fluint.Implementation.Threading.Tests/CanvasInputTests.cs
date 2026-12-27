@@ -133,6 +133,26 @@ public class CanvasInputTests
     }
 
     [Fact]
+    public void TheNarrowPartCanComeFirst()
+    {
+        var (main, side, isDrawn) = (Vector2.Zero, Vector2.Zero, true);
+        using var lab = new PanelLab(ui => ui.Side("parts", 80, () => Part(ui, "graph", ref main), () => Part(ui, "rest", ref side), true));
+        lab.Frame("test.first");
+        lab.Frame("test.first");
+        isDrawn = false;
+        Assert.True(side.X < main.X, $"{side} {main}");
+        Assert.Equal(side.Y, main.Y);
+        Assert.Equal(["rest", "graph"], lab.Host.Read("test.first").Controls.Select(control => control.Id));
+        return;
+
+        void Part(IPanelUi ui, string id, ref Vector2 at)
+        {
+            at = isDrawn ? ImGui.GetCursorScreenPos() : at;
+            ui.Button(id, id);
+        }
+    }
+
+    [Fact]
     public void ALongMenuIsSearchedByTyping()
     {
         string? chosen = null;

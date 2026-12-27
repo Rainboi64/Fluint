@@ -59,7 +59,7 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
             using (ui.Disabled(map.IsDragging || map.Edit.IsOn))
             {
                 if (ui.Link("found", _found.Count == 1 ? Text("objects.found.one", "Select the one found") : Text("objects.found", "Select all {0} found", _found.Count), hint: Text("objects.found.hint", "Enter in the field does the same."))
-                    || (key == SearchKey.Enter && !map.IsDragging && !map.Edit.IsOn))
+                    || (key is SearchKey.Enter or SearchKey.ShiftEnter && !map.IsDragging && !map.Edit.IsOn))
                 {
                     map.Session.Selection = _seen = LevelSelection.Of(_found);
                 }

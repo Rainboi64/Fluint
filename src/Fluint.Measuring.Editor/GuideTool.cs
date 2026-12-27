@@ -54,6 +54,13 @@ public sealed class GuideTool(ILocalizationManager? texts = null) : IMapTool
 
     public int Order => 41;
 
+    public string OtherWords => texts.Text("tool.guide.words", "helper line construction");
+
+    public IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
+    {
+        return MeasuringSlices.OfTool(context, texts);
+    }
+
     public string Hint(IMapContext context)
     {
         return _start == null ? texts.Text("hint.guide", "Drag away from an edge, a face or a guide, or from a point to another")

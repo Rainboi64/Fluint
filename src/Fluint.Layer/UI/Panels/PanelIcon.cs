@@ -50,7 +50,7 @@ public sealed record RowLook(PanelIcon? Icon = null, ThemeColor IconColor = Them
     RowButton? Button = null)
 {
     /// <summary>
-    ///     A picture from the graphics card instead of the icon, for a list of tiles. Its first row of pixels was given to the card
+    ///     A picture from the graphics card instead of the icon, for a list of tiles, or small in a row that is roomy. Its first row of pixels was given to the card
     ///     first, as with <see cref="ITextureFactory.CreateTexture(int, int)" />. It keeps its shape: a large one covers the whole
     ///     tile and is cut off at its edges, and a small or very long one can be seen as a whole.
     /// </summary>
@@ -74,12 +74,19 @@ public sealed record RowLook(PanelIcon? Icon = null, ThemeColor IconColor = Them
         init;
     }
 
-    /// <summary>At the right end and paler, such as the keys that do the same.</summary>
+    /// <summary>At the right end and paler, such as how many there are.</summary>
     public string? End
     {
         get;
         init;
     }
+
+    /// <summary>The keys that do the same, each press in a small box of its own at the right end.</summary>
+    public IReadOnlyList<string> Keys
+    {
+        get;
+        init;
+    } = [];
 
     /// <summary>A small square in this colour at the right end, such as that of a material: 0xRRGGBB. A tile without a picture is filled with it.</summary>
     public uint? Swatch
@@ -95,7 +102,14 @@ public sealed record RowLook(PanelIcon? Icon = null, ThemeColor IconColor = Them
         init;
     } = [];
 
-    /// <summary>With more space above and below, for a short list from which one thing is chosen.</summary>
+    /// <summary>For a roomy row: whether it has a place for <see cref="Picture" />, also while that is not there yet. A tile always has one.</summary>
+    public bool HasPicture
+    {
+        get;
+        init;
+    }
+
+    /// <summary>With more space above and below, for a short list from which one thing is chosen. With <see cref="HasPicture" /> it is higher still.</summary>
     public bool IsRoomy
     {
         get;

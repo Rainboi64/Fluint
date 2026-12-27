@@ -7,6 +7,7 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using Fluint.Graphics.API.Common;
+using Fluint.Graphics.API.Common.Explicit;
 using Fluint.Graphics.API.Common.UI;
 using Fluint.Graphics.API.Common.Windowing;
 using Fluint.Editor.Map.Rendering;
@@ -218,6 +219,8 @@ internal sealed class Suite
         Check("depth test keeps the nearer surface", DepthTestKeepsNearer);
         Check("clearing depth lets a farther surface draw again", DepthClearReallyClears);
         Check("depth test can be switched off", DepthTestCanBeDisabled);
+        Check("several samples: edges are smooth, drawing goes on after reading", SeveralSamples);
+        Check("a clear holds until somebody draws there, and forgetting the samples keeps the average", ClearsWaitAndSamplesAreForgotten);
         Check("texture: first data row is sampled at v = 0", TextureOrientation);
         Check("picture files are read with their colours, transparency and orientation", PictureFiles);
         Check("a damaged picture file gives the checkerboard", DamagedPictureFile);
@@ -231,6 +234,11 @@ internal sealed class Suite
         Check("a draw without its constant buffer is reported", MissingConstantBufferReported);
         Check("a shader that does not compile throws with the log", BadShaderThrows);
         Check("stages that do not fit together fail at pipeline creation", MismatchedStagesThrow);
+        if (_device is ExplicitDevice)
+        {
+            Check("using what was forgotten is reported", ForgottenReported);
+        }
+
         Check("using a disposed buffer is reported", DisposedBufferReported);
         Check("both viewport blend states leave premultiplied colour", ViewportTargetIsPremultiplied);
         Check("UI renderer composites a viewport image and leaves scene passes intact", UiRendererThenScene);
@@ -555,6 +563,88 @@ internal sealed class Suite
         Expect(ReadTarget(), 32, 32, 255, 0, 0, 255, "last draw wins");
     }
 
+    private void SeveralSamples()
+    {
+        using var smooth = _factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, false, true, false);
+        using var test = _factory.CreateDepthStencilState(true, true, ComparisonFunction.Less);
+        using var scene = new FlatScene(_factory, _viewport, null, test, smooth);
+        // The edges go through the middles of pixels: 32.5 and 16.5 of 64.
+        using var near = _factory.CreateVertexBuffer(Quad(-1, -1, 1f / 64, 1, 0.25f));
+        using var far = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 31f / 64, 0.75f));
+        using var target = _factory.CreateSwapchain(new SwapChainDescriptor(Size, Size, false, false, SwapEffect.Discard, samples: 4));
+
+        var list = _factory.CreateCommandList();
+        list.Begin("Near", scene.Pipeline);
+        list.SetRenderTarget(target.TextureView, target.DepthStencilView);
+        list.ClearRenderTarget(target.TextureView, new Color4(0, 0, 0, 1));
+        list.ClearDepthStencil(target.DepthStencilView, 1, 0);
+        list.SetConstantBuffer(scene.Constants, 0);
+        list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 1));
+        list.SetVertexBuffer(near);
+        list.Draw(6);
+        list.End();
+        list.Submit();
+        EndFrame();
+        var pixels = Read(target);
+        Expect(pixels, 10, 32, 255, 0, 0, 255, "covered");
+        Expect(pixels, 50, 32, 0, 0, 0, 255, "empty");
+        Expect(pixels, 32, 32, 128, 0, 0, 255, "half covered");
+
+        // The samples and their depth are still there: what is behind fills the other half of the pixel.
+        list = _factory.CreateCommandList();
+        list.Begin("Far", scene.Pipeline);
+        list.SetRenderTarget(target.TextureView, target.DepthStencilView);
+        list.SetConstantBuffer(scene.Constants, 0);
+        list.UpdateConstantBuffer(scene.Constants, Flat(0, 1, 0, 1));
+        list.SetVertexBuffer(far);
+        list.Draw(6);
+        list.End();
+        list.Submit();
+        EndFrame();
+        pixels = Read(target);
+        Expect(pixels, 10, 32, 255, 0, 0, 255, "still in front");
+        Expect(pixels, 50, 40, 0, 255, 0, 255, "behind");
+        Expect(pixels, 32, 40, 128, 128, 0, 255, "one half each");
+        Expect(pixels, 50, 16, 0, 128, 0, 255, "half covered from below");
+    }
+
+    private void ClearsWaitAndSamplesAreForgotten()
+    {
+        using var smooth = _factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, false, true, false);
+        using var test = _factory.CreateDepthStencilState(true, true, ComparisonFunction.Less);
+        using var scene = new FlatScene(_factory, _viewport, null, test, smooth);
+        using var near = _factory.CreateVertexBuffer(Quad(-1, -1, 1f / 64, 1, 0.25f));
+        using var target = _factory.CreateSwapchain(new SwapChainDescriptor(Size, Size, false, false, SwapEffect.Discard, samples: 4));
+        using var other = _factory.CreateSwapchain(new SwapChainDescriptor(Size, Size, false, false, SwapEffect.Discard));
+
+        // Twice: what was forgotten is cleared again in the second picture.
+        for (var i = 0; i < 2; i++)
+        {
+            var list = _factory.CreateCommandList();
+            list.Begin("Clears", scene.Pipeline);
+            list.SetRenderTarget(target.TextureView, target.DepthStencilView);
+            list.ClearRenderTarget(target.TextureView, new Color4(0, 0, 1, 1));
+            list.ClearDepthStencil(target.DepthStencilView, 1, 0);
+            list.SetRenderTarget(other.TextureView, other.DepthStencilView);
+            list.ClearRenderTarget(other.TextureView, new Color4(0, 1, 0, 1));
+            list.SetRenderTarget(target.TextureView, target.DepthStencilView);
+            list.SetConstantBuffer(scene.Constants, 0);
+            list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 1));
+            list.SetVertexBuffer(near);
+            list.Draw(6);
+            list.Forget(target.TextureView);
+            list.Forget(target.DepthStencilView);
+            list.End();
+            list.Submit();
+            EndFrame();
+            var pixels = Read(target);
+            Expect(pixels, 10, 32, 255, 0, 0, 255, "drawn over the clear");
+            Expect(pixels, 50, 32, 0, 0, 255, 255, "cleared before something else was drawn into");
+            Expect(pixels, 32, 32, 128, 0, 128, 255, "the average");
+            Expect(Read(other), 32, 32, 0, 255, 0, 255, "cleared and never drawn into");
+        }
+    }
+
     private void TextureOrientation()
     {
         using var scene = new TexturedScene(_factory, _viewport, 1f);
@@ -664,7 +754,7 @@ internal sealed class Suite
     {
         using var vertexShader = _factory.CreateShader(ShaderStage.Vertex, MapShaders.LineVertex, VertexType.Unknown, []);
         using var pixelShader = _factory.CreateShader(ShaderStage.Pixel, MapShaders.LinePixel, VertexType.Unknown, []);
-        using var blend = _factory.CreateBlendState(true, Blend.SourceAlpha, Blend.InverseSourceAlpha, BlendOperation.Add,
+        using var blend = _factory.CreateBlendState(true, Blend.One, Blend.InverseSourceAlpha, BlendOperation.Add,
             Blend.One, Blend.InverseSourceAlpha, BlendOperation.Add);
         using var rasterizer = _factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, false, false, false);
         using var pipeline = _factory.CreatePipeline(vertexShader, pixelShader, vertexShader.InputLayout, blend, null,
@@ -908,6 +998,49 @@ internal sealed class Suite
         if (_device.LiveResourceCount != before)
         {
             throw new Exception("the failed pipeline left a resource behind");
+        }
+    }
+
+    // OpenGL cannot be told to forget, so there nothing is lost.
+    private void ForgottenReported()
+    {
+        using var scene = new FlatScene(_factory, _viewport, null, null, null);
+        using var vertices = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1));
+        using var target = _factory.CreateSwapchain(new SwapChainDescriptor(Size, Size, false, false, SwapEffect.Discard));
+        Draw(true, true);
+        ExpectThrows<EngineApiException>(() => Draw(false, false), "drawing over what was forgotten");
+        Draw(true, false);
+        Draw(false, false);
+        Expect(Read(target), 32, 32, 255, 0, 0, 255, "cleared again");
+
+        void Draw(bool isCleared, bool isForgotten)
+        {
+            var list = _factory.CreateCommandList();
+            list.Begin("Forgotten", scene.Pipeline);
+            list.SetRenderTarget(target.TextureView, null);
+            if (isCleared)
+            {
+                list.ClearRenderTarget(target.TextureView, Blue);
+            }
+
+            list.SetConstantBuffer(scene.Constants, 0);
+            list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 1));
+            list.SetVertexBuffer(vertices);
+            list.Draw(6);
+            if (isForgotten)
+            {
+                list.Forget(target.TextureView);
+            }
+
+            list.End();
+            try
+            {
+                list.Submit();
+            }
+            finally
+            {
+                EndFrame();
+            }
         }
     }
 

@@ -71,6 +71,23 @@ internal static class MachineVerbs
         };
     }
 
+    /// <summary>What else somebody might call it, for the search.</summary>
+    public static string WordsFor(this ILocalizationManager? texts, MachineVerb verb)
+    {
+        return verb switch
+        {
+            MachineVerb.Motor => texts.Text("words.motor", "engine rotor drive spin"),
+            MachineVerb.Hinge => texts.Text("words.hinge", "wheel axle bearing pivot door"),
+            MachineVerb.Slider => texts.Text("words.slider", "piston rail lift track"),
+            MachineVerb.Spring => texts.Text("words.spring", "suspension bounce elastic"),
+            MachineVerb.Loose => texts.Text("words.loose", "fall gravity physics dynamic"),
+            MachineVerb.Cable => texts.Text("words.cable", "rope chain string wire"),
+            MachineVerb.Gears => texts.Text("words.gears", "cog teeth transmission"),
+            MachineVerb.Cam => texts.Text("words.cam", "follower lever"),
+            _ => texts.Text("words.fixed", "glue weld attach stick")
+        };
+    }
+
     public static string AboutOf(this ILocalizationManager? texts, MachineVerb verb)
     {
         return verb switch

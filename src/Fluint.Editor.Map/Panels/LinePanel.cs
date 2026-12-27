@@ -107,6 +107,16 @@ public sealed class LinePanel(ModulePacket packet, ILocalizationManager texts, I
             return new Said(message, isProblem || window.CanTakeBack ? 10 : 4) { IsMessage = true, IsProblem = isProblem, CanUndo = window.CanTakeBack };
         }
 
+        if (map.State.Stage != null)
+        {
+            return null; // Whoever shows an example says what to do in it.
+        }
+
+        if (window.Start.IsOpen)
+        {
+            return null; // There is no view to draw in yet.
+        }
+
         var isBusy = map.IsDragging || map.Transform.IsRunning;
         var use = map.Edit.IsOn ? "edit" : map.ActiveTool is { } tool && map.Tools is [var usual, ..] && tool != usual ? tool.Id : "";
         var walk = isBusy || use.Length > 0 ? null : map.Followed.Hint ?? map.Walk.Hint;

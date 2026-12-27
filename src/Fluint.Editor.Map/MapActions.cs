@@ -697,7 +697,7 @@ public sealed class MapActions(MapController map)
     }
 
     // Arrow keys move the way they point on the screen. In the 3D view that is the nearest direction along the ground.
-    private IEnumerable<(string Action, Vector3 Direction)> Arrows()
+    internal IEnumerable<(string Action, Vector3 Direction)> Arrows()
     {
         var view = map.View;
         var (right, up, back) = (view.Right, view.Up, -view.Forward);

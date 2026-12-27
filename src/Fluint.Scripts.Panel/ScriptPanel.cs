@@ -63,9 +63,9 @@ public sealed class ScriptPanel : IEditorPanel
 
     public string Title => _texts.Text("title", "Script");
 
-    public IReadOnlyList<WheelSlice> WheelOf(string panel)
+    public WheelOffer? WheelOf(string panel)
     {
-        return _wheel.Slices();
+        return _wheel.Offer();
     }
 
     public void Draw(IPanelUi ui)

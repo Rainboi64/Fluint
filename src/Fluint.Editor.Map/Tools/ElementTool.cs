@@ -59,12 +59,12 @@ public sealed class ElementTool(ILocalizationManager? texts = null) : IMapTool
         var leave = keys.NameOf(MapKeys.EditMode);
         var selection = context.Session.Selection;
         var faces = (selection.Faces.IsEmpty ? ""
-                : texts.Text("edit.hint.faces", "{0}: extrude   {1}: inset", keys.NameOf(MapKeys.Extrude), keys.NameOf(MapKeys.Inset)) + "   ")
+                : texts.Text("edit.hint.faces", "{0}: pull out   {1}: inset", keys.NameOf(MapKeys.Extrude), keys.NameOf(MapKeys.Inset)) + "   ")
             + (selection.Faces.IsEmpty && selection.Edges.IsEmpty ? "" : texts.Text("edit.hint.round", "{0}: round", keys.NameOf(MapKeys.Round)) + "   ");
         return _press == Press.Marquee
             ? texts.Text("edit.hint.box", "To the right: what is completely inside   To the left: everything it touches")
             : context.Session.Selection.Picked.Any()
-                ? texts.Text("edit.hint.picked", "{0} or drag: move   {1}: turn   {2}: scale   {3}Shift: add or remove   Click again: the next one there   {4}: leave Edit mode",
+                ? texts.Text("edit.hint.picked", "{0} or drag: move   {1}: turn   {2}: resize   {3}Shift: add or remove   Click again: the next one there   {4}: leave Edit mode",
                     keys.NameOf(MapKeys.Move), keys.NameOf(MapKeys.Rotate), keys.NameOf(MapKeys.Scale), faces, leave)
                 : texts.Text("edit.hint.none", "Click or drag a box to pick   {0}, {1}, {2}: corners, edges, faces   {3}: leave Edit mode",
                     keys.NameOf(MapKeys.Corners), keys.NameOf(MapKeys.Edges), keys.NameOf(MapKeys.Faces), leave);

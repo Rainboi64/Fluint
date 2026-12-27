@@ -7,6 +7,7 @@ using System;
 using System.Diagnostics;
 using Fluint.Graphics.API.Common;
 using Fluint.Graphics.API.Common.Windowing;
+using Fluint.Layer.Input;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
@@ -34,14 +35,15 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
     private readonly ILogger _logger;
     private readonly IMainThreadPump? _pump;
     private readonly IGuiInstanceManager? _windows;
+    private readonly IInputScript? _script;
     private readonly Slices? _slices;
     private Vector2i _pixels;
     private double _last = -1;
     private string _title = "";
 
-    public BrowserWindowProvider(ModulePacket packet, ILogger logger, IJobManager jobs, IMainThreadDispatcher dispatcher, IBackground background, IGuiInstanceManager? windows = null)
+    public BrowserWindowProvider(ModulePacket packet, ILogger logger, IJobManager jobs, IMainThreadDispatcher dispatcher, IBackground background, IGuiInstanceManager? windows = null, IInputScript? script = null)
     {
-        (_logger, _jobs, Dispatcher, _slices, _windows) = (logger, jobs, dispatcher, background as Slices, windows);
+        (_logger, _jobs, Dispatcher, _slices, _windows, _script) = (logger, jobs, dispatcher, background as Slices, windows, script);
         _pump = dispatcher.IsBound ? null : dispatcher.BindToCurrentThread(exception => _logger.Error(exception, "[{0}] An action queued for the main thread failed", "Page"));
         FitCanvas();
         _device = GraphicsDeviceBase.From(packet.GetSingleton<IGraphicsDevice>());
@@ -175,6 +177,12 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
         var began = Stopwatch.GetTimestamp();
         Events.Add(Page.TakeEvents());
         Events.Next();
+        if (Events.HasPressed)
+        {
+            _script?.TryRelease();
+        }
+
+        _script?.NextFrame();
         if (FitCanvas())
         {
             TellSize();
@@ -183,13 +191,14 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
         _jobs.Invoke(JobSchedule.WindowUpdate, new JobArgs(Client));
         _pump?.RunPending();
         // Two fingers scroll a panel as a wheel does. The views ask for the fingers themselves.
-        var wheel = Events.Wheel + (Events.Fingers.PanDelta * NotchesPerPoint);
+        var played = _script?.Current;
+        var wheel = played?.Scroll ?? Events.Wheel + (Events.Fingers.PanDelta * NotchesPerPoint);
         if (wheel != Vector2.Zero)
         {
             Client!.OnMouseWheelMoved(wheel);
         }
 
-        foreach (var letter in Events.Text)
+        foreach (var letter in played?.Text ?? Events.Text)
         {
             Client!.OnTextReceived(letter, letter.ToString());
         }

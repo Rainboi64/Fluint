@@ -10,6 +10,7 @@ using Fluint.Layer;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Modularity;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Playing;
 using Fluint.Layer.Runtime;

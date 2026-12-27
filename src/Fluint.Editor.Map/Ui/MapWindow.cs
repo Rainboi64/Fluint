@@ -11,6 +11,7 @@ using System.IO;
 using System.Linq;
 using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Rendering;
+using Fluint.Editor.Map.Start;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Approvals;
 using Fluint.Layer.DependencyInjection;
@@ -45,7 +46,8 @@ namespace Fluint.Editor.Map.Ui;
 /// </remarks>
 public sealed class MapWindow : IDisposable
 {
-    private const float LineHeight = 30, TextSize = 14;
+    internal const float LineHeight = 30;
+    private const float TextSize = 14;
     private const int LongestName = 32;
 
     private const string StoredIn = "editor.map", WalkerKey = "walker";
@@ -75,8 +77,10 @@ public sealed class MapWindow : IDisposable
     private readonly LevelWorkspace _workspace;
     private readonly OpenViews _views;
     private readonly IWheel? _wheel;
+    private readonly Func<IReadOnlyList<PanelAction>> _windowActions;
+    private IReadOnlyList<PanelAction>? _actionsInFrame;
     private readonly VisitInput _fingers;
-    private bool _hadPopup;
+    private bool _hadPopup, _wasOnStage;
     private string? _under;
     private LayoutChange? _layoutChange;
     private MaterialChange? _materialChange;
@@ -92,7 +96,8 @@ public sealed class MapWindow : IDisposable
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
         IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null, IWheel? wheel = null,
-        IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null, ILevelKeys? keys = null, ILevelScripts? actors = null)
+        IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null, ILevelKeys? keys = null, ILevelScripts? actors = null, IImageReader? reader = null, IWindowCapture? capture = null, ILevelViewRenderer? renderer = null,
+        ILevelRunner? runner = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -124,15 +129,19 @@ public sealed class MapWindow : IDisposable
         _controller.Remembered = _views.CameraOf;
         Menu = new MapMenu(_controller, texts, _dialogs.MakePrefab);
         (_overlays, _wheel) = (overlays, wheel);
+        _panels.WheelKeys = _controller.Keys;
         var slices = packet.ViewInstances<IReadOnlyList<IMapSlices>>(modules => [.. modules.OfType<IMapSlices>()]);
         _controller.Slices = () => slices.Value;
         _panelKeys = new PanelKeys(_controller.Keys, layout, panels, Quietly);
         _menus = new MainMenu(_controller, _files, _dialogs, layout, panels, overlays, Menu, _panelKeys, workspace, () => _entities.Value, Try, texts);
+        _panels.WindowActions = _windowActions = new ActionList(_controller, _menus, () => Start, texts).Now;
         var placers = packet.ViewInstances<IReadOnlyList<IFilePlacer>>(modules => [.. modules.OfType<IFilePlacer>()]);
         Placing = new FilePlacing(_controller, () => placers.Value, texts);
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
         var looks = packet.ViewInstances<IReadOnlyList<ViewLookEntry>>(ViewLooks.Among);
         _controller.Looks = Looks = new LookChoice(_controller, () => looks.Value, Keep, texts);
+        _controller.Switch = new ViewSwitch(_controller, Keep, texts) { Reset = () => Try(() => layout.ResetViews(Person)), IsAlone = () => layout.Alone != null };
+        _controller.Corner = new ViewCorner(_controller, Looks, _controller.Switch);
         _controller.Section = new SectionChoice(_controller, Keep, texts);
         _renderer = new MapRenderer(factory, materials, _theme.Palette, images, library, lights, scripts)
         {
@@ -141,6 +150,8 @@ public sealed class MapWindow : IDisposable
         };
         _fingers = new VisitInput(_controller);
         _storage = storage;
+        Start = StartScreen.For(packet, workspace, new SmallPictures(factory, background, reader), _files, _controller, texts, outside, shelf,
+            storage == null ? null : new RecentLevels(workspace, storage.State, capture, renderer, background), documents, editor, runner, _dialogs.Open);
         RecallWalker();
         workspace.Map.IsOpen = true;
         _note = workspace.Map.Note;
@@ -154,9 +165,26 @@ public sealed class MapWindow : IDisposable
 
     internal MapController Controller => _controller;
 
+    internal MapFiles Files => _files;
+
+    /// <summary>What to work on, before anything is open.</summary>
+    internal StartScreen Start
+    {
+        get;
+    }
+
     internal MapRenderer Renderer => _renderer;
 
     internal IGraphicsFactory Graphics => _graphics;
+
+    /// <summary>Everything in the menu.</summary>
+    internal MainMenu Menus => _menus;
+
+    /// <summary>What can be done now, in the view that was used last. The search has everything from here.</summary>
+    internal IReadOnlyList<PanelAction> ActionsNow => _panels.ActionsOf(MapViews.PanelOf(_controller.State.ActiveView));
+
+    /// <summary>The same for several who ask in one frame, with nothing done in between: every letter in the search asks more than once.</summary>
+    internal IReadOnlyList<PanelAction> ActionsInFrame => _actionsInFrame ??= ActionsNow;
 
     /// <summary>Whether the person can take back what the last message is about.</summary>
     internal bool CanTakeBack => _controller.Message.Text.Length > 0 && _controller.Message.Text == _undoable?.Text && !_controller.Transform.IsRunning;
@@ -168,9 +196,6 @@ public sealed class MapWindow : IDisposable
             Try(_undoable!.Value.Undo);
         }
     }
-
-    /// <summary>Everything in the menu.</summary>
-    internal MainMenu Menus => _menus;
 
     /// <summary>What happens to a file that is dragged into a view.</summary>
     internal FilePlacing Placing
@@ -222,6 +247,7 @@ public sealed class MapWindow : IDisposable
     public void Draw(IWindow window)
     {
         var start = Stopwatch.GetTimestamp();
+        _actionsInFrame = null;
         FollowTheme();
         FollowLayout();
         FollowNote();
@@ -237,6 +263,17 @@ public sealed class MapWindow : IDisposable
 
     public void Dispose()
     {
+        Start.Dispose();
+        if (_panels.WheelKeys == _controller.Keys)
+        {
+            _panels.WheelKeys = null;
+        }
+
+        if (_panels.WindowActions == _windowActions)
+        {
+            _panels.WindowActions = null;
+        }
+
         _approval.Dispose();
         _files.Dispose();
         Placing.Cancel();
@@ -265,6 +302,14 @@ public sealed class MapWindow : IDisposable
     // The same for the layout, which has an undo of its own.
     private void FollowLayout()
     {
+        // An example turns a view and turns it back. There is nothing to tell and nothing to take back.
+        var isOnStage = _controller.State.Stage != null;
+        if (isOnStage || _wasOnStage)
+        {
+            (_layoutChange, _wasOnStage) = (_layout.LastChange, isOnStage);
+            return;
+        }
+
         if (_layout.LastChange is { } change && !ReferenceEquals(change, _layoutChange))
         {
             _layoutChange = change;
@@ -382,6 +427,7 @@ public sealed class MapWindow : IDisposable
 
         // Before the input is handed out, so that Cmd+S is not also "S".
         var io = ImGui.GetIO();
+        Start.Follow(!IsAsking && !_hadPopup && _controller.State.Stage == null, screen.Size); // An example is no picture of the level.
         FollowKeys(window.InputManager, io);
         if (!io.WantTextInput && !IsAsking && !_controller.IsDragging && !_controller.IsWaiting)
         {
@@ -403,6 +449,7 @@ public sealed class MapWindow : IDisposable
         _overlays?.Draw(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y), IsAsking,
             !_approval.IsWaiting, _views.Space());
         DrawWheel(window.InputManager, io);
+        _overlays?.DrawGlass(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y));
 
         _files.FollowExports();
         if (!IsAsking)
@@ -438,8 +485,14 @@ public sealed class MapWindow : IDisposable
     {
         var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right) || input.IsMouseButtonHeld(MouseButton.Middle);
         var isFree = !IsAsking && !isHeld && _wheel is not { IsOpen: true };
-        _panelKeys.Update(input, io.DeltaTime, isFree, io.WantTextInput);
-        if (isFree && _controller.Keys.IsPressed(input, MapKeys.Commander))
+        if (Start.IsOpen && isFree && !_hadPopup && !io.WantTextInput)
+        {
+            Start.Update(input);
+        }
+
+        _panelKeys.Update(input, io.DeltaTime, isFree && !Start.IsOpen, io.WantTextInput);
+        // On the wheel too, which then goes away.
+        if ((isFree || _wheel is { IsOpen: true }) && _controller.Keys.IsPressed(input, MapKeys.Commander))
         {
             _overlays?.Toggle(IPanelOverlays.Commander);
         }
@@ -452,18 +505,53 @@ public sealed class MapWindow : IDisposable
     private void DrawWheel(IInputManager input, ImGuiIOPtr io)
     {
         var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right) || input.IsMouseButtonHeld(MouseButton.Middle);
+        var isOpen = _wheel is { IsOpen: true };
         var isFree = !isHeld && !io.WantTextInput && !_controller.IsWaiting && _panels.Dragged == null && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
         var screen = ImGui.GetMainViewport();
         _wheel?.Draw(new WheelFrame(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y), input.MouseLocation)
         {
             Panel = _panels.Keyboard ?? _under,
-            IsPressed = isFree && _controller.Keys.IsPressed(input, MapKeys.Wheel),
+            IsPressed = (isFree || isOpen) && _controller.Keys.IsPressed(input, MapKeys.Wheel, isOpen),
             IsHeld = _controller.Keys.IsHeld(input, MapKeys.Wheel),
-            IsClicked = input.IsMouseButtonJustPressed(MouseButton.Left),
-            KeyName = _controller.Keys.NameOf(MapKeys.Wheel),
-            IsGivenUp = IsAsking || _controller.Keys.IsPressed(input, MapKeys.Cancel, true),
+            Letters = isFree || isOpen ? LettersIn(input) : [],
+            IsClicked = input.IsMouseButtonJustReleased(MouseButton.Left),
+            IsGivenUp = IsAsking || _overlays is { HasKeyboard: true } || _controller.Keys.IsDriving || input.IsMouseButtonJustPressed(MouseButton.Right) || _controller.Keys.IsPressed(input, MapKeys.Cancel, true),
             Refuse = reason => _controller.Say(reason, true)
         });
+        if (isOpen && _wheel is not { IsOpen: true })
+        {
+            _controller.Keys.KeepLetters();
+        }
+    }
+
+    // With Cmd, Ctrl or Alt a key means something else.
+    private static IReadOnlyList<Key> LettersIn(IInputManager input)
+    {
+        if (input.IsCommandHeld() || input.IsAltHeld())
+        {
+            return [];
+        }
+
+        List<Key>? letters = null;
+        for (var key = Key.A; key <= Key.Z; key++)
+        {
+            Add(key);
+        }
+
+        for (var key = Key.D0; key <= Key.D9; key++)
+        {
+            Add(key);
+        }
+
+        return letters ?? (IReadOnlyList<Key>)[];
+
+        void Add(Key key)
+        {
+            if (input.IsKeyJustPressed(key))
+            {
+                (letters ??= []).Add(key);
+            }
+        }
     }
 
     private static void Panel(string id, Vector2 position, Vector2 size, Vector2 padding, Action content)
@@ -536,6 +624,12 @@ public sealed class MapWindow : IDisposable
         var at = ImGui.GetCursorScreenPos();
         var right = at.X + ImGui.GetContentRegionAvail().X;
         DrawMenu();
+        if (Start.IsOpen)
+        {
+            _approval.DrawButton(); // It has to be seen also there.
+            return;
+        }
+
         DrawName();
         DrawTool();
         _approval.DrawButton();
@@ -592,6 +686,12 @@ public sealed class MapWindow : IDisposable
     private void DrawName()
     {
         var document = _controller.Document;
+        if (_controller.State.Stage != null)
+        {
+            Word("example", _workspace.Start.IsOpen ? Text("line.example.start", "An example") : Text("line.example", "An example. {0} is as you left it", Short(MapFiles.NameOf(_workspace.Current!))), Palette.Muted);
+            return;
+        }
+
         if (document.IsPrefab && _files.Previous is { } previous)
         {
             if (Word("back", Short(MapFiles.NameOf(previous)), Palette.Muted,
@@ -864,7 +964,7 @@ public sealed class MapWindow : IDisposable
 
     private void ShowTitle(IWindow window)
     {
-        var document = _controller.Document;
+        var document = _workspace.Current ?? _controller.Document;
         var title = $"{_files.TitleOf(document)}{(document.IsModified ? " *" : "")} - Fluint{(_script?.IsEnabled == true ? " (driven by a script)" : "")}";
         if (title != _title)
         {

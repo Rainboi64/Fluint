@@ -51,8 +51,9 @@ internal sealed class WindowLab : IDisposable
     /// <param name="folder">The project, or null for a new one.</param>
     /// <param name="commander">Whether the module with the Commander is there. The editor works without it.</param>
     /// <param name="workspace">Where the panels are, or null for the last one. A new person starts with the views only.</param>
+    /// <param name="bindings">The keys of the person, or null for the usual ones.</param>
     /// <param name="more">Modules that only this test has.</param>
-    public WindowLab(IApprovalRequests? approvals = null, IStateStore? states = null, string? folder = null, bool commander = false, string? workspace = "map",
+    public WindowLab(IApprovalRequests? approvals = null, IStateStore? states = null, string? folder = null, bool commander = false, string? workspace = "map", IBindingsManager? bindings = null,
         params Type[] more)
     {
         _host = new TestHost(workspace: new LevelWorkspace(folder ?? Directory.CreateTempSubdirectory("fluint-map-").FullName));
@@ -73,6 +74,11 @@ internal sealed class WindowLab : IDisposable
         if (approvals != null)
         {
             modules.AddInstance(approvals);
+        }
+
+        if (bindings != null)
+        {
+            modules.AddInstance(bindings);
         }
 
         if (states != null)

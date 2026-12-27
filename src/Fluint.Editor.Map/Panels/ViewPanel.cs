@@ -71,9 +71,9 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
         return TitleOf(MapViews.From(state).Direction);
     }
 
-    public IReadOnlyList<WheelSlice> WheelOf(string panel)
+    public WheelOffer? WheelOf(string panel)
     {
-        return Window is { } window && MapViews.ViewIn(panel) is { } view ? window.Controller.WheelOf(view) : [];
+        return Window is { } window && MapViews.ViewIn(panel) is { } view ? window.Controller.WheelOf(view) : null;
     }
 
     private string TitleOf(LevelView view)
@@ -124,7 +124,7 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
         if (isFinished)
         {
             map.Draw(new MapPainter(canvas, view));
-            window.Looks.Draw(canvas, id, window.TitleOf(view.Direction), isActive);
+            map.Corner?.Draw(canvas, id, window.TitleOf(view.Direction), isActive);
             return;
         }
 
@@ -139,8 +139,13 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
         }
 
         map.Draw(new MapPainter(canvas, view));
-        DrawAxes(canvas, view);
-        window.Looks.Draw(canvas, id, window.TitleOf(view.Direction), isActive);
+        ViewAxes.Draw(canvas, view, map.PointedView == id ? map.Pointer : null);
+        if (view.IsFlat)
+        {
+            DrawScale(canvas, view, new Vector2(72, canvas.Size.Y - 20));
+        }
+
+        map.Corner?.Draw(canvas, id, window.TitleOf(view.Direction), isActive);
         // In Edit mode every view has a frame in the colour of what is picked, so that nobody has to wonder.
         if (map.Edit.IsOn)
         {
@@ -230,63 +235,19 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
     // In a prefab the zero point is where a copy is placed: a ring around it, below what the tools draw.
     private static void DrawZero(ICanvas canvas, MapView view)
     {
-        const int sides = 20;
         const float radius = 6;
         if (!view.TryToScreen(Vector3.Zero, out var center))
         {
             return;
         }
 
-        for (var i = 0; i < sides; i++)
-        {
-            canvas.Line(On(i), On(i + 1), ThemeColor.Text, 1.4f);
-        }
-
+        canvas.Circle(center, radius, ThemeColor.Text, 1.4f);
         canvas.Fill(center - new Vector2(1.5f, 1.5f), center + new Vector2(1.5f, 1.5f), ThemeColor.Text, 1, 1.5f);
-        return;
-
-        Vector2 On(int side)
-        {
-            var angle = side * MathF.Tau / sides;
-            return center + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
-        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
-    // Axes, scale
+    // Scale
     // ---------------------------------------------------------------------------------------------------------
-
-    private static void DrawAxes(ICanvas canvas, MapView view)
-    {
-        var origin = new Vector2(26, canvas.Size.Y - 26);
-        if (view.IsFlat)
-        {
-            // The arrows point to where the coordinates grow: downwards for z in the top view, to the left for x from the back.
-            var direction = new Vector2(view.Right[(int)view.Across], -view.Up[(int)view.Along]);
-            var start = origin + new Vector2(direction.X < 0 ? 22 : 0, direction.Y > 0 ? -22 : 0);
-            Arrow(start with { Y = origin.Y }, new Vector2(direction.X, 0), (int)view.Across);
-            Arrow(start with { X = origin.X }, new Vector2(0, direction.Y), (int)view.Along);
-            DrawScale(canvas, view, new Vector2(72, canvas.Size.Y - 20));
-            return;
-        }
-
-        origin += new Vector2(8, -8);
-        for (var axis = 0; axis < 3; axis++)
-        {
-            var world = ((LevelAxis)axis).ToVector();
-            Arrow(origin, new Vector2(Vector3.Dot(world, view.Right), -Vector3.Dot(world, view.Up)), axis);
-        }
-
-        return;
-
-        void Arrow(Vector2 from, Vector2 direction, int axis)
-        {
-            var color = ThemeColor.AxisX + axis;
-            var to = from + direction * 22;
-            canvas.Line(from, to, color, 1.6f);
-            canvas.Text(to + direction * 8 - new Vector2(3, 7), "xyz"[axis].ToString(), color);
-        }
-    }
 
     // A bar with a round length between 50 and 125 points.
     private static void DrawScale(ICanvas canvas, MapView view, Vector2 at)

@@ -247,6 +247,11 @@ public class ApprovalTests
         public InputScriptFrame Previous => null!;
         public bool IsAgentPlaying { get; set; }
 
+        public IDisposable Lead(Func<InputScriptFrame> next, Action taken)
+        {
+            throw new NotSupportedException();
+        }
+
         public Task PlayAsync(IReadOnlyList<InputScriptFrame> frames)
         {
             return Task.CompletedTask;

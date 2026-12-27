@@ -44,10 +44,12 @@ internal sealed class MetalBuffer : BackingBuffer
 internal sealed class MetalTextureView : ExplicitTextureView
 {
     public MetalTextureView(MetalDevice device, GraphicsResource owner, MTLTexture native, TextureViewType type,
-        int width, int height, Format format, MTLPixelFormat nativeFormat, MTLSamplerState sampler)
-        : base(device, owner, type, width, height, format, (uint)nativeFormat)
+        int width, int height, Format format, MTLPixelFormat nativeFormat, MTLSamplerState sampler, int samples = 1,
+        MTLTexture drawn = default)
+        : base(device, owner, type, width, height, format, (uint)nativeFormat, samples)
     {
         Native = native;
+        _drawn = drawn;
         Sampler = sampler;
     }
 
@@ -56,6 +58,13 @@ internal sealed class MetalTextureView : ExplicitTextureView
         get;
         set;
     }
+
+    private readonly MTLTexture _drawn;
+
+    /// <summary>
+    ///     What a pass draws into: the texture itself, or the one with several samples for every pixel.
+    /// </summary>
+    public MTLTexture Drawn => _drawn.NativePtr != 0 ? _drawn : Native;
 
     /// <summary>
     ///     How the texture is read when the command list sets no sampler.
@@ -71,6 +80,7 @@ internal sealed class MetalTexture : GraphicsResource, ITexture, IDepthBuffer
     private readonly TextureDescription _description;
     private readonly MetalDevice _device;
     private readonly MTLTexture _native;
+    private readonly MTLTexture _samples;
     private readonly MetalTextureView _view;
 
     public MetalTexture(MetalDevice device, in TextureDescription description) : base(device)
@@ -95,7 +105,7 @@ internal sealed class MetalTexture : GraphicsResource, ITexture, IDepthBuffer
                 usage |= MTLTextureUsage.RenderTarget;
             }
 
-            using var descriptor = new MTLTextureDescriptor
+            var descriptor = new MTLTextureDescriptor
             {
                 TextureType = MTLTextureType.Type2D,
                 PixelFormat = format,
@@ -108,6 +118,7 @@ internal sealed class MetalTexture : GraphicsResource, ITexture, IDepthBuffer
                 StorageMode = MTLStorageMode.Private
             };
 
+            using var owner = descriptor;
             _native = device.Native.NewTexture(descriptor);
             if (_native.NativePtr == 0)
             {
@@ -115,10 +126,22 @@ internal sealed class MetalTexture : GraphicsResource, ITexture, IDepthBuffer
                     $"could not create a {description.Width}x{description.Height} {description.Format} texture");
             }
 
+            if (description.Samples > 1)
+            {
+                descriptor.TextureType = MTLTextureType.Type2DMultisample;
+                descriptor.SampleCount = (ulong)description.Samples;
+                descriptor.Usage = MTLTextureUsage.RenderTarget;
+                _samples = device.Native.NewTexture(descriptor);
+                if (_samples.NativePtr == 0)
+                {
+                    throw new EngineApiException("Metal", $"could not create a {description.Width}x{description.Height} {description.Format} texture with {description.Samples} samples");
+                }
+            }
+
             _view = new MetalTextureView(device, this, _native, description.Usage, description.Width,
                 description.Height, description.Format, format,
                 device.Sampler(description.AddressMode, description.AddressMode, description.Filter,
-                    ComparisonFunction.Never));
+                    ComparisonFunction.Never), description.Samples, _samples);
         }
         catch
         {
@@ -155,6 +178,11 @@ internal sealed class MetalTexture : GraphicsResource, ITexture, IDepthBuffer
         if (_native.NativePtr != 0)
         {
             _device.Retire(() => ObjC.Release(_native.NativePtr));
+        }
+
+        if (_samples.NativePtr != 0)
+        {
+            _device.Retire(() => ObjC.Release(_samples.NativePtr));
         }
     }
 }
@@ -300,6 +328,7 @@ internal sealed class MetalPipeline : ExplicitPipeline
             descriptor.Label = _name;
             descriptor.VertexFunction = _vertexShader.Function;
             descriptor.FragmentFunction = _pixelShader.Function;
+            descriptor.RasterSampleCount = (ulong)key.Samples;
 
             for (var i = 0; i < key.ColorCount; i++)
             {

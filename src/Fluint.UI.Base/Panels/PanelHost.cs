@@ -85,9 +85,20 @@ public sealed class PanelHost : IPanelHost
     /// <param name="widest">See <see cref="ImGuiPanelUi.Widest" />.</param>
     internal void Draw(string panel, GestureSnapshot fingers, float? widest)
     {
+        Draw(panel, fingers, widest, false);
+    }
+
+    /// <summary>Draws a panel whose canvas is over everything else on the screen.</summary>
+    internal void DrawOver(string panel)
+    {
+        Draw(panel, default, null, true);
+    }
+
+    private void Draw(string panel, GestureSnapshot fingers, float? widest, bool isOver)
+    {
         _hand.Begin(_theme.Current);
         var ui = UiFor(panel, panel, fingers);
-        ui.Widest = widest;
+        (ui.Widest, ui.IsOver) = (widest, isOver);
         if (FoundOf(panel) is not { } found)
         {
             // Its module was removed a moment ago. Whoever arranges the panels will notice on the next frame.
@@ -110,7 +121,67 @@ public sealed class PanelHost : IPanelHost
         }
     }
 
-    public IReadOnlyList<WheelSlice> WheelOf(string panel)
+    public IWheelKeys? WheelKeys
+    {
+        get;
+        set;
+    }
+
+    public WheelContent WheelOf(string panel)
+    {
+        if (CopyOf(panel) is not { } copy || FoundOf(copy) is not { Panels: [var one] } found || ProblemOf(found) != null)
+        {
+            return WheelContent.Empty;
+        }
+
+        try
+        {
+            return one.WheelOf(copy) is { } offer ? new WheelContent(offer, WheelKeys) : WheelContent.Empty;
+        }
+        catch (Exception exception)
+        {
+            _logger.Error("The wheel of the panel {0} failed: {1}", copy, exception.ToString());
+            return WheelContent.Empty;
+        }
+    }
+
+    public Func<IReadOnlyList<PanelAction>>? WindowActions
+    {
+        get;
+        set;
+    }
+
+    public IReadOnlyList<PanelAction> ActionsOf(string panel)
+    {
+        var all = OwnActionsOf(panel).Concat(WindowActions?.Invoke() ?? []).DistinctBy(action => action.Id).ToList();
+        var content = WheelOf(panel);
+        var first = WheelKeys?.WheelKey is { Length: > 0 } name ? new[] { name } : [];
+        foreach (var (slice, letters) in content.Ways())
+        {
+            string[] way = [.. first, .. letters.Select(KeyNames.Of)];
+            var at = slice.Action == null ? -1 : all.FindIndex(action => action.Binding == slice.Action && action.OnWheel.Count == 0);
+            if (at >= 0)
+            {
+                var known = all[at];
+                all[at] = known with
+                {
+                    Run = slice.Run, OnWheel = way, IsForNow = true, Problem = slice.Problem, OtherWords = string.Join(' ', new[] { known.OtherWords, slice.Title, slice.OtherWords }.Where(words => !string.IsNullOrEmpty(words)))
+                };
+                continue;
+            }
+
+            // "Oak" alone says nothing outside of the wheel.
+            var parent = slice.Behind == null ? null : content.First.First(other => other.Id == slice.Behind);
+            all.Add(new PanelAction($"wheel.{(parent == null ? "" : $"{parent.Id}.")}{slice.Id}", slice.IsSet != null && parent != null ? $"{parent.Title}: {slice.Title}" : slice.Title, slice.Run)
+            {
+                Binding = slice.Action, Keys = slice.Action is { } key ? WheelKeys?.KeysOf(key) ?? [] : [], OnWheel = way, IsForNow = true, Place = parent?.Title, OtherWords = slice.OtherWords, Problem = slice.Problem
+            });
+        }
+
+        return all;
+    }
+
+    private IReadOnlyList<PanelAction> OwnActionsOf(string panel)
     {
         if (CopyOf(panel) is not { } copy || FoundOf(copy) is not { Panels: [var one] } found || ProblemOf(found) != null)
         {
@@ -119,11 +190,11 @@ public sealed class PanelHost : IPanelHost
 
         try
         {
-            return [.. one.WheelOf(copy).DistinctBy(slice => (slice.Page?.Id, slice.Place))];
+            return one.ActionsOf(copy);
         }
         catch (Exception exception)
         {
-            _logger.Error("The wheel of the panel {0} failed: {1}", copy, exception.ToString());
+            _logger.Error("The keys of the panel {0} failed: {1}", copy, exception.ToString());
             return [];
         }
     }

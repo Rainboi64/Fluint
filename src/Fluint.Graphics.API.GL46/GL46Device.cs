@@ -111,10 +111,18 @@ public sealed class GL46Device : GLDevice
         GL.BindTextureUnit(unit, texture);
     }
 
-    public override int CreateRenderbuffer(RenderbufferStorage storage, int width, int height)
+    public override int CreateRenderbuffer(RenderbufferStorage storage, int width, int height, int samples = 1)
     {
         GL.CreateRenderbuffers(1, out int renderbuffer);
-        GL.NamedRenderbufferStorage(renderbuffer, storage, width, height);
+        if (samples > 1)
+        {
+            GL.NamedRenderbufferStorageMultisample(renderbuffer, samples, storage, width, height);
+        }
+        else
+        {
+            GL.NamedRenderbufferStorage(renderbuffer, storage, width, height);
+        }
+
         return renderbuffer;
     }
 
@@ -157,7 +165,7 @@ public sealed class GL46Device : GLDevice
             if (view.IsRenderbuffer)
             {
                 GL.NamedFramebufferRenderbuffer(framebuffer, attachment, RenderbufferTarget.Renderbuffer,
-                    view.Name);
+                    view.DrawnName);
             }
             else
             {

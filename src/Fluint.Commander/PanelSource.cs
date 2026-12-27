@@ -23,7 +23,7 @@ public sealed class PanelSource(IPanelHost? host = null, IPanelLayout? layout = 
     // Where most work begins. One whose module is not loaded is left out.
     private static readonly string[] First = ["map.objects", "map.details", "map.files", "script"];
 
-    private (IReadOnlyList<(string Id, string Title)> Panels, Func<FindRequest, IReadOnlyList<Found>> Look)? _seen;
+    private (IReadOnlyList<Line> Panels, Func<FindRequest, IReadOnlyList<Found>> Look)? _seen;
 
     public string Id => SourceId;
 
@@ -32,7 +32,7 @@ public sealed class PanelSource(IPanelHost? host = null, IPanelLayout? layout = 
     public int Order => 12;
 
     /// <summary>What the box offers before anything is typed.</summary>
-    public IReadOnlyList<Found> Suggestions => [.. All().Where(panel => First.Contains(panel.Id)).OrderBy(panel => Array.IndexOf(First, panel.Id)).Select(panel => new Found(panel.Id, panel.Title) { Icon = Icon })];
+    public IReadOnlyList<Found> Suggestions => [.. All().Where(panel => First.Contains(panel.Id)).OrderBy(panel => Array.IndexOf(First, panel.Id)).Select(panel => new Found(panel.Id, panel.Title) { Icon = Icon, Keys = KeysOf(panel) })];
 
     private static PanelIcon Icon
     {
@@ -49,7 +49,7 @@ public sealed class PanelSource(IPanelHost? host = null, IPanelLayout? layout = 
 
         IReadOnlyList<Found> Find(FindRequest request)
         {
-            return request.Best(panels, panel => panel.Id, panel => (panel.Title, panel.Id), (panel, match) => new Found(panel.Id, panel.Title, match.Score) { Marked = match.Marked, Icon = Icon });
+            return request.Best(panels, panel => panel.Id, panel => (panel.Title, panel.Id), (panel, match) => new Found(panel.Id, panel.Title, match.Score) { Marked = match.Marked, Icon = Icon, Keys = KeysOf(panel) });
         }
 
         _seen = (panels, Find);
@@ -71,13 +71,22 @@ public sealed class PanelSource(IPanelHost? host = null, IPanelLayout? layout = 
         }
     }
 
-    // One that can be open several times is looked for by what it shows: "front", not "view".
-    private List<(string Id, string Title)> All()
+    private static IReadOnlyList<string> KeysOf(Line panel)
     {
+        return panel.Key == null ? [] : [panel.Key];
+    }
+
+    private sealed record Line(string Id, string Title, string? Key);
+
+    // One that can be open several times is looked for by what it shows: "front", not "view".
+    private List<Line> All()
+    {
+        // The window opens them with keys, and says which.
+        var keys = (host?.WindowActions?.Invoke() ?? []).Where(action => action.Keys.Count > 0).DistinctBy(action => action.Id).ToDictionary(action => action.Id, action => action.Keys[0].Name);
         return
         [
-            .. (host?.Panels ?? []).Where(panel => !panel.IsOverlay).SelectMany(panel => panel.Variants.Count == 0 ? [(panel.Id, panel.Title)]
-                : panel.Variants.Select(variant => (new PanelId(panel.Id, 0, variant.Id).ToString(), variant.Title)))
+            .. (host?.Panels ?? []).Where(panel => !panel.IsOverlay).SelectMany(panel => panel.Variants.Count == 0 ? [new Line(panel.Id, panel.Title, keys.GetValueOrDefault($"panel.{panel.Id}"))]
+                : panel.Variants.Select(variant => new Line(new PanelId(panel.Id, 0, variant.Id).ToString(), variant.Title, null)))
         ];
     }
 }

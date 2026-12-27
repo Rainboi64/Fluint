@@ -1,7 +1,7 @@
 # Looks: how a view draws the level
 
-Every view of the map editor has a **look**. The words in its corner say which one. A click on them opens the list. The menu **View** has
-the same list for the view the mouse was in last, **L** goes to its next look (`map.look.next` in the settings for keys), and
+Every view of the map editor has a **look**. The second button in its corner says which one. A click on it opens all of them in a row; click one, or type
+its letter. **Q L** and the letter does the same without the button, and **Q L L** goes back to the look before. The menu **View** has the list for the view the mouse was in last, **L** goes to its next look (`map.look.next` in the settings for keys), and
 `map-look front blueprint` or, by the number of the [view](views.md), `map-look 3 blueprint` sets one from the console. `map-look` alone
 lists them all.
 
@@ -40,7 +40,7 @@ faces are closed. Each material has a hatching of its own, eight in all, and a l
 
 | | |
 |---|---|
-| Cut the view that the mouse is in, and make it whole again | **C** (`map.section`), or **Cut open** in the menu **Look** of the view and in the menu **View** |
+| Cut the view that the mouse is in, and make it whole again | **C** (`map.section`), or **Cut open** in the menu behind the small arrow in the corner of the view and in the menu **View** |
 | Another direction | **Cut across x**, **y** or **z** in the same menu |
 | Along a face | **Shift+C** (`map.section.face`) for the face under the mouse, or **Cut along the picked face** for one that is picked in Edit mode |
 | See the other half | **Cut away the other side** |
@@ -64,7 +64,7 @@ drawn, are not cut.
 
 ![Lines with hidden lines](images/looks/lines-hidden.png)
 
-In **Lines** the edges behind something can be shown thin and dashed: **Hidden lines** in the menu **Look**, or
+In **Lines** the edges behind something can be shown thin and dashed: **Hidden lines** in the menu behind the small arrow, or
 `map-look front lines --hidden`. It is off in the beginning, belongs to the view as well, and makes no difference in other looks.
 
 ## What is round
@@ -184,6 +184,7 @@ It is in the list as soon as its module is there. With `--hotswap` a module can 
 | `DrawLines` | all edges, as wide as you say |
 | `DrawScreen` | every pixel once, usually from what other passes have drawn |
 | `Target`, `DepthTarget` | pictures of its own for `Into`, `Inputs` and `Depth` |
+| `SmoothTarget` | the same with four samples in every pixel, for colours of faces with smooth edges. Whoever reads it gets the average. Numbers such as depths belong into a `Target`, because the average of two depths is a place where nothing is |
 | `DrawGround` | the grid on the ground, for a look that wants something over it |
 
 A shader is the inside of one GLSL function that sets `out_color`. What it can use, such as `color`, `normal`, `depth`, `light()` and
@@ -204,7 +205,10 @@ frame.DrawFaces(new FacePass
 `frame.StyleSection` says what cut faces look like where the usual ones do not go with a look, as on the paper of Blueprint. The cutting is
 not a matter of the look: the passes get the level as it is left. `frame.ShowsHidden` tells whether the person wants to see hidden lines.
 
-A look says two things about itself in `ViewLook`. With `IsFinished = true` its views are finished pictures like Render. With
+`Letter = Key.H` in `ViewLook` is the key after `Q L`. No two looks can have the same, and `L` is the way back to the look before. Without one, a look gets a
+letter of its name that is free.
+
+A look says two more things about itself in `ViewLook`. With `IsFinished = true` its views are finished pictures like Render. With
 `HasClearMarks = true` the marks of joints stand out in them like in Blueprint. Whatever a module draws over the views with `IMapOverlay` is
 absent in finished pictures by itself, except with `IsForFinished`; `IMapContext.IsFinished` and `HasClearMarks` tell which view is which.
 
@@ -214,6 +218,9 @@ Rules:
 - **Take colours from the theme**: `theme_pane`, `theme_text` and so on, or `frame.ColorOf`.
 - **Draw the faces as seldom as you can.** Every `DrawFaces` and `DrawLines` goes through all that the view sees. Copies and living things
   stay cheap by themselves.
+- **Ask only about lines that may be seen.** A pass whose shader looks by itself whether a line is hidden takes `Test = LookDepth.Near`. Then the
+  graphics card leaves out what is well behind something. `LookDepth.Any` is for looks that show hidden lines.
+- **Do with one pass over the faces when `frame.IsCrowded`.** Then the level has more than 20,000 pieces. The colours of the faces have steps there, but lines are over nearly all of them.
 - **Give lines a `Fading`** when all edges are drawn. Lines that are short on the screen are then not even sent to the graphics card.
 - **Only read `frame.Time` if something moves.** A view whose picture stays the same is not drawn again, and one that asked for the time
   always is.
@@ -237,9 +244,33 @@ in another way:
 | draws the edges of every layer | draws every edge once, and counts how many layers are in front of it |
 | moves the lookups by noise that belongs to the screen, so that the wavering stays where it is while the picture moves under it | the noise belongs to the points of the level. It is still when the camera is still, and goes along with the walls when it moves. Its waves are about equally long on the screen at any distance |
 
+### Smooth lines
+
+A line on a screen is easily a stair, or it flickers when the camera turns. These things keep it quiet:
+
+- **Every line is calculated, not filled in.** The shader knows both ends of the line on the screen. A pixel asks how far away the line is and takes as much of
+  it as it covers, with a soft border of 1.3 pixels. So a line is equally wide in every direction, has round ends, and joins the next one without a gap. After
+  Nicolas P. Rougier, *Shader-Based Antialiased, Dashed, Stroked Polylines* (JCGT 2013), and Matt DesLauriers, *Drawing Lines is Hard*. `cover(width)` does it for a look
+  of your own.
+- **What is thinner than a pixel is not drawn thinner but weaker.** It never breaks into dots.
+- **Where lines meet or lie on each other the strongest counts**, and they are not added. A corner has no knot, and the edge between two blocks that touch is one line. For this,
+  the lines of the editor (selection, handles in the level, outlines) are drawn into a picture of their own, which is then laid over the view.
+- **Whether a line is hidden changes softly.** It is asked at the place of the line and on both of its sides, and each time between two pixels.
+- **An outline is stronger than an inner edge**, and one goes over into the other. Something narrow, such as the bar of a railing, has two outlines beside each other. In Lines those are weaker
+  and in Sketch finer, so the bar is not one thick stroke. Whether something is narrow is asked a little before and after the place, so a rail stays even where a bar meets it.
+- **The grid on the ground is one square.** Each of its pixels calculates how far the next lines are. Where they come close together they go over into an even tone, and at the horizon that fades too. So there is no pattern. After Ben Golus, *The Best Darn Grid Shader (Yet)* (2023).
+- **Faces have four samples in every pixel** in every look. The graphics card averages them. Metal, Vulkan, OpenGL and the page in the browser all can.
+  Only in a crowd (see below) do Sketch and X-ray go without: in the one lines are over nearly all edges, in the other the faces are too faint to show one.
+- **What is drawn over the views** (handles, measures, joint marks, the wheel) has a soft border of one pixel, not one point, so it is as sharp as the text on a sharp screen. Circles have as many sides as
+  their size needs.
+
 A large level has more edges than the screen has pixels. Lines does three things about it: edges shorter than a few points are left out;
 of a tree or a copy that is far away the inside fades, and it gets a line around it instead; and where lines are still close together,
 each of them is weaker.
+
+The edges of leaves are only a few points long on the screen. For them the depth buffer decides what is hidden, and they are not asked whether they are outlines. Their ends are
+short instead of round, because round ends would be half of all that is drawn of them. A level of more than 20,000 pieces is a crowd, and a tree counts with
+each of its branches and leaves. There all other lines ask at three places instead of up to ten.
 
 ![Lines in a forest of a hundred thousand pieces, from above](images/looks/lines-forest.png)
 
@@ -248,19 +279,21 @@ Metal, at 3200 by 1800 points, with everything in view:
 
 | | House, 3D | Forest of 100,000 pieces, 3D | the forest from the front | the forest in four views |
 |---|---|---|---|---|
-| Render | 1.3 | 4.1 | 5.0 | 9.7 |
-| Sketch | 3.2 | 11.5 | 12.6 | 21.9 |
-| Lines | 2.8 | 12.3 | 12.8 | 27.9 |
-| Blueprint | 3.1 | 19.7 | 27.3 | 51.1 |
-| Colours | 0.2 | 5.0 | 6.0 | 10.3 |
-| Solid | 0.2 | 4.9 | 5.8 | 9.8 |
-| Wireframe | 0.3 | 6.3 | 8.1 | 28.2 |
-| X-ray | 0.4 | 5.4 | 8.1 | 11.6 |
+| Render | 1.0 | 6.4 | 6.5 | 16.9 |
+| Sketch | 3.1 | 12.5 | 13.5 | 18.4 |
+| Lines | 3.1 | 13.9 | 14.1 | 25.1 |
+| Blueprint | 3.0 | 17.0 | 27.0 | 39.8 |
+| Colours | 1.3 | 11.6 | 12.1 | 20.6 |
+| Solid | 1.3 | 11.1 | 11.8 | 19.2 |
+| Wireframe | 1.0 | 10.7 | 18.8 | 42.7 |
+| X-ray | 1.2 | 7.8 | 12.6 | 14.8 |
 
 Each of the four lamps with shadows adds about a quarter of a millisecond to Render on the whole screen. While a machine runs, their shadows are
 drawn anew for every picture: one engine with four lamps takes 4.3 instead of 1.5, fifty engines 13.5 instead of 5.8.
 
 While a view is not cut, cutting costs nothing. In a forest of 20,000 pieces, moving the plane takes the processor half a millisecond for each
 picture, and the graphics card is not busier than without a cut, because it draws less. `--times --cut` measures it.
+
+The smooth edges of the faces are the larger part of what Render, Colours and Solid take in a forest.
 
 A view in which nothing changes is not drawn again and costs nothing.

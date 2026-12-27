@@ -20,7 +20,8 @@ using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map;
 
-/// <summary>Which look every view has: the two words in its corner, the menu behind them, and the key for the next one.</summary>
+/// <summary>Which look every view has, the menu with all of them, and the key for the next one.</summary>
+/// <seealso cref="ViewCorner" />
 /// <remarks>
 ///     What was chosen is in <see cref="MapViewInfo.Look" />, and so in the layout of the panels. Only what somebody has chosen is kept, so a view
 ///     that nobody touched follows <see cref="ViewLooks.DefaultOf" />.
@@ -31,17 +32,10 @@ namespace Fluint.Editor.Map;
 /// <param name="texts">Null for English.</param>
 public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEntry>> looks, Action<string, MapViewInfo>? change = null, ILocalizationManager? texts = null)
 {
-    private const float Left = 4, Top = 4, Height = 21, Gap = 6;
-
-    // How close to the words the mouse has to be before a finished picture shows them, in points.
-    private const float Near = 60;
-
     // By the look itself and not its name: the same look from a new version of its module has not failed yet. And weak, because
     // a look that is kept would keep its whole old module in memory.
     private readonly ConditionalWeakTable<IViewLook, string> _problems = [];
 
-    // How far the words of every view reached to the right last time.
-    private readonly Dictionary<string, float> _words = [];
     private IReadOnlyList<ViewLookEntry>? _checked;
 
     /// <summary>All there are, in the order of the list.</summary>
@@ -143,7 +137,13 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
         return texts.Text($"look.{look.Name}", look.About.Title);
     }
 
-    private string TitleOf(string name)
+    /// <summary>Whether a view cannot show the look that somebody has chosen for it.</summary>
+    internal bool IsWrong(string view)
+    {
+        return map.State.LookOf(view) != ShownIn(view) && map.State.Views.GetValueOrDefault(view)?.Look != null;
+    }
+
+    internal string TitleOf(string name)
     {
         return All.FirstOrDefault(look => look.Name == name) is { } entry ? TitleOf(entry) : texts.Text("look.plain", "Plain");
     }
@@ -152,41 +152,7 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
     // In the views
     // ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>
-    ///     The name of the view and of its look, in the corner. That of the view that the keys work in is brighter. In a finished picture only
-    ///     while the mouse is near, because the menu is there.
-    /// </summary>
-    internal void Draw(ICanvas canvas, string view, string title, bool isActive)
-    {
-        var look = TitleOf(ShownIn(view));
-        var (first, second) = (canvas.WidthOf(title), canvas.WidthOf(look));
-        var end = _words[view] = Left + 7 + first + Gap + second + 7;
-        var isHot = map.PointedView == view && IsAt(view, map.Pointer);
-        if (IsFinished(view) && !(map.PointedView == view && map.Pointer.X < end + Near && map.Pointer.Y < Top + Height + Near))
-        {
-            return;
-        }
-
-        // The plate makes the words readable over a bright wall as well.
-        canvas.Fill(new Vector2(Left, Top), new Vector2(end, Top + Height), isHot ? ThemeColor.Hover : ThemeColor.Backdrop, isHot ? 0.95f : 0.6f, 1);
-        var isWrong = map.State.LookOf(view) != ShownIn(view) && map.State.Views.GetValueOrDefault(view)?.Look != null;
-        canvas.Text(new Vector2(Left + 7, Top + 3), title, isActive || isHot ? ThemeColor.Text : ThemeColor.Muted);
-        canvas.Text(new Vector2(Left + 7 + first + Gap, Top + 3), look, isWrong ? ThemeColor.Problem : isHot ? ThemeColor.Text : ThemeColor.Muted);
-    }
-
-    /// <summary>Whether a point of a view is on the words in its corner.</summary>
-    internal bool IsAt(string view, Vector2 point)
-    {
-        return point.X >= Left && point.Y >= Top && point.Y < Top + Height && point.X < WidthIn(view);
-    }
-
-    /// <summary>How much of the top of a view the words take.</summary>
-    internal float WidthIn(string view)
-    {
-        return _words.GetValueOrDefault(view);
-    }
-
-    /// <summary>All looks, and below them how the view is cut open, in the menu of the place that a view is in. The words in its corner open it.</summary>
+    /// <summary>All looks, and below them how the view is cut open, in the menu of the place that a view is in. The arrow in its corner opens it.</summary>
     internal void Show(IPanelUi ui, string view, bool open)
     {
         if (ui.PlaceMenu("look", texts.Text("look.title", "Look"), open, () => map.Section is { } section ? [.. Items(view), .. section.Items(view)] : Items(view)) is { } chosen

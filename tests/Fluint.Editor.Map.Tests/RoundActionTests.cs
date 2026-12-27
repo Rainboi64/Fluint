@@ -168,9 +168,9 @@ public class RoundActionTests
         using var map = Editing(ElementKind.Edges);
         PickEdge(map);
         map.Map.Slices = () => [new EditSlices()];
-        var slice = map.Map.WheelOf(map.Map.State.ActiveView).Single(slice => slice.Title == "Round");
+        var slice = map.Map.Wheel().Ring.Single(slice => slice.Title == "Round");
         Assert.Null(slice.Problem);
-        slice.Run();
+        slice.Run!();
         Assert.True(map.Map.Transform.IsRunning);
     }
 

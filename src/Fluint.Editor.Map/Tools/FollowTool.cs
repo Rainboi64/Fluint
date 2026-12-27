@@ -267,6 +267,54 @@ public sealed class FollowTool(ILocalizationManager? texts = null) : OutlineTool
         context.State.ShapeOptions[ToolId] = context.State.ShapeOptions.GetValueOrDefault(ToolId, PropertyMap.Empty).WithNumber(name, Math.Round(number, 4));
     }
 
+    public override string? OtherWords => Text("follow.words", "tube duct rail cable sweep path");
+
+    private protected override IEnumerable<WheelSlice> Slices(IMapContext context)
+    {
+        var choice = ChoiceOf(context);
+        if (!IsAdjusting && Source == null)
+        {
+            yield return What(AlongLine.Pipe, "pipe", Text("follow.tool", "Pipe"), Key.P, WheelPlace.Up);
+            yield return What(AlongLine.Outline, "outline", Text("wheel.outline", "Outline"), Key.O, WheelPlace.UpRight);
+        }
+
+        if (Source != null)
+        {
+            if (IsAdjusting)
+            {
+                yield return new WheelSlice("size", Text("wheel.size", "Size"), Key.S, null) { Place = WheelPlace.Right };
+                foreach (var slice in Values(context, "size", "scale", _scale, ("× 0.5", Key.D5, 0.5f), ("× 0.75", Key.D7, 0.75f), ("× 1", Key.D1, 1f), ("× 1.5", Key.D0, 1.5f), ("× 2", Key.D2, 2f)))
+                {
+                    yield return slice;
+                }
+            }
+
+            yield break;
+        }
+
+        if (!IsAdjusting && choice.What != AlongLine.Pipe)
+        {
+            yield break;
+        }
+
+        yield return new WheelSlice("size", Text("wheel.radius", "Radius"), Key.S, null) { Place = WheelPlace.Right };
+        foreach (var slice in Values(context, "size", "radius", choice.Radius, ("2 cm", Key.D2, 0.02f), ("5 cm", Key.D5, 0.05f), ("10 cm", Key.D1, 0.1f), ("25 cm", Key.D3, 0.25f), ("50 cm", Key.D4, 0.5f), ("1 m", Key.D0, 1f)))
+        {
+            yield return slice;
+        }
+
+        yield return WheelWords.Count(Texts, Text("wheel.sides", "Sides"));
+        foreach (var slice in WheelChoices.Of(WheelWords.CountId, [3, 4, 6, 8, 12, 16, 32], choice.Sides, sides => Set(context, "sides", LevelJson.Serialize(sides))))
+        {
+            yield return slice;
+        }
+
+        WheelSlice What(AlongLine what, string id, string title, Key letter, WheelPlace place)
+        {
+            return new WheelSlice(id, title, letter, () => Set(context, "what", $"\"{id}\"")) { Place = place, IsSet = choice.What == what };
+        }
+    }
+
     public override IReadOnlyList<ToolSetting> SettingsOf(IMapContext context)
     {
         var choice = ChoiceOf(context) with { Scale = _scale };

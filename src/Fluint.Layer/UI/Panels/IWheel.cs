@@ -7,17 +7,28 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+using Fluint.Layer.Input;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.UI.Panels;
 
 /// <summary>
-///     The wheel: while a key is held, up to eight things to do stand around the mouse. Moving towards one and letting go does it. In
-///     the middle, or with Esc, nothing happens; the key once more then shows the next <see cref="WheelPage" />. For the main thread only.
+///     The wheel: up to eight things to do stand around the mouse, and behind some of them there are more. For the main thread only.
 /// </summary>
 /// <remarks>
-///     It does not know what it offers. That comes from the panel that has the focus, see <see cref="IEditorPanel.WheelOf" />, and is
-///     asked for again on every frame, so what a module brought goes with it.
+///     <para>
+///         <b>With the mouse.</b> While its key is held, moving towards a slice and letting go does it. Pushing on past the edge opens what is behind it, and the one that
+///         is used most is straight on, so a long flick finds it. Back in the middle nothing happens.
+///     </para>
+///     <para>
+///         <b>With letters.</b> When the key is only tapped, it stays. The letter of a slice does it, or opens what is behind it, and then the letters there count. Esc or
+///         the key again closes it.
+///     </para>
+///     <para>
+///         It does not know what it offers. That comes from the panel that has the focus, see <see cref="IEditorPanel.WheelOf" />, and is
+///         asked for again on every frame, so what a module brought goes with it.
+///     </para>
 /// </remarks>
 [Initialization(InitializationMethod.Singleton)]
 public interface IWheel : IModule
@@ -28,9 +39,21 @@ public interface IWheel : IModule
         get;
     }
 
-    /// <summary>Opens it, follows the mouse, does what was chosen and draws it. After everything else of the window, on every frame.</summary>
+    /// <summary>Opens it, follows the mouse and the letters, does what was chosen and draws it. After everything else of the window, on every frame.</summary>
     void Draw(WheelFrame frame);
+
+    /// <summary>
+    ///     All that the wheel offers in a panel now, and the keys that lead there, beginning with that of the wheel itself. This is where everybody has them from who
+    ///     shows or plays keys: the search, an introduction, an agent.
+    /// </summary>
+    /// <param name="panel">The id of the panel, as in <see cref="IPanelHost.WheelOf" />.</param>
+    IReadOnlyList<WheelWay> WaysIn(string panel);
 }
+
+/// <summary>How to get to something on the wheel without the mouse.</summary>
+/// <param name="Slice">What is there.</param>
+/// <param name="Keys">The keys, one after the other, as a person reads them: <c>Q</c>, <c>J</c>, <c>M</c>.</param>
+public sealed record WheelWay(WheelSlice Slice, IReadOnlyList<string> Keys);
 
 /// <summary>What the window knows in this frame.</summary>
 /// <param name="Position">The upper left corner of the window.</param>
@@ -59,15 +82,15 @@ public sealed record WheelFrame(Vector2 Position, Vector2 Size, Vector2 Pointer)
         init;
     }
 
-    /// <summary>Whether the left mouse button went down in this frame. On the line below the wheel that turns the page.</summary>
-    public bool IsClicked
+    /// <summary>The letters and digits that went down in this frame without Cmd, Ctrl or Alt. Only needed while it is open or opens.</summary>
+    public IReadOnlyList<Key> Letters
     {
         get;
         init;
-    }
+    } = [];
 
-    /// <summary>What its key is called, for the line that names the next page.</summary>
-    public string? KeyName
+    /// <summary>Whether the left mouse button was let go in this frame. While the wheel stays open that chooses, like letting go of the key.</summary>
+    public bool IsClicked
     {
         get;
         init;

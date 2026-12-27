@@ -28,7 +28,8 @@ namespace Fluint.Machines.Editor;
 public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null, ILocalizationManager? texts = null) : IMapOverlay
 {
     // Where a motor goes that has just been told to go to a place, and how much one step of the wheel changes that: degrees and metres.
-    private const float UsualAngle = 30, UsualWay = 0.3f, AngleStep = 5, WayStep = 0.05f;
+    internal const float UsualAngle = 30, UsualWay = 0.3f;
+    private const float AngleStep = 5, WayStep = 0.05f;
 
     private const float Width = 172, Row = 22, Padding = 9, Gap = 22;
 
@@ -79,7 +80,7 @@ public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null
         // What rides on a cam is brought back by the spring of its own slider or hinge.
         var way = joint.Kind == JointKind.Cam ? PartChoice.MovedBy(document, joint.Part) : null;
         // By the name of the tool that somebody has clicked with.
-        var what = hasMotor ? texts.TitleOf(MachineVerb.Motor) : hasSpring ? texts.TitleOf(MachineVerb.Spring) : texts.NameOf(joint.Kind);
+        var what = WhatIs(document, entity, joint, texts);
         var lines = new List<Line> { new(LineKind.Title, "title", document.NameOf(part), what) };
         var on = _asksFor == id ? texts.Text("card.asks", "Click what it sits on") : texts.Text("card.on", "on {0}", document.Registry.TryGetEntity(joint.On, out var other) ? document.NameOf(other) : texts.Text("level", "the level"));
         lines.Add(new Line(LineKind.On, "on", on));
@@ -104,6 +105,12 @@ public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null
 
         lines.Add(new Line(LineKind.Buttons, "buttons", motor.Speed != 0 ? texts.Text("card.way", "Other way") : way != null && spring == default ? texts.Text("card.spring", "Add a spring") : "", texts.Text("card.remove", "Remove")));
         return new Card(id, entity, joint.Kind, PlaceOf(document, view, entity, part, lines.Count), lines);
+    }
+
+    /// <summary>What a joint is called: by its motor or its spring, and otherwise by its kind.</summary>
+    internal static string WhatIs(LevelDocument document, Entity entity, Joint joint, ILocalizationManager? texts)
+    {
+        return document.Registry.Has<Motor>(entity) ? texts.TitleOf(MachineVerb.Motor) : document.Registry.Has<JointSpring>(entity) ? texts.TitleOf(MachineVerb.Spring) : texts.NameOf(joint.Kind);
     }
 
     // At the right of the part, or at its left when there is no space, and always inside of the view.
@@ -170,6 +177,12 @@ public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null
         }
 
         _tool = tool;
+        // The wheel asks for the same as a click on the line.
+        if (tool == "select" && context.State.BeginWith is { IsNone: false } begin)
+        {
+            (_asksFor, context.State.BeginWith) = (begin, StableId.None);
+        }
+
         if (!_asksFor.IsNone && (context.Session.Selection.Objects is not [var id] || id != _asksFor))
         {
             _asksFor = StableId.None;

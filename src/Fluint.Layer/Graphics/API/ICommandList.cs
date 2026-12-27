@@ -47,6 +47,13 @@ public interface ICommandList
     /// </summary>
     void ClearDepthStencil(TextureView depthStencil, float clearDepth, byte clearStencil);
 
+    /// <summary>
+    ///     Says of one of the current targets that nobody needs it any more once drawing into them has ended. Then it is not written to memory, which
+    ///     saves the most where every pixel has several samples: of those only the average stays. Of anything else nothing does, so it has to
+    ///     be cleared before it is used again. Without effect for what is no current target.
+    /// </summary>
+    void Forget(TextureView target);
+
     void Draw(int vertexCount);
 
     /// <summary>
