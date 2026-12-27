@@ -136,7 +136,7 @@ public sealed class LevelDocument
     public bool IsCopy
     {
         get;
-        private init;
+        internal init;
     }
 
     /// <summary>
@@ -349,6 +349,21 @@ public sealed class LevelDocument
         }
 
         return [.. found.OrderBy(item => IdOf(item.Copy))];
+    }
+
+    /// <summary>Whether somebody has said that a problem is meant, see <see cref="AcceptedProblems" />.</summary>
+    /// <param name="code">See <see cref="LevelFinding.Code" />.</param>
+    /// <param name="about">The one or two objects it is about.</param>
+    public bool IsAccepted(string code, IReadOnlyList<StableId> about)
+    {
+        ArgumentNullException.ThrowIfNull(about);
+        return code.Length > 0 && about.Count is (1 or 2) && (Says(about[0], about.Count == 2 ? about[1] : default) || (about.Count == 2 && Says(about[1], about[0])));
+
+        bool Says(StableId id, StableId with)
+        {
+            return Registry.TryGetEntity(id, out var entity) && Registry.TryGet<AcceptedProblems>(entity, out var accepted) && !accepted.All.IsDefault
+                   && accepted.All.Contains(new AcceptedProblem(code, with));
+        }
     }
 
     /// <summary>The objects with this name. Normally one; two users can create the same name at the same moment.</summary>

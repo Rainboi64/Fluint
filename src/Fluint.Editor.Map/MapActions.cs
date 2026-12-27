@@ -568,6 +568,12 @@ public sealed class MapActions(MapController map)
         map.Say(map.State.ShowsDimensions ? map.Texts.Text("dimensions.on", "Dimensions are shown") : map.Texts.Text("dimensions.off", "Dimensions are hidden"));
     }
 
+    public void ToggleProblems()
+    {
+        map.State.ShowsProblems = !map.State.ShowsProblems;
+        map.Say(map.State.ShowsProblems ? map.Texts.Text("problems.on", "Notes on problems are shown") : map.Texts.Text("problems.off", "Notes on problems are hidden"));
+    }
+
     /// <summary>Whether a loaded module can delete guides.</summary>
     public bool HasGuides => map.Operations.Any(operation => operation.Name == DeletesGuides);
 
@@ -662,6 +668,7 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.Guides, ToggleGuides);
         yield return (MapKeys.DeleteGuides, DeleteGuides);
         yield return (MapKeys.Dimensions, ToggleDimensions);
+        yield return (MapKeys.Problems, ToggleProblems);
         yield return (MapKeys.EditMode, map.Edit.Toggle);
         // What is picked in Edit mode always has the same arrows.
         foreach (var gizmo in map.Edit.IsOn ? [] : Enum.GetValues<MapGizmo>())

@@ -67,8 +67,8 @@ internal static class SolidValidator
             {
                 problems.Add(new SolidProblem(SolidProblemKind.InsideOut,
                     solid.Orientation == SolidOrientation.Outward
-                        ? "The faces look inwards, but the solid is meant to be seen from outside. Use flip twice or rebuild it."
-                        : "The faces look outwards, but the solid is meant to be seen from inside."));
+                        ? "The faces look inwards, but the solid is meant to be seen from outside. The operation turn_out turns them."
+                        : "The faces look outwards, but the solid is meant to be seen from inside. The operation turn_out turns them."));
             }
         }
 

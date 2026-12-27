@@ -90,7 +90,7 @@ public sealed class Paste(ILevelDocuments? documents = null) : LevelOperation<Pa
                 context.Set(entity, new GroupMember(group));
             }
 
-            context.MapDimension(entity, ids);
+            context.MapLinks(entity, ids);
             if (!HasEnds(entity))
             {
                 context.Warn($"{document.NameOf(entity)} was left out, because what it measures was not copied.");

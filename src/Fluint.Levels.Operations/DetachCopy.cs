@@ -94,7 +94,7 @@ public sealed class DetachCopy : LevelOperation<DetachCopyRequest>
         var copied = ids.ToDictionary(pair => pair.Key, pair => document.IdOf(pair.Value));
         foreach (var entity in ids.Values)
         {
-            context.MapDimension(entity, copied);
+            context.MapLinks(entity, copied);
         }
 
         Entity NewPart(StableId group, string wanted)

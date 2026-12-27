@@ -25,25 +25,10 @@ internal static class RuleHelpers
         return new Vector3(MathF.Round(point.X, 2) + 0f, MathF.Round(point.Y, 2) + 0f, MathF.Round(point.Z, 2) + 0f);
     }
 
-    /// <summary>
-    ///     Pairs of solids whose boxes are at most this far apart. All others cannot touch. Two in the same copy of a prefab are
-    ///     left out: that is checked with the prefab, not again for each of its copies.
-    /// </summary>
-    public static IEnumerable<(LevelRuleSolid First, LevelRuleSolid Second)> Neighbours(this LevelRuleContext context, float gap)
+    /// <summary>One id for a problem of parts of the same object, or both.</summary>
+    public static IReadOnlyList<StableId> About(StableId first, StableId second)
     {
-        // Sorted from west to east, a solid needs to look only at those that start before it ends.
-        var solids = context.Solids.OrderBy(solid => solid.Bounds.Min.X).ToList();
-        for (var i = 0; i < solids.Count; i++)
-        {
-            for (var j = i + 1; j < solids.Count && solids[j].Bounds.Min.X <= solids[i].Bounds.Max.X + gap; j++)
-            {
-                var (a, b) = (solids[i].Bounds, solids[j].Bounds);
-                if (!solids[i].IsInSameCopyAs(solids[j]) && a.Min.Y <= b.Max.Y + gap && b.Min.Y <= a.Max.Y + gap && a.Min.Z <= b.Max.Z + gap && b.Min.Z <= a.Max.Z + gap)
-                {
-                    yield return (solids[i], solids[j]);
-                }
-            }
-        }
+        return first == second ? [first] : [first, second];
     }
 
     /// <summary>The names of these objects, with the name of a group in place of its members when all of them are there.</summary>

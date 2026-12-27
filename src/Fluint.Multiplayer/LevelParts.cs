@@ -442,6 +442,7 @@ internal static class LevelParts
             OnLayer link => !link.Layer.IsNone,
             PrefabLink link => link.Path != null,
             Ground ground => ground is { Material: not null, Heights: not null },
+            AcceptedProblems accepted => !accepted.All.IsDefault && accepted.All.All(problem => problem.Code != null),
             _ => true
         };
         if (!isComplete)
@@ -489,6 +490,9 @@ internal static class LevelParts
             case MaterialLook look:
                 RequireText(look.Material, "The material");
                 Require(MaterialColor.TryParse(look.Color, out _), "The colour is not a colour.");
+                break;
+            case AcceptedProblems accepted:
+                Require(accepted.All.Length <= Limits.AcceptedProblems && accepted.All.All(problem => problem.Code.Length is > 0 and <= Limits.NameLength), "Too many problems were accepted.");
                 break;
             case Repeat repeat:
                 Require(repeat.Problem == null, "A repeat has numbers that cannot be shown.");

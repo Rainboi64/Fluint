@@ -40,6 +40,9 @@ public sealed partial class MapController : IMapContext
     // How often the list of operations is asked for again, in frames. A new module shows up within half a second.
     private const int OperationsRefresh = 30;
 
+    // How long the mouse has to be still before a note may come up, in seconds, and how far a hand shakes, in points.
+    private const double Stillness = 0.35, Shake = 3;
+
     // Fingers that rest for this many seconds have finished; what comes next may be for another view.
     private const double TouchPause = 0.25;
 
@@ -59,6 +62,7 @@ public sealed partial class MapController : IMapContext
     private IMapOverlay? _held;
     private string? _touched;
     private double _sinceTouch = double.MaxValue;
+    private (Vector2 Point, double Since) _still;
     private LevelDocument? _document;
     private long _frame;
     private string? _materialProblem;
@@ -710,6 +714,9 @@ public sealed partial class MapController : IMapContext
         return Looks?.IsFinished(view) == true;
     }
 
+    public NoteRoom RoomForNotes => IsDragging || Transform.IsRunning || Edit.IsOn || Walk.IsOnNow || State.Stage != null || Ask(tool => tool.LeavesNotes(this) ? "yes" : "") != "yes" ? NoteRoom.None
+        : IsWaiting || _captured != null || _held != null || _navigation.IsBusy || _still.Since < Stillness ? NoteRoom.Same : NoteRoom.New;
+
     /// <summary>Whether somebody can work in the view that was used last. If not, the person is told, because they have just tried it.</summary>
     internal bool CanWork()
     {
@@ -846,6 +853,7 @@ public sealed partial class MapController : IMapContext
         }
 
         var pointer = input.MouseLocation;
+        _still = Vector2.Distance(pointer, _still.Point) > Shake ? (pointer, 0) : (_still.Point, _still.Since + time);
         var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right)
                                                                || input.IsMouseButtonHeld(MouseButton.Middle);
         var isPressed = input.IsMouseButtonJustPressed(MouseButton.Left) || input.IsMouseButtonJustPressed(MouseButton.Right)

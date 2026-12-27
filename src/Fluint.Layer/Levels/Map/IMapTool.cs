@@ -115,6 +115,12 @@ public interface IMapTool : IModule
     bool LeavesView(IMapContext context) => false;
 
     /// <summary>
+    ///     Whether something may be said to the person beside an object while this tool is active, see <see cref="IMapContext.RoomForNotes" />. A tool that draws says no:
+    ///     nothing should come up under the hand of somebody who draws.
+    /// </summary>
+    bool LeavesNotes(IMapContext context) => false;
+
+    /// <summary>
     ///     The right mouse button was clicked in the view: gives up what the tool is making. False when there is nothing to
     ///     give up; the menu of the selection then opens.
     /// </summary>
@@ -187,6 +193,9 @@ public interface IMapContext
     ///     the mouse has to ask as well.
     /// </summary>
     bool IsFinished(string view);
+
+    /// <summary>Whether a note that nobody has asked for may stand in the views. Whoever wants to show one asks for every picture.</summary>
+    NoteRoom RoomForNotes => NoteRoom.None;
 
     /// <summary>The distance between two places the mouse can put something, in metres; 0 while snapping is off.</summary>
     float GridStep
@@ -310,6 +319,19 @@ public interface IMapContext
 
     /// <summary>Shows a sentence in the line at the bottom for a few seconds.</summary>
     void Say(string message, bool isProblem = false);
+}
+
+/// <summary>Whether there is room for a note that nobody has asked for.</summary>
+public enum NoteRoom
+{
+    /// <summary>No: somebody draws, moves something, or works inside of a block.</summary>
+    None,
+
+    /// <summary>The one that is there can stay, but no other may come up: the hand or the camera moves.</summary>
+    Same,
+
+    /// <summary>Yes.</summary>
+    New
 }
 
 /// <summary>An object under the mouse.</summary>
