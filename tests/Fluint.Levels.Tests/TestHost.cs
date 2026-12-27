@@ -23,7 +23,7 @@ internal sealed class TestHost : IDisposable
 {
     private static readonly ConcurrentDictionary<string, ModuleManifest> Manifests = new();
 
-    public TestHost(string folder = "base", LevelWorkspace? workspace = null, ModuleStore? modules = null)
+    public TestHost(string folder = "base", LevelWorkspace? workspace = null, ModuleStore? modules = null, Action<ModuleCollection>? more = null)
     {
         Workspace = workspace ?? new LevelWorkspace(Path.Combine(AppContext.BaseDirectory, "projects"));
         Modules = LoadedOnce.LoadManifest(ManifestOf(folder), configure: services =>
@@ -35,6 +35,8 @@ internal sealed class TestHost : IDisposable
             {
                 services.AddInstance(modules);
             }
+
+            more?.Invoke(services);
         });
         Packet = Modules.GenerateModulePacket(null);
     }

@@ -19,6 +19,8 @@
     <ItemGroup>
         <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
+        <!-- A program that is started and killed. -->
+        <ProjectReference Include="..\Fluint.Levels.Tests.Crash\Fluint.Levels.Tests.Crash.csproj"/>
         <!--
             Built before the tests but not referenced: the tests cannot name a class of a module, only ask for its
             contract, exactly like the program. The DLLs are put into folders that the module loader scans.
