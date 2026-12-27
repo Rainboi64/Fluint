@@ -261,7 +261,12 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
             }
         }
 
-        foreach (var level in closed ?? [])
+        if (closed == null)
+        {
+            return; // Mostly so, and this is asked on every frame.
+        }
+
+        foreach (var level in closed)
         {
             if (!_following.TryGetValue(level, out var following) || HasEnded(level, following))
             {
