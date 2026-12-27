@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Fluint.Layer.Mathematics;
@@ -14,7 +15,7 @@ namespace Fluint.Layer.Input;
 ///     A made-up mouse and keyboard for the real window, to test the editor from end to end. It takes the place of the
 ///     real ones, so everything from the panels to the tools behaves as if a person were there.
 /// </summary>
-/// <remarks>Off unless the program is started with <c>--scripted-input</c>. A script stays in charge after its last step, until a person clicks or presses a key.</remarks>
+/// <remarks>Off unless the program is started with <c>--scripted-input</c>, except for <see cref="Lead" />. A script stays in charge after its last step, until a person clicks or presses a key.</remarks>
 [Initialization(InitializationMethod.Singleton)]
 public interface IInputScript : IModule
 {
@@ -50,12 +51,21 @@ public interface IInputScript : IModule
     /// <summary>Plays one entry per frame. The last one stays in force. Done when the frame after it has begun.</summary>
     Task PlayAsync(IReadOnlyList<InputScriptFrame> frames);
 
+    /// <summary>
+    ///     Lets somebody lead the mouse and the keyboard to show the person something, one frame after the other. Unlike a script for tests it works in every window, because the person has asked
+    ///     for it and can end it at any moment: with the first click or key of theirs. That one does nothing else. It counts as <see cref="IsAgentPlaying" />.
+    /// </summary>
+    /// <param name="next">What is held in the next frame, or null when it is over. Called on the main thread at the start of every frame.</param>
+    /// <param name="taken">The person has taken over.</param>
+    /// <returns>Dispose it to stop.</returns>
+    IDisposable Lead(Func<InputScriptFrame> next, Action taken);
+
     /// <summary>For the window: moves on. Called once at the start of every frame.</summary>
     void NextFrame();
 
     /// <summary>
     ///     For the window: a person used the real mouse or keyboard. Gives it back to them, unless steps are
-    ///     still waiting or the script holds a button or a key.
+    ///     still waiting or the script holds a button or a key. Whoever leads loses it at once.
     /// </summary>
     /// <returns>True when the real mouse and keyboard are in charge now.</returns>
     bool TryRelease();

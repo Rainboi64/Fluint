@@ -89,6 +89,13 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         set;
     }
 
+    /// <summary>Whether its canvases are over everything else on the screen, see <see cref="OverlayPlace.IsGlass" />.</summary>
+    public bool IsOver
+    {
+        get;
+        set;
+    }
+
     private float Gap => theme[ThemeSize.ItemSpacing].X;
 
     public void Begin()
@@ -1314,7 +1321,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
         var isActive = IsEnabled && ImGui.IsItemActive();
         var pointer = isActive || (IsEnabled && ImGui.IsItemHovered()) ? ImGui.GetMousePos() - at : (Vector2?)null;
-        var list = ImGui.GetWindowDrawList();
+        var list = IsOver ? ImGui.GetForegroundDrawList() : ImGui.GetWindowDrawList();
         list.PushClipRect(at, at + size, true);
         var canvas = new ImGuiCanvas(list, theme, at, size, pointer, isActive && ImGui.IsMouseDown(ImGuiMouseButton.Left), isUpsideDown, () => InputOn(id));
         try
