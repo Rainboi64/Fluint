@@ -21,6 +21,8 @@ Every slice shows its letter. If the letter does the same without the wheel, it 
 
 ## What is on it
 
+A shape from the wheel of the block tool is for the next block. What was built last stays as it is, and [Details](edit-mode.md#drawing-blocks) can change its shape.
+
 The middle says what the wheel is for. The first of these that fits is taken:
 
 | | |
@@ -33,7 +35,7 @@ The middle says what the wheel is for. The first of these that fits is taken:
 | | Nothing | Objects | Corners, edges | Faces |
 |---|---|---|---|---|
 | up | Block `B` | Move `G` | Move `G` | Move `G` |
-| up right | Room `R`; behind it Arch and Stairs | Turn `R` | Turn `R` | Turn `R` |
+| up right | Room `R`; behind it Door, Window, Roof, Arch and Stairs | Turn `R` | Turn `R` | Turn `R` |
 | right | Cylinder `C` | Resize `S` | Resize `S` | Resize `S` |
 | down right | [Measure](measuring.md) `D`; behind it Guide | Duplicate `D`; behind it Mirror, [Repeat](repeat.md) and Group | | Pull out `E` |
 | down | Brush `P` | Material `A` | | Material `A` |

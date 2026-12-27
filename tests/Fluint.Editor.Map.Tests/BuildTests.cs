@@ -8,6 +8,7 @@ using Fluint.Editor.Map.Start;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Looks;
+using Fluint.Layer.Mathematics;
 using Fluint.Layer.Showings;
 using Fluint.Showings;
 using Xunit;
@@ -331,6 +332,39 @@ public sealed class BuildTests : IDisposable
         Begin();
         Assert.NotSame(first, Level);
         Assert.NotEqual(folder, _lab.Workspace.ProjectFolder);
+    }
+
+    [Fact]
+    public void AnotherShapeFromTheWheelIsForTheNextBlock_AndLeavesTheLastOneAlone()
+    {
+        Begin();
+        DoIt();
+        DoIt();
+        Assert.Equal(("block", 1), (_lab.Workspace.Map.Tool, Level.FindByName("room-1").Count));
+        var ways = _lab.Lab.Panels.WheelOf(Layer.Levels.Map.MapViews.PanelOf(_lab.Workspace.Map.ActiveView)).Ways();
+        ways.Select(way => way.Slice).Single(slice => slice.Id == "create_box").Run!();
+        _lab.Frame(3);
+        Assert.Equal(("create_box", 1), (_lab.Workspace.Map.Shape, Level.FindByName("room-1").Count));
+    }
+
+    [Fact]
+    public void ADoorBelongsOnAWall()
+    {
+        Begin();
+        DoIt();
+        var revision = Level.Revision;
+        var on = new Vector3(0, 0.25f, 0);
+        Player.Play(new Showing("x", "a", "b", [new ShowingStep("On the floor.") { Goal = new ShowingGoal(ShowingSign.Thing) { Least = new Vector3(50) }, Parts =
+        [
+            new ShowingStep("Take it.") { Does = "create_door" }, new ShowingStep("Draw it.") { At = on, Hand = ShowingHand.Drag, To = on + new Vector3(1, 0, 1) }
+        ] }]));
+        _lab.Frame(3);
+        Player.DoIt();
+        Rest();
+        Assert.Equal(revision, Level.Revision);
+        Assert.Equal("Draw it on a wall.", _lab.Map.Message.Text);
+        // The plate is guided, but what goes wrong is still said.
+        Assert.Contains("Draw it on a wall.", _lab.Text("map.line"));
     }
 
     [Fact]

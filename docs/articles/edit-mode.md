@@ -190,6 +190,11 @@ A flat view cannot show the depth, so there the mouse does not change it, only s
 step, in a thin block with half of its thickness, and after that like the last time. A shape that reaches over the edge of the block cuts what
 there is of it.
 
+**Doors and windows** are drawn on a wall, in every view: `Q R D` or `Q R W`, and drag from one corner to the other. The hole, the frame and the leaf or the pane are there at once, as deep as the wall is thick. A door goes down to the
+foot of the wall when it is drawn nearly that far. Details has their settings. Any other shape for which an operation asks for a `wall`, a point `at` it, a `width` and a `height` is drawn the same way.
+
+**A roof** (`Q R O`) is drawn from corner to corner over the walls. How far it is pulled up is how high its ridge is.
+
 Some things cannot be cut: copies of prefabs, and nothing can be cut in a shape such as stairs. Then the line at the bottom says why,
 and nothing is built instead.
 
