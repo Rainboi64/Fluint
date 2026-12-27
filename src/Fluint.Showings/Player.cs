@@ -68,9 +68,9 @@ public sealed partial class Player(ModulePacket packet, LevelWorkspace workspace
     internal Hand? Hand => _run is { Leading: not null } run ? run.Hand : null;
 
     /// <summary>The keys and what else the hand does, for the step that is shown now, and how each of them looks.</summary>
-    internal IReadOnlyList<(string Name, KeyLook Look)> Keys => Hand is { } hand
-        ? [.. hand.Shown.Select((name, index) => (name, index < hand.Played - 1 || (index < hand.Played && !hand.IsKeyDown) ? KeyLook.Now : index < hand.Played ? KeyLook.Down : KeyLook.Plain))]
-        : [.. TurnKeys.Select(name => (name, KeyLook.Now))];
+    internal IReadOnlyList<PlateKey> Keys => (_run == null || _run.Build != null) && (_run?.Build ?? Seen) is { IsDone: false } build ? KeysOf(build) : Hand is { } hand
+        ? [.. hand.Shown.Select((name, index) => new PlateKey(name, index < hand.Played - 1 || (index < hand.Played && !hand.IsKeyDown) ? KeyLook.Now : index < hand.Played ? KeyLook.Down : KeyLook.Plain))]
+        : [.. TurnKeys.Select(name => new PlateKey(name, KeyLook.Now))];
 
     /// <summary>Whether there is a level to go back to, and not the start screen.</summary>
     internal bool HasLevel => !workspace.Start.IsOpen;
@@ -185,6 +185,7 @@ public sealed partial class Player(ModulePacket packet, LevelWorkspace workspace
 
     public void Dispose()
     {
+        Map.IsGuided = Map.IsGuided && !_isGuided;
         EndShown();
     }
 
@@ -493,7 +494,7 @@ public sealed partial class Player(ModulePacket packet, LevelWorkspace workspace
     private IReadOnlyList<string> ShownFor(IReadOnlyList<KeyStroke> strokes, ShowingStep step)
     {
         // A number is keys. Words in a field can be read there.
-        var typed = step.Types is { } text && !text.Any(char.IsLetter) ? text.Select(sign => sign.ToString()) : [];
+        var typed = step.Types is { } text && !text.Any(char.IsLetter) ? new[] { text } : [];
         var pressed = step.Presses is { } key ? [key] : Array.Empty<string>();
         var hand = step.Hand switch
         {
@@ -692,7 +693,7 @@ public sealed partial class Player(ModulePacket packet, LevelWorkspace workspace
         {
             if (_run is not { Phase: ShowingPhase.Turn } run)
             {
-                return Now?.Phase == ShowingPhase.Building && Seen is { } build ? KeysOf(build) : [];
+                return [];
             }
 
             return run.Keys ??= [.. Turn.SelectMany(step => run.KeysOf.GetValueOrDefault(step) ?? [])];
@@ -756,6 +757,9 @@ public sealed partial class Player(ModulePacket packet, LevelWorkspace workspace
 
         /// <summary>The build that a step is done for, or null.</summary>
         public Build? Build;
+
+        /// <summary>What the hand does now in a build.</summary>
+        public ShowingStep? Part;
 
         /// <summary>The sentence of what the hand does, when that is not the one of the step.</summary>
         public string? Says;

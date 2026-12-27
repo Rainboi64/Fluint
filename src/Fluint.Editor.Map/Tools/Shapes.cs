@@ -32,6 +32,9 @@ public static class Shapes
     // Filled in from fields that are always there.
     private static readonly string[] Common = ["name", "material", "group"];
 
+    // And those that say where something is on a wall.
+    private static readonly string[] WallFields = ["wall", "at", "width", "height"], WallPlaces = [.. WallFields, "floor", "sill_height"];
+
     private static readonly LevelBounds AnyBox = new(Vector3.Zero, Vector3.One);
 
     public static IReadOnlyList<OperationInfo> Of(IEnumerable<OperationInfo> operations)
@@ -41,13 +44,54 @@ public static class Shapes
     }
 
     /// <summary>
+    ///     What is drawn on a wall and becomes a part of it at once, such as a door: every operation that asks for a <c>wall</c>, a point <c>at</c> it, a <c>width</c> and a <c>height</c>.
+    /// </summary>
+    public static IReadOnlyList<OperationInfo> OnWalls(IEnumerable<OperationInfo> operations)
+    {
+        return operations.Where(operation => operation.Name.StartsWith(Prefix, StringComparison.Ordinal) && WallFields.All(field => Has(operation, field))).ToList();
+    }
+
+    /// <summary>The request for one of <see cref="OnWalls" />.</summary>
+    /// <param name="state">What was chosen.</param>
+    /// <param name="shape">What to build.</param>
+    /// <param name="wall">The id of the wall.</param>
+    /// <param name="bounds">The box around the wall. What is drawn beyond it is left out.</param>
+    /// <param name="drawn">The rectangle on the wall.</param>
+    public static string RequestOnWall(MapState state, OperationInfo shape, string wall, LevelBounds bounds, LevelBounds drawn)
+    {
+        const float step = 0.5f;
+        const string sill = "sill_height";
+        var (low, high) = (MathF.Max(drawn.Min.Y, bounds.Min.Y), MathF.Min(drawn.Max.Y, bounds.Max.Y));
+        // One walks through what has no sill, so it goes down to the floor when it nearly does.
+        low = !Has(shape, sill) && low - bounds.Min.Y < step ? bounds.Min.Y : low;
+        var request = new JsonObject
+        {
+            ["op"] = shape.Name, ["wall"] = wall, ["at"] = Json(drawn.Center), ["width"] = MathF.Sqrt(drawn.Size.X * drawn.Size.X + drawn.Size.Z * drawn.Size.Z), ["height"] = high - low, ["floor"] = low
+        };
+        if (Has(shape, sill))
+        {
+            request[sill] = 0;
+        }
+
+        foreach (var option in OptionsOf(shape))
+        {
+            if (state.ShapeOptions.TryGetValue(shape.Name, out var chosen) && chosen[option.Name] is { } value)
+            {
+                request[option.Name] = JsonNode.Parse(value);
+            }
+        }
+
+        return request.ToJsonString();
+    }
+
+    /// <summary>
     ///     Operations that make something solid but need more than a box, such as a list of corners. Not the one that pulls up an
     ///     outline: lines are drawn for that.
     /// </summary>
     public static IReadOnlyList<OperationInfo> NotDrawable(IEnumerable<OperationInfo> operations)
     {
         return operations.Where(operation => operation.Name.StartsWith(Prefix, StringComparison.Ordinal)
-                                             && Has(operation, "material") && !(Has(operation, "points") && Has(operation, "by"))
+                                             && Has(operation, "material") && !(Has(operation, "points") && Has(operation, "by")) && !WallFields.All(field => Has(operation, field))
                                              && Placement(operation, AnyBox) == null).ToList();
     }
 
@@ -142,7 +186,7 @@ public static class Shapes
     public static IEnumerable<OperationParameter> OptionsOf(OperationInfo shape)
     {
         var placed = Placement(shape, AnyBox);
-        return shape.Parameters.Where(parameter => !Common.Contains(parameter.Name) && placed?.ContainsKey(parameter.Name) != true);
+        return shape.Parameters.Where(parameter => !Has(shape, "wall") || !WallPlaces.Contains(parameter.Name)).Where(parameter => !Common.Contains(parameter.Name) && placed?.ContainsKey(parameter.Name) != true);
     }
 
     /// <summary>

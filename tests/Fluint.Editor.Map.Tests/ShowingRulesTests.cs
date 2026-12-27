@@ -110,7 +110,7 @@ public sealed class ShowingRulesTests : IDisposable
         lab.Player.Play(door);
         var stage = lab.Workspace.Map.Stage!;
         lab.Watch();
-        Assert.Equal([first, "Drag", "- 1", last], door.Steps.Select(step => lab.Shown[step.Says]));
+        Assert.Equal([first, "Drag", "-1", last], door.Steps.Select(step => lab.Shown[step.Says]));
         Assert.Equal(pressed, lab.Pressed);
         // They were the right ones: the door is there. And the person is told the same.
         Assert.True(stage.TryGetSolid(stage.FindByName("wall").Single(), out var wall));

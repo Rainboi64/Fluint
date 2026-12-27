@@ -79,13 +79,14 @@ def planks():
 
 
 def grass():
-    layers = [(noise(30, 160), 0.5), (noise(31, 64), 0.3), (noise(32, 12), 0.35)]
+    # Quiet: what stands on it is what one should look at.
+    layers = [(noise(30, 160), 0.24), (noise(31, 64), 0.12), (noise(32, 12), 0.12)]
     yellow = noise(33, 20)
 
     def color(x, y):
         light = 0.95 + sum((layer(x, y) - 0.5) * weight * 1.6 for layer, weight in layers)
-        dry = yellow(x, y) ** 3 * 40
-        return [(92 + dry) * light, (140 + dry * 0.5) * light, 62 * light]
+        dry = yellow(x, y) ** 3 * 14
+        return [(76 + dry) * light, (108 + dry * 0.5) * light, 56 * light]
 
     return color
 

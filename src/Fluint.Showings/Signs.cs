@@ -63,6 +63,12 @@ internal sealed class Signs(ILevelQueries queries, LevelDocument level, IReadOnl
         };
     }
 
+    /// <summary>How many openings there are that fit, up to as many as are wanted.</summary>
+    public int Count(ShowingGoal goal, Finding? of)
+    {
+        return goal.Sign == ShowingSign.Opening && goal.Count > 1 && of != null ? Math.Min(Openings(of).Count(opening => Fits(opening, goal)), goal.Count) : 0;
+    }
+
     /// <summary>The same finding as it is now, or null when nothing of it is there any more.</summary>
     public Finding? Now(Finding finding)
     {

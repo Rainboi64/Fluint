@@ -91,8 +91,15 @@ public sealed class Line(IShowings showings, ILocalizationManager? texts = null)
 
     private static void Draw(ICanvas canvas, Player player)
     {
-        var width = player.Keys.Sum(key => canvas.WidthOfKey(key.Name, KeyHeight) + KeyHeight * 0.2f) - KeyHeight * 0.2f;
-        canvas.Keys(new Vector2(width / 2, Margin + KeyHeight / 2), player.Keys, KeyHeight);
+        const float gap = KeyHeight * 0.2f, between = KeyHeight * 0.6f;
+        var at = new Vector2(0, Margin);
+        foreach (var key in player.Keys)
+        {
+            at.X += key.Begins ? between : 0;
+            var size = new Vector2(canvas.WidthOfKey(key.Name, KeyHeight), KeyHeight);
+            canvas.Key(at, size, key.Name, key.Look);
+            at.X += size.X + gap;
+        }
     }
 
     private void Draw(IPanelUi ui, Player player, ShowingState now)

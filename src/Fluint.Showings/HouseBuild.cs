@@ -47,30 +47,6 @@ public sealed class HouseBuild(ILocalizationManager? texts = null) : IShowingSou
                     new ShowingStep(Text("keep", "Enter keeps it.")) { Does = "map.build" }
                 ]
             },
-            new ShowingStep(Text("door", "Draw a door on a wall, down to the floor. A minus cuts it out."))
-            {
-                Goal = new ShowingGoal(ShowingSign.Opening) { Of = Room, Least = new Vector3(0.5f, 1.5f, 0), Below = 0.4f },
-                Parts = Hole(new Vector3(0.3f, 0, 1), 0.5f, 2, 0, Text("door.1", "Draw it on the wall."))
-            },
-            new ShowingStep(Text("windows", "Cut two windows in the same way."))
-            {
-                Goal = new ShowingGoal(ShowingSign.Opening) { Of = Room, Least = new Vector3(0.3f, 0.3f, 0), Above = 0.41f, Count = 2 },
-                Parts = [.. Hole(new Vector3(0.58f, 0, 1), 0.5f, 2, 0.8f, Text("windows.1", "Draw it on the wall.")), .. Hole(new Vector3(0.83f, 0, 1), 0.5f, 2, 0.8f, Text("windows.2", "And one more."))]
-            },
-            new ShowingStep(Text("roof", "Draw a roof from corner to corner, and type how high it is."))
-            {
-                Goal = new ShowingGoal(ShowingSign.Cover) { Name = Roof, Of = Room },
-                Parts =
-                [
-                    new ShowingStep(Text("roof.1", "The roof is behind the room.")) { Does = "create_gable_roof" },
-                    new ShowingStep(Text("roof.2", "Draw it over the walls."))
-                    {
-                        Spot = new ShowingSpot(Room, new Vector3(0, 1, 0)), Hand = ShowingHand.Drag, ToSpot = new ShowingSpot(Room, new Vector3(1, 1, 1))
-                    },
-                    new ShowingStep(Text("roof.3", "Type how high it is.")) { Types = "2" },
-                    new ShowingStep(Text("keep", "Enter keeps it.")) { Does = "map.build" }
-                ]
-            },
             new ShowingStep(Text("material", "Click a wall and give it a material."))
             {
                 Goal = new ShowingGoal(ShowingSign.Material) { Of = Room }, Repeats = true,
@@ -78,6 +54,34 @@ public sealed class HouseBuild(ILocalizationManager? texts = null) : IShowingSou
                 [
                     new ShowingStep(Text("material.1", "Click a wall.")) { Spot = new ShowingSpot("", new Vector3(0.45f, 0.5f, 1)), Hand = ShowingHand.Click },
                     new ShowingStep(Text("material.2", "Each material has a letter.")) { Does = "material.plaster" }
+                ]
+            },
+            new ShowingStep(Text("door", "Take the door and draw it on a wall, down to the floor."))
+            {
+                Goal = new ShowingGoal(ShowingSign.Opening) { Of = Room, Least = new Vector3(0.5f, 1.5f, 0), Below = 0.4f },
+                Parts = OnWall("create_door", Text("door.1", "Take the door."), new Vector3(0.3f, 0, 1), 2, 0, Text("door.2", "Draw it on the wall."))
+            },
+            new ShowingStep(Text("windows", "Draw two windows in the same way."))
+            {
+                Goal = new ShowingGoal(ShowingSign.Opening) { Of = Room, Least = new Vector3(0.3f, 0.3f, 0), Above = 0.41f, Count = 2 },
+                Parts =
+                [
+                    .. OnWall("create_window", Text("windows.1", "Take the window."), new Vector3(0.58f, 0, 1), 2, 0.8f, Text("windows.2", "Draw it on the wall.")),
+                    .. OnWall("create_window", Text("windows.1", "Take the window."), new Vector3(0.83f, 0, 1), 2, 0.8f, Text("windows.3", "And one more."))
+                ]
+            },
+            new ShowingStep(Text("roof", "Draw a roof from corner to corner, and type how high it is."))
+            {
+                Goal = new ShowingGoal(ShowingSign.Cover) { Name = Roof, Of = Room },
+                Parts =
+                [
+                    new ShowingStep(Text("roof.1", "Take the roof.")) { Does = "create_gable_roof" },
+                    new ShowingStep(Text("roof.2", "Draw it over the walls."))
+                    {
+                        Spot = new ShowingSpot(Room, new Vector3(0, 1, 0)), Hand = ShowingHand.Drag, ToSpot = new ShowingSpot(Room, new Vector3(1, 1, 1))
+                    },
+                    new ShowingStep(Text("roof.3", "Type how high it is.")) { Types = "2" },
+                    new ShowingStep(Text("keep", "Enter keeps it.")) { Does = "map.build" }
                 ]
             },
             new ShowingStep(Text("look", "Now look at it in Render."))
@@ -93,14 +97,12 @@ public sealed class HouseBuild(ILocalizationManager? texts = null) : IShowingSou
     ];
 
     // Drawn from the top down, so that it is clear which corner one is at.
-    private IReadOnlyList<ShowingStep> Hole(Vector3 part, float half, float top, float bottom, string says)
+    private static IReadOnlyList<ShowingStep> OnWall(string takes, string take, Vector3 part, float top, float bottom, string draw)
     {
         return
         [
-            new ShowingStep(Text("hole.1", "Take the block tool.")) { Does = "create_box" },
-            new ShowingStep(says) { Spot = new ShowingSpot(Room, part, new Vector3(-half, top, 0)), Hand = ShowingHand.Drag, ToSpot = new ShowingSpot(Room, part, new Vector3(half, bottom, 0)) },
-            new ShowingStep(Text("hole.2", "A minus goes in, and 1 is right through.")) { Types = "-1" },
-            new ShowingStep(Text("keep", "Enter keeps it.")) { Does = "map.build" }
+            new ShowingStep(take) { Does = takes },
+            new ShowingStep(draw) { Spot = new ShowingSpot(Room, part, new Vector3(-0.5f, top, 0)), Hand = ShowingHand.Drag, ToSpot = new ShowingSpot(Room, part, new Vector3(0.5f, bottom, 0)) }
         ];
     }
 

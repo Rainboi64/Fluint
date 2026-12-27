@@ -56,7 +56,7 @@ public sealed record ShowingGoal(ShowingSign Sign)
         init;
     }
 
-    /// <summary>For an <see cref="ShowingSign.Opening" />: how many there have to be.</summary>
+    /// <summary>For an <see cref="ShowingSign.Opening" />: how many there have to be. The <see cref="ShowingStep.Parts" /> of the step are then divided evenly among them.</summary>
     public int Count
     {
         get;

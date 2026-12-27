@@ -19,10 +19,17 @@ namespace Fluint.Showings;
 // A showing that the person builds in a level of their own. Nothing is played before they ask for it, and what tells that a step is done is the level and not what a hand did.
 public sealed partial class Player
 {
+    /// <summary>One key on the plate.</summary>
+    /// <param name="Name">What is on it.</param>
+    /// <param name="Look">How it stands out.</param>
+    /// <param name="Begins">Whether something new begins with it, so that it stands apart from the one before.</param>
+    internal sealed record PlateKey(string Name, KeyLook Look, bool Begins = false);
+
     // The hand gives up when the same thing over and over leads nowhere.
     private const int MostTimes = 8;
 
     private Build? _build;
+    private bool _isGuided;
 
     // A copy of a sample is on its way, and this is what will be built in it. With the level that was open then, and what it was like.
     private (Showing Showing, LevelDocument? Before, long Revision)? _waits;
@@ -68,6 +75,12 @@ public sealed partial class Player
     /// <summary>Once per frame: whether the level is there that a build waits for.</summary>
     internal void Await()
     {
+        var isGuided = _build != null && (_run?.Build ?? Seen) is { IsDone: false };
+        if (isGuided != _isGuided)
+        {
+            Map.IsGuided = _isGuided = isGuided;
+        }
+
         if (_waits is not { } waits || workspace.Start.Wanted != null || workspace.Current is not { } level || !Map.IsOpen || Map.Panes.Count == 0)
         {
             return;
@@ -160,7 +173,7 @@ public sealed partial class Player
             }
         }
 
-        build.Missing = build.IsDone || build.Next.Goal is not { } next ? null : signs.Missing(next, build.Finding(next.Of));
+        (build.Missing, build.Counted) = build.IsDone || build.Next.Goal is not { } next ? (null, 0) : (signs.Missing(next, build.Finding(next.Of)), signs.Count(next, build.Finding(next.Of)));
     }
 
     /// <summary>Where a step is about, in what is there now.</summary>
@@ -191,11 +204,11 @@ public sealed partial class Player
     private IEnumerable<bool> DoStep(Run run, Build build)
     {
         var step = build.At;
-        for (var time = 0; time < (build.Next.Repeats ? MostTimes : 1) && build.At == step && !build.IsDone; time++)
+        for (var time = 0; time < (build.Next.Repeats || build.Next.Goal!.Count > 1 ? MostTimes : 1) && build.At == step && !build.IsDone; time++)
         {
-            foreach (var part in build.Next.Parts)
+            foreach (var part in build.Parts)
             {
-                run.Says = part.Says;
+                (run.Says, run.Part) = (part.Says, part);
                 foreach (var frame in Turned(run, part).Concat(Do(run, part)).Concat(run.Hand.Rest(0.35)))
                 {
                     yield return frame;
@@ -216,9 +229,9 @@ public sealed partial class Player
             return;
         }
 
-        var (step, mine) = (build.Next, Map.SessionIn(build.Level));
+        var (parts, mine) = (build.Parts, Map.SessionIn(build.Level));
         var copy = build.Level.Copy();
-        var showing = new Showing(build.Showing.Id, build.Showing.Title, build.Showing.Answer, step.Parts) { By = build.Showing.By };
+        var showing = new Showing(build.Showing.Id, build.Showing.Title, build.Showing.Answer, parts) { By = build.Showing.By };
         var run = new Run(showing, build.Level, copy, build.View, Map.Views, layout!.Alone, new Hand(Clock) { Hurry = Hurry }) { SessionIn = Map.SessionIn, Build = build, IsFramed = true };
         _run = run;
         Map.Enter(copy);
@@ -241,10 +254,10 @@ public sealed partial class Player
                 yield return frame;
             }
 
-            for (; run.Step < step.Parts.Count; run.Step++)
+            for (; run.Step < parts.Count; run.Step++)
             {
-                var part = step.Parts[run.Step];
-                run.Says = part.Says;
+                var part = parts[run.Step];
+                (run.Says, run.Part) = (part.Says, part);
                 var began = Clock();
                 foreach (var frame in Turned(run, part).Concat(Do(run, part)))
                 {
@@ -256,7 +269,7 @@ public sealed partial class Player
                     yield return frame;
                 }
 
-                if (run.Step == step.Parts.Count - 1)
+                if (run.Step == parts.Count - 1)
                 {
                     break;
                 }
@@ -347,18 +360,75 @@ public sealed partial class Player
     // What the plate says
     // ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>The keys for the step that comes next, as they are for what is in the hand now. Asked in every frame, and only looked up when something is different.</summary>
-    private IReadOnlyList<string> KeysOf(Build build)
+    /// <summary>
+    ///     The keys for the step that comes next, as they are for what is in the hand now, and how far one is with them. They stand in groups, one for each thing that is done, and only the group that is next
+    ///     is bright. Asked in every frame, and only looked up when something is different.
+    /// </summary>
+    private IReadOnlyList<PlateKey> KeysOf(Build build)
     {
         var session = Map.SessionIn(build.Level);
-        var now = (build.At, Map.Tool, Map.Shape, session.Selection, build.Level.Revision, session.History.Transaction != null, Map.ActiveView);
-        if (build.KeysFor == now)
+        var isUnderWay = session.History.Transaction != null;
+        var now = (build.At, Map.Tool, Map.Shape, session.Selection, build.Level.Revision, isUnderWay, Map.ActiveView, _run?.Part);
+        if (build.KeysFor != now)
+        {
+            build.KeysFor = now;
+            build.Keys = GroupsOf(build, _run?.Part, isUnderWay);
+        }
+
+        if (Hand is not { } hand)
         {
             return build.Keys;
         }
 
-        build.KeysFor = now;
-        return build.Keys = [.. build.Next.Parts.SelectMany((part, index) => KeysNow(build, part, index == 0))];
+        // What the hand does is pressed on the plate at the same time.
+        var first = build.Keys.ToList().FindIndex(key => key.Look == KeyLook.Now);
+        return first < 0 ? build.Keys : [.. build.Keys.Select((key, index) => key.Look == KeyLook.Now && index - first == hand.Played - 1 && hand.IsKeyDown ? key with { Look = KeyLook.Down } : key)];
+    }
+
+    private List<PlateKey> GroupsOf(Build build, ShowingStep? played, bool isUnderWay)
+    {
+        var parts = build.Parts;
+        var next = parts.ToList().FindIndex(part => ReferenceEquals(part, played));
+        if (next < 0)
+        {
+            next = 0;
+            var ways = panels!.WheelOf(MapViews.PanelOf(build.View)).Ways().Select(way => way.Slice).ToList();
+            if (isUnderWay)
+            {
+                next = 1 + parts.ToList().FindIndex(part => part.Hand is ShowingHand.Drag or ShowingHand.Move);
+            }
+            else if (parts is [{ Does: { } takes }, ..] && ways.Any(slice => slice.Id == takes && slice.IsSet == true))
+            {
+                next = 1; // The tool is in the hand.
+            }
+            else if (parts is [{ Hand: ShowingHand.Click }, { Does: { } then }, ..] && ways.Any(slice => slice.Id == then && slice.Problem == null))
+            {
+                next = 1; // It is selected.
+            }
+        }
+
+        var keys = new List<PlateKey>();
+        var (group, bright) = (-1, -1);
+        List<int> groups = [];
+        for (var i = 0; i < parts.Count; i++)
+        {
+            // A number and the key that keeps it belong together.
+            group += i > 0 && parts[i - 1].Types != null ? 0 : 1;
+            groups.Add(group);
+            bright = i == next ? group : bright;
+        }
+
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var isNew = i > 0 && groups[i] != groups[i - 1];
+            foreach (var name in KeysNow(build, parts[i], i == 0 && next == 0 && !isUnderWay && played == null))
+            {
+                keys.Add(new PlateKey(name, groups[i] == bright ? KeyLook.Now : KeyLook.Dim, isNew));
+                isNew = false;
+            }
+        }
+
+        return keys;
     }
 
     // The first one has to be possible now. When something is selected or another tool is in the hand, that is put away first. The others will be when it is their turn, so their keys are the last known ones.
@@ -385,7 +455,7 @@ public sealed partial class Player
     /// <summary>The place of the step that comes next, and where a drag goes from there, in the window. Null while it cannot be seen, or something is under way.</summary>
     private (Vector2 At, Vector2? To)? PlaceIn(Build build)
     {
-        var part = build.Next.Parts.FirstOrDefault(part => (part.At, part.Spot) is not (null, null));
+        var part = build.Parts.FirstOrDefault(part => (part.At, part.Spot) is not (null, null));
         if (part == null || queries == null || !Map.Panes.TryGetValue(build.View, out var pane) || Map.SessionIn(build.Level) is not { History.Transaction: null } session)
         {
             return null;
@@ -452,8 +522,22 @@ public sealed partial class Player
         /// <summary>The hand has done the step, and it is not done.</summary>
         public bool Tried;
 
-        public (int, string, string, LevelSelection, long, bool, string)? KeysFor;
-        public IReadOnlyList<string> Keys = [];
+        public (int, string, string, LevelSelection, long, bool, string, ShowingStep?)? KeysFor;
+        public IReadOnlyList<PlateKey> Keys = [];
+
+        /// <summary>How many of what the next step wants are there already.</summary>
+        public int Counted;
+
+        /// <summary>What the hand does next: all of the step, or when it is about several things, the part for the next one.</summary>
+        public IReadOnlyList<ShowingStep> Parts
+        {
+            get
+            {
+                var (parts, count) = (Next.Parts, Next.Goal?.Count ?? 1);
+                var size = parts.Count / count;
+                return count == 1 || parts.Count % count != 0 ? parts : [.. parts.Skip(size * Math.Min(Counted, count - 1)).Take(size)];
+            }
+        }
         public (Vector3, LevelCamera, long, MapPane)? PlaceFor;
         public bool IsPlaceSeen;
 

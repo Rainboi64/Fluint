@@ -137,7 +137,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
                 string.Join(", ", others.Select(other => TitleOf(other).ToLowerInvariant()))), ThemeColor.Muted);
         }
 
-        if (shapes.FirstOrDefault(one => one.Name == state.Shape) is not { } shape)
+        if (shapes.Concat(Shapes.OnWalls(map.Operations)).FirstOrDefault(one => one.Name == state.Shape) is not { } shape)
         {
             return;
         }

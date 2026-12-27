@@ -102,6 +102,11 @@ public sealed class LinePanel(ModulePacket packet, ILocalizationManager texts, I
         var (message, isProblem, age) = map.Message;
         _number += age < _age ? 1 : 0; // The same words again are news.
         _age = age;
+        if (map.State.IsGuided && !(isProblem && !double.IsPositiveInfinity(age)))
+        {
+            return null;
+        }
+
         if (message.Length > 0 && !double.IsPositiveInfinity(age))
         {
             return new Said(message, isProblem || window.CanTakeBack ? 10 : 4) { IsMessage = true, IsProblem = isProblem, CanUndo = window.CanTakeBack };

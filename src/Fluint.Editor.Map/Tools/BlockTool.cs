@@ -155,7 +155,9 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
             Shape(Box, texts.Text("wheel.box", "Box"), Key.B, WheelPlace.Up), Shape("create_room", texts.Text("wheel.room", "Room"), Key.R, WheelPlace.UpRight),
             Shape("create_cylinder", texts.Text("wheel.cylinder", "Cylinder"), Key.C, WheelPlace.Right), Shape(more, texts.Text("wheel.stairs", "Stairs"), Key.S, WheelPlace.DownRight),
             Shape("create_arch", texts.Text("wheel.arch", "Arch"), Key.A) is { } arch ? arch with { Behind = "create_room" } : null,
-            Shape(EditSlices.Roof, texts.Text("wheel.roof", "Roof"), Key.O) is { } roof ? roof with { Behind = "create_room" } : null
+            Shape(EditSlices.Roof, texts.Text("wheel.roof", "Roof"), Key.O) is { } roof ? roof with { Behind = "create_room" } : null,
+            Shape(EditSlices.Door, texts.Text("wheel.door", "Door"), Key.D) is { } door ? door with { Behind = "create_room" } : null,
+            Shape(EditSlices.Opening, texts.Text("wheel.window", "Window"), Key.W) is { } window ? window with { Behind = "create_room" } : null
         };
         // Whatever else a module can build, in the order of the panel.
         var others = shapes.Where(shape => slices.All(slice => slice?.Id != shape.Name)).ToList();
@@ -188,8 +190,14 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
 
         WheelSlice? Shape(string name, string title, Key letter, WheelPlace? place = null)
         {
-            return shapes.All(shape => shape.Name != name) ? null : new WheelSlice(name, title, letter, () =>
+            return shapes.Concat(Shapes.OnWalls(map.Operations)).All(shape => shape.Name != name) ? null : new WheelSlice(name, title, letter, () =>
             {
+                // What is built already is done. Whoever wants to change its shape has Details for that.
+                if (Adjusted(context) != null && context.State.Shape != name)
+                {
+                    Finish(context);
+                }
+
                 context.State.Shape = name;
                 Rebuild(context);
             }) { Place = place, IsSet = context.State.Shape == name };
@@ -390,7 +398,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         {
             _previewOf = request ?? "";
             _preview = request == null
-                ? new ShapePreview([], $"There is no shape \"{context.State.Shape}\".")
+                ? new ShapePreview([], OnWall(context) != null ? DrawOnWall : $"There is no shape \"{context.State.Shape}\".")
                 : ShapePreview.Of(context.Documents, context.Editor, request);
         }
 
