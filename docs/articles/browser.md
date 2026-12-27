@@ -20,7 +20,7 @@ Nothing is published. The page runs on your computer, and only there.
 ### Projects
 
 **What you do is still there when you close the tab.** A second and a half after you have changed something, and when you close the tab, the browser keeps the project, with all open levels and what is
-not saved in them. The next time it is the first one on the [start screen](start-screen.md), and Enter goes on with it. The undo steps are not kept. A sample becomes a project of yours with your first change.
+not saved in them. The next time it is the first one on the [start screen](start-screen.md), and Enter goes on with it. The undo steps are not kept. A sample becomes a project of yours with your first change, called like its card.
 
 **File → Projects…** shows them all, with a picture and when each was changed.
 

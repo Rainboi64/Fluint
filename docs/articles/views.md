@@ -27,6 +27,22 @@ where it was in the last eight levels. Undo of the layout brings back a view tha
 
 A view costs time only when something in it changes. Otherwise its last picture is shown.
 
+## The view that a level opens with
+
+A level opens where you were in it last. A level can also bring a view of its own: turn the 3D view until it is right, choose its look, and press **View → The level opens with this view**. It is saved with the level, so everybody who opens it sees
+the same first picture. Undo takes it back, and the same entry takes it away while the 3D view shows exactly that.
+
+Only the 3D view changes, and only when the level is opened. From then on you go wherever you like. When you choose another look, that one is yours again, and the look of the level is over until it is opened the next time.
+The flat views stay as you have them.
+
+An agent does the same with `level-edit`. What is left out stays as it is, and `"view": false` takes it away:
+
+```json
+{"op": "set_opening_view", "position": [14.5, 7.5, 18.5], "target": [4.6, 1.9, 3.6], "look": "materials"}
+```
+
+In the file it is a setting of the level, `fluint.opening_view`, on a line of its own.
+
 ## For agents
 
 Every view has a number, which stays when it is turned. `map` lists them:
