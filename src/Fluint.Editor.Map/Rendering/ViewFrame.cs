@@ -37,9 +37,10 @@ internal sealed record LookTarget(string Name, Format? Format, float Part, bool 
 }
 
 /// <summary>Writes down what a look wants.</summary>
+/// <param name="hasWalls">Whether there is light that goes from wall to wall, see <see cref="LightAroundOf" />.</param>
 /// <param name="isFinished">Whether it is a finished picture, see <see cref="ViewLookAttribute.IsFinished" />. The usual lines are then drawn as a pass of the look, because the shaders of the editor know nothing about that.</param>
 internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool isInside, float time, Palette palette, bool isFinished = false, bool showsHidden = false, bool isCrowded = false,
-    PictureQuality quality = PictureQuality.Balanced, int round = 0, LevelLighting? lighting = null, float? exposure = null) : IViewFrame
+    PictureQuality quality = PictureQuality.Balanced, int round = 0, LevelLighting? lighting = null, float? exposure = null, bool hasWalls = true) : IViewFrame
 {
     // As in MapShaders.LinePixel.
     private const string UsualLine = "out_color = vec4(color, strength * cover(v_span.z * 2.0));";
@@ -160,9 +161,9 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
         return new LookTarget(name, Format.D32Float, 1);
     }
 
-    public ILookTarget OpennessOf(ILookTarget surfaces)
+    public ILookTarget OpennessOf(ILookTarget surfaces, ILookTarget? walls = null)
     {
-        return Openness.Draw(this, surfaces);
+        return Openness.Draw(this, surfaces, walls);
     }
 
     public ILookTarget LitMistOf(ILookTarget surfaces)
@@ -170,9 +171,9 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
         return LitMist.Draw(this, surfaces);
     }
 
-    public ILookTarget LightAroundOf(ILookTarget surfaces)
+    public ILookTarget? LightAroundOf(ILookTarget surfaces)
     {
-        return LightAround.Draw(this, surfaces);
+        return hasWalls ? LightAround.Draw(this, surfaces) : null;
     }
 
     public ILookTarget SunlitOf(ILookTarget surfaces)

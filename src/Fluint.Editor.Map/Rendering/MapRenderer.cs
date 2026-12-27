@@ -538,12 +538,14 @@ internal sealed class MapRenderer : IDisposable
         var (width, height) = target.Size;
         var size = new Vector2(width, height);
         var time = (float)(Stopwatch.GetElapsedTime(_start).TotalSeconds % 3600);
-        var frame = new ViewFrame(view, size, scale, false, time, Palette, isFinished, showsHidden, _geometry.Pieces > Crowd, quality, target.Round, _light.Lighting, exposure);
+        var isCrowded = _geometry.Pieces > Crowd;
+        var hasWalls = view.Section == null && !isCrowded;
+        var frame = new ViewFrame(view, size, scale, false, time, Palette, isFinished, showsHidden, isCrowded, quality, target.Round, _light.Lighting, exposure, hasWalls);
         Ask(frame);
         ViewFrame? closer = null;
         if (_isEditing || !_inside.IsNone)
         {
-            closer = new ViewFrame(view, size, scale, true, time, Palette, isFinished, showsHidden, false, quality, target.Round, _light.Lighting, exposure);
+            closer = new ViewFrame(view, size, scale, true, time, Palette, isFinished, showsHidden, false, quality, target.Round, _light.Lighting, exposure, hasWalls);
             Ask(closer);
         }
 
@@ -563,7 +565,7 @@ internal sealed class MapRenderer : IDisposable
 
         target.IsMoving = frame.IsMoving || closer?.IsMoving == true;
         target.Rounds = frame.Rounds;
-        target.IsLit = view.Section == null && all.Any(step => step.Pass is ScreenPass { WithSolids: true });
+        target.IsLit = all.Any(step => step.Pass is ScreenPass { WithSolids: true });
         target.IsCovering = all.Any(step => step.Pass is FacePass { Blend: LookBlend.Replace } pass && (pass.Into.Count == 0 || (isFinished && ViewFrame.IsInPicture(pass))));
         _drawn += target.Round == 0 || target.Marks != _highlightVersion ? 1 : 0; // Those that only refine it are the same picture.
         target.IsSmooth(_factory, frame.IsSmooth || closer?.IsSmooth == true);

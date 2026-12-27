@@ -517,7 +517,8 @@ internal static class LookShaders
         }
 
         // How much of the sky a matt face sees, and how much of what a mirror there shows is sky. A place that sees none of it gets nothing from below either.
-        vec2 sky_seen(vec3 point, vec3 normal, vec3 mirrored, float turned)
+        // Whoever averages it with the pixels beside it needs only some of the directions, one of so many beginning with the first, when those take the others.
+        vec2 sky_seen(vec3 point, vec3 normal, vec3 mirrored, float turned, int first, int each)
         {
             if (!has_sky || u_sky_form.w <= 0.0) {
                 return vec2(1.0);
@@ -527,7 +528,7 @@ internal static class LookShaders
             float whole = 0.0;
             // Each direction stands for all those around it, so its shadows have wide edges: a hand on the face, or a few pixels where those are larger.
             float wide = max(0.12 / (2.0 * u_sky_form.w / 512.0), 2.5);
-            for (int i = 0; i < 16; i++) {
+            for (int i = first; i < 16; i += each) {
                 vec3 to = sky_way(i);
                 float angle = (turned + float(i) * 0.618) * 6.2831853;
                 // Beside a face that leans away from it the next place is already outside of the wall.
@@ -539,8 +540,14 @@ internal static class LookShaders
                 seen += weight * light;
                 whole += light;
             }
-            whole /= 16.0;
-            return (seen + whole * 0.5) / (all + 0.5);
+            float part = 1.0 / float(each);
+            whole /= 16.0 * part;
+            return (seen + whole * 0.5 * part) / (all + 0.5 * part);
+        }
+
+        vec2 sky_seen(vec3 point, vec3 normal, vec3 mirrored, float turned)
+        {
+            return sky_seen(point, normal, mirrored, turned, 0, 1);
         }
 
         // How thick the mist is at a height, and how much of it is on a straight way.

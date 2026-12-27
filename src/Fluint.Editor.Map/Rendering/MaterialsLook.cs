@@ -113,9 +113,10 @@ public sealed class MaterialsLook : IViewLook
             var surfaces = frame.Target("surfaces", Format.R32G32B32A32Float);
             frame.DrawFaces(new FacePass { Name = "surfaces", Which = LookFaces.Solid, Into = [surfaces], Shader = "out_color = surface();" });
             var rays = mist != null && !frame.View.IsFlat ? frame.LitMistOf(surfaces) : null;
-            var (open, sun) = (frame.OpennessOf(surfaces), frame.SunlitOf(surfaces));
+            var walls = rays == null ? frame.LightAroundOf(surfaces) : null;
+            var (open, sun) = (frame.OpennessOf(surfaces, walls), frame.SunlitOf(surfaces));
             DrawBehind(rays);
-            frame.DrawFaces(new FacePass { Into = [light], Inputs = [open, sun, rays ?? frame.LightAroundOf(surfaces)] });
+            frame.DrawFaces(new FacePass { Into = [light], Inputs = (rays ?? walls) is { } third ? [open, sun, third] : [open, sun] });
         }
 
         ILookTarget whole = light, covered = light;
