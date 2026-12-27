@@ -176,7 +176,7 @@ internal static class Measure
 
     /// <summary>One table with all looks: how long a picture takes that has to be drawn again.</summary>
     /// <param name="isCut">With all views cut through the middle, and one more column: the camera stands still and the plane moves.</param>
-    public static void Looks(string backend, string? project, string? level, int pieces, int frames, string? only, bool isCut = false, string? from = null, string air = "", bool isMoving = false)
+    public static void Looks(string backend, string? project, string? level, int pieces, int frames, string? only, bool isCut = false, string? from = null, string air = "", bool isMoving = false, bool isShort = false)
     {
         using var lab = new Lab(backend, project);
         var camera = from == null ? default(LevelCamera?) : LookPictures.CameraFrom(from);
@@ -193,7 +193,7 @@ internal static class Measure
         UntilWhole();
         Console.WriteLine($"{backend}, {(level is null or "forest" ? $"forest of {pieces:#,0} pieces" : Path.GetFileName(level))}, {Size.X * Scale}x{Size.Y * Scale}, processor / graphics card in ms, where it does not say that: processor and both together");
         Console.WriteLine($"  opened after {opened:0} ms, whole picture after {clock.Elapsed.TotalMilliseconds:0} ms");
-        Console.WriteLine($"  {"",-12}{"3D",18}{"top",18}{"front",18}{"four views",18}{"standing still",18}{(isCut ? "moving the plane" : isMoving ? "moving a block" : ""),18}");
+        Console.WriteLine(isShort ? $"  {"",-12}{"3D",18}{(isMoving ? "moving a block" : ""),18}" : $"  {"",-12}{"3D",18}{"top",18}{"front",18}{"four views",18}{"standing still",18}{(isCut ? "moving the plane" : isMoving ? "moving a block" : ""),18}");
         foreach (var look in lab.Looks.Select(entry => entry.Name).Where(name => only == null || only.Split(',').Contains(name)))
         {
             lab.Look = look;
@@ -204,8 +204,15 @@ internal static class Measure
 
             for (var i = 0; i < 40; i++)
             {
-                All(0); // Shaders, images and shapes.
+                (isShort ? _ => lab.Draw(View(LevelView.Perspective, 0, Size), Scale) : (Action<int>)All)(0); // Shaders, images and shapes.
                 Thread.Sleep(3);
+            }
+
+            if (isShort)
+            {
+                Refined(); // Until the light on the faces is whole.
+                Console.WriteLine($"  {look,-12}{Time(i => lab.Draw(View(LevelView.Perspective, i, Size), Scale)),18}{(isMoving ? Time(MoveBlock) : ""),18}");
+                continue;
             }
 
             Console.WriteLine($"  {look,-12}{Time(i => lab.Draw(View(LevelView.Perspective, i, Size), Scale)),18}{Time(i => lab.Draw(View(LevelView.Top, i, Size), Scale)),18}"

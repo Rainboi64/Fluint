@@ -251,6 +251,12 @@ internal static class LookShaders
             ivec2 cell = ivec2(floor(at));
             vec2 t = at - vec2(cell);
             float room = metres(depth) * 4.0 + depth * 0.004;
+            // world() minus the point, along the normal, with everything that is the same for all of them outside.
+            vec2 aside = vec2(dot(u_right.xyz, normal) * u_right.w, dot(u_top.xyz, normal) * u_top.w);
+            vec2 across = 2.0 / u_size.xy * vec2(1.0, UP) * aside;
+            float start = -dot(vec2(1.0, UP) + 2.0 * shift() / u_size.xy, aside);
+            float ahead = dot(u_forward.xyz, normal);
+            float back = dot(u_eye.xyz - point, normal);
             vec4 all = vec4(0.0);
             float weights = 0.0;
             float nearest = 1e9;
@@ -263,7 +269,8 @@ internal static class LookShaders
                 vec4 light = found.x < 0.0 ? vec4(0.0) : vec4(found.xzw, 1.0);
                 // How far it is away in depth and from the plane, both in parts of what may be.
                 float apart = abs(found.y - depth) / room;
-                float off = found.y <= 0.0 ? 100.0 : abs(dot(world(floor((vec2(there) + which) * one) + 0.5, found.y) - point, normal)) / thick * 0.5;
+                float side = start + dot(floor((vec2(there) + which) * one) + 0.5, across);
+                float off = found.y <= 0.0 ? 100.0 : abs(back + ahead * found.y + side * (frame_flat ? 1.0 : found.y)) / thick * 0.5;
                 if (i < 4) {
                     float weight = (away.x == 1 ? t.x : 1.0 - t.x) * (away.y == 1 ? t.y : 1.0 - t.y) * max(1.0 - apart, 0.0) * max(1.0 - off, 0.0);
                     all += light * weight;

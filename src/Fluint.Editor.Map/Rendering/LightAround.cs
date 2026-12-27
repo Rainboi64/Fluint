@@ -26,7 +26,7 @@ internal sealed class LightAround : ILightAround
 
     public ILookTarget Draw(IViewFrame frame, ILookTarget surfaces)
     {
-        var found = frame.Target(Found, Format.R16G16B16A16Float, 1 / 3f);
+        var found = frame.Target(Found, Format.R16G16B16A16Float, 1 / 4f);
         frame.DrawScreen(new ScreenPass
         {
             Name = "light from walls", Into = [found], Inputs = [surfaces], WithLight = true, WithSolids = true,
