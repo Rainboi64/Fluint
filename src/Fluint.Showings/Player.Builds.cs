@@ -78,7 +78,7 @@ public sealed partial class Player
     /// <summary>Once per frame: whether the level is there that a build waits for.</summary>
     internal void Await()
     {
-        var isGuided = _build != null && (_run?.Build ?? Seen) is { IsDone: false };
+        var isGuided = _build != null && (_run?.Build ?? Seen) != null;
         if (isGuided != _isGuided)
         {
             Map.IsGuided = _isGuided = isGuided;
@@ -130,6 +130,11 @@ public sealed partial class Player
 
         if (build.At != build.Seen)
         {
+            if (build.IsDone && _run == null)
+            {
+                PutAway(build.View, Map.SessionIn(level)); // One wants to see it, and not the handles of what was made last.
+            }
+
             (build.Seen, build.Tried) = (build.At, false);
         }
     }
@@ -205,7 +210,7 @@ public sealed partial class Player
     private void DoStep(Build build)
     {
         var run = new Run(build.Showing, build.Level, build.Level, build.View, Map.Views, layout!.Alone, new Hand(Clock) { Hurry = Hurry }) { SessionIn = Map.SessionIn, Build = build, IsFramed = true };
-        PutAway(run);
+        PutAway(run.View, run.Session);
         Problem = null;
         run.Hand.Pointer = PointerIn(run.View);
         var frames = DoStep(run, build).GetEnumerator();
@@ -214,7 +219,7 @@ public sealed partial class Player
         run.Leading = script!.Lead(() => Move(run, frames, _ => _run = null), () =>
         {
             _run = null;
-            PutAway(run); // But nothing half drawn follows the mouse of the person now.
+            PutAway(run.View, run.Session); // But nothing half drawn follows the mouse of the person now.
         });
     }
 
@@ -306,13 +311,13 @@ public sealed partial class Player
     }
 
     // Whatever is in the hand of the person or selected gives keys another meaning.
-    private void PutAway(Run run)
+    private void PutAway(string view, LevelSession session)
     {
         Map.Tool = Usual;
-        Map.Walks.Remove(run.View);
-        run.Session.Selection = LevelSelection.Empty;
-        run.Session.Inside = StableId.None;
-        Map.ActiveView = run.View;
+        Map.Walks.Remove(view);
+        session.Selection = LevelSelection.Empty;
+        session.Inside = StableId.None;
+        Map.ActiveView = view;
     }
 
     private Vector2 PointerIn(string view)
@@ -394,6 +399,11 @@ public sealed partial class Player
         if (build.KeysFor != now)
         {
             build.KeysFor = now;
+            if (Map.Tool == Usual && session.Selection.Objects.IsEmpty && !isUnderWay)
+            {
+                Learn(build);
+            }
+
             build.Keys = GroupsOf(build, _run?.Part, isUnderWay);
         }
 
@@ -405,6 +415,22 @@ public sealed partial class Player
         // What the hand does is pressed on the plate at the same time.
         var first = build.Keys.ToList().FindIndex(key => key.Look == KeyLook.Now);
         return first < 0 ? build.Keys : [.. build.Keys.Select((key, index) => key.Look == KeyLook.Now && index - first == hand.Played - 1 && hand.IsKeyDown ? key with { Look = KeyLook.Down } : key)];
+    }
+
+    // With nothing in the hand and nothing selected, every tool can be taken. So that is when one sees how, also for the steps that come later.
+    private void Learn(Build build)
+    {
+        foreach (var does in build.Steps.SelectMany(step => step.Parts).Select(part => part.Does).OfType<string>().Distinct().Where(does => !build.Known.ContainsKey(does)))
+        {
+            try
+            {
+                build.Known[does] = StrokesFor(does, build.View, build.Level);
+            }
+            catch (LevelEditException)
+            {
+                // It needs something selected.
+            }
+        }
     }
 
     private List<PlateKey> GroupsOf(Build build, ShowingStep? played, bool isUnderWay)
@@ -471,7 +497,7 @@ public sealed partial class Player
         catch (LevelEditException)
         {
             var known = build.Known.GetValueOrDefault(does) ?? panels!.WheelKeys?.KeysOf(does).Take(1).ToList() ?? [];
-            return ShownFor([.. isFirst && known.Count > 0 ? panels!.WheelKeys?.KeysOf(away).Take(1) ?? [] : [], .. known], part);
+            return ShownFor([.. isFirst ? panels!.WheelKeys?.KeysOf(away).Take(1) ?? [] : [], .. known], part);
         }
     }
 

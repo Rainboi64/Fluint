@@ -360,6 +360,13 @@ public sealed class BuildTests : IDisposable
         _lab.Frame(3);
         Assert.Equal("Click [Q A T]", Plate());
 
+        // Then the room is still selected, and Q R would turn it.
+        Player.DoIt();
+        Rest();
+        _lab.Map.Session.Selection = LevelSelection.Of(Level.IdOf(Level.FindByName("room-1").Single()));
+        _lab.Frame(3);
+        Assert.Equal("[Esc Q R D] Drag", Plate());
+
         string Plate()
         {
             var bright = Player.Keys.Where(key => key.Look == Layer.UI.Panels.KeyLook.Now).ToList();
