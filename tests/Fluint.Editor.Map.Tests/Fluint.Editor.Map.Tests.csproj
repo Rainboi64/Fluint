@@ -24,6 +24,7 @@
         <ProjectReference Include="..\..\src\Fluint.Measuring.Editor\Fluint.Measuring.Editor.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Measuring\Fluint.Measuring.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Commander\Fluint.Commander.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Showings\Fluint.Showings.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.UI.Base\Fluint.UI.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Input.Base\Fluint.Input.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Scripts.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
@@ -38,6 +39,7 @@
         <Compile Include="..\Fluint.Levels.Tests\TestHost.cs" Link="TestHost.cs"/>
         <Compile Include="..\Fluint.Levels.Tests\OldLevelFile.cs" Link="OldLevelFile.cs"/>
         <Compile Include="..\..\src\Fluint.Graphics.API.Common\ImageReader.cs" Link="ImageReader.cs"/>
+        <Compile Include="..\..\src\Fluint.Graphics.API.Common\Input\InputScript.cs" Link="InputScript.cs"/>
         <Compile Include="..\Fluint.Implementation.Geometry.Tests\Support\ScriptedInput.cs" Link="ScriptedInput.cs"/>
     </ItemGroup>
     <Target Name="CopyModules" AfterTargets="Build">

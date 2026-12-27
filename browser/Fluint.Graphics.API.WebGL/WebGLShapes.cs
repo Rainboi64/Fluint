@@ -66,4 +66,7 @@ internal static class WebGLShapes
 
     [DllImport(Library, EntryPoint = "fluint_webgl_shape_15")]
     private static extern void Shape15(int a, int b, int c, int d, int e, int f, int g, int h, int i);
+
+    [DllImport(Library, EntryPoint = "fluint_webgl_shape_16")]
+    private static extern void Shape16(int a, int b, int c, int d, int e, int f, int g, int h, int i, int j);
 }

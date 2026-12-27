@@ -176,12 +176,21 @@ internal static class Measure
 
     /// <summary>One table with all looks: how long a picture takes that has to be drawn again.</summary>
     /// <param name="isCut">With all views cut through the middle, and one more column: the camera stands still and the plane moves.</param>
-    public static void Looks(string backend, string? project, string? level, int pieces, int frames, string? only, bool isCut = false)
+    public static void Looks(string backend, string? project, string? level, int pieces, int frames, string? only, bool isCut = false, string? from = null)
     {
         using var lab = new Lab(backend, project);
-        LookPictures.Open(lab, level ?? "forest", pieces);
+        var camera = from == null ? default(LevelCamera?) : LookPictures.CameraFrom(from);
+        LookPictures.Open(lab, null, pieces); // So that the program has started, and what is measured is the level.
         var bounds = lab.Document.Bounds()!.Value;
+        UntilWhole();
+        lab.Show(lab.Get<ILevelDocuments>().Create());
+        var clock = Stopwatch.StartNew();
+        LookPictures.Open(lab, level ?? "forest", pieces);
+        var opened = clock.Elapsed.TotalMilliseconds;
+        bounds = lab.Document.Bounds()!.Value;
+        UntilWhole();
         Console.WriteLine($"{backend}, {(level is null or "forest" ? $"forest of {pieces:#,0} pieces" : Path.GetFileName(level))}, {Size.X * Scale}x{Size.Y * Scale}, processor / graphics card in ms, where it does not say that: processor and both together");
+        Console.WriteLine($"  opened after {opened:0} ms, whole picture after {clock.Elapsed.TotalMilliseconds:0} ms");
         Console.WriteLine($"  {"",-12}{"3D",18}{"top",18}{"front",18}{"four views",18}{"standing still",18}{(isCut ? "moving the plane" : ""),18}");
         foreach (var look in lab.Looks.Select(entry => entry.Name).Where(name => only == null || only.Split(',').Contains(name)))
         {
@@ -199,6 +208,19 @@ internal static class Measure
 
         return;
 
+        // Every shape and every image is there.
+        void UntilWhole()
+        {
+            for (var ready = 0; ready < 2;)
+            {
+                var images = lab.Renderer.Textures.Version;
+                lab.Draw(View(LevelView.Perspective, 0, Size), Scale);
+                ready = images == lab.Renderer.Textures.Version && !lab.Scene.IsWaiting ? ready + 1 : 0;
+            }
+
+            lab.Finish();
+        }
+
         // As in a window: each has a quarter of the space.
         void All(int step)
         {
@@ -210,6 +232,11 @@ internal static class Measure
 
         MapView View(LevelView kind, int step, Vector2 size, float moved = 0)
         {
+            if (kind == LevelView.Perspective && camera is { } place)
+            {
+                return new MapView(kind, new MapView(kind, place, size).Panned(new Vector2(step, 0)), size);
+            }
+
             var (sin, cos) = MathF.SinCos(step * 0.02f + 0.6f);
             var first = kind == LevelView.Perspective
                 ? new LevelCamera(bounds.Center + new Vector3(sin, 0.5f, cos) * bounds.Size.Length(), bounds.Center, 60)

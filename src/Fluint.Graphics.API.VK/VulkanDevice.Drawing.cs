@@ -84,7 +84,7 @@ public sealed unsafe partial class VulkanDevice
         return new VulkanTexture(this, description);
     }
 
-    public override IDepthBuffer CreateDepthBuffer(int width, int height, Format format)
+    public override IDepthBuffer CreateDepthBuffer(int width, int height, Format format, int samples = 1)
     {
         if (!TextureFormats.IsDepth(format))
         {
@@ -92,7 +92,7 @@ public sealed unsafe partial class VulkanDevice
         }
 
         return new VulkanTexture(this, new TextureDescription(width, height, format, Filter.Nearest,
-            TextureAddressMode.Clamp, false, TextureViewType.DepthStencil));
+            TextureAddressMode.Clamp, false, TextureViewType.DepthStencil, samples));
     }
 
     internal VkFormat NativeFormat(Format format)
@@ -307,12 +307,19 @@ public sealed unsafe partial class VulkanDevice
         {
             var view = (VulkanTextureView)pass.Colors[i];
             Transition(view.Image, ImageLayout.ColorAttachmentOptimal);
+            if (view.Drawn != view.Image)
+            {
+                Transition(view.Drawn, ImageLayout.ColorAttachmentOptimal);
+            }
 
             colors[i] = new RenderingAttachmentInfo
             {
                 SType = StructureType.RenderingAttachmentInfo,
-                ImageView = view.Image.View,
+                ImageView = view.Drawn.View,
                 ImageLayout = ImageLayout.ColorAttachmentOptimal,
+                ResolveMode = view.Drawn == view.Image ? ResolveModeFlags.None : ResolveModeFlags.AverageBit,
+                ResolveImageView = view.Drawn == view.Image ? default : view.Image.View,
+                ResolveImageLayout = view.Drawn == view.Image ? ImageLayout.Undefined : ImageLayout.ColorAttachmentOptimal,
                 LoadOp = pass.ColorClears[i] == null ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear,
                 StoreOp = AttachmentStoreOp.Store
             };

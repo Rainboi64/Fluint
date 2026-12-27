@@ -309,6 +309,61 @@ public sealed class MapState
         get;
     } = new();
 
+    /// <summary>
+    ///     A level that the editor shows for a while instead of <see cref="LevelWorkspace.Current" />, to show or try something in. It is not among the open levels: nobody saves it, no
+    ///     command and nobody else works in it, and everything that is about the level of the person still is. Null most of the time. See <see cref="Enter" />.
+    /// </summary>
+    public LevelDocument? Stage
+    {
+        get;
+        private set;
+    }
+
+    // How everything was before the stage.
+    private Setup? _before;
+
+    /// <summary>Shows a stage, or another one when there is one already, with everything set up as in the beginning: no tool in the hand, the usual shape, nobody walks.</summary>
+    /// <param name="stage">Best a <see cref="LevelDocument.Copy" />: nothing in it can then change a file.</param>
+    public void Enter(LevelDocument stage)
+    {
+        ArgumentNullException.ThrowIfNull(stage);
+        _before ??= new Setup(Tool, ElementTool, ElementKind, Shape, new(ShapeOptions), new(Walks), Material, Brush, Gizmo, PendingBlock, LastBlock, CatchesObjects, ShowsGuides, ShowsDimensions,
+            ActiveView);
+        Stage = stage;
+        Use(new Setup("select", "pick", default, "create_box", [], [], "", new Brush(), default, null, new LevelBounds(Vector3.Zero, Vector3.One), true, true, true, ActiveView));
+    }
+
+    /// <summary>Shows the current level again. Everything is set up as it was before <see cref="Enter" />.</summary>
+    public void LeaveStage()
+    {
+        if (_before is { } before)
+        {
+            (Stage, _before) = (null, null);
+            Use(before);
+        }
+    }
+
+    private void Use(Setup setup)
+    {
+        (Tool, ElementTool, ElementKind, Shape, Material, Brush, Gizmo) = (setup.Tool, setup.ElementTool, setup.ElementKind, setup.Shape, setup.Material, setup.Brush, setup.Gizmo);
+        (PendingBlock, LastBlock, CatchesObjects, ShowsGuides, ShowsDimensions) = (setup.PendingBlock, setup.LastBlock, setup.CatchesObjects, setup.ShowsGuides, setup.ShowsDimensions);
+        ActiveView = setup.ActiveView;
+        Fill(ShapeOptions, setup.ShapeOptions);
+        Fill(Walks, setup.Walks);
+
+        static void Fill<T>(Dictionary<string, T> into, Dictionary<string, T> from)
+        {
+            into.Clear();
+            foreach (var (name, value) in from)
+            {
+                into[name] = value;
+            }
+        }
+    }
+
+    private sealed record Setup(string Tool, string ElementTool, ElementKind ElementKind, string Shape, Dictionary<string, PropertyMap> ShapeOptions,
+        Dictionary<string, MapWalk> Walks, string Material, Brush Brush, MapGizmo Gizmo, LevelBounds? PendingBlock, LevelBounds LastBlock, bool CatchesObjects, bool ShowsGuides, bool ShowsDimensions, string ActiveView);
+
     /// <summary>The session of the person at the screen in a level.</summary>
     public LevelSession SessionIn(LevelDocument document)
     {

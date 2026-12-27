@@ -4,12 +4,14 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using Fluint.Layer.Levels.Looks;
+
 namespace Fluint.Editor.Map.Rendering;
 
 /// <summary>The shaders for lines and for things that there are many of. The faces of blocks have theirs in <see cref="LookShaders" />, and what the editor lays over them uses the shaders for coloured triangles that come with every backend.</summary>
 /// <remarks>
 ///     A graphics card draws lines exactly one pixel wide and with jagged edges. So every line is a thin rectangle here:
-///     six corners that the first shader calculates from the two ends, and the second one fades its long sides.
+///     six corners that the first shader calculates from the two ends. The second one calculates for every pixel how far away the line is.
 /// </remarks>
 internal static class MapShaders
 {
@@ -19,21 +21,53 @@ internal static class MapShaders
     /// <summary>What a pixel shader needs for that: the first belongs before its functions, the second at its beginning. As much is left out as <see cref="Fluint.Layer.Levels.Map.ViewSection.Slack" /> says.</summary>
     public const string CutIn = "VARYING(8) in float v_cut;\n", LeaveOut = "if (v_cut > -0.0005) {\ndiscard;\n}\n";
 
+    /// <summary>What a pixel knows about a line. The distance is that to a line with round ends, so where two of them meet there is neither a gap nor a knot.</summary>
+    public const string LineIn =
+        """
+        VARYING(0) in vec4 v_color;
+        VARYING(1) flat in vec4 v_line;
+        VARYING(2) flat in vec4 v_span;
+
+        vec2 on_line;    // the point of the line next to the pixel
+        float line_at;   // where that is between both ends, from 0 to 1
+        float line_away; // how far away it is in pixels
+
+        void find_line()
+        {
+            vec2 way = gl_FragCoord.xy - v_line.xy;
+            float at = clamp(dot(way, v_line.zw), v_span.x, v_span.y);
+            on_line = v_line.xy + v_line.zw * at;
+            line_at = clamp((at - v_span.x) / max(v_span.y - v_span.x, 0.0001), 0.0, 1.0);
+            line_away = length(way - v_line.zw * at);
+        }
+
+        // How much of the pixel is covered by a line of this width. What is thinner than a pixel is not thinner on the screen but weaker, so it never breaks into dots.
+        float cover(float width)
+        {
+            float t = clamp((max(width, 1.0) * 0.5 - line_away) / 1.3 + 0.5, 0.0, 1.0);
+            return t * t * (3.0 - 2.0 * t) * min(width, 1.0);
+        }
+
+        """;
+
     // Everything about a line except where its ends come from.
     private const string Line =
         """
-        VARYING(0) out vec4 v_color;
-        VARYING(1) out float v_side;
-        VARYING(2) out float v_half;
-        #ifdef LOOK
-        VARYING(3) out float v_depth;
-        VARYING(4) flat out vec2 v_across;
-        VARYING(5) flat out float v_whole;
-        VARYING(6) flat out float v_seam;
-        float line_whole = 0.0;
+        #ifndef UP
+        #ifdef VULKAN
+        #define UP -1.0
+        #else
+        #define UP 1.0
         #endif
-        #ifdef CUT
-        VARYING(8) out float v_cut;
+        #endif
+
+        VARYING(0) out vec4 v_color;
+        VARYING(1) flat out vec4 v_line; // in pixels: a point of the line, and its direction
+        VARYING(2) flat out vec4 v_span; // from there to both ends, half of the width, 1 for a speck
+        #ifdef LOOK
+        VARYING(3) flat out vec2 v_depths; // of both ends
+        VARYING(4) flat out vec2 v_numbers; // what it belongs to, 1 for a seam
+        float line_whole = 0.0;
         #endif
 
         // Where an outline has the outside of its body. 0: the line is no outline.
@@ -76,111 +110,133 @@ internal static class MapShaders
         {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             v_color = vec4(0.0);
-            v_side = 0.0;
-            v_half = 0.0;
+            v_line = vec4(0.0);
+            v_span = vec4(0.0);
+            #ifdef LOOK
+            v_depths = vec2(0.0);
+            v_numbers = vec2(0.0);
+            #endif
+        }
+
+        vec2 pixel_of(vec4 clip)
+        {
+            return (clip.xy / clip.w * vec2(0.5, 0.5 * UP) + 0.5) * u_screen.xy;
         }
 
         void draw_line(vec3 start, vec3 end, float width, float packed_color, int corner)
         {
             float at_end = (corner == 2 || corner == 4 || corner == 5) ? 1.0 : 0.0;
             float side = (corner == 1 || corner == 2 || corner == 4) ? 1.0 : -1.0;
+            no_line();
 
-            vec4 from = view * vec4(start, 1.0);
-            vec4 to = view * vec4(end, 1.0);
-            float half_width = max(u_screen.z * width * (line_seam > 0.5 ? u_seam.y : 1.0), 1.0) * 0.5 + 1.0;
-            float fade = line_strength;
-
-            v_side = side * half_width;
-            v_half = half_width;
-            v_color = vec4(0.0);
-            #ifdef LOOK
-            v_depth = 0.0;
-            v_across = vec2(0.0);
-            v_whole = line_whole;
-            v_seam = line_seam;
-            #endif
             #ifdef CUT
-            float cut_from = dot(start, u_cut.xyz) - u_cut.w;
-            float cut_to = dot(end, u_cut.xyz) - u_cut.w;
-            v_cut = 0.0;
-            if (min(cut_from, cut_to) > -0.0005) {
-                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            // What is behind the plane is cut off here, so the line has a clean end.
+            float cut_from = dot(start, u_cut.xyz) - u_cut.w + 0.0005;
+            float cut_to = dot(end, u_cut.xyz) - u_cut.w + 0.0005;
+            if (min(cut_from, cut_to) > 0.0) {
                 return;
+            }
+            if (cut_from > 0.0) {
+                start = mix(start, end, cut_from / (cut_from - cut_to));
+            } else if (cut_to > 0.0) {
+                end = mix(end, start, cut_to / (cut_to - cut_from));
             }
             #endif
 
+            vec4 from = view * vec4(start, 1.0);
+            vec4 to = view * vec4(end, 1.0);
+            float half_width = u_screen.z * width * (line_seam > 0.5 ? u_seam.y : 1.0) * 0.5;
+            float fade = line_strength;
+            vec2 depths = vec2(-from.z, -to.z);
+            float speck = 0.0;
+            float speck_size = 24.0 * u_seam.z * 2.0 / (projection[1][1] * u_screen.y); // in metres, in a 3D view one metre away
             if (u_screen.w > 0.0) {
                 // A point behind the viewer has no place on the screen, so that part of the line is cut off.
                 float limit = -u_screen.w;
                 if (from.z > limit && to.z > limit) {
-                    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
                     return;
                 }
                 if (from.z > limit) {
-                    #ifdef CUT
-                    cut_from = mix(cut_from, cut_to, (from.z - limit) / (from.z - to.z));
-                    #endif
                     from = mix(from, to, (from.z - limit) / (from.z - to.z));
                 } else if (to.z > limit) {
-                    #ifdef CUT
-                    cut_to = mix(cut_to, cut_from, (to.z - limit) / (to.z - from.z));
-                    #endif
                     to = mix(to, from, (to.z - limit) / (to.z - from.z));
                 }
-                if (u_style.z > 0.0) {
-                    fade = 1.0 - smoothstep(u_style.z * 0.25, u_style.z, length(mix(from.xyz, to.xyz, at_end)));
-                }
-                #ifdef LOOK
-                v_depth = -mix(from.z, to.z, at_end);
-                #endif
+                depths = vec2(-from.z, -to.z);
                 // A little closer to the viewer, on the same spot of the screen: a line on a face wins against it.
-                from.xyz *= 1.0 - u_style.y + u_style.w / length(from.xyz);
-                to.xyz *= 1.0 - u_style.y + u_style.w / length(to.xyz);
-            } else {
+                vec2 distances = vec2(length(from.xyz), length(to.xyz));
+                vec2 pulls = vec2(u_style.y);
                 #ifdef LOOK
-                v_depth = -mix(from.z, to.z, at_end);
+                if (u_style.z > 0.0 && line_whole > 0.0) {
+                    pulls = min(vec2(0.05), u_style.z / distances);
+                    // The edges of the leaves of a forest are a few pixels long. The depth buffer is exact enough for what hides them, and the shader of the
+                    // look needs not look. So it wins only against the face that it is on.
+                    if (length(to.xyz - from.xyz) < speck_size * min(distances.x, distances.y)) {
+                        speck = 1.0;
+                        pulls = vec2(3.0 / (projection[1][1] * u_screen.y)) + 0.003 / distances;
+                    }
+                }
                 #endif
-                from.z -= u_style.w;
-                to.z -= u_style.w;
+                from.xyz *= 1.0 - pulls.x + u_style.w / distances.x;
+                to.xyz *= 1.0 - pulls.y + u_style.w / distances.y;
+            } else {
+                float push = u_style.w;
+                #ifdef LOOK
+                if (u_style.z > 0.0 && line_whole > 0.0 && length(to.xyz - from.xyz) < speck_size) {
+                    speck = 1.0;
+                    push = -3.0 / (projection[1][1] * u_screen.y);
+                }
+                #endif
+                from.z -= push;
+                to.z -= push;
             }
-
-            #ifdef CUT
-            v_cut = mix(cut_from, cut_to, at_end);
-            #endif
 
             vec4 clip_from = projection * from;
             vec4 clip_to = projection * to;
-            vec2 pixel_from = clip_from.xy / clip_from.w * u_screen.xy * 0.5;
-            vec2 pixel_to = clip_to.xy / clip_to.w * u_screen.xy * 0.5;
+            vec2 pixel_from = pixel_of(clip_from);
+            vec2 pixel_to = pixel_of(clip_to);
             vec2 along = pixel_to - pixel_from;
             float pixels = length(along);
             if (u_short.y > 0.0) {
                 // Drawing what has faded completely costs as much as drawing what can be seen.
                 if (pixels / u_screen.z <= u_short.z && min(length(from.xyz), length(to.xyz)) >= u_short.y) {
-                    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
                     return;
                 }
                 float distant = smoothstep(u_short.x, u_short.y, length(mix(from.xyz, to.xyz, at_end)));
                 fade *= 1.0 - distant * (1.0 - smoothstep(u_short.z, u_short.w, pixels / u_screen.z));
             }
             along = pixels > 0.0001 ? along / pixels : vec2(1.0, 0.0);
-            #ifdef LOOK
-            v_across = vec2(-along.y, along.x * UP);
-            #endif
+            vec2 across = vec2(-along.y, along.x);
 
-            // Half a pixel longer at both ends, so that the corners of a box have no gaps.
-            vec2 offset = vec2(-along.y, along.x) * side * half_width + along * (at_end * 2.0 - 1.0) * 0.5;
-            if (dot(line_out, line_out) > 0.0) {
-                // More beside the body than on it: the face there is seen from its edge and hides what is on it in places.
+            // An end can be far outside of the picture. Numbers from there would be too coarse, so everything is measured from the point next to its middle.
+            float middle = clamp(dot(u_screen.xy * 0.5 - pixel_from, along), 0.0, pixels);
+            vec2 point = pixel_from + along * middle;
+            if (u_seam.w > 0.5 && dot(line_out, line_out) > 0.0) {
+                // Where the depth buffer decides, the round face there hides what is on it. So a little more is beside the body than on it.
                 vec3 away = (view * vec4(line_out, 0.0)).xyz;
-                vec2 outwards = u_screen.w > 0.0 ? from.xy * away.z - away.xy * from.z : away.xy;
-                vec2 across = vec2(-along.y, along.x);
-                offset += across * (dot(across, outwards) < 0.0 ? 1.0 - half_width : half_width - 1.0) * 0.5;
+                vec2 outwards = (u_screen.w > 0.0 ? from.xy * away.z - away.xy * from.z : away.xy) * vec2(1.0, UP);
+                point += across * (dot(across, outwards) < 0.0 ? -0.5 : 0.5) * half_width;
             }
+
+            half_width *= 1.0 - 0.25 * speck; // It is never an outline with its whole width.
+            // Room for the round ends and the soft border.
+            float reach = max(half_width, 0.5) + 0.75;
+            float past = reach;
+            #ifdef LOOK
+            if (line_whole > 0.0 && pixels < 24.0 * u_seam.z) {
+                past = 1.0; // Round ends would be half of all that is drawn of a leaf, and nobody sees them.
+            }
+            #endif
+            vec2 at = point + along * (at_end > 0.5 ? pixels - middle + past : -middle - past) + across * side * reach;
             vec4 clip = at_end > 0.5 ? clip_to : clip_from;
-            clip.xy += offset / (u_screen.xy * 0.5) * clip.w;
+            clip.xy = (at / u_screen.xy - 0.5) * vec2(2.0, 2.0 * UP) * clip.w;
             gl_Position = clip;
 
+            v_line = vec4(point, along);
+            v_span = vec4(-middle, pixels - middle, half_width, speck);
+            #ifdef LOOK
+            v_depths = depths;
+            v_numbers = vec2(line_whole, line_seam);
+            #endif
             float red = floor(packed_color / 65536.0);
             float green = floor((packed_color - red * 65536.0) / 256.0);
             float blue = packed_color - red * 65536.0 - green * 256.0;
@@ -196,9 +252,9 @@ internal static class MapShaders
             mat4 view;
             mat4 projection;
             vec4 u_screen; // width and height in pixels, line width in pixels, near plane (0 in a flat view)
-            vec4 u_style;  // opacity, how far to pull towards the viewer, distance at which lines are gone (0: never), how far to push away in metres
+            vec4 u_style;  // opacity, how far to pull towards the viewer, at most so many metres for what belongs to a tree or a copy (0: any), how far to push away in metres
             vec4 u_short;  // short lines fade: from this distance, fully at this one (0: never), gone at this many pixels, whole at this many
-            vec4 u_seam;   // seams, see SolidShading: their strength (0: none) and width in parts of that of other lines, pixels per point
+            vec4 u_seam;   // seams, see SolidShading: their strength (0: none) and width in parts of that of other lines, pixels per point; 1 when the depth buffer decides what is seen
             #ifdef CUT
             vec4 u_cut;    // the plane at which the view is cut: its direction, and how far away it is
             #endif
@@ -226,26 +282,118 @@ internal static class MapShaders
         }
         """;
 
-    public const string LinePixel =
+    /// <summary>For <see cref="LookBlend.Most" />: where lines meet or lie on each other, they are no stronger than one.</summary>
+    public const string LinePixel = LineIn +
         """
-        VARYING(0) in vec4 v_color;
-        VARYING(1) in float v_side;
-        VARYING(2) in float v_half;
-        #ifdef CUT
-        VARYING(8) in float v_cut;
-        #endif
+        layout(location = 0) out vec4 out_color;
+
+        void main()
+        {
+            find_line();
+            float ink = v_color.a * cover(v_span.z * 2.0);
+            out_color = vec4(v_color.rgb * ink, ink);
+        }
+        """;
+
+    /// <summary>One picture as it is.</summary>
+    public const string CopyPixel =
+        """
+        TEXTURE_2D(0, u_from);
 
         layout(location = 0) out vec4 out_color;
 
         void main()
         {
-            #ifdef CUT
-            if (v_cut > -0.0005) {
-                discard;
-            }
-            #endif
-            float edge = clamp(v_half - 0.5 - abs(v_side), 0.0, 1.0);
-            out_color = vec4(v_color.rgb, v_color.a * edge);
+            out_color = texelFetch(u_from, ivec2(gl_FragCoord.xy), 0);
+        }
+        """;
+
+    /// <summary>One with another over it. The colours of both are already multiplied with their opacity.</summary>
+    public const string JoinPixel =
+        """
+        TEXTURE_2D(0, u_from);
+        TEXTURE_2D(1, u_over);
+
+        layout(location = 0) out vec4 out_color;
+
+        void main()
+        {
+            vec4 over = texelFetch(u_over, ivec2(gl_FragCoord.xy), 0);
+            out_color = over + texelFetch(u_from, ivec2(gl_FragCoord.xy), 0) * (1.0 - over.a);
+        }
+        """;
+
+    private const string Grid =
+        """
+        UNIFORM_BLOCK(0, GridConstants) {
+            mat4 view;
+            mat4 projection;
+            vec4 u_place;  // its middle (x, z), half its width, all of that in metres; how wide a line is in pixels
+            vec4 u_steps;  // how far the lines are apart in metres, how far on the way to twice as much, the distance at which they are gone, how strong they are
+            vec4 u_minor;  // colours
+            vec4 u_major;
+            vec4 u_axis_x;
+            vec4 u_axis_z;
+        };
+
+        """;
+
+    /// <summary>The grid on the ground: one large square. It counts as a little nearer than it is, so that it does not mix in stripes with a floor at the same height.</summary>
+    public const string GridVertex = Grid +
+        """
+        VARYING(0) out vec2 v_at;
+        VARYING(1) out vec3 v_seen;
+
+        void main()
+        {
+            int corner = VERTEX_ID;
+            v_at = vec2((corner == 1 || corner == 2 || corner == 4) ? 1.0 : -1.0, (corner == 2 || corner == 4 || corner == 5) ? 1.0 : -1.0) * u_place.z;
+            vec4 seen = view * vec4(u_place.x + v_at.x, 0.0, u_place.y + v_at.y, 1.0);
+            v_seen = seen.xyz;
+            gl_Position = projection * vec4(seen.xyz * 0.9995, 1.0);
+        }
+        """;
+
+    /// <summary>Every pixel calculates how far the next lines are. Where they come closer together than a few pixels they fade, before they could become a pattern of their own. After Ben Golus, "The Best Darn Grid Shader (Yet)".</summary>
+    public const string GridPixel = Grid +
+        """
+        VARYING(0) in vec2 v_at;
+        VARYING(1) in vec3 v_seen;
+
+        layout(location = 0) out vec4 out_color;
+
+        // What the lines cover that are across the first and those across the second direction, for lines that are so far apart.
+        vec2 lines(vec2 one, float apart, float width)
+        {
+            vec2 cells = v_at / apart;
+            vec2 each = one / apart; // cells per pixel
+            vec2 away = abs(fract(cells + 0.5) - 0.5) / each;
+            vec2 t = clamp((max(width, 1.0) * 0.5 - away) / 1.3 + 0.5, 0.0, 1.0);
+            vec2 line = t * t * (3.0 - 2.0 * t) * min(width, 1.0);
+            vec2 even = min(width * each, vec2(0.12)); // As much as the lines cover on the whole, but no bright horizon.
+            return mix(line, even, smoothstep(0.03, 0.15, each)) * (1.0 - smoothstep(0.3, 1.2, each));
+        }
+
+        float both(vec2 lines)
+        {
+            return max(lines.x, lines.y);
+        }
+
+        void main()
+        {
+            vec2 one = max(vec2(length(vec2(dFdx(v_at.x), dFdy(v_at.x))), length(vec2(dFdx(v_at.y), dFdy(v_at.y)))), 1e-7);
+            float apart = u_steps.x;
+            float minor = mix(both(lines(one, apart, u_place.w)), both(lines(one, apart * 2.0, u_place.w)), u_steps.y);
+            float major = mix(both(lines(one, apart * 8.0, u_place.w)), both(lines(one, apart * 16.0, u_place.w)), u_steps.y);
+            vec2 away = abs(v_at + u_place.xy) / one;
+            vec2 axes = clamp((u_place.w * 0.7 - away) / 1.3 + 0.5, 0.0, 1.0);
+            axes *= axes * (3.0 - 2.0 * axes);
+            vec4 color = vec4(u_minor.rgb, 1.0) * minor;
+            color = mix(color, vec4(u_major.rgb, 1.0), major);
+            color = mix(color, vec4(u_axis_z.rgb, 1.0), axes.x);
+            color = mix(color, vec4(u_axis_x.rgb, 1.0), axes.y);
+            float strength = u_steps.w * (1.0 - smoothstep(u_steps.z * 0.2, u_steps.z, length(v_seen)));
+            out_color = color * strength;
         }
         """;
 
@@ -534,10 +682,7 @@ internal static class MapShaders
             vec4 block = STRUCTURED_LOAD(u_blocks, int(u_first.x) + INSTANCE_ID);
             int item = VERTEX_ID / 72;
             if (item >= int(block.z)) {
-                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-                v_color = vec4(0.0);
-                v_side = 0.0;
-                v_half = 0.0;
+                no_line();
                 return;
             }
 
@@ -577,10 +722,7 @@ internal static class MapShaders
             is_there = is_there && STRUCTURED_LOAD(u_items, (int(block.x) + item) * 3).w != 1.0; // No marks.
             #endif
             if (!is_there) {
-                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-                v_color = vec4(0.0);
-                v_side = 0.0;
-                v_half = 0.0;
+                no_line();
                 return;
             }
 

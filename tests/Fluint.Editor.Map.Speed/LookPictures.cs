@@ -21,7 +21,7 @@ internal static class LookPictures
 {
     private static readonly Vector2 Size = new(900, 600);
 
-    public static void Take(Lab lab, string folder, string? level, string? only, string? views, int pieces, string? cut = null, bool showsHidden = false, string? selected = null)
+    public static void Take(Lab lab, string folder, string? level, string? only, string? views, int pieces, string? cut = null, bool showsHidden = false, string? selected = null, string? from = null)
     {
         lab.ShowsHidden = showsHidden;
         Directory.CreateDirectory(folder);
@@ -43,21 +43,33 @@ internal static class LookPictures
                     view = new MapView(kind, view.ZoomedAt(Size / 2, 0.62f), Size);
                 }
 
+                if (kind == LevelView.Perspective && from != null)
+                {
+                    view = new MapView(kind, CameraFrom(from), Size);
+                }
+
                 view = new MapView(kind, view.Camera, Size, section: section);
                 TextureView picture = null!;
                 for (var (i, images) = (0, -1); i < 40; i++)
                 {
                     picture = lab.Draw(view, 2, selected == null ? null : [lab.Id(selected)]);
                     Thread.Sleep(3);
-                    if (images != lab.Renderer.Textures.Version)
+                    if (images != lab.Renderer.Textures.Version || lab.Scene.IsWaiting)
                     {
-                        (i, images) = (0, lab.Renderer.Textures.Version); // Images come one after the other, later when the computer is busy.
+                        (i, images) = (0, lab.Renderer.Textures.Version); // Images and large shapes come one after the other, later when the computer is busy.
                     }
                 }
 
                 Save(lab, picture, Path.Combine(folder, $"{look}-{kind}.png"));
             }
         }
+    }
+
+    /// <summary>Six numbers: where the camera of a 3D view is, and what it looks at.</summary>
+    public static LevelCamera CameraFrom(string text)
+    {
+        var numbers = text.Split(',').Select(number => float.Parse(number, CultureInfo.InvariantCulture)).ToArray();
+        return new LevelCamera(new Vector3(numbers[0], numbers[1], numbers[2]), new Vector3(numbers[3], numbers[4], numbers[5]), 50) { View = LevelView.Perspective };
     }
 
     /// <summary>Shows a level: a file of a project, operations as for level-edit in a file ending in .json, or the word forest. The sample house when nothing is said.</summary>
@@ -74,7 +86,7 @@ internal static class LookPictures
         }
         else
         {
-            lab.Restart(lab.Get<ILevelDocuments>().Open(level));
+            lab.Show(lab.Get<ILevelDocuments>().Open(level));
         }
 
         lab.Get<IPrefabs>().Update(lab.Document);

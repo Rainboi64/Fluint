@@ -245,9 +245,9 @@ public abstract class GLDevice : GraphicsDeviceBase
         return new GLTexture(this, description);
     }
 
-    public override IDepthBuffer CreateDepthBuffer(int width, int height, Format format)
+    public override IDepthBuffer CreateDepthBuffer(int width, int height, Format format, int samples = 1)
     {
-        return new GLRenderbuffer(this, width, height, format);
+        return new GLRenderbuffer(this, width, height, format, samples);
     }
 
     public override ICommandList CreateCommandList()
@@ -354,9 +354,17 @@ public abstract class GLDevice : GraphicsDeviceBase
         }
 
         _framebuffers.Clear();
+        foreach (var framebuffer in _averaged.Values)
+        {
+            GL.DeleteFramebuffer(framebuffer);
+        }
+
+        _averaged.Clear();
     }
 
     #region Render targets
+
+    private readonly Dictionary<GLTextureView, int> _averaged = [];
 
     // OpenGL has no "render to this texture" call. Drawing goes to a framebuffer object, a small container that
     // points at the textures to draw into. The contract speaks in texture views, so the device keeps one
@@ -408,12 +416,53 @@ public abstract class GLDevice : GraphicsDeviceBase
 
     internal void SetRenderTargets(GLTextureView[] colors, GLTextureView depth)
     {
+        if (Array.Exists(CurrentColorTargets, view => view.HasSamples) && !CurrentColorTargets.AsSpan().SequenceEqual(colors))
+        {
+            foreach (var view in CurrentColorTargets)
+            {
+                Average(view);
+            }
+        }
+
         var framebuffer = colors.Length == 0 && depth == null ? 0 : GetFramebuffer(colors, depth);
 
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, framebuffer);
         CurrentFramebuffer = framebuffer;
         CurrentColorTargets = colors;
         CurrentDepthTarget = depth;
+    }
+
+    /// <summary>
+    ///     Copies what was drawn with several samples for every pixel into the texture that others read. Every target
+    ///     gets that when drawing into it ends.
+    /// </summary>
+    internal void Average(GLTextureView view)
+    {
+        if (!view.HasSamples || view.Owner.IsDisposed)
+        {
+            return;
+        }
+
+        var into = AveragedFramebuffer(view);
+        var from = GetFramebuffer([view], null);
+        GL.Disable(EnableCap.ScissorTest); // It would hold for the copy too.
+        GL.BindFramebuffer(FramebufferTarget.ReadFramebuffer, from);
+        GL.BindFramebuffer(FramebufferTarget.DrawFramebuffer, into);
+        GL.BlitColors(view.Width, view.Height);
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, CurrentFramebuffer);
+    }
+
+    /// <summary>The framebuffer of the texture that the samples of a target are averaged into. Samples themselves cannot be read.</summary>
+    protected int AveragedFramebuffer(GLTextureView view)
+    {
+        if (!_averaged.TryGetValue(view, out var framebuffer))
+        {
+            _averaged.Add(view, framebuffer = GL.GenFramebuffer());
+            GL.BindFramebuffer(FramebufferTarget.Framebuffer, framebuffer);
+            GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D, view.Name, 0);
+        }
+
+        return framebuffer;
     }
 
     protected internal int GetFramebuffer(GLTextureView[] colors, GLTextureView depth)
@@ -450,6 +499,10 @@ public abstract class GLDevice : GraphicsDeviceBase
     protected internal override void ForgetView(BackendTextureView view)
     {
         base.ForgetView(view);
+        if (view is GLTextureView gone && _averaged.Remove(gone, out var copy))
+        {
+            GL.DeleteFramebuffer(copy);
+        }
 
         for (var i = _framebuffers.Count - 1; i >= 0; i--)
         {
@@ -592,11 +645,19 @@ public abstract class GLDevice : GraphicsDeviceBase
         GL.BindTexture(target, texture);
     }
 
-    public virtual int CreateRenderbuffer(RenderbufferStorage storage, int width, int height)
+    public virtual int CreateRenderbuffer(RenderbufferStorage storage, int width, int height, int samples = 1)
     {
         var renderbuffer = GL.GenRenderbuffer();
         GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, renderbuffer);
-        GL.RenderbufferStorage(RenderbufferTarget.Renderbuffer, storage, width, height);
+        if (samples > 1)
+        {
+            GL.RenderbufferStorageMultisample(RenderbufferTarget.Renderbuffer, samples, storage, width, height);
+        }
+        else
+        {
+            GL.RenderbufferStorage(RenderbufferTarget.Renderbuffer, storage, width, height);
+        }
+
         return renderbuffer;
     }
 
@@ -641,7 +702,7 @@ public abstract class GLDevice : GraphicsDeviceBase
             if (view.IsRenderbuffer)
             {
                 GL.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, attachment,
-                    RenderbufferTarget.Renderbuffer, view.Name);
+                    RenderbufferTarget.Renderbuffer, view.DrawnName);
             }
             else
             {

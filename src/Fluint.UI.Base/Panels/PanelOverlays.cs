@@ -45,7 +45,7 @@ public sealed class PanelOverlays : IPanelOverlays
         _overlays = packet.ViewInstances<IReadOnlyList<IPanelOverlay>>(modules => [.. modules.OfType<IPanelOverlay>()]);
     }
 
-    public bool HasKeyboard => _box != null || _overlays.Value.Any(overlay => IsOpen(overlay) && PlaceOf(overlay) is { TakesKeyboard: true } or { Fills: true });
+    public bool HasKeyboard => _box != null || _overlays.Value.Any(overlay => IsOpen(overlay) && PlaceOf(overlay).HoldsInput);
 
     private PanelHand? Hand => (_host as PanelHost)?.Hand;
 
@@ -82,7 +82,7 @@ public sealed class PanelOverlays : IPanelOverlays
         var (lines, linesSpace) = free is var (at, room) ? (new Vector2(at.X, at.Y), new Vector2(room.X, room.Y)) : (corner, space);
         var open = _overlays.Value.Where(IsOpen).Select(overlay => (Overlay: overlay, Place: PlaceOf(overlay))).ToList();
         _taken.Clear();
-        foreach (var (overlay, place) in open.Where(entry => entry.Place.Fills))
+        foreach (var (overlay, place) in open.Where(entry => entry.Place is { Fills: true, IsGlass: false }))
         {
             DrawFull(overlay, place, corner, space, isHeld);
         }
@@ -113,6 +113,30 @@ public sealed class PanelOverlays : IPanelOverlays
         if (box != null)
         {
             DrawBox(box, where, corner, space, isHeld);
+        }
+    }
+
+    public void DrawGlass(Layer.Mathematics.Vector2 position, Layer.Mathematics.Vector2 size)
+    {
+        foreach (var overlay in _overlays.Value)
+        {
+            if (!IsOpen(overlay) || !PlaceOf(overlay).IsGlass)
+            {
+                continue;
+            }
+
+            ImGui.SetNextWindowPos(new Vector2(position.X, position.Y));
+            ImGui.SetNextWindowSize(new Vector2(size.X, size.Y));
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+            ImGui.Begin(NameOf(overlay.Id), ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoDocking
+                                            | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav);
+            ImGui.PopStyleVar();
+            if (_host is PanelHost host)
+            {
+                host.DrawOver(overlay.Id);
+            }
+
+            ImGui.End();
         }
     }
 

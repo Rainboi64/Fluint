@@ -1,0 +1,10 @@
+{
+  "fluint_material": 1,
+  "surface": {
+    "image": "textures/plaster.jpg",
+    "normal": "textures/plaster bumps.jpg",
+    "width": 2,
+    "height": 2,
+    "roughness": 0.95
+  }
+}

@@ -1,0 +1,17 @@
+{"fluint_script":1,"about":"Pale dressed limestone, calculated: soft clouds, fine grain, and grey stains in a few places."}
+{"variable":"Pale","type":"color","default":"#ddd3c0","setting":true,"about":"The stone."}
+{"variable":"Stain","type":"color","default":"#8f887b","setting":true,"about":"What rain and time leave on it."}
+{"variable":"Age","type":"number","default":0.5,"setting":true,"min":0,"max":1,"about":"How stained it is."}
+{"name":"point","box":"point","at":[0,0]}
+{"name":"pale","box":"get:Pale","at":[200,0]}
+{"name":"stain","box":"get:Stain","at":[400,0]}
+{"name":"age","box":"get:Age","at":[600,0]}
+{"name":"clouds","box":"noise","set":{"size":0.7},"from":{"at":"point.at"},"at":[800,0]}
+{"name":"grain","box":"noise","set":{"size":0.03},"from":{"at":"point.at"},"at":[0,200]}
+{"name":"squared","box":"power","set":{"b":2},"from":{"a":"clouds"},"at":[200,200]}
+{"name":"worn","box":"times","from":{"a":"squared","b":"age"},"at":[400,200]}
+{"name":"fine","box":"times","set":{"b":0.12},"from":{"a":"grain"},"at":[600,200]}
+{"name":"by","box":"plus","from":{"a":"worn","b":"fine"},"at":[800,200]}
+{"name":"color","box":"mix","from":{"a":"pale","b":"stain","by":"by"},"at":[0,400]}
+{"name":"bumps","box":"times","set":{"b":0.0015},"from":{"a":"grain"},"at":[200,400]}
+{"name":"surface","box":"surface","set":{"roughness":0.8},"from":{"color":"color","bumps":"bumps"},"at":[400,400]}

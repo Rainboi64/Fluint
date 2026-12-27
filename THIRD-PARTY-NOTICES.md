@@ -7,6 +7,13 @@ the notice its licence requires us to keep.
 Libraries consumed as NuGet packages (OpenTK, ImGui.NET, Serilog, AssimpNet and
 so on) are not listed here; they ship with their own licence files.
 
+## Images of the Sponza courtyard (sample)
+
+**Files:** `samples/start/sponza/textures/`.
+
+**Source:** <https://polyhaven.com>, under CC0 1.0, which asks for no notice.
+`samples/start/sponza/CREDITS.md` names the page and the authors of each image.
+
 ## SharpDX.Mathematics and SlimMath
 
 **Files:** everything in `src/Fluint.Layer/Mathematics/` except `Timeline.cs`,

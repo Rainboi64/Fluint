@@ -160,6 +160,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fluint.Chat.Panel", "src\Fl
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fluint.Commander", "src\Fluint.Commander\Fluint.Commander.csproj", "{7E0C5B0A-3D5E-4C59-9C27-5B1B6B2A9E41}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fluint.Showings", "src\Fluint.Showings\Fluint.Showings.csproj", "{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fluint.Chat.Claude", "src\Fluint.Chat.Claude\Fluint.Chat.Claude.csproj", "{8EA0E25E-BC5F-478D-A224-CA9E281D1047}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fluint.Chat.Connected", "src\Fluint.Chat.Connected\Fluint.Chat.Connected.csproj", "{5D1F0C7B-93A4-4E1C-8B52-6F0E2A7C94D3}"
@@ -1239,6 +1241,30 @@ Global
 		{7E0C5B0A-3D5E-4C59-9C27-5B1B6B2A9E41}.Release|x64.Build.0 = Release|x64
 		{7E0C5B0A-3D5E-4C59-9C27-5B1B6B2A9E41}.Release|x86.ActiveCfg = Release|x86
 		{7E0C5B0A-3D5E-4C59-9C27-5B1B6B2A9E41}.Release|x86.Build.0 = Release|x86
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Debug With Modules Setup|Any CPU.ActiveCfg = Debug With Modules Setup|Any CPU
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Debug With Modules Setup|Any CPU.Build.0 = Debug With Modules Setup|Any CPU
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Debug With Modules Setup|x64.ActiveCfg = Debug With Modules Setup|x64
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Debug With Modules Setup|x64.Build.0 = Debug With Modules Setup|x64
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Debug With Modules Setup|x86.ActiveCfg = Debug With Modules Setup|x86
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Debug With Modules Setup|x86.Build.0 = Debug With Modules Setup|x86
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Debug|x64.ActiveCfg = Debug|x64
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Debug|x64.Build.0 = Debug|x64
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Debug|x86.ActiveCfg = Debug|x86
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Debug|x86.Build.0 = Debug|x86
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Release With Modules Setup|Any CPU.ActiveCfg = Release With Modules Setup|Any CPU
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Release With Modules Setup|Any CPU.Build.0 = Release With Modules Setup|Any CPU
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Release With Modules Setup|x64.ActiveCfg = Release With Modules Setup|x64
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Release With Modules Setup|x64.Build.0 = Release With Modules Setup|x64
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Release With Modules Setup|x86.ActiveCfg = Release With Modules Setup|x86
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Release With Modules Setup|x86.Build.0 = Release With Modules Setup|x86
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Release|x64.ActiveCfg = Release|x64
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Release|x64.Build.0 = Release|x64
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Release|x86.ActiveCfg = Release|x86
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63}.Release|x86.Build.0 = Release|x86
 		{8EA0E25E-BC5F-478D-A224-CA9E281D1047}.Debug With Modules Setup|Any CPU.ActiveCfg = Debug With Modules Setup|Any CPU
 		{8EA0E25E-BC5F-478D-A224-CA9E281D1047}.Debug With Modules Setup|Any CPU.Build.0 = Debug With Modules Setup|Any CPU
 		{8EA0E25E-BC5F-478D-A224-CA9E281D1047}.Debug With Modules Setup|x64.ActiveCfg = Debug With Modules Setup|x64
@@ -2071,6 +2097,7 @@ Global
 		{B7C41E60-93A5-4F28-8D1E-5A2F70C9D314} = {8F44BD35-EFBA-4D24-8A4D-1779B927978B}
 		{11452608-343E-4AAD-A96D-3813A9BDD422} = {8F44BD35-EFBA-4D24-8A4D-1779B927978B}
 		{7E0C5B0A-3D5E-4C59-9C27-5B1B6B2A9E41} = {8F44BD35-EFBA-4D24-8A4D-1779B927978B}
+		{5C3F0D7E-91B4-4E0A-A6C8-2F7D4B8E1A63} = {8F44BD35-EFBA-4D24-8A4D-1779B927978B}
 		{8EA0E25E-BC5F-478D-A224-CA9E281D1047} = {8F44BD35-EFBA-4D24-8A4D-1779B927978B}
 		{5D1F0C7B-93A4-4E1C-8B52-6F0E2A7C94D3} = {8F44BD35-EFBA-4D24-8A4D-1779B927978B}
 		{B27E4A19-6C0D-4F35-9E81-3A5D7C20F6E4} = {8F44BD35-EFBA-4D24-8A4D-1779B927978B}

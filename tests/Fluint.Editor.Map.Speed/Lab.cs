@@ -114,7 +114,13 @@ internal sealed class Lab : IDisposable
         return Packet.GetSingleton<T>();
     }
 
-    /// <summary>As when the module is replaced, or another level is opened.</summary>
+    /// <summary>As when another level is opened in a window: what draws it stays.</summary>
+    public void Show(LevelDocument document)
+    {
+        (Document, Session) = (document, document.OpenSession("speed"));
+    }
+
+    /// <summary>As when the module is replaced, or another level is opened in a new window.</summary>
     public void Restart(LevelDocument? document = null)
     {
         Renderer.Dispose();

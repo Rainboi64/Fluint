@@ -10,7 +10,7 @@
         <FluintModule Include="Scripts.Engine;Scripts.Shaders;Scripts.Materials"/>
         <!-- What has to do with pictures and hands. -->
         <FluintModule Include="Input.Base;Windowing.Base;Graphics.API.GLCommon;Levels.Looks;Levels.Rendering;Editor.Map"/>
-        <FluintModule Include="UI.Base;Commander;Measuring.Editor;Scripts.Editor;Scripts.Panel"/>
+        <FluintModule Include="UI.Base;Commander;Showings;Measuring.Editor;Scripts.Editor;Scripts.Panel"/>
         <!-- What can be done by name, in the Commander. -->
         <FluintModule Include="SDK.Commands.Base;Levels.Commands;Levels.Checks;Levels.Export;Scripts.Commands"/>
         <ProjectReference Include="@(FluintModule->'$(MSBuildThisFileDirectory)..\src\Fluint.%(Identity)\Fluint.%(Identity).csproj')"/>

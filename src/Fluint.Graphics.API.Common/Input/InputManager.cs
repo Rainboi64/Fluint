@@ -104,9 +104,9 @@ public class InputManager(IInputScript script) : IInputManager
         {
             var before = field;
             field = value;
-            if (value.HasValue == before.HasValue || script.IsEnabled)
+            if (value.HasValue == before.HasValue || script.IsEnabled || script.Current != null)
             {
-                return; // A test must not take the pointer away from the person who works in another window.
+                return; // Neither a test nor a showing takes the pointer away from the person.
             }
 
             _windowProvider.IsPointerHeld = value.HasValue;

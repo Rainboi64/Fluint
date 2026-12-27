@@ -102,6 +102,13 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         private set;
     }
 
+    /// <summary>How many pieces are drawn: every block, and all that a copy is made of.</summary>
+    public int Pieces
+    {
+        get;
+        private set;
+    }
+
     /// <summary>Whether some material can be looked through.</summary>
     public bool HasSeeThrough
     {
@@ -153,11 +160,12 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
             }
         }
 
-        (Bounds, SolidBounds) = (null, null);
+        (Bounds, SolidBounds, Pieces) = (null, null, 0);
         foreach (var item in scene.Shown.Where(item => item is { HasGeometry: true, IsHidden: false }))
         {
             Bounds = LevelBounds.Union(Bounds, item.DrawnBounds);
             SolidBounds = item.IsMark ? SolidBounds : LevelBounds.Union(SolidBounds, item.DrawnBounds);
+            Pieces += item.Shape?.Parts ?? 1;
         }
 
         Uploads += _grounds.Update(scene, palette) ? 1 : 0;

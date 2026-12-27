@@ -149,7 +149,7 @@ public sealed class WebGLDevice(ModulePacket packet) : GLDevice(packet)
     // Only framebuffers can be read.
     protected override void ReadPixels(GLTextureView view, in GLFormat format, byte[] pixels)
     {
-        GL.BindFramebuffer(FramebufferTarget.Framebuffer, GetFramebuffer([view], null));
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, view.HasSamples ? AveragedFramebuffer(view) : GetFramebuffer([view], null));
         GL.ReadPixels(0, 0, view.Width, view.Height, format.PixelFormat, format.PixelType, pixels);
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, CurrentFramebuffer);
     }

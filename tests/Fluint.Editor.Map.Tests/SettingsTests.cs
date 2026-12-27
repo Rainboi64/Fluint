@@ -97,7 +97,7 @@ public class SettingsTests
         Assert.Equal(["S"], keys.WorkingOf(MapKeys.FlyBack).Select(stroke => stroke.Name));
     }
 
-    private sealed class Settings(IEnumerable<Binding> bindings) : IBindingsManager
+    internal sealed class Settings(IEnumerable<Binding> bindings) : IBindingsManager
     {
         public List<Binding> All { get; } = [.. bindings];
 

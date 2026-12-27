@@ -44,7 +44,8 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
         return new StartScreen(workspace, door, map.Keys, pictures, texts);
     }
 
-    public bool IsOpen => workspace.Start.IsOpen;
+    /// <summary>Whether it is on the screen. While an example is shown it is out of the way, and there again afterwards.</summary>
+    public bool IsOpen => workspace.Start.IsOpen && workspace.Map.Stage == null;
 
     /// <summary>How large the window is.</summary>
     public Vector2 Room

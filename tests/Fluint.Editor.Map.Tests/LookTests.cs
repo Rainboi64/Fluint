@@ -110,6 +110,26 @@ public sealed class LookTests : IDisposable
     }
 
     [Fact]
+    public void EveryCopyCountsForACrowd()
+    {
+        var isCrowded = false;
+        Add("asking", frame => isCrowded = frame.IsCrowded);
+        _map.Box("a", Vector3.Zero, Vector3.One);
+        Update();
+        Draw("asking");
+        Assert.False(isCrowded);
+        Assert.Equal(1, _renderer.Geometry.Pieces);
+
+        _map.Do("""{"op":"repeat","objects":["a"],"kind":"grid","count":100,"count_z":100,"step":[2,0,2],"name":"many"}""");
+        _map.Box("b", new Vector3(0, 5, 0), new Vector3(1, 6, 1));
+        _map.Do("""{"op":"repeat","objects":["b"],"kind":"grid","count":100,"count_z":100,"step":[2,0,2],"name":"more"}""");
+        _map.Box("c", new Vector3(0, 9, 0), new Vector3(1, 10, 1));
+        Patient.Until(() => _renderer.Geometry.Pieces == 20_001, () => Update());
+        Draw("asking");
+        Assert.True(isCrowded);
+    }
+
+    [Fact]
     public void AViewThatDoesNotChangeIsNotDrawnAgain_AndItsShadersAreMadeOnce()
     {
         _map.Box("a", Vector3.Zero, Vector3.One);

@@ -41,6 +41,15 @@ internal struct ThingConstants
     public Vector4 Cut;
 }
 
+/// <summary>See <see cref="MapShaders.GridVertex" />.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct GridConstants
+{
+    public Matrix View;
+    public Matrix Projection;
+    public Vector4 Place, Steps, Minor, Major, AxisX, AxisZ;
+}
+
 [StructLayout(LayoutKind.Sequential)]
 internal struct HandConstants
 {
