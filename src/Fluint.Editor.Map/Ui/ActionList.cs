@@ -44,7 +44,7 @@ internal sealed class ActionList(MapController map, MainMenu menus, Func<StartSc
         if (start().IsOpen)
         {
             // Nothing else has a key behind it.
-            return [.. Starting(), .. menus.All.SelectMany(menu => menu.Entries().Select(entry => Of(entry, menu.Title))).Concat(Groups())
+            return [.. Starting(), .. menus.All.SelectMany(menu => menu.Entries().Select(entry => Of(entry, menu.Title)))
                 .Select(action => action.Binding is MapKeys.New or MapKeys.Open or MapKeys.Commander or MapKeys.KeyMap ? action : action with { Keys = [] })];
         }
 
@@ -52,7 +52,7 @@ internal sealed class ActionList(MapController map, MainMenu menus, Func<StartSc
         var ownKeys = own.SelectMany(action => action.Keys).Select(KeyMapContent.PlaceOf).ToHashSet();
         // What waits for a click with no button held leaves the window its keys, and the view can be moved.
         var isWaiting = map.Transform.IsRunning ? map.Transform.LeavesView : !map.IsDragging || map.IsToolWaiting;
-        var all = menus.All.SelectMany(menu => menu.Entries().Select(entry => Of(entry, menu.Title))).Concat(Groups()).Select(Working);
+        var all = menus.All.SelectMany(menu => menu.Entries().Select(entry => Of(entry, menu.Title))).Select(Working);
         // What is in no menu is not worth a line when nothing leads to it.
         return [.. own, .. all, .. Others().Select(action => (Before: action, Now: Working(action))).Where(one => one.Now.Keys.Count > 0 || one.Before.Keys.Count == 0).Select(one => one.Now)];
 
@@ -86,13 +86,6 @@ internal sealed class ActionList(MapController map, MainMenu menus, Func<StartSc
         {
             Binding = binding.Length == 0 ? null : binding, Keys = map.Keys.WorkingOf(binding), Short = ShortOf(binding), IsForNow = OfSelection.Contains(binding) && (map.Actions.HasSelection || map.Edit.IsOn)
         };
-    }
-
-    // One key for several tools: the one that was used last.
-    private IEnumerable<PanelAction> Groups()
-    {
-        return map.Tools.Select(tool => tool.Group).OfType<ToolGroup>().DistinctBy(group => group.Id)
-            .Select(group => Of($"tools.{group.Id}", Text("group", "{0}: {1} again", group.Title, map.Actions.LastOf(group).Title), MapKeys.GroupAction(group.Id), () => map.Choose(map.Actions.LastOf(group))) with { Short = map.Actions.LastOf(group).Title });
     }
 
     private IEnumerable<PanelAction> Others()

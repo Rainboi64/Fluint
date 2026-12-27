@@ -3,7 +3,7 @@
     python3 pack.py <samples folder> <folder for the packed ones>
 
 Every sample becomes the .zip file of a whole project, the same as a person can drop into the page. A folder with levels already is one. A
-.json file has operations of the level editor instead of a level, and gets the materials, images and scripts whose names are in it. Those in the folder start come first, for the start screen:
+.json file has operations of the level editor instead of a level, and gets the materials and images whose names are in it. Those in the folder start come first, for the start screen:
 with a title, a place and a picture.
 """
 import json, pathlib, re, shutil, sys, zipfile
@@ -27,9 +27,9 @@ def needed(first):
     files, waiting = {}, [first]
     while waiting:
         for name in set(re.findall(r'"([^"\\]+)"', waiting.pop().read_text())):
-            for path, file in ((f"materials/{name}.material", own / "materials" / f"{name}.material"), (f"scripts/{name}.script", own / "scripts" / f"{name}.script"),
+            for path, file in ((f"materials/{name}.material", own / "materials" / f"{name}.material"), (f"materials/{name}.script", own / "materials" / f"{name}.script"),
                                (f"materials/{name}.material", materials / "materials" / f"{name}.material"), (f"materials/{name}.script", materials / "materials" / f"{name}.script"),
-                               (f"scripts/{name}.script", samples / "scripts" / f"{name}.script"), (name, materials / name)):
+                               (name, materials / name)):
                 if file.is_file() and path not in files:
                     files[path] = file
                     if file.suffix in (".material", ".script"):
@@ -46,10 +46,8 @@ for place, name, folder in start:
         shutil.copy(picture, out / f"{name}.jpg")
     listed.append({**write(name, files), "title": title, "place": place})
 taken = {name for _, name, _ in start}
-for folder in ("machines", "loose", "scripts", "levels"):
-    for file in sorted((samples / folder).glob("*.json")):
-        if file.stem in taken:
-            continue
+for file in sorted((samples / "levels").glob("*.json")):
+    if file.stem not in taken:
         listed.append(write(file.stem, {"operations.json": file, **needed(file)}))
 for folder in sorted(samples.iterdir()):
     if folder.name not in taken and folder.is_dir() and list(folder.glob("levels/*.level")):

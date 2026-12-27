@@ -48,13 +48,12 @@ public sealed class SnapToGrid : LevelOperation<SnapToGridRequest>
         }
 
         var grid = new LevelGrid(size, true);
-        var objects = context.FindMovable(request.Objects);
-        foreach (var entity in objects)
+        foreach (var entity in context.FindMovable(request.Objects, true))
         {
             var pose = context.Document.PoseOf(entity);
             if (!context.Document.TryGetSolid(entity, out var solid))
             {
-                context.Place(entity, pose with { Position = grid.SnapPoint(pose.Position) }, objects);
+                context.Set(entity, pose with { Position = grid.SnapPoint(pose.Position) });
                 continue;
             }
 

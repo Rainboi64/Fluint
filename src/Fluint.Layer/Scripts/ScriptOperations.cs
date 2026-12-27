@@ -43,8 +43,6 @@ public enum ScriptOperation
     Not,
     Choose,
     Mix,
-    Chance,
-    Random,
     Noise,
     Color,
     PartsOfColor,
@@ -53,8 +51,6 @@ public enum ScriptOperation
     Distance,
     If,
     Repeat,
-    RepeatWhile,
-    ForEach,
 
     /// <summary>Only in a surface: see <see cref="ScriptSurfaces" />.</summary>
     Image
@@ -69,15 +65,12 @@ public enum ScriptOperation
 /// <param name="Then">The names of the white outputs, for those that decide what comes next. Null for one that only calculates.</param>
 public sealed record ScriptOperationInfo(ScriptOperation Operation, string Name, string About, ImmutableArray<ScriptInput> Inputs, ImmutableArray<ScriptPin> Outputs, ImmutableArray<string>? Then = null)
 {
-    /// <summary>The input of a loop that says how a round is called.</summary>
-    public const string Called = "called";
-
     public bool OnlyCalculates => Then == null;
 }
 
 /// <summary>
-///     The operations of the language: how they are called, what they take and what they mean. They are not methods in C#, so a
-///     script that uses nothing else can also run somewhere else than in .NET, such as on the graphics card.
+///     The operations of the language: how they are called, what they take and what they mean. They are not methods in C#, because a
+///     script also has to run on the graphics card.
 /// </summary>
 /// <remarks>
 ///     <para>What does not depend on the compiler: nothing ever fails, and no number that is no number comes out of anything but itself.</para>
@@ -215,8 +208,8 @@ public static class ScriptOperations
         new(ScriptOperation.Choose, "choose", "One of two things. Only the one that is chosen is worked out.",
             [
                 new ScriptInput("is", "truth", "Which one.") { Default = "false" },
-                new ScriptInput("yes", "any", "What it is when true.") { IsNeeded = true, IsLazy = true },
-                new ScriptInput("no", "any", "What it is when false.") { IsNeeded = true, IsLazy = true }
+                new ScriptInput("yes", "any", "What it is when true.") { IsNeeded = true },
+                new ScriptInput("no", "any", "What it is when false.") { IsNeeded = true }
             ], [new ScriptPin("result", "any")]),
         new(ScriptOperation.Mix, "mix", "Between two numbers, colours or places: 0 is the first, 1 the second.",
             [
@@ -224,15 +217,6 @@ public static class ScriptOperations
                 new ScriptInput("b", "any", "The second.") { IsNeeded = true },
                 new ScriptInput("by", "number", "How much of the second, from 0 to 1.") { Default = "0.5", Min = 0, Max = 1 }
             ], [new ScriptPin("result", "any")]),
-        new(ScriptOperation.Chance, "chance", "True as often as it says, from never (0) to always (1).",
-            [
-                new ScriptInput("of", "number", "How often, from 0 to 1.") { Default = "0.5", Min = 0, Max = 1 }
-            ], [new ScriptPin("result", "truth")]),
-        new(ScriptOperation.Random, "random", "A number that chance decides.",
-            [
-                new ScriptInput("from", "number", "It is at least this.") { Default = "0" },
-                new ScriptInput("to", "number", "It is less than this.") { Default = "1" }
-            ], [new ScriptPin("result", "number")]),
         new(ScriptOperation.Noise, "noise", "A number from 0 to 1 that changes smoothly from place to place, like clouds.",
             [
                 new ScriptInput("at", "place", "Where.") { IsNeeded = true },
@@ -271,16 +255,7 @@ public static class ScriptOperations
             [
                 new ScriptInput("times", "whole", "How often.") { Default = "1" }
             ], [new ScriptPin("number", "whole", null, "Which round it is. The first is 1.")], ["each", "after"]),
-        new(ScriptOperation.RepeatWhile, "repeat-while", "Does something as long as something is true. It looks before every round.",
-            [
-                new ScriptInput("is", "truth", "Whether to go on.") { Default = "false" }
-            ], [new ScriptPin("number", "whole", null, "Which round it is. The first is 1.")], ["each", "after"]),
-        new(ScriptOperation.ForEach, "for-each", "Does something with everything in a list, one after the other.",
-            [
-                new ScriptInput("list", "list of any", "The list.") { IsNeeded = true },
-                new ScriptInput(ScriptOperationInfo.Called, "text", "A name for the round that is about this thing. Its chance and the names of its pieces come from that instead of its number, so they stay when others are added or gone. It can use what the round is about.") { Default = "\"\"" }
-            ], [new ScriptPin("item", "any", null, "What it is about in this round."), new ScriptPin("number", "whole", null, "Which round it is. The first is 1.")], ["each", "after"]),
-        new(ScriptOperation.Image, "image", "The colour of a picture at a place on a face. The picture goes on in all directions. Only for a surface.",
+        new(ScriptOperation.Image, "image", "The colour of a picture at a place on a face. The picture goes on in all directions.",
             [
                 new ScriptInput("file", "text", "A picture in the project, such as \"textures/wood.png\".") { IsNeeded = true },
                 new ScriptInput("on", "place", "Where on the face: \"on\" of the box \"point\".") { IsNeeded = true },
@@ -296,6 +271,6 @@ public static class ScriptOperations
 
     private static IEnumerable<ScriptInput> Eight()
     {
-        return "abcdefgh".Select(letter => new ScriptInput(letter.ToString(), "truth", "One of up to eight. Only those that are set or have a wire count.") { IsLazy = true });
+        return "abcdefgh".Select(letter => new ScriptInput(letter.ToString(), "truth", "One of up to eight. Only those that are set or have a wire count."));
     }
 }

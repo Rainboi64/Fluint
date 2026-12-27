@@ -8,11 +8,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
-using Fluint.Layer.Machines;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Nodes;
@@ -21,7 +20,7 @@ using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Scripts.Panel;
 
-/// <summary>Where a person draws scripts, and sees which way they go while they run.</summary>
+/// <summary>Where a person draws scripts, and sees what is wrong with them.</summary>
 /// <remarks>
 ///     It has no knowledge of its own about scripts. What is there and what is allowed says <see cref="IScriptEditor" />, how it is drawn is
 ///     <see cref="IPanelUi.Nodes" />, and what is open is in <see cref="ScriptDesk.View" />, so that the panel can be replaced while it is on the screen.
@@ -33,19 +32,22 @@ public sealed class ScriptPanel : IEditorPanel
 
     private const float PartsWidth = 150;
 
+    // Long enough to look up from something else.
+    private static readonly TimeSpan GlowFor = TimeSpan.FromSeconds(4);
+
     private readonly Board _board;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly Hand _hand;
     private readonly Parts _parts;
     private readonly IVirtualFileSystem? _project;
-    private readonly Run _run;
     private readonly ILocalizationManager? _texts;
-    private readonly Watch _watch;
     private readonly WheelOffers _wheel;
     private string _name = "";
+    private ScriptDrawing? _seen;
     private ScriptPlace? _shown;
+    private TimeSpan _since;
 
-    public ScriptPanel(LevelWorkspace workspace, IScriptEditor editor, IScriptRunner runner, IRunPlayer player, IScriptGrowth? growth = null, ILevelEditor? levels = null,
-        IVirtualFileSystem? project = null, ILevelScripts? objects = null, ILevelRunner? clock = null, ILocalizationManager? texts = null)
+    public ScriptPanel(LevelWorkspace workspace, IScriptEditor editor, IVirtualFileSystem? project = null, ILocalizationManager? texts = null)
     {
         (_project, _texts) = (project, texts);
         _board = new Board(workspace, editor);
@@ -53,8 +55,6 @@ public sealed class ScriptPanel : IEditorPanel
         _hand = new Hand(_board, offers, texts);
         _wheel = new WheelOffers(_board, _hand, offers, texts);
         _parts = new Parts(_board, texts);
-        _run = new Run(_board, runner, player, growth, levels, objects, clock, texts);
-        _watch = new Watch(_board, _run, runner);
     }
 
     public string Id => PanelId;
@@ -86,7 +86,6 @@ public sealed class ScriptPanel : IEditorPanel
             _hand.LetGo();
         }
 
-        _run.Update();
         DrawBar(ui);
         if (_board.Drawing is not { } drawing)
         {
@@ -96,7 +95,7 @@ public sealed class ScriptPanel : IEditorPanel
         DrawMessages(ui, drawing);
         ui.Side("parts", PartsWidth, () =>
         {
-            _hand.Do(ui.Nodes("drawing", _board.Editor.Graph(drawing, _board.Function), _board.Seen, _watch.Look()));
+            _hand.Do(ui.Nodes("drawing", _board.Editor.Graph(drawing, _board.Function), _board.Seen, Touched(drawing)));
             if (_board.Drawing != null)
             {
                 _hand.Accept(ui);
@@ -105,7 +104,26 @@ public sealed class ScriptPanel : IEditorPanel
         _hand.Draw(ui);
     }
 
-    /// <summary>The way inside, each step a button that leads back to it, and then the run.</summary>
+    /// <summary>The boxes that somebody else has just changed.</summary>
+    private Dictionary<string, float> Touched(ScriptDrawing drawing)
+    {
+        if (_seen?.Version != drawing.Version || _seen.Path != drawing.Path)
+        {
+            // What was there when it was opened is no news.
+            _since = _seen?.Path == drawing.Path ? _clock.Elapsed : -GlowFor;
+            _seen = drawing;
+        }
+
+        var fresh = 1 - (float)((_clock.Elapsed - _since) / GlowFor);
+        if (fresh <= 0 || drawing.Undo.LastOrDefault() is not { } last || last.By == Board.Person)
+        {
+            return [];
+        }
+
+        return drawing.Script.Boxes.Where(box => box.In == _board.Function && drawing.Touched.Contains(ScriptReading.LabelOf(box.In, box.Name))).ToDictionary(box => box.Name, _ => fresh, StringComparer.Ordinal);
+    }
+
+    /// <summary>The way inside, each step a button that leads back to it.</summary>
     private void DrawBar(IPanelUi ui)
     {
         using (ui.Line())
@@ -131,9 +149,6 @@ public sealed class ScriptPanel : IEditorPanel
                     break;
                 }
             }
-
-            ui.Text(" ");
-            _run.Draw(ui);
         }
     }
 
@@ -155,8 +170,6 @@ public sealed class ScriptPanel : IEditorPanel
         {
             ui.Text($"{(elsewhere.Box.Length > 0 ? $"{elsewhere.Box}: " : "")}{elsewhere.Message} {elsewhere.Hint}".TrimEnd(), ThemeColor.Problem);
         }
-
-        _run.DrawProblems(ui);
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -191,7 +204,7 @@ public sealed class ScriptPanel : IEditorPanel
         var scripts = ScriptFiles.In(_project).OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase).ToList();
         if (scripts.Count == 0)
         {
-            ui.Text(_texts.Text("none", "There is none yet. A script is made of boxes and wires, and does something in a level: it moves, builds, or grows."), ThemeColor.Muted);
+            ui.Text(_texts.Text("none", "There is none yet. A script is made of boxes and wires, and says what a material looks like at every point."), ThemeColor.Muted);
         }
 
         ui.List("scripts", scripts.Count, i =>

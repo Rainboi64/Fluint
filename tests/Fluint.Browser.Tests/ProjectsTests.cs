@@ -11,10 +11,8 @@ using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Modularity;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
-using Fluint.Layer.Machines;
-using Fluint.Layer.Playing;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Runtime;
-using Fluint.Layer.Scripts;
 using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 using Fluint.Windowing.Browser;
@@ -22,7 +20,7 @@ using Xunit;
 
 namespace Fluint.Browser.Tests;
 
-/// <summary>Fluint as in the page, with its modules built in, but without a window: files that somebody drops there, and runs.</summary>
+/// <summary>Fluint as in the page, with its modules built in, but without a window: files that somebody drops there.</summary>
 public sealed class ProjectsTests : IDisposable
 {
     private const string Level = """{"fluint_level":1,"unit":"metre","axes":"right-handed, x east, y up, z south"}""" + "\n";
@@ -74,18 +72,13 @@ public sealed class ProjectsTests : IDisposable
         return stream.ToArray();
     }
 
-    private static string Sample(string name)
-    {
-        return File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", name));
-    }
-
     [Fact]
     public void AFolderInAZip_IsAProject()
     {
-        _projects.Open("town.zip", Zip(("town/levels/b.level", Level), ("town/levels/a.level", Level), ("town/scripts/door.script", "x"), ("__MACOSX/town/._x", "x"), ("town/.DS_Store", "x")));
+        _projects.Open("town.zip", Zip(("town/levels/b.level", Level), ("town/levels/a.level", Level), ("town/materials/door.script", "x"), ("__MACOSX/town/._x", "x"), ("town/.DS_Store", "x")));
         Assert.Equal(["levels/a.level", "levels/b.level"], _projects.Levels);
         Assert.Equal("levels/a.level", _workspace.Current!.Path);
-        Assert.True(File.Exists(Path.Combine(_workspace.ProjectFolder, "scripts", "door.script")));
+        Assert.True(File.Exists(Path.Combine(_workspace.ProjectFolder, "materials", "door.script")));
         _projects.Open("levels/b.level");
         Assert.Equal("levels/b.level", Assert.Single(_workspace.Documents).Path);
     }
@@ -113,7 +106,7 @@ public sealed class ProjectsTests : IDisposable
     [Fact]
     public void ABuiltInModule_IsKnown_ButCannotBeSwapped()
     {
-        var module = Assert.Single(_packet.Resolve<IModuleSwapper>().Modules, module => module.Name == "Fluint.Growing");
+        var module = Assert.Single(_packet.Resolve<IModuleSwapper>().Modules, module => module.Name == "Fluint.Levels.Blocks");
         Assert.Equal(SwapLevel.RestartRequired, module.Level);
         Assert.Contains("part of the program", module.Reason);
     }
@@ -144,35 +137,25 @@ public sealed class ProjectsTests : IDisposable
     }
 
     [Fact]
-    public void ALevelWithScripts_RunsTheSame_InSlicesAndWithThreads()
+    public void AMaterialWithAScript_LooksTheSame_InSlicesAndWithThreads()
     {
-        (string, string)[] files = [("operations.json", Sample("drums.json")), .. ((string[])["bell", "walk", "drop"]).Select(name => ($"scripts/{name}.script", Sample($"{name}.script")))];
         var (packet, _, projects) = Begin(true);
         using var _ = packet;
         Assert.IsType<Slices>(packet.GetSingleton<IBackground>());
-        string[] places =
-        [
-            .. new[] { (_packet, _projects), (packet, projects) }.Select(one =>
-                Run.Measure(one.Item2.Open("drums.zip", Zip(files)), one.Item1.GetSingleton<ILevelRunner>(), 3)[..].Split('\n', 3)[2])
-        ];
-        Assert.Contains("thing", places[0]);
-        Assert.Equal(places[0], places[1]);
-    }
-
-    [Fact]
-    public void ATreeGrowsTheSame_InSlicesAndWithThreads()
-    {
-        var (packet, _, projects) = Begin(true);
-        using var _ = packet;
-        var grown = new[] { (_packet, _projects), (packet, projects) }.Select(one =>
+        var colors = new[] { (_packet, _projects), (packet, projects) }.Select(one =>
         {
-            one.Item2.Open("wood.zip", Zip(("levels/a.level", Level), ("scripts/tree.script", Sample("leafy-tree.script"))));
-            var calculator = one.Item1.GetSingleton<IGrowthCalculator>();
-            var result = calculator.Grow(new GrowthStart("scripts/tree.script", 7, calculator.SettingsOf("scripts/tree.script"), default), null, CancellationToken.None);
-            return string.Join('\n', result.Pieces);
+            one.Item2.Open("moss.zip", Zip(("levels/a.level", Level), ("materials/moss.script", """
+                {"fluint_script":1}
+                {"name":"here","box":"point"}
+                {"name":"spots","box":"noise","from":{"at":"here.at"}}
+                {"name":"color","box":"mix","from":{"by":"spots"},"set":{"a":"#406020","b":"#808080"}}
+                {"name":"surface","box":"surface","from":{"color":"color"}}
+                """)));
+            var material = one.Item1.GetSingleton<IMaterialScripts>().Load("moss")!;
+            return material.Average;
         }).ToArray();
-        Assert.Contains("\n", grown[0]);
-        Assert.Equal(grown[0], grown[1]);
+        Assert.NotEqual(default, colors[0]);
+        Assert.Equal(colors[0], colors[1]);
     }
 
     [Fact]
@@ -184,17 +167,5 @@ public sealed class ProjectsTests : IDisposable
         Assert.Equal((level, folder), (_workspace.Current, _workspace.ProjectFolder));
         Assert.Same(show(), _workspace.Current);
         Assert.Equal("levels/two.level", _workspace.Current!.Path);
-    }
-
-    [Fact]
-    public void AScriptOnItsOwn_NeedsAThread_AndSaysSo()
-    {
-        var (packet, workspace, projects) = Begin(true);
-        using var _ = packet;
-        projects.Open("drums.zip", Zip(("levels/a.level", Level), ("scripts/bell.script", Sample("bell.script"))));
-        var session = LevelWorkspace.SessionFor(workspace.Current!, "tester", LevelUserKind.Person);
-        var exception = Assert.Throws<LevelEditException>(() => packet.GetSingleton<IScriptRunner>().Start(session, new RunStart { Path = "scripts/bell.script" }));
-        Assert.Contains("browser", exception.Message);
-        Assert.Empty(packet.GetSingleton<IRunPlayer>().GetAll(new RunTarget(workspace.Current!)));
     }
 }

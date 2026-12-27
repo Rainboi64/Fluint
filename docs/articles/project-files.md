@@ -7,7 +7,7 @@ house/
   .gitignore
   .gitattributes
   levels/house.level
-  scripts/life.script
+  materials/rust.script
   prefabs/door.prefab
   textures/brick.png
   chats/              what was said with agents, which they can read and not change
@@ -82,7 +82,7 @@ Cmd+3 (Ctrl+3 on Windows and Linux) opens Files along the bottom. It shows what 
 | find something | type a part of its name. The whole project is searched, files of other kinds too |
 | get rid of deleted files | Empty trash, in Folders. It is there when there is something in the trash |
 
-Esc puts back what is being dragged. Levels of an older version (`.fluint`) are grey and marked as old; they can still be opened. A `.flow` file of an older version is grey too: a double click makes [a script of it](old-flows.md), and the old file stays.
+Esc puts back what is being dragged. Levels of an older version (`.fluint`) are grey and marked as old; they can still be opened.
 
 The panel reads folders and pictures on other threads, so a folder with thousands of files does not hold up a frame. Changes made by Git or another program appear by themselves. Everything it does goes through the commands below, so the same rules hold, and an agent can use the panel as well, except for deleting and the trash.
 

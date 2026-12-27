@@ -12,8 +12,8 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Playing;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Layer.Scripts;
@@ -21,41 +21,11 @@ namespace Fluint.Layer.Scripts;
 /// <summary>A script as it is drawn and saved. It never changes; an edit makes a new one. Nothing in it is checked: see <see cref="IScriptChecker" />.</summary>
 public sealed record ScriptDocument
 {
-    public const double DefaultBeat = 1;
-
     public string About
     {
         get;
         init;
     } = "";
-
-    /// <summary>Seconds between two beats.</summary>
-    public double Beat
-    {
-        get;
-        init;
-    } = DefaultBeat;
-
-    /// <summary>The cells, or null. Its layers follow from the variables that every cell has, so there are none in it here.</summary>
-    public CellGridInfo? Grid
-    {
-        get;
-        init;
-    }
-
-    /// <summary>
-    ///     The name of the grid, or empty for one that only this script has. A grid with a name belongs to the level: when the level or
-    ///     another script has brought it already, that one is used, and <see cref="Grid" /> only says what it is when nobody has. Without
-    ///     <see cref="Grid" />, somebody else has to bring it.
-    /// </summary>
-    public string GridName
-    {
-        get;
-        init;
-    } = "";
-
-    /// <summary>Whether it has cells.</summary>
-    public bool HasGrid => Grid != null || GridName.Length > 0;
 
     /// <summary>Sorted by name, like all that follows.</summary>
     public ImmutableArray<ScriptVariable> Variables
@@ -99,10 +69,7 @@ public enum ScriptPer
     /// <summary>One for the whole script.</summary>
     Script,
 
-    /// <summary>One in every cell of the grid.</summary>
-    Cell,
-
-    /// <summary>One for every run of an event or a function.</summary>
+    /// <summary>One for every run of a surface or a function.</summary>
     Run
 }
 
@@ -112,17 +79,6 @@ public enum ScriptPer
 /// <param name="Default">What it starts with, as JSON, or null.</param>
 public sealed record ScriptVariable(string Name, string Type, ScriptPer Per = ScriptPer.Script, string? Default = null)
 {
-    /// <summary>
-    ///     Whether it belongs to the level and not to the script. All scripts of the level that have a shared variable of this name mean
-    ///     the same one. The script brings it along when it is not there yet. See <see cref="ILevelScripts" /> for what happens when
-    ///     several change it.
-    /// </summary>
-    public bool IsShared
-    {
-        get;
-        init;
-    }
-
     /// <summary>Whether it can be set from outside.</summary>
     public bool IsSetting
     {
@@ -226,7 +182,8 @@ public static class ScriptKinds
 /// <summary>Where the scripts of a project are.</summary>
 public static class ScriptFiles
 {
-    public const string Folder = "scripts";
+    /// <summary>The folder for materials, because a script in it is one.</summary>
+    public const string Folder = MaterialFiles.Folder;
 
     public const string Extension = ".script";
 
@@ -235,37 +192,32 @@ public static class ScriptFiles
         return path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>The path for a name that somebody typed: <c>life</c> is <c>scripts/life.script</c>. An old flow stays what it is, so that whoever looks for it can say what to do with it.</summary>
+    /// <summary>The path for a name that somebody typed: <c>wood</c> is <c>materials/wood.script</c>.</summary>
     public static string PathFor(string name)
     {
         name = name.Trim();
-        if (OldFlowFiles.IsFlow(name))
-        {
-            return OldFlowFiles.PathFor(name);
-        }
-
         return (name.Contains('/') ? "" : $"{Folder}/") + name + (IsScript(name) ? "" : Extension);
     }
 
-    /// <summary>What <see cref="PathFor" /> makes the path of: <c>life</c> for <c>scripts/life.script</c>, and the path itself for one that is somewhere else.</summary>
+    /// <summary>What <see cref="PathFor" /> makes the path of: <c>wood</c> for <c>materials/wood.script</c>, and the path itself for one that is somewhere else.</summary>
     public static string NameOf(string path)
     {
         var isInFolder = path.StartsWith(Folder + "/", StringComparison.Ordinal) && path.LastIndexOf('/') == Folder.Length && path.EndsWith(Extension, StringComparison.Ordinal);
         return isInFolder ? path[(Folder.Length + 1)..^Extension.Length] : path;
     }
 
-    /// <summary>A short name for a heading: <c>life</c>, wherever it is.</summary>
+    /// <summary>A short name for a heading: <c>wood</c>, wherever it is.</summary>
     public static string TitleOf(string path)
     {
         return Path.GetFileNameWithoutExtension(path);
     }
 
-    public static IEnumerable<FileEntry> In(IVirtualFileSystem project, string folder = Folder)
+    public static IEnumerable<FileEntry> In(IVirtualFileSystem project, string folder = "")
     {
         return project.List(folder).SelectMany(entry => entry.IsFolder ? In(project, entry.Path) : IsScript(entry.Name) ? [entry] : []);
     }
 
-    /// <summary>A function of another script: <c>scripts/shapes.script:Arch</c>.</summary>
+    /// <summary>A function of another script: <c>materials/patterns.script:Bricks</c>.</summary>
     public static bool IsFunctionElsewhere(string kind, out string path, out string function)
     {
         var end = kind.IndexOf(Extension + ":", StringComparison.OrdinalIgnoreCase);

@@ -16,7 +16,6 @@ using Fluint.Layer.Configuration;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Runtime;
 using Fluint.Layer.Storage;
 using Fluint.Layer.Threading;
@@ -57,10 +56,6 @@ var manager = new InstanceManager(new StartupManifest(args, "", ""),
 var id = manager.CreateInstance<PageInstance>();
 manager.Start(id);
 var packet = manager.Instances[id].Packet;
-
-// They are there to end what never ends. In a page the same work takes longer, and there are pictures in between.
-var limits = packet.GetSingleton<IConfigurationManager>().Get<RunLimits>();
-(limits.SecondsToGrow, limits.SecondsToTry, limits.SecondsPerTick) = (limits.SecondsToGrow * 20, limits.SecondsToTry * 20, limits.SecondsPerTick * 20);
 
 // The browser opens a window of its own with Cmd+N and does not ask anybody.
 packet.GetSingleton<IConfigurationManager>().Add(new InputBindingsConfiguration(new Dictionary<string, List<Binding>>

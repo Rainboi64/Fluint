@@ -9,15 +9,12 @@ using System.Linq;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
-using Fluint.Layer.Levels;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map;
 
 /// <summary>
-///     Mouse and keyboard for somebody who only looks. The left button works where there is something to take; elsewhere it turns the view, because there is nothing to
-///     select. Keys that would change the level are not heard.
+///     Mouse and keyboard for somebody who only looks. The left button turns the view, because there is nothing to select. Keys that would change the level are not heard.
 /// </summary>
 internal sealed class VisitInput(MapController map) : IInputManager
 {
@@ -29,7 +26,7 @@ internal sealed class VisitInput(MapController map) : IInputManager
     private IInputManager _raw = null!;
 
     // What the left button is, from when it goes down until it is up.
-    private MouseButton _left = MouseButton.Left;
+    private MouseButton _left = MouseButton.Middle;
 
     public Vector2 MouseScroll => _raw.MouseScroll;
 
@@ -71,15 +68,8 @@ internal sealed class VisitInput(MapController map) : IInputManager
         _moves = isTouch && slides && !map.Walk.IsOn(map.State.ActiveView);
         if (raw.IsMouseButtonJustPressed(MouseButton.Left))
         {
-            _left = CanTake(raw.MouseLocation) ? MouseButton.Left
-                : map.Walk.IsOn(map.State.ActiveView) ? MouseButton.Right : MouseButton.Middle;
+            _left = map.Walk.IsOn(map.State.ActiveView) ? MouseButton.Right : MouseButton.Middle;
         }
-    }
-
-    /// <summary>Whether something is there that a hand could take now.</summary>
-    public bool CanTake(Vector2 point)
-    {
-        return map.Document.Motion.State == MotionState.Playing && map.PickMover(point) != null;
     }
 
     public void Load(IWindowProvider bindingContext)
@@ -118,8 +108,7 @@ internal sealed class VisitInput(MapController map) : IInputManager
 
     private bool Counts(Key key)
     {
-        // Those that somebody drives with are not for the view.
-        return Chord.IsModifier(key) || map.Keys.IsDriving || (!_raw.IsCommandHeld()
+        return Chord.IsModifier(key) || (!_raw.IsCommandHeld()
                                          && (_always.Contains(key) || (_moving.Contains(key) && (map.Walk.IsOn(map.State.ActiveView) || _raw.IsMouseButtonHeld(MouseButton.Right)))));
     }
 

@@ -13,7 +13,6 @@ using System.Text;
 using System.Text.Json;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 // There is a command with this name here.
 using Change = Fluint.Layer.Scripts.ScriptChange;
@@ -21,20 +20,20 @@ using Change = Fluint.Layer.Scripts.ScriptChange;
 namespace Fluint.Scripts.Commands;
 
 /// <summary>What the commands that draw scripts share: the same steps, and the same history, as a person in the panel.</summary>
-public abstract class DrawCommand<TArguments>(LevelWorkspace? workspace, IScriptEditor? editor) : ScriptCommand<TArguments>(workspace, null, null) where TArguments : class
+public abstract class DrawCommand<TArguments>(LevelWorkspace? workspace, IScriptEditor? editor) : ScriptCommand<TArguments> where TArguments : class
 {
-    protected const string WhichScript = "The script: \"fire\" is scripts/fire.script. Left out, it is the one that the script panel shows.";
+    protected const string WhichScript = "The script: \"wood\" is materials/wood.script. Left out, it is the one that the script panel shows.";
 
-    protected IScriptEditor Editor => editor ?? throw new LevelEditException("not_loaded", $"This needs {nameof(IScriptEditor)}, which no loaded module provides.");
+    protected IScriptEditor Editor => editor ?? throw Missing(nameof(IScriptEditor));
 
-    protected ScriptView? View => Workspace?.Scripts.View;
+    protected ScriptView? View => workspace?.Scripts.View;
 
     protected string By => Context.Caller.ToString();
 
     protected string PathOf(string? script)
     {
         return !string.IsNullOrWhiteSpace(script) ? ScriptFiles.PathFor(script)
-            : View?.Place?.Path ?? throw new LevelEditException("no_script", "It was not said which script, and none is open in the script panel.", "Give its name, for example \"fire\".");
+            : View?.Place?.Path ?? throw new LevelEditException("no_script", "It was not said which script, and none is open in the script panel.", "Give its name, for example \"wood\".");
     }
 
     /// <summary>What an agent has to know after a change. It knows what it has just asked for.</summary>
@@ -42,7 +41,7 @@ public abstract class DrawCommand<TArguments>(LevelWorkspace? workspace, IScript
     {
         return Answer(new
             {
-                Script = drawing.Path, drawing.Version, Boxes = drawing.Script.Boxes.Length, CanRun = !drawing.Problems.Any(problem => problem.IsError),
+                Script = drawing.Path, drawing.Version, Boxes = drawing.Script.Boxes.Length, Works = !drawing.Problems.Any(problem => problem.IsError),
                 Problems = drawing.Problems.Count > 0 ? drawing.Problems : null, Step = drawing.Undo.LastOrDefault()
             },
             string.Join('\n', [done, .. drawing.Problems.Select(problem => $"  {TextOf(problem)}")]));
@@ -56,7 +55,7 @@ public sealed class ScriptShow(LevelWorkspace? workspace = null, IScriptEditor? 
     protected override CommandResult Execute(Arguments arguments)
     {
         var drawing = Editor.Look(PathOf(arguments.Script));
-        var lines = (format ?? throw new LevelEditException("not_loaded", $"This needs {nameof(IScriptFormat)}, which no loaded module provides.")).Write(drawing.Script);
+        var lines = (format ?? throw Missing(nameof(IScriptFormat))).Write(drawing.Script);
         var text = Encoding.UTF8.GetString(lines).TrimEnd().Split('\n');
         var place = View?.Place;
         var selected = place != null && string.Equals(place.Path, drawing.Path, StringComparison.OrdinalIgnoreCase) ? View!.Of(place).Selected.Order(StringComparer.Ordinal).ToList() : [];
@@ -81,14 +80,14 @@ public sealed class ScriptShow(LevelWorkspace? workspace = null, IScriptEditor? 
 }
 
 [Command("script-edit", "Changes a script box by box and wire by wire, and writes the file at once. All changes are one step that script-undo takes back; if one of them is not possible, none is made. " +
-                        "What runs goes on with the new rules, and living things grow again. A script with mistakes is saved too, and the answer lists them. \"in\" is the function that a box is in; without it, it is outside of functions. " +
-                        """{"op":"add_box","box":"set:Fire","name":"light","at":[200,0],"set":{"to":true},"in":"Branch"} {"op":"remove_box","name":"x"} {"op":"move_box","name":"x","at":[0,0]} {"op":"rename_box","name":"x","to":"y"} """ +
-                        """{"op":"set","name":"x","set":{"count":3},"unset":["within"]} {"op":"connect","from":"x.number","to":"y.a"} a white wire: {"op":"connect","from":"check.yes","to":"y"} {"op":"cut","from":"x.number","to":"y.a"} """ +
-                        """{"op":"add_variable","name":"Fire","type":"truth","per":"cell","default":false,"setting":false,"min":0,"max":1,"about":"…"} {"op":"set_variable","name":"Fire","type":"number","unset":["min"]} """ +
-                        """{"op":"rename_variable","name":"Fire","to":"Flame"} {"op":"remove_variable","name":"Fire"} {"op":"add_function","name":"Branch","takes":[{"name":"Length","type":"number","default":2}],"gives":[]} """ +
-                        """{"op":"set_function","name":"Branch","takes":[]} {"op":"rename_function","name":"Branch","to":"Twig"} {"op":"rename_pin","function":"Branch","name":"Length","to":"Long"} {"op":"remove_function","name":"Branch"} """ +
-                        """{"op":"make_function","boxes":["x","y"],"into":"Spread"} {"op":"add_comment","text":"…","at":[0,0],"size":[300,200]} {"op":"set_comment","name":"comment","text":"…"} {"op":"remove_comment","name":"comment"} """ +
-                        """{"op":"set_script","about":"…","beat":0.2,"grid":{"size":[32,1,32],"cell":1}} {"op":"tidy"}. "grid":false removes the grid. "shared":true in add_variable and set_variable makes it one of the level, which all scripts of the level with that name share, and "grid":{"name":"ground"} takes a grid of the level; with a size too, the script brings it when it is missing. script-boxes has the boxes and their pins.""", Access = CommandAccess.Write)]
+                        "Everything of that material looks new at once. A script with mistakes is saved too, and the answer lists them. \"in\" is the function that a box is in; without it, it is outside of functions. " +
+                        """{"op":"add_box","box":"noise","name":"spots","at":[200,0],"set":{"size":0.3},"in":"Speckle"} {"op":"remove_box","name":"x"} {"op":"move_box","name":"x","at":[0,0]} {"op":"rename_box","name":"x","to":"y"} """ +
+                        """{"op":"set","name":"x","set":{"count":3},"unset":["size"]} {"op":"connect","from":"x.number","to":"y.a"} a white wire: {"op":"connect","from":"check.yes","to":"y"} {"op":"cut","from":"x.number","to":"y.a"} """ +
+                        """{"op":"add_variable","name":"Rust","type":"number","per":"script","default":0.4,"setting":true,"min":0,"max":1,"about":"…"} {"op":"set_variable","name":"Rust","type":"number","unset":["min"]} """ +
+                        """{"op":"rename_variable","name":"Rust","to":"Age"} {"op":"remove_variable","name":"Rust"} {"op":"add_function","name":"Speckle","takes":[{"name":"Size","type":"number","default":0.2}],"gives":[{"name":"Much","type":"number"}]} """ +
+                        """{"op":"set_function","name":"Speckle","takes":[]} {"op":"rename_function","name":"Speckle","to":"Spots"} {"op":"rename_pin","function":"Speckle","name":"Size","to":"Width"} {"op":"remove_function","name":"Speckle"} """ +
+                        """{"op":"make_function","boxes":["x","y"],"into":"Speckle"} {"op":"add_comment","text":"…","at":[0,0],"size":[300,200]} {"op":"set_comment","name":"comment","text":"…"} {"op":"remove_comment","name":"comment"} """ +
+                        """{"op":"set_script","about":"…"} {"op":"tidy"}. "per":"run" makes a variable that begins anew for every point. script-boxes has the boxes and their pins.""", Access = CommandAccess.Write)]
 public sealed class ScriptEdit(LevelWorkspace? workspace = null, IScriptEditor? editor = null) : DrawCommand<ScriptEdit.Arguments>(workspace, editor)
 {
     protected override CommandResult Execute(Arguments arguments)
@@ -158,7 +157,7 @@ public sealed class ScriptNew(LevelWorkspace? workspace = null, IScriptEditor? e
 
     public sealed class Arguments
     {
-        [Parameter("Its name: \"fire\" becomes scripts/fire.script.")]
+        [Parameter("Its name: \"wood\" becomes materials/wood.script.")]
         public required string Script { get; init; }
     }
 }

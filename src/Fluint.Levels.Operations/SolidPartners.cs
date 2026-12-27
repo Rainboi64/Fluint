@@ -11,7 +11,6 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
-using Fluint.Layer.Machines;
 
 namespace Fluint.Levels.Operations;
 
@@ -59,38 +58,6 @@ internal static class SolidPartners
 
         context.SetCutShape(entity, before, parts[0]);
         return others;
-    }
-
-    /// <summary>Deletes objects that have become a part of another one. What was joined to them is joined to that one now.</summary>
-    public static void MergeInto(this IEditContext context, Entity entity, IReadOnlyList<Entity> others)
-    {
-        var document = context.Document;
-        var id = document.IdOf(entity);
-        var gone = others.Select(document.IdOf).ToHashSet();
-        foreach (var joint in document.Objects().Where(document.Registry.Has<Joint>).ToList())
-        {
-            document.Registry.TryGet<Joint>(joint, out var ends);
-            var moved = ends with { Part = gone.Contains(ends.Part) ? id : ends.Part, On = gone.Contains(ends.On) ? id : ends.On };
-            if (moved == ends)
-            {
-                continue;
-            }
-
-            if (moved.Part == moved.On)
-            {
-                context.Warn($"The joint {document.NameOf(joint)} was deleted, because both of its parts are one now.");
-                context.Delete(joint);
-            }
-            else
-            {
-                context.Set(joint, moved);
-            }
-        }
-
-        foreach (var other in others)
-        {
-            context.Delete(other);
-        }
     }
 
     /// <summary>The solids an operation is about, at least two.</summary>

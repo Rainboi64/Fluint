@@ -281,14 +281,6 @@ public sealed class WheelTests : IDisposable
     }
 
     [Fact]
-    public void WhoeverDrivesHasTheLetters()
-    {
-        _lab.Move(Free);
-        Map.Keys.IsDriving = true;
-        Assert.Empty(_lab.Panels.WheelOf(ActivePanel).Ring);
-    }
-
-    [Fact]
     public void TheKeysThatLeadSomewhereCanBeAskedFor()
     {
         _lab.Move(Free);
@@ -473,7 +465,7 @@ public sealed class WheelTests : IDisposable
         Assert.Equal(CommandStatus.Success, answer.Status);
         var slices = JsonSerializer.SerializeToElement(answer.Data).GetProperty("slices");
         Assert.Equal(("up", "Move"), (slices[0].GetProperty("place").GetString(), slices[0].GetProperty("title").GetString()));
-        Assert.Equal(["below", "below", "below"], slices.EnumerateArray().Skip(7).Select(slice => slice.GetProperty("place").GetString()));
+        Assert.Equal(["below", "below", "below"], slices.EnumerateArray().Skip(8).Select(slice => slice.GetProperty("place").GetString()));
         Assert.Equal("Q G", string.Join(' ', slices[0].GetProperty("keys").EnumerateArray().Select(key => key.GetString())));
         Assert.Equal("Block selected", JsonSerializer.SerializeToElement(answer.Data).GetProperty("for").GetString());
     }
@@ -482,7 +474,7 @@ public sealed class WheelTests : IDisposable
 /// <summary>A slice of a module, in a place that corners leave free. It goes wrong when it is chosen.</summary>
 public sealed class OneMore : IMapSlices
 {
-    public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheel wheel)
+    public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheelKind kind)
     {
         return context.Session.Selection.Editing == ElementKind.Corners ? [new WheelSlice("more", "More", Key.M, () => throw new InvalidOperationException("no")) { Place = WheelPlace.Down }] : [];
     }

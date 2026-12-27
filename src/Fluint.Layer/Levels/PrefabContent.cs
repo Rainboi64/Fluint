@@ -137,23 +137,11 @@ public sealed class PrefabContent
         _pieces = [new LevelPiece(StableId.None, "placeholder", Placeholder(), Pose.Identity, Pose.Identity) { IsPlaceholder = true }];
     }
 
-    /// <summary>What a living object has grown into. There is no file and no level behind it.</summary>
-    internal PrefabContent(ImmutableArray<LevelPiece> pieces, IReadOnlyList<string> problems)
-    {
-        (Path, Fingerprint, Links, Weight, _pieces, _problems) = ("", "", [], pieces.Length, pieces, problems);
-    }
-
     /// <summary>What a repeat shows. All pieces one by one are only wanted by some, so they are made when somebody asks.</summary>
     internal PrefabContent(Func<ImmutableArray<LevelPiece>> pieces, long weight, IReadOnlyList<string> problems)
     {
         (Path, Fingerprint, Links, Weight, _make, _problems) = ("", "", [], weight, pieces, problems);
     }
-
-    /// <summary>What there is where somebody has removed a piece of a living object.</summary>
-    internal static PrefabContent Nothing
-    {
-        get;
-    } = new([], []);
 
     private PrefabContent(PrefabContent original, Vector3 factor) : this(original.Path, original.Fingerprint, original.Source!, original.Links, original.Weight)
     {
@@ -180,16 +168,6 @@ public sealed class PrefabContent
     public LevelDocument? Source
     {
         get;
-    }
-
-    /// <summary>Whether something in it, or in a prefab in it, is alive.</summary>
-    public bool HasLiving => Source is { } source && (source.Growths.HasAny || Links.Any(link => source.Prefabs.Contents.GetValueOrDefault(link)?.HasLiving == true));
-
-    /// <summary>The version of what lives in it when this was put together. With another one it looks different.</summary>
-    public long GrowthVersion
-    {
-        get;
-        init;
     }
 
     /// <summary>Why the prefab cannot be shown, as a sentence, or null.</summary>

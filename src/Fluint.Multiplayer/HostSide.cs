@@ -485,7 +485,7 @@ internal sealed class HostSide
     private string? Apply(IReadOnlyList<ObjectEdit> edits)
     {
         using var recorder = new ChangeRecorder(Registry);
-        var hasCopies = _prefabs != null && edits.Any(edit => edit.Parts.Any(part => part.Value is PrefabLink or Grown));
+        var hasCopies = _prefabs != null && edits.Any(edit => edit.Parts.Any(part => part.Value is PrefabLink));
         if (hasCopies)
         {
             _prefabs!.Update(Document);
@@ -499,7 +499,7 @@ internal sealed class HostSide
                 LevelParts.Apply(Registry, edit);
             }
 
-            var problem = ProblemWithCircles(edits) ?? (hasCopies ? ProblemWithCopies(hidden, prefabs) : null);
+            var problem = hasCopies ? ProblemWithCopies(hidden, prefabs) : null;
             if (problem != null)
             {
                 TakeBack();
@@ -523,13 +523,6 @@ internal sealed class HostSide
                 Registry.Apply(change.Invert());
             }
         }
-    }
-
-    // Two people can each let their thing grow on that of the other at the same moment. The second one is refused.
-    private string? ProblemWithCircles(IReadOnlyList<ObjectEdit> edits)
-    {
-        var links = new GrowthLinks(Document);
-        return edits.Where(edit => edit.Parts.Any(part => part.Value is GrownOn or GroupMember)).Select(edit => links.CircleThrough(edit.Id)).FirstOrDefault(circle => circle != null);
     }
 
     // Here and not in the editor, which a guest need not have. Which copies are too many is decided by their ids, so without

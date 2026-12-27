@@ -19,7 +19,7 @@ namespace Fluint.Editor.Map.Scene;
 ///     Everything is measured on the screen, in points: "close enough to a line" is a matter of the hand, so it must not
 ///     depend on the zoom.
 ///     <para>
-///         Of a copy and of something living, first the box around the whole is looked at, then those around its blocks, and only then
+///         Of a copy, first the box around the whole is looked at, then those around its blocks, and only then
 ///         the parts, see <see cref="SceneShape" />. The answer is the same as when every corner is looked at.
 ///     </para>
 /// </remarks>
@@ -47,7 +47,7 @@ public static class ScenePicker
         return Seen(scene, view, point, counts) ?? new MapHit(StableId.None, Ground(view, point), false) { Direction = view.IsFlat ? -view.Forward : Vector3.UnitY };
     }
 
-    /// <summary>The first surface under a point, also one that only a script shows, or null where there is nothing.</summary>
+    /// <summary>The first surface under a point, or null where there is nothing.</summary>
     public static MapHit? Seen(MapScene scene, MapView view, Vector2 point, Func<StableId, bool>? counts = null)
     {
         var objects = Visible(scene).ToList();
@@ -59,67 +59,6 @@ public static class ScenePicker
     public static MapHit? First(MapScene scene, MapRay ray)
     {
         return AtSpatial(Visible(scene).Where(item => !item.IsMark), ray, null) is [var first, ..] ? first : null;
-    }
-
-    /// <summary>How far one sees from a point in some directions before something is in the way that stands still, at most a length.</summary>
-    public static float Clear(MapScene scene, ReadOnlySpan<MapRay> rays, float most, Func<SceneObject, bool> isStill)
-    {
-        var clear = most;
-        foreach (var item in Visible(scene))
-        {
-            if (item.IsMark)
-            {
-                continue;
-            }
-
-            foreach (var ray in rays)
-            {
-                if (MeetsBox(ray, item.DrawnBounds.Min, item.DrawnBounds.Max) && isStill(item) && HitOn(item, ray, false) is var (_, distance) && distance < clear)
-                {
-                    clear = distance;
-                }
-            }
-        }
-
-        return clear;
-    }
-
-    /// <summary>What a hand can take under a point. See <see cref="IMapContext.PickMover" />.</summary>
-    public static MapHit? Mover(MapScene scene, MapView view, Vector2 point)
-    {
-        // Marks for whoever works on the level are in nobody's way.
-        var objects = Visible(scene).Where(item => item.Mover != null || (!view.IsFlat && !item.IsMark)).ToList();
-        var ray = view.IsFlat ? FlatRay(objects, view, point) : view.RayAt(point);
-        (MapHit Hit, float Distance)? nearest = null;
-        if (view.Section is { } section)
-        {
-            if (!section.Clip(ref ray, out var end, out var isThrough))
-            {
-                return null;
-            }
-
-            Look(end, isThrough);
-        }
-        else
-        {
-            Look(float.PositiveInfinity, false);
-        }
-
-        return nearest?.Hit is { Mover: not null } hit ? hit : null;
-
-        void Look(float end, bool isThrough)
-        {
-            foreach (var item in objects)
-            {
-                if (MeetsBox(ray, item.DrawnBounds.Min, item.DrawnBounds.Max) && HitOn(item, ray, isThrough) is var (hit, distance) && distance <= end && !(distance >= nearest?.Distance))
-                {
-                    // A flat view does not show how deep one takes it. On its front side the thing would tumble about an axis that nobody sees.
-                    var at = hit.Point;
-                    at = view.IsFlat ? at + view.Forward * Vector3.Dot(item.DrawnBounds.Center - at, view.Forward) : at;
-                    nearest = (hit with { Mover = item.Mover, Point = at }, distance);
-                }
-            }
-        }
     }
 
     // From just in front of everything. From as far away as a flat view really looks, a float would be out by centimetres.
@@ -256,11 +195,11 @@ public static class ScenePicker
 
             if (part >= 0)
             {
-                hits.Add((new MapHit(item.Id, world, true) { Piece = item.PieceAt(part) }, nearest));
+                hits.Add((new MapHit(item.Id, world, true), nearest));
             }
             else if (isLeft && HitOn(item, ray, isThrough) is var (hit, distance) && distance <= end)
             {
-                hits.Add((new MapHit(item.Id, world, false) { Piece = hit.Piece }, box.Size[across] * box.Size[along]));
+                hits.Add((new MapHit(item.Id, world, false), box.Size[across] * box.Size[along]));
             }
         }
 
@@ -290,7 +229,7 @@ public static class ScenePicker
             {
                 if (FindFlat(shape, item.Pose, across, along, at, reach) is var (part, onLine))
                 {
-                    hits.Add((new MapHit(item.Id, world, onLine) { Piece = item.PieceAt(part) }, onLine ? -height : area));
+                    hits.Add((new MapHit(item.Id, world, onLine), onLine ? -height : area));
                 }
 
                 continue;
@@ -302,7 +241,7 @@ public static class ScenePicker
                 return new Vector2(corner[across], corner[along]);
             }
 
-            if (item.Surface is { } ground)
+            if (item.Ground is { } ground)
             {
                 // The border is a line. What is inside of it counts in the view from above, and from the side what is not over the ground.
                 var isLine = Array.Exists(item.Edges, edge => Distance(at, Flat(edge.From), Flat(edge.To)) <= reach);
@@ -385,10 +324,10 @@ public static class ScenePicker
         if (item.Shape is { } shape)
         {
             return FindSpatial(shape, item.Pose, ray, isThrough) is var (part, distance, normal)
-                ? (new MapHit(item.Id, ray.At(distance), false) { Piece = item.PieceAt(part), Direction = normal }, distance) : null;
+                ? (new MapHit(item.Id, ray.At(distance), false) { Direction = normal }, distance) : null;
         }
 
-        if (item.Surface is { } ground)
+        if (item.Ground is { } ground)
         {
             return ground.Raycast(ray.Origin, ray.Direction, out var away, out var up) ? (new MapHit(item.Id, ray.At(away), false) { Direction = up }, away) : null;
         }

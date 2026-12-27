@@ -6,7 +6,6 @@
 
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Xunit;
 
@@ -88,9 +87,9 @@ public sealed class PasteTests : IDisposable
     }
 
     [Fact]
-    public void AGroupGoesIntoAnotherLevel_InItsPlace_WithItsJointsOnTheCopies()
+    public void AGroupGoesIntoAnotherLevel_InItsPlace_WithItsMembers()
     {
-        Do(_map, """[{"op":"set_loose","objects":["beam"]},{"op":"create_joint","kind":"hinge","part":"beam","on":"post","name":"hinge","at":[1,2,0.5],"axis":[0,0,1]},{"op":"group","objects":["post","beam","hinge"],"name":"gate"}]""");
+        Do(_map, """{"op":"group","objects":["post","beam"],"name":"gate"}""");
         Choose(_map, "gate");
         _map.Map.Actions.Copy();
 
@@ -101,25 +100,9 @@ public sealed class PasteTests : IDisposable
         other.Map.Actions.Paste();
         Assert.False(other.Map.Message.IsProblem, other.Map.Message.Text);
         var gate = other.Document.FindByName("gate")[0];
-        Assert.Equal(3, other.Document.AllMembersOf(gate).Count);
+        Assert.Equal(2, other.Document.AllMembersOf(gate).Count);
         Assert.Equal(["gate"], other.Selected());
         Assert.Equal(At(_map, "beam"), At(other, "beam"));
-        Assert.True(other.Document.Registry.TryGet<Joint>(other.Document.FindByName("hinge")[0], out var joint));
-        Assert.Equal(other.Document.IdOf(other.Document.FindByName("beam")[0]), joint.Part);
-        Assert.True(other.Document.Registry.TryGetEntity(joint.On, out var on));
-        Assert.Contains(on, other.Document.AllMembersOf(gate));
-    }
-
-    [Fact]
-    public void AJointWithoutWhatItIsOn_IsLeftOut()
-    {
-        Do(_map, """[{"op":"set_loose","objects":["beam"]},{"op":"create_joint","kind":"hinge","part":"beam","on":"post","name":"hinge","at":[1,2,0.5],"axis":[0,0,1]}]""");
-        Choose(_map, "beam", "hinge");
-        _map.Map.Actions.Copy();
-        using var other = new MapDriver();
-        Connect(other);
-        other.Map.Actions.Paste();
-        Assert.Equal(["beam"], Names(other));
     }
 
     [Fact]

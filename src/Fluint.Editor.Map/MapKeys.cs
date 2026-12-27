@@ -103,9 +103,6 @@ public sealed class MapKeys : IWheelKeys
     /// <summary>In and out of walking through the 3D view. Meanwhile <see cref="FlyForward" /> and the like move without a mouse button, and these go up and down.</summary>
     public const string Walk = "map.walk", WalkUp = "map.walk.up", WalkDown = "map.walk.down";
 
-    /// <summary>The view goes along with the selection while the level runs, or no more.</summary>
-    public const string Follow = "map.follow";
-
     /// <summary>Done; and stop, put it back or throw it away.</summary>
     public const string Build = "map.build", Cancel = "map.cancel";
 
@@ -137,7 +134,7 @@ public sealed class MapKeys : IWheelKeys
         (SelectAll, [Key.LeftControl, Key.A], []), (SelectNothing, [Key.Escape], []),
         (Group, [Key.LeftControl, Key.G], []), (Ungroup, [Key.LeftControl, Key.LeftShift, Key.G], []),
         (Hide, [Key.H], []), (ShowAll, [Key.LeftAlt, Key.H], []),
-        (Frame, [Key.F], []), (Follow, [Key.LeftShift, Key.F], []), (Maximise, [Key.Space], []), (NextLook, [Key.L], []),
+        (Frame, [Key.F], []), (Maximise, [Key.Space], []), (NextLook, [Key.L], []),
         (Section, [Key.C], []), (SectionFace, [Key.LeftShift, Key.C], []),
         (GridSmaller, [Key.LeftBracket], []), (GridLarger, [Key.RightBracket], []), (Snap, [Key.LeftShift, Key.Tab], []),
         (Move, [Key.G], []), (Rotate, [Key.R], []), (Scale, [Key.S], []),
@@ -188,18 +185,6 @@ public sealed class MapKeys : IWheelKeys
         set;
     }
 
-    /// <summary>Whether the keyboard belongs to something in the level now, see <see cref="Following.FollowMode" />. Then only Esc and what has Cmd or Ctrl still mean something here.</summary>
-    public bool IsDriving
-    {
-        get;
-        set;
-    }
-
-    private bool IsForLevel(string action, Key[]? keys)
-    {
-        return IsDriving && action != Cancel && keys != null && !Array.Exists(keys, IsCommand);
-    }
-
     /// <summary>What the key that most shortcuts begin with is called on this computer.</summary>
     public static string Command => CommandKey.Name;
 
@@ -215,19 +200,11 @@ public sealed class MapKeys : IWheelKeys
         return $"map.tool.{tool}";
     }
 
-    /// <summary>The action that takes the tool of a group that was used last.</summary>
-    public static string GroupAction(string group)
-    {
-        return $"map.tools.{group}";
-    }
-
-    /// <summary>Gives tools and their groups their default keys, for those that are new. A module can bring one while the program runs.</summary>
+    /// <summary>Gives tools their default keys, for those that are new. A module can bring one while the program runs.</summary>
     public void DefineTools(IEnumerable<IMapTool> tools)
     {
         Define(tools.Where(tool => !_actions.ContainsKey(ToolAction(tool.Id)))
             .Select(tool => (ToolAction(tool.Id), tool.Shortcut == Key.Unknown ? [] : (Key[])[tool.Shortcut], (Key[])[])).ToList());
-        Define(tools.Select(tool => tool.Group).OfType<ToolGroup>().DistinctBy(group => group.Id).Where(group => !_actions.ContainsKey(GroupAction(group.Id)))
-            .Select(group => (GroupAction(group.Id), group.Shortcut == Key.Unknown ? [] : (Key[])[group.Shortcut], (Key[])[])).ToList());
     }
 
     KeyStroke? IWheelKeys.WheelKey => CombinationsOf(Wheel).FirstOrDefault() is { } keys ? KeyStroke.Of(keys) : null;
@@ -281,8 +258,7 @@ public sealed class MapKeys : IWheelKeys
     public bool IsPressed(IInputManager input, string action, bool anyModifiers = false)
     {
         return _actions.TryGetValue(action, out var binding)
-               && ((!IsForLevel(action, binding.MainCombination) && IsPressed(input, binding.MainCombination, anyModifiers))
-                   || (!IsForLevel(action, binding.SecondaryCombination) && IsPressed(input, binding.SecondaryCombination, anyModifiers)));
+               && (IsPressed(input, binding.MainCombination, anyModifiers) || IsPressed(input, binding.SecondaryCombination, anyModifiers));
     }
 
     // Every shortcut asks this on every frame, and almost always the answer is no. So it allocates nothing.
@@ -316,8 +292,7 @@ public sealed class MapKeys : IWheelKeys
     /// <summary>Whether the keys of an action are down.</summary>
     public bool IsHeld(IInputManager input, string action)
     {
-        return _actions.TryGetValue(action, out var binding) && ((!IsForLevel(action, binding.MainCombination) && IsHeld(input, binding.MainCombination))
-                                                                 || (!IsForLevel(action, binding.SecondaryCombination) && IsHeld(input, binding.SecondaryCombination)));
+        return _actions.TryGetValue(action, out var binding) && (IsHeld(input, binding.MainCombination) || IsHeld(input, binding.SecondaryCombination));
     }
 
     private static bool IsHeld(IInputManager input, Key[]? keys)
@@ -348,12 +323,12 @@ public sealed class MapKeys : IWheelKeys
     /// <summary>All that is known, by name.</summary>
     internal IEnumerable<string> Actions => _actions.Keys;
 
-    /// <summary>The combinations that do an action at this moment: not those that belong to somebody who drives or walks.</summary>
+    /// <summary>The combinations that do an action at this moment: not those that belong to somebody who walks.</summary>
     public IReadOnlyList<KeyStroke> WorkingOf(string action)
     {
         // Those that walk do that, whoever else would like to have them.
         var isWalk = IsWalking && (WalkActions.Contains(action) || action == WalkDown);
-        return [.. CombinationsOf(action).Where(keys => !IsForLevel(action, keys) && (isWalk || !IsWalking || !IsForWalking(keys))).SelectMany(StrokesOf)];
+        return [.. CombinationsOf(action).Where(keys => isWalk || !IsWalking || !IsForWalking(keys)).SelectMany(StrokesOf)];
     }
 
     // Delete is also what other keyboards call Backspace, see IsDown.

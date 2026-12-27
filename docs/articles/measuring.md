@@ -53,7 +53,7 @@ what is measured.
 Then the line follows the mouse, and a click puts it there. It keeps in line with other dimensions near it. After two points the next click goes on from the
 last one in the same line, so a chain is one click each.
 
-A dimension holds on to the corners, edges and faces themselves. When they move, the number follows, also while a machine runs. When what it held on to is
+A dimension holds on to the corners, edges and faces themselves. When they move, the number follows. When what it held on to is
 deleted, it stays where it was, red and with **?**; drag its red dot to something else, or delete it. The panel Details says what it holds on to and which
 part of the distance counts.
 

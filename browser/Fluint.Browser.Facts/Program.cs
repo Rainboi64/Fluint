@@ -92,11 +92,6 @@ internal static class Program
             Console.WriteLine($"FACT unloading: {(room is { IsAlive: true } ? "the module is still in memory" : "the module is gone")}");
         }
 
-        foreach (var (bodies, steps) in new[] { (100, 60), (1000, 30) })
-        {
-            Try($"BepuPhysics, {bodies} boxes", () => Pile.Run(bodies, steps));
-        }
-
 #if CIMGUI
         Try("Dear ImGui", Panels.Draw);
 #endif

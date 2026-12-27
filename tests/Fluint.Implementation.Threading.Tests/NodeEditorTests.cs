@@ -44,7 +44,7 @@ public sealed class NodeEditorTests : IDisposable
 
     public NodeEditorTests()
     {
-        _lab = new PanelLab(ui => _actions.AddRange(ui.Nodes("drawing", _graph, _view, new NodeLive())));
+        _lab = new PanelLab(ui => _actions.AddRange(ui.Nodes("drawing", _graph, _view)));
         _lab.Frame("test.first");
         _lab.Frame("test.first");
     }

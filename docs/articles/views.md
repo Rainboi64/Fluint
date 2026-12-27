@@ -36,7 +36,6 @@ Every view has a number, which stays when it is turned. `map` lists them:
 | `map` | Read | the views with number, direction, place and camera, and what the person is doing |
 | `map-camera <view>` | Write | moves the camera of one view |
 | `map-walk [mode] [--view <view>]` | Write | lets the person [walk](moving-around.md#walking) through a 3D view: `Flying`, `OnFoot` or `Off` |
-| `map-follow [object] [--view <view>]` | Write | lets a view [go along](moving-around.md#going-along) with something while the level plays, or ends it |
 | `map-frame [objects] [--view <view>]` | Write | shows objects in one view or in all |
 | `map-screenshot [--view <view>]` | Write | a picture of what is on the screen |
 | `map-look [view] [look] [--hidden]` | Write | how a view draws the level, and whether Lines shows hidden edges; alone it lists all looks |

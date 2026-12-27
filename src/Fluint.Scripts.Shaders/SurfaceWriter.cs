@@ -10,7 +10,6 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Shaders;
@@ -33,10 +32,8 @@ internal sealed class SurfaceWriter(CheckedScript script)
     private readonly List<ScriptProblem> _problems = [];
     private readonly HashSet<(string, string)> _said = [];
     private readonly List<int> _settings = [];
-    private readonly List<int> _shared = [];
     private readonly StringBuilder _text = new();
     private readonly SortedSet<int> _variables = [];
-    private readonly HashSet<int> _working = [];
 
     private CheckedFunction Surface => script.Functions[script.Surface];
 
@@ -59,11 +56,6 @@ internal sealed class SurfaceWriter(CheckedScript script)
             Say("", $"It uses {_images.Count} pictures. A surface can have {ScriptShader.MostImages}.");
         }
 
-        if (_shared.Count > ScriptShader.MostShared)
-        {
-            Say("", $"It reads {_shared.Count} values of the level. A surface can read {ScriptShader.MostShared}.");
-        }
-
         if (_problems.Count > 0)
         {
             return null;
@@ -76,7 +68,6 @@ internal sealed class SurfaceWriter(CheckedScript script)
             [.. _images])
         {
             UsesTime = boxes.SelectMany(box => box.Inputs).Any(input => WireOf(input.Value) is { Box: 0 } wire && wire.Output == time),
-            Shared = [.. _shared.Select(index => script.Variables[index]).Select(value => new ScriptShaderValue(value.Name, ScriptSurfaces.ToShader(value.Default).X, value.Per == ScriptPer.Cell))],
             HasBumps = ends.Exists(end => !IsNothing(end, "bumps")), IsSeeThrough = ends.Exists(end => !IsNothing(end, "transparency"))
         };
 
@@ -127,7 +118,6 @@ internal sealed class SurfaceWriter(CheckedScript script)
         }
 
         var function = script.Functions[index];
-        _working.Add(index);
         var parameters = new List<string>();
         for (var i = 0; i < function.Takes.Length; i++)
         {
@@ -166,7 +156,6 @@ internal sealed class SurfaceWriter(CheckedScript script)
         }
 
         _text.Append(text).Append("}\n\n");
-        _working.Remove(index);
         _done.Add(index, work);
         return work;
     }
@@ -236,7 +225,7 @@ internal sealed class SurfaceWriter(CheckedScript script)
 
     private static bool IsLoop(CheckedBox box)
     {
-        return box is { Kind: CheckedKind.Operation, Operation: ScriptOperation.Repeat or ScriptOperation.RepeatWhile or ScriptOperation.ForEach };
+        return box is { Kind: CheckedKind.Operation, Operation: ScriptOperation.Repeat };
     }
 
     /// <summary>One box that acts, or the end of a function, with all that it needs in front of it.</summary>
@@ -260,7 +249,7 @@ internal sealed class SurfaceWriter(CheckedScript script)
 
                 after = "return;";
                 break;
-            case CheckedKind.Set or CheckedKind.Increase when script.Variables[box.Variable].Per == ScriptPer.Run:
+            case CheckedKind.Set or CheckedKind.Increase:
                 var variable = VariableOf(box);
                 var value = Read(box, box.Inputs[0], body);
                 text.Append($"{indent}{variable} = {(box.Kind == CheckedKind.Set ? value : $"{variable} + {value}")};\n");
@@ -273,14 +262,6 @@ internal sealed class SurfaceWriter(CheckedScript script)
                 return work;
             case CheckedKind.Operation when box.Operation == ScriptOperation.Repeat:
                 work += Repeat(index, box, body, text, indent);
-                break;
-            case CheckedKind.Operation when box.Operation == ScriptOperation.RepeatWhile:
-                Say(box.Label, "It is not known beforehand when \"repeat-while\" ends, and a graphics card needs an end.", "Use \"repeat\" with a number, and \"if\" inside of it.");
-                break;
-            case CheckedKind.Operation when box.Operation == ScriptOperation.ForEach:
-                break; // Its list was refused.
-            case CheckedKind.Method:
-                Refuse(box);
                 break;
             default:
                 Say(box.Label, "A graphics card cannot do this.");
@@ -367,9 +348,6 @@ internal sealed class SurfaceWriter(CheckedScript script)
     {
         switch (box.Kind)
         {
-            case CheckedKind.Method:
-                Refuse(box);
-                return 1;
             case CheckedKind.Call:
                 for (var i = 0; i < box.Outputs.Length; i++)
                 {
@@ -456,13 +434,6 @@ internal sealed class SurfaceWriter(CheckedScript script)
 
     private long Call(int index, CheckedBox box, ImmutableArray<CheckedBox> body, StringBuilder text, string indent)
     {
-        var function = script.Functions[box.Function];
-        if (function.CallsItself || _working.Contains(box.Function))
-        {
-            Say(box.Label, $"The function \"{function.Name}\" calls itself. A graphics card cannot do that.", "Use \"repeat\" with a number.");
-            return 0;
-        }
-
         var arguments = box.Inputs.Select(input => Read(box, input, body)).Concat(Enumerable.Range(0, box.Outputs.Length).Select(output => $"b{index}_{output}"));
         text.Append($"{indent}script_f{box.Function}({string.Join(", ", arguments)});\n");
         return Function(box.Function);
@@ -476,35 +447,6 @@ internal sealed class SurfaceWriter(CheckedScript script)
         {
             _variables.Add(box.Variable);
             return $"script_v{box.Variable}";
-        }
-
-        if (variable.IsShared)
-        {
-            var slot = _shared.IndexOf(box.Variable);
-            if (slot < 0)
-            {
-                slot = _shared.Count;
-                _shared.Add(box.Variable);
-            }
-
-            if (box.Inputs.Any(input => WireOf(input.Value) != null))
-            {
-                Say(box.Label, "A surface knows a value only at the point that is seen, not in another cell.", "Take the wire to \"cell\" away.");
-            }
-
-            return type switch
-            {
-                "bool" => $"script_shared[{slot}] >= 0.5",
-                "int" => $"script_whole(script_shared[{slot}])",
-                "float" => $"script_shared[{slot}]",
-                _ => Unknown(box)
-            };
-        }
-
-        if (variable.Per == ScriptPer.Cell)
-        {
-            Say(box.Label, "A surface has no cells.", "A material does not know about the grid of a script that runs.");
-            return "0";
         }
 
         if (!variable.IsSetting)
@@ -558,8 +500,7 @@ internal sealed class SurfaceWriter(CheckedScript script)
                 var from = Read(box, name, converted.From, body);
                 return converted.Type == ScriptTypes.Whole ? $"script_whole({from})" : converted.Type == ScriptTypes.Number ? $"float({from})" : from;
             default:
-                Say(box.Label, $"The input \"{name}\" is something that a graphics card does not have.");
-                return "0";
+                throw new InvalidOperationException($"{value} is no value.");
         }
     }
 
@@ -590,11 +531,5 @@ internal sealed class SurfaceWriter(CheckedScript script)
     private static string Nothing(ScriptType type)
     {
         return ShaderMath.NameOf(type) == null ? "0" : ShaderMath.Literal(type.Nothing);
-    }
-
-    private void Refuse(CheckedBox box)
-    {
-        var name = box.Method!.GetCustomAttributes(typeof(ScriptBoxAttribute), false) is [ScriptBoxAttribute mark, ..] ? mark.Name : box.Method.Name;
-        Say(box.Label, $"The box \"{name}\" is made in C#, and a graphics card can only run the language itself.", "script-boxes says which boxes are made in C#. Build it from operations, or let a function do it.");
     }
 }

@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Fluint.Layer.Graphics.Common;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Editor.Map.Rendering;
 
@@ -40,9 +41,9 @@ internal struct ThingConstants
     public Vector4 Cut;
 }
 
-/// <summary>See <see cref="MapShaders.GroundVertex" />.</summary>
+/// <summary>See <see cref="MapShaders.GridVertex" />.</summary>
 [StructLayout(LayoutKind.Sequential)]
-internal struct GroundConstants
+internal struct GridConstants
 {
     public Matrix View;
     public Matrix Projection;
@@ -74,9 +75,9 @@ internal struct SectionConstants
     public Vector4 Paper, Ink, Across, Along;
 }
 
-/// <summary>One tile of a ground, see <see cref="LookShaders.SurfaceVertex" />.</summary>
+/// <summary>One tile of ground, see <see cref="LookShaders.GroundVertex" />.</summary>
 [StructLayout(LayoutKind.Sequential)]
-internal struct SurfaceConstants
+internal struct GroundConstants
 {
     public Matrix View;
     public Matrix Projection;
@@ -92,8 +93,8 @@ internal struct FrameConstants
     private readonly Vector4 _b, _c, _d, _e, _f, _g, _h;
 }
 
-/// <summary>The settings of a material that is a script, see <see cref="Layer.Scripts.ScriptShader" />, and after them the values of the level for what is no ground.</summary>
-[InlineArray(LookShaders.MostScriptEntries)]
+/// <summary>The settings of a material that is a script, see <see cref="ScriptShader" />.</summary>
+[InlineArray(ScriptShader.MostSettings)]
 internal struct ScriptConstants
 {
     private Vector4 _first;

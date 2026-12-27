@@ -47,27 +47,7 @@ public interface ILevelQueries : IModule
 
     /// <summary>The same for two shapes, such as parts of copies, that are not objects of their own.</summary>
     SolidRelationInfo Compare(Solid first, Pose firstPose, Solid second, Pose secondPose);
-
-    /// <summary>
-    ///     Only <see cref="SolidRelationInfo.OverlapVolume" />, and 0 when they touch, are apart or are open. Much quicker for shapes with many faces, because
-    ///     nobody has to find out how far apart they are. May be called on several threads.
-    /// </summary>
-    double SharedVolume(Solid first, Pose firstPose, Solid second, Pose secondPose);
-
-    /// <summary>The surface of a solid, cut into triangles. For whoever compares the same solids again and again in other places, and keeps this meanwhile.</summary>
-    SolidSurface SurfaceOf(Solid solid);
-
-    /// <summary>As for two solids, and quicker, because nothing has to be cut into triangles.</summary>
-    double SharedVolume(SolidSurface first, Pose firstPose, SolidSurface second, Pose secondPose);
 }
-
-/// <summary>A solid as triangles, relative to its own origin.</summary>
-/// <param name="Triangles">Counter-clockwise as seen from outside, each with the id of its face.</param>
-/// <param name="IsClosed">Without holes, so that it has an inside.</param>
-public sealed record SolidSurface(IReadOnlyList<SurfaceTriangle> Triangles, bool IsClosed);
-
-/// <summary>One triangle of a <see cref="SolidSurface" />.</summary>
-public readonly record struct SurfaceTriangle(Double3 A, Double3 B, Double3 C, int Face);
 
 /// <summary>A place where a ray meets a face. The face of a surface is 0.</summary>
 public sealed record LevelRayHit(StableId Id, string Name, int Face, LevelDirection Side, Vector3 Point,

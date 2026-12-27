@@ -253,7 +253,7 @@ internal sealed class Hand(Board board, Offers offers, ILocalizationManager? tex
         var group = "";
         foreach (var choice in board.Editor.Choices(drawing, board.Function, pulled).Where(choice => _only?.Invoke(choice) != false))
         {
-            items.Add(new PanelMenuItem(choice.Kind, choice.Title, choice.Group, true, group.Length > 0 && group != choice.Group) { Hint = choice.About.Length > 0 ? choice.About : null, Words = choice.Words });
+            items.Add(new PanelMenuItem(choice.Kind, choice.Title, choice.Group, true, group.Length > 0 && group != choice.Group) { Hint = choice.About.Length > 0 ? choice.About : null });
             group = choice.Group;
         }
 

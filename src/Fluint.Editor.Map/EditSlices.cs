@@ -30,15 +30,13 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
 {
     internal const string Rooms = "create_room", CopyId = "copy", CutId = "cut";
 
-    public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheel wheel)
+    public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheelKind kind)
     {
-        ArgumentNullException.ThrowIfNull(wheel);
-        return context is not MapController map ? [] : [.. (wheel.Kind switch
+        return context is not MapController map ? [] : [.. (kind switch
         {
             MapWheelKind.Elements => OfElements(map),
             MapWheelKind.Objects => OfObjects(map),
             MapWheelKind.Nothing => OfNothing(map),
-            MapWheelKind.Playing => OfPlaying(map),
             _ => []
         }).OfType<WheelSlice>()];
     }
@@ -83,7 +81,7 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
         }
 
         yield return new WheelSlice(CutId, Text("cut", "Cut"), Key.C, map.Actions.Cut) { Place = WheelPlace.DownLeft, Problem = map.WhyNotWork() ?? blocks, OtherWords = Text("cut.words", "hole carve") };
-        yield return Round(map) with { Behind = CutId };
+        yield return map.Session.Selection.Objects is [var one] && map.Scene.Find(one) is { Kind: LevelObjectKind.Solid } ? Round(map) with { Place = WheelPlace.Left } : Round(map) with { Behind = CutId };
         // With one block alone it asks for the other one.
         yield return map.Tools.Any(tool => tool.Id == CombineTool.ToolId)
             ? new WheelSlice(CombineTool.ToolId, Text("combine", "Combine"), Key.J, () => map.Actions.Combine()) { Behind = CutId, Action = MapKeys.Combine, Problem = map.WhyNotWork() } : null;
@@ -120,15 +118,6 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
         };
     }
 
-    // What starts and stops it is from whoever runs it.
-    private IEnumerable<WheelSlice?> OfPlaying(MapController map)
-    {
-        yield return new WheelSlice(MapKeys.Follow, map.Followed.IsOn ? Text("follow.end", "Stop following") : Text("follow", "Follow"), Key.F, map.Followed.Toggle)
-        {
-            Place = WheelPlace.UpRight, Action = MapKeys.Follow, Problem = map.Followed.IsOn || map.Session.Selection.Objects.Length > 0 ? null : Text("follow.nothing", "Select what the view should go along with.")
-        };
-    }
-
     private IEnumerable<WheelSlice> Follows(MapController map)
     {
         yield return Follow(map, MapKeys.Move, Key.G) with { Place = WheelPlace.Up };
@@ -139,7 +128,7 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
     // The menu says what becomes round. Here there is only room for the word.
     private WheelSlice Round(MapController map)
     {
-        return Follow(map, MapKeys.Round, Key.O) with { Title = Text("round", "Round") };
+        return Follow(map, MapKeys.Round, Key.O) with { Title = Text("round", "Round edges") };
     }
 
     private static WheelSlice Follow(MapController map, string key, Key letter)
@@ -160,7 +149,7 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
         return map.MaterialMenu.Slices(WheelPlace.Down, map.Actions.SetMaterial, _ => false, problem);
     }
 
-    // Also in a group. What is in a copy belongs to its prefab, and what has grown to its script.
+    // Also in a group. What is in a copy belongs to its prefab.
     private static bool HasBlocks(MapController map)
     {
         var ids = map.Session.Selection.Objects.ToHashSet();

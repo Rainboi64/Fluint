@@ -12,6 +12,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
@@ -26,13 +27,13 @@ using Assert = Xunit.Assert;
 
 namespace Fluint.Modularity.Tests;
 
-/// <summary>The script panel, its edit model, the engine and the boxes are replaced while a script is open. What is open, selected and in the history stays.</summary>
+/// <summary>The script panel, its edit model, and the engine are replaced while a script is open. What is open, selected and in the history stays.</summary>
 public class ScriptPanelSwapTests
 {
     private const string Panel = "Fluint.Scripts.Panel";
     private const string Editor = "Fluint.Scripts.Editor";
     private const string Engine = "Fluint.Scripts.Engine";
-    private const string Path = "scripts/a.script";
+    private const string Path = "materials/a.script";
 
     private static Lab CreateLab(LevelWorkspace workspace)
     {
@@ -41,6 +42,7 @@ public class ScriptPanelSwapTests
             services.AddInstance(workspace);
             services.AddModule(typeof(FolderFileSystem));
             services.AddModule(typeof(LevelEditor));
+            services.AddModule(typeof(Materials));
             services.AddModule(typeof(LevelQueries));
             services.AddModule(typeof(SolidTriangulator));
             services.AddInstance(DispatchProxy.Create<ITheme, PanelSwapTests.Nothing>());
@@ -48,29 +50,18 @@ public class ScriptPanelSwapTests
             services.AddInstance(DispatchProxy.Create<ILogger, PanelSwapTests.Nothing>());
             services.AddModule(typeof(PanelHost));
         });
-        foreach (var module in new[] { "Fluint.Scripts.Playing", Engine, "Fluint.Scripts.Boxes", Editor, Panel })
+        foreach (var module in new[] { Engine, Editor, Panel })
         {
-            GrowingSwapTests.Load(lab, module);
+            lab.Load(module);
         }
 
         lab.Packet.GetSingleton<IVirtualFileSystem>().Write(Path, Encoding.UTF8.GetBytes("""
             {"fluint_script":1}
-            {"name":"start","box":"start","at":[0,0],"then":"own"}
-            {"name":"own","box":"test-own","at":[200,0]}
+            {"name":"surface","box":"surface","at":[300,0],"from":{"roughness":"own"}}
+            {"name":"own","box":"mix","at":[0,0]}
             """));
         workspace.Scripts.View.Open(Path);
         return lab;
-    }
-
-    private static string Box(string input)
-    {
-        return $$"""
-                 public sealed class Own : Fluint.Layer.Scripts.IScriptBoxes
-                 {
-                     [Fluint.Layer.Scripts.ScriptBox("test-own", "Mine.", Acts = true)]
-                     public static void Do(double {{input}} = 1) { }
-                 }
-                 """;
     }
 
     [Fact]
@@ -78,38 +69,49 @@ public class ScriptPanelSwapTests
     {
         var workspace = new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-script-panel-").FullName);
         using var lab = CreateLab(workspace);
-        lab.Swap(Box("old"));
         Press(lab, "drawing.own");
-        Set(lab, "old", "4");
-        Assert.Equal("4", Setting(lab, "old"));
+        Set(lab, "a", "4");
+        Assert.Equal("4", Setting(lab, "a"));
 
         // Each checks that the old version has left the memory.
         foreach (var part in new[] { Panel, Editor, Engine })
         {
-            GrowingSwapTests.Load(lab, part, "2");
+            lab.Load(part, "2");
             Assert.Equal(["own"], workspace.Scripts.View.Drawing!.Selected);
             Assert.Contains("drawing.own", Ids(lab));
-            Assert.Equal("old", Inputs(lab));
+            Assert.StartsWith("a b", Inputs(lab));
         }
 
         // The history is still there, and the first step is not mixed with a new one.
-        Set(lab, "old", "5");
+        Set(lab, "a", "5");
         Undo(lab);
-        Assert.Equal("4", Setting(lab, "old"));
+        Assert.Equal("4", Setting(lab, "a"));
         Undo(lab);
-        Assert.Null(Setting(lab, "old"));
+        Assert.Null(Setting(lab, "a"));
 
-        // The box has another input now.
-        lab.Swap(Box("other"));
-        Assert.Equal("other", Inputs(lab));
-
-        // Its module is gone. The script can still be drawn, and says what is missing.
-        Assert.True(lab.Swapper.Swap(Lab.Module, 0).Succeeded);
-        Assert.Contains("drawing.own", Ids(lab));
-        Assert.Contains("test-own", Problems(lab));
         Press(lab, "way.all");
         Press(lab, $"script.{Path}");
-        Assert.Contains("drawing.start", Ids(lab));
+        Assert.Contains("drawing.surface", Ids(lab));
+        Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
+    }
+
+    /// <summary>All code that was made from a script goes with the engine that made it, and the materials get theirs from the new one.</summary>
+    [Fact]
+    public void AMaterialStaysAsItIs_WhenTheEngineIsReplaced()
+    {
+        var workspace = new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-script-panel-").FullName);
+        using var lab = CreateLab(workspace);
+        lab.Load("Fluint.Scripts.Shaders");
+        lab.Load("Fluint.Scripts.Materials");
+        Set(lab, "a", "0.4");
+        Set(lab, "b", "0.8");
+        var before = Average(lab);
+        foreach (var part in new[] { Engine, "Fluint.Scripts.Shaders", "Fluint.Scripts.Materials" })
+        {
+            lab.Load(part, "2");
+            Assert.Equal(before, Average(lab));
+        }
+
         Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
     }
 
@@ -118,11 +120,10 @@ public class ScriptPanelSwapTests
     {
         var workspace = new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-script-panel-").FullName);
         using var lab = CreateLab(workspace);
-        lab.Swap(Box("old"));
-        Assert.Contains("drawing.start", Ids(lab));
+        Assert.Contains("drawing.surface", Ids(lab));
         Assert.True(lab.Swapper.Swap(Panel, 0).Succeeded);
         Assert.DoesNotContain(lab.Packet.GetSingleton<IPanelHost>().Panels, panel => panel.Id == "script");
-        Assert.Equal(1, Without(lab, "start"));
+        Assert.Equal(1, Without(lab, "surface"));
         Assert.Empty(lab.Swapper.CheckUnloads().Where(unload => !unload.Collected));
     }
 
@@ -151,17 +152,17 @@ public class ScriptPanelSwapTests
         return lab.Packet.GetSingleton<IScriptEditor>().Change(Path, [new RemoveScriptBox(box)], "a").Script.Boxes.Length;
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string Average(Lab lab)
+    {
+        return lab.Packet.GetSingleton<IMaterialScripts>().Load("a")!.Average.ToString()!;
+    }
+
     /// <summary>What the box takes, as the panel is told.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static string Inputs(Lab lab)
     {
         return string.Join(' ', lab.Packet.GetSingleton<IScriptEditor>().Look(Path).Reading.Boxes["own"].Inputs.Select(input => input.Name));
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static string Problems(Lab lab)
-    {
-        return string.Join('\n', lab.Packet.GetSingleton<IScriptEditor>().Look(Path).Problems.Select(problem => problem.Message));
     }
 
     private static PanelContent Check(PanelContent content)

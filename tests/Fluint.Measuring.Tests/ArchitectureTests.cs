@@ -14,7 +14,7 @@ using Xunit;
 
 namespace Fluint.Measuring.Tests;
 
-/// <summary>The rules that keep measuring replaceable. The levels and the machines have the same ones.</summary>
+/// <summary>The rules that keep measuring replaceable. The levels have the same ones.</summary>
 public class ArchitectureTests
 {
     private static readonly string[] Modules = ["Fluint.Measuring", "Fluint.Measuring.Editor"];

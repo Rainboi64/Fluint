@@ -29,9 +29,6 @@ internal static class Pictures
             File.Copy(file, target, true);
         }
 
-        Directory.CreateDirectory(Path.Combine(lab.Workspace.ProjectFolder, "scripts"));
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "samples", "scripts", "leafy-tree.script"), Path.Combine(lab.Workspace.ProjectFolder, "scripts", "tree.script"), true);
-
         New();
         lab.Do(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "levels", "two-rooms.json")));
         Shoot("house", new Vector3(-6, 9, 16), new Vector3(8, 0, 3));
@@ -39,32 +36,14 @@ internal static class Pictures
 
         New();
         lab.Do("""
-               [{"op":"grow","script":"tree","name":"oak","position":[0,0,0],"seed":3},
-                {"op":"grow","script":"tree","name":"same","position":[7,0,1],"seed":3,"rotation":[0,70,0]},
-                {"op":"grow","script":"tree","name":"leaning","position":[-6,0,-1],"seed":5,"rotation":[0,20,25]},
-                {"op":"grow","script":"tree","name":"wall","position":[0,0,-8],"seed":9,"settings":{"Leaf":"brick","Bark":"planks","Height":9}},
+               [{"op":"create_ground","name":"land","size":[40,40],"material":"grass"},
+                {"op":"shape_ground","ground":"land","how":"raise","points":[[-6,0,-4],[2,0,-8]],"size":10,"strength":3},
+                {"op":"shape_ground","ground":"land","how":"lower","points":[[6,0,4]],"size":8,"strength":2},
                 {"op":"create_box","name":"block","min":[2,0,3],"max":[3,1,4],"material":"stone"}]
                """);
-        Grow();
-        var (eye, at) = (new Vector3(5, 5, 14), new Vector3(0, 2.5f, 0));
-        Shoot("trees", eye, at);
-        Shoot("trees-far", eye * 6, at);
-        Shoot("trees-selected", eye, at, [lab.Id("oak"), lab.Id("leaning")], hovered: lab.Id("same"));
-        Shoot("trees-of-others", eye, at, [lab.Id("block")], [lab.Id("same")]);
-        Shoot("trees-piece", eye, at, [lab.Id("leaning")], piece: (lab.Id("leaning"), new PieceName("trunk/branch 1")));
-        lab.Do("""
-               [{"op":"change_piece","object":"oak","pieces":["trunk/branch 1"],"material":"brick"},
-                {"op":"change_piece","object":"oak","pieces":["trunk/branch 2/branch 1"],"removed":true},
-                {"op":"change_piece","object":"same","pieces":["trunk/branch 3"],"position":[8,5,2],"rotation":[0,40,0]}]
-               """);
-        Grow();
-        Shoot("trees-changed", eye, at);
-        Shoot("trees-changed-selected", eye, at, [lab.Id("oak.trunk.branch 1"), lab.Id("same")]);
-        lab.Get<ILevelEditor>().Undo(lab.Session);
-        Grow();
-        Shoot("trees-undone", eye, at);
-        lab.Document.Registry.Set(lab.Document.FindByName("oak").Single(), new HiddenMarker());
-        Shoot("trees-hidden", eye, at);
+        var (eye, at) = (new Vector3(9, 9, 20), new Vector3(0, 0.5f, 0));
+        Shoot("ground", eye, at);
+        Shoot("ground-selected", eye, at, [lab.Id("land")]);
 
         New();
         lab.Do("""
@@ -85,7 +64,6 @@ internal static class Pictures
                 {"op":"create_box","name":"floor","min":[-8,-0.2,-8],"max":[8,0,8],"material":"grass"},
                 {"op":"create_box","name":"plain floor","min":[8,-0.2,-8],"max":[12,0,8]}]
                """);
-        Grow();
         (eye, at) = (new Vector3(4, 5, 9), new Vector3(0.5f, 0.5f, -1));
         Shoot("copies", eye, at);
         Shoot("copies-selected", eye, at, [lab.Id("second"), lab.Id("mirrored")], [lab.Id("tilted")], lab.Id("stretched"));
@@ -104,13 +82,8 @@ internal static class Pictures
             lab.Restart(lab.Get<ILevelDocuments>().Create());
         }
 
-        void Grow()
-        {
-            lab.Get<IPrefabs>().Update(lab.Document, TimeSpan.MaxValue);
-        }
-
         void Shoot(string name, Vector3 from, Vector3 to, IReadOnlyCollection<StableId>? selected = null, IReadOnlyCollection<StableId>? others = null,
-            StableId hovered = default, (SceneObject, LevelSelection, IReadOnlyList<SolidElement>)? edited = null, (StableId, PieceName)? piece = null)
+            StableId hovered = default, (SceneObject, LevelSelection, IReadOnlyList<SolidElement>)? edited = null)
         {
             foreach (var view in Enum.GetValues<LevelView>())
             {
@@ -120,7 +93,7 @@ internal static class Pictures
                 TextureView picture = null!;
                 for (var i = 0; i < 40; i++)
                 {
-                    picture = lab.Draw(map, 1.5f, selected, others, hovered, edited, piece);
+                    picture = lab.Draw(map, 1.5f, selected, others, hovered, edited);
                     Thread.Sleep(5);
                 }
 

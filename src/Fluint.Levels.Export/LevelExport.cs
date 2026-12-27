@@ -27,12 +27,11 @@ namespace Fluint.Levels.Export;
 /// <param name="packet">Only for looking up the exporters at the moment they are used.</param>
 /// <param name="library">Has the parts of materials. Null when no loaded module reads them.</param>
 /// <param name="images">Has their images. Null when no loaded module reads them.</param>
-/// <param name="prefabs">Makes sure that everything is grown.</param>
+/// <param name="prefabs">Reads the prefabs again when their files have changed.</param>
 /// <param name="scripts">Calculates the materials that are scripts. Null when no loaded module does.</param>
 /// <param name="renderer">Writes pictures of those.</param>
-/// <param name="grower">Lets living objects grow. Null when no loaded module does.</param>
 public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries queries, IMaterialPalette palette, ModulePacket packet, IMaterials? library = null,
-    IMaterialImages? images = null, IPrefabs? prefabs = null, IMaterialScripts? scripts = null, ILevelViewRenderer? renderer = null, IGrower? grower = null)
+    IMaterialImages? images = null, IPrefabs? prefabs = null, IMaterialScripts? scripts = null, ILevelViewRenderer? renderer = null)
     : ILevelExport
 {
     // Pictures of how rough and metallic something is have no kind of their own, because no material brings one.
@@ -113,14 +112,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
 
     private IEnumerable<ExportScene?> ScenePieces(LevelDocument document, LevelExportOptions? options, bool inPieces)
     {
-        // Half a tree in a file is worse than waiting for it.
-        prefabs?.Update(document, inPieces ? default : TimeSpan.MaxValue);
-        while (inPieces && grower != null && document.Growths.HasAny && !grower.Wait(document, TimeSpan.FromMilliseconds(5)))
-        {
-            yield return null;
-        }
-
-        prefabs?.Update(document, TimeSpan.MaxValue);
+        prefabs?.Update(document);
         var pace = new Pace();
         var includeHidden = options?.IncludeHidden ?? false;
         var nodes = new List<ExportNode>();
@@ -255,7 +247,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
         IEnumerable<int> Add(Entity entity, int parent, Pose? around)
         {
             var kind = document.KindOf(entity);
-            if (!added.Add(entity) || kind is LevelObjectKind.Layer or LevelObjectKind.Joint or LevelObjectKind.Guide or LevelObjectKind.Dimension or LevelObjectKind.Material or LevelObjectKind.Other
+            if (!added.Add(entity) || kind is LevelObjectKind.Layer or LevelObjectKind.Guide or LevelObjectKind.Dimension or LevelObjectKind.Material or LevelObjectKind.Other
                                    || (!includeHidden && document.IsHidden(entity)))
             {
                 yield break;
@@ -263,11 +255,6 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
 
             var pose = kind == LevelObjectKind.Group ? Pose.Identity : document.PoseOf(entity);
             var content = document.ContentOf(entity);
-            if (kind == LevelObjectKind.Piece && content is { Pieces.Length: 0 })
-            {
-                yield break; // Removed by hand, or lost.
-            }
-
             var isEntity = document.Registry.TryGet<EntityClass>(entity, out var data);
             nodes.Add(new ExportNode
             {
@@ -285,23 +272,18 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             });
 
             var index = nodes.Count - 1;
-            if (document.Values.SurfaceOf(entity) is { } ground)
+            if (document.GroundOf(entity) is { } ground)
             {
-                var of = document.Registry.Get<HeightSurface>(entity).Material;
+                var of = document.Registry.Get<Ground>(entity).Material;
                 nodes[index] = nodes[index] with { Mesh = BuildGround(ground, LookOf(of, Vector3.UnitY), out var step) };
                 if (step > 1)
                 {
                     grounds.Add($"{document.NameOf(entity)} has {ground.East} x {ground.South} squares. The file has every {step}. corner of it.");
                 }
-
-                if (scripts?.Load(of)?.Shader.Shared.Any(value => value.IsPerCell) == true)
-                {
-                    grounds.Add($"\"{of}\" on {document.NameOf(entity)} looks different from cell to cell in the level. In the file it is the same everywhere.");
-                }
             }
 
             yield return index;
-            foreach (var below in children[entity].SelectMany(member => Add(member, index, kind is LevelObjectKind.Living or LevelObjectKind.Repeat ? pose : null)))
+            foreach (var below in children[entity].SelectMany(member => Add(member, index, kind == LevelObjectKind.Repeat ? pose : null)))
             {
                 yield return below;
             }

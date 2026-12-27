@@ -65,7 +65,7 @@ internal sealed class WalkGround(MapScene scene)
     public readonly record struct Floor(float Height, Vector3 Normal, SceneObject? Item);
 
     /// <summary>Whether something has moved since it was collected.</summary>
-    public bool IsOld => _changes != scene.Changes;
+    public bool IsOld => _changes != scene.Version;
 
     /// <summary>Collects what is around a place, unless it is known.</summary>
     /// <param name="at">The place.</param>
@@ -78,7 +78,7 @@ internal sealed class WalkGround(MapScene scene)
             return;
         }
 
-        (_middle, _reach, _changes) = ((at.X, at.Z), reach, scene.Changes);
+        (_middle, _reach, _changes) = ((at.X, at.Z), reach, scene.Version);
         _sides.Clear();
         _around.Clear();
         var box = new LevelBounds(new Vector3(at.X - reach, float.MinValue, at.Z - reach), new Vector3(at.X + reach, float.MaxValue, at.Z + reach));
@@ -90,9 +90,9 @@ internal sealed class WalkGround(MapScene scene)
                 continue;
             }
 
-            if (item.Surface is { } ground)
+            if (item.Ground is { } ground)
             {
-                AddSurface(item, ground, box);
+                AddGround(item, ground, box);
             }
             else if (item.Shape is { } shape)
             {
@@ -355,11 +355,10 @@ internal sealed class WalkGround(MapScene scene)
         }
     }
 
-    private void AddSurface(SceneObject item, HeightField ground, LevelBounds box)
+    private void AddGround(SceneObject item, HeightField ground, LevelBounds box)
     {
-        var info = ground.Field.Info;
-        var (west, east) = (First(box.Min.X, info.At.X, ground.East), First(box.Max.X, info.At.X, ground.East));
-        var (north, south) = (First(box.Min.Z, info.At.Z, ground.South), First(box.Max.Z, info.At.Z, ground.South));
+        var (west, east) = (First(box.Min.X, ground.At.X, ground.East), First(box.Max.X, ground.At.X, ground.East));
+        var (north, south) = (First(box.Min.Z, ground.At.Z, ground.South), First(box.Max.Z, ground.At.Z, ground.South));
         for (var z = north; z <= south; z++)
         {
             for (var x = west; x <= east; x++)
@@ -374,7 +373,7 @@ internal sealed class WalkGround(MapScene scene)
 
         int First(float value, float start, int count)
         {
-            return Math.Clamp((int)MathF.Floor((value - start) / info.CellSize + 0.5f), 0, count - 1);
+            return Math.Clamp((int)MathF.Floor((value - start) / ground.Heights.CellSize + 0.5f), 0, count - 1);
         }
 
         static Vector3 Up(Vector3 a, Vector3 b, Vector3 c)

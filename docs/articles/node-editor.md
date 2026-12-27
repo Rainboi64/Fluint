@@ -42,9 +42,9 @@ public void Draw(IPanelUi ui)
 
 `NodeView.Pointer` is where the mouse was last, for what comes from a key or from the [wheel](wheel.md).
 
-## While something runs
+## What others change
 
-The last argument is a `NodeLive`: the wires that were used, a short text for an output, and the boxes that somebody else has just changed, which glow. It is not part of the graph, so nothing has to be worked out anew on every frame.
+The last argument has the boxes that somebody else has just changed, and how fresh that is. They glow. It is not part of the graph, so nothing has to be worked out anew on every frame.
 
 ## Order
 
@@ -52,7 +52,7 @@ The last argument is a `NodeLive`: the wires that were used, a short text for an
 
 ## Agents
 
-In `panel-read` every box is a row with its values as fields, for example `drawing.catch.of`. Selecting and typing work with `panel-press` and `panel-set`. Wires are not there: whoever has a graph has commands for them.
+In `panel-read` every box is a row with its values as fields, for example `drawing.mix.by`. Selecting and typing work with `panel-press` and `panel-set`. Wires are not there: whoever has a graph has commands for them.
 
 ## Speed
 

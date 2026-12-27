@@ -581,51 +581,22 @@ public class WalkTests
     }
 
     [Fact]
-    public void WhileItPlays_ALooseThingIsInTheWayWhereItLiesNow_AndIsNotPushed()
+    public void OnGroundOneGoesUpAndDownTheHills()
     {
         using var map = new MapDriver();
-        var runner = map.Host.Packet.GetSingleton<Fluint.Layer.Machines.ILevelRunner>();
-        Floor(map);
-        map.Box("crate", new Vector3(3, 6, -1), new Vector3(4, 8, 1));
-        Do(map, """{"op": "set_loose", "objects": ["crate"]}""");
-        OnFoot(map, Vector3.Zero);
-        runner.RunTo(map.Document, 2);
-        map.Map.Scene.Update(map.Document);
-        map.Frame();
-        var part = map.Document.Motion.PartOf(map.Document.FindByName("crate").Single())!;
-        var before = part.Motion.Moved(new Fluint.Layer.Levels.Geometry.Double3(3.5, 7, 0));
-        Assert.InRange(before.Y, 0.9, 1.1); // It has fallen.
-        Hold(map, 2, Key.W);
-        Assert.Equal(2.7f, At(map).X, 1);
-        Assert.Equal(before, part.Motion.Moved(new Fluint.Layer.Levels.Geometry.Double3(3.5, 7, 0)));
-        runner.Stop(map.Document);
-        map.Map.Scene.Update(map.Document);
-        Hold(map, 1, Key.W);
-        Assert.True(At(map).X > 5, $"It is at {At(map)}."); // It is up there again.
-    }
-
-    [Theory]
-    [InlineData("[0, 1, 0]")]
-    [InlineData("[1, 0, 0]")]
-    public void WhileItPlays_WhatOneStandsOnTakesOneAlong(string axis)
-    {
-        using var map = new MapDriver();
-        var runner = map.Host.Packet.GetSingleton<Fluint.Layer.Machines.ILevelRunner>();
-        Floor(map);
-        map.Box("plate", new Vector3(-1, 0, -1), new Vector3(1, 0.25f, 1));
-        Do(map, """{"op": "create_joint", "kind": "slider", "name": "lift", "part": "plate", "at": [0, 0, 0], "axis": AXIS, "speed": 1.5}""".Replace("AXIS", axis));
-        OnFoot(map, new Vector3(0, 0.25f, 0));
-        for (var i = 1; i <= 60; i++)
+        Do(map, """[{"op":"create_ground","name":"land","size":[40,40]},{"op":"shape_ground","ground":"land","how":"raise","points":[[6,0,0]],"size":12,"strength":2}]""");
+        var ground = map.Document.GroundOf(map.Document.FindByName("land").Single())!;
+        OnFoot(map, Vector3.Zero, new Vector3(1, 0, 0));
+        var highest = 0f;
+        for (var i = 0; i < 30; i++)
         {
-            runner.RunTo(map.Document, i / 60.0);
-            map.Map.Scene.Update(map.Document);
-            map.Frame();
+            Hold(map, 0.1, Key.W);
+            highest = MathF.Max(highest, At(map).Y);
         }
 
-        var part = map.Document.Motion.PartOf(map.Document.FindByName("plate").Single())!;
-        var top = part.Motion.Moved(new Fluint.Layer.Levels.Geometry.Double3(0, 0.25, 0)).ToVector3();
-        Assert.True(top.Length() > 0.5f, $"The plate is at {top}.");
-        Assert.True(Vector3.Distance(top + new Vector3(0, Eyes, 0), At(map)) < 0.12f, $"The plate is at {top}, and the eyes are at {At(map)}.");
+        Assert.InRange(highest - Eyes, 1.5f, 2.1f);
+        map.Frame(60);
+        Assert.InRange(At(map).Y - Eyes - ground.Under(At(map))!.Value.Position.Y, -0.05f, 0.1f);
     }
 
     [Fact]

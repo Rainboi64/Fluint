@@ -47,12 +47,6 @@ internal sealed class ZoomWay(MapController map)
     /// <summary>What somebody means who points there in the 3D view: the surface, or the ground at a height of zero. Null when there is neither.</summary>
     public static Vector3? Find(MapController map, MapView view, Vector2 pointer)
     {
-        // Whoever goes along with something means that, wherever the mouse is.
-        if (map.Followed.PointIn(view.Id) is { } followed)
-        {
-            return followed;
-        }
-
         if (ScenePicker.Seen(map.Scene, view, pointer) is { } hit)
         {
             return hit.Point;

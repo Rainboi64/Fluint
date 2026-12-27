@@ -13,7 +13,7 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map.Rendering;
 
-/// <summary>The shapes of copies and living things on the graphics card, each once, however many things have it.</summary>
+/// <summary>The shapes of prefabs on the graphics card, each once, however many copies have it.</summary>
 /// <remarks>
 ///     The blocks of a <see cref="SceneShape" /> are put into pages wherever there is room. A page is copied as a whole when
 ///     something in it changed, so it is small enough for that to be quick, and large enough that a million boxes need only a few

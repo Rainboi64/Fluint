@@ -13,7 +13,6 @@ using System.Runtime.CompilerServices;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Measuring;
 
@@ -73,31 +72,29 @@ internal sealed class Spots(IRoundEdges? rounds)
 
     private readonly ConditionalWeakTable<Solid, IReadOnlyList<RoundEdge>> _circles = [];
 
-    /// <summary>Where a thing is, how much larger than its own coordinates say, and what moves it.</summary>
-    internal readonly record struct Frame(Pose Pose, Vector3 Factor, RigidMotion? Motion)
+    /// <summary>Where a thing is, and how much larger than its own coordinates say.</summary>
+    internal readonly record struct Frame(Pose Pose, Vector3 Factor)
     {
         public Double3 ToWorld(Double3 own)
         {
-            var place = Pose.ToWorld(new Double3(own.X * Factor.X, own.Y * Factor.Y, own.Z * Factor.Z));
-            return Motion?.Moved(place) ?? place;
+            return Pose.ToWorld(new Double3(own.X * Factor.X, own.Y * Factor.Y, own.Z * Factor.Z));
         }
 
         public Double3 ToOwn(Double3 world)
         {
-            var own = Pose.DirectionToLocal((Motion?.Back(world) ?? world) - Pose.Position);
+            var own = Pose.DirectionToLocal(world - Pose.Position);
             return new Double3(own.X / Factor.X, own.Y / Factor.Y, own.Z / Factor.Z);
         }
 
         /// <summary>Turns a direction like the thing, without its size.</summary>
         public Double3 Turned(Double3 own)
         {
-            var world = Pose.DirectionToWorld(own);
-            return Motion?.Turned(world) ?? world;
+            return Pose.DirectionToWorld(own);
         }
 
         public Double3 TurnedBack(Double3 world)
         {
-            return Pose.DirectionToLocal(Motion is { } motion ? motion.Back(motion.Shift + world) : world);
+            return Pose.DirectionToLocal(world);
         }
 
         /// <summary>The normal of a plane does not grow with the thing: it stays at right angles.</summary>
@@ -113,31 +110,30 @@ internal sealed class Spots(IRoundEdges? rounds)
         }
     }
 
-    public static Frame FrameOf(LevelDocument document, Entity entity, bool atRest)
+    public static Frame FrameOf(LevelDocument document, Entity entity)
     {
         var factor = document.Registry.TryGet<PrefabLink>(entity, out var link) ? link.Factor : Vector3.One;
-        return new Frame(document.PoseOf(entity), factor, atRest ? null : document.Motion.PartOf(entity)?.Motion);
+        return new Frame(document.PoseOf(entity), factor);
     }
 
     /// <summary>One of the others of a repeat, 1 for the first of them, or null when there are not that many. It goes where the numbers of the repeat put it, and along with the first.</summary>
-    private static Frame? FrameOfCopy(LevelDocument document, Entity repeat, int copy, bool atRest)
+    private static Frame? FrameOfCopy(LevelDocument document, Entity repeat, int copy)
     {
         if (document.Repeats.Of(repeat) is not { } content || copy > content.Places.Length || PartsOf(document, repeat).Select(part => (Entity?)part).FirstOrDefault() is not { } first)
         {
             return null;
         }
 
-        var motion = atRest ? null : (document.Motion.PartOf(repeat) ?? document.Motion.PartOfCopy(repeat, copy - 1))?.Motion;
         var pose = document.PoseOf(first);
         document.Registry.TryGet<Repeat>(repeat, out var numbers);
         if (numbers.Kind == RepeatKind.Mirror)
         {
             // Mirrored along its own X axis, and then turned.
             var mirrored = RepeatContent.Mirror(new LevelPiece(StableId.None, "", null, pose, pose), document.PoseOf(repeat)).Pose;
-            return new Frame(mirrored, new Vector3(-1, 1, 1), motion);
+            return new Frame(mirrored, new Vector3(-1, 1, 1));
         }
 
-        return new Frame(content.Places[copy - 1].ToWorld(pose), Vector3.One, motion);
+        return new Frame(content.Places[copy - 1].ToWorld(pose), Vector3.One);
     }
 
     private static IEnumerable<Entity> PartsOf(LevelDocument document, Entity repeat)
@@ -178,8 +174,7 @@ internal sealed class Spots(IRoundEdges? rounds)
     /// <summary>Where the end is now.</summary>
     /// <param name="document">The level.</param>
     /// <param name="end">The end.</param>
-    /// <param name="atRest">Where the level says, whatever has moved because it runs.</param>
-    public Spot Find(LevelDocument document, in DimensionEnd end, bool atRest)
+    public Spot Find(LevelDocument document, in DimensionEnd end)
     {
         var lost = new Spot(SpotForm.Point, end.At, default) { IsLost = true };
         if (end.Spot == MeasuredSpot.Lost)
@@ -187,7 +182,7 @@ internal sealed class Spots(IRoundEdges? rounds)
             return lost;
         }
 
-        var frame = new Frame(Pose.Identity, Vector3.One, null);
+        var frame = new Frame(Pose.Identity, Vector3.One);
         Solid? solid = null;
         if (!end.Thing.IsNone)
         {
@@ -196,11 +191,11 @@ internal sealed class Spots(IRoundEdges? rounds)
                 return lost;
             }
 
-            frame = FrameOf(document, entity, atRest);
+            frame = FrameOf(document, entity);
             _ = document.TryGetSolid(entity, out solid);
             if (end.A > 0 && end.Spot is MeasuredSpot.Point or MeasuredSpot.Line or MeasuredSpot.Plane)
             {
-                if (FrameOfCopy(document, entity, end.A, atRest) is not { } copy)
+                if (FrameOfCopy(document, entity, end.A) is not { } copy)
                 {
                     return lost with { At = frame.ToWorld(end.At) }; // There are fewer now.
                 }
@@ -304,22 +299,22 @@ internal sealed class Spots(IRoundEdges? rounds)
             }
 
             Double3 free = place.At ?? throw new LevelEditException("missing_parameter", "An end needs object, at or both.", "For example {\"object\": \"wall-1\", \"corner\": 3} or {\"at\": [0, 0, 0]}.");
-            return Free(StableId.None, new Frame(Pose.Identity, Vector3.One, null), place, free);
+            return Free(StableId.None, new Frame(Pose.Identity, Vector3.One), place, free);
         }
 
         var entity = find(place.Object);
         var (kind, name, id) = (document.KindOf(entity), document.NameOf(entity), document.IdOf(entity));
-        if (kind is LevelObjectKind.Group or LevelObjectKind.Layer or LevelObjectKind.Dimension or LevelObjectKind.Joint or LevelObjectKind.Material or LevelObjectKind.Value or LevelObjectKind.Other)
+        if (kind is LevelObjectKind.Group or LevelObjectKind.Layer or LevelObjectKind.Dimension or LevelObjectKind.Material or LevelObjectKind.Other)
         {
             throw new LevelEditException("not_measurable", $"{name} has no corners or edges of its own that a dimension could hold on to.", kind == LevelObjectKind.Group ? "Name a block in the group." : null);
         }
 
         if (kind == LevelObjectKind.Repeat && place is { Corner: null, Edge: null, Face: null, At: { } there } && CopyAt(document, entity, there) is > 0 and var number)
         {
-            return Free(id, FrameOfCopy(document, entity, number, false)!.Value, place, there) with { A = number };
+            return Free(id, FrameOfCopy(document, entity, number)!.Value, place, there) with { A = number };
         }
 
-        var frame = FrameOf(document, entity, false);
+        var frame = FrameOf(document, entity);
         if (document.Registry.TryGet<Guide>(entity, out var guide))
         {
             var on = place.At is { } near ? frame.ToOwn(near) : Double3.Zero;

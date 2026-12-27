@@ -35,7 +35,7 @@ internal readonly record struct Outline(Vector3[] Points, (int From, int To)[] E
             return [new Outline(items.Select(item => item.DrawnBounds).Aggregate((all, one) => all.Union(one)).Corners(), BoxEdges)];
         }
 
-        // The lines of a tree would be thousands, so a copy or something living has a box.
+        // The lines of a whole prefab could be thousands, so a copy has a box.
         return [.. items.Select(item => item.Shape == null ? new Outline(item.Points, item.Edges, item.SoftEdges) : new Outline(item.DrawnBounds.Corners(), BoxEdges))];
     }
 

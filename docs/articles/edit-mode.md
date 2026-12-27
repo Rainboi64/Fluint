@@ -44,7 +44,7 @@ For whole objects in a group there is no mode to switch on:
 | Alt+click | selects one object without going inside |
 
 The path at the top of every view, such as `Level > house > furniture`, says where one is. A click on a step goes back to it.
-Something that [has grown](living-things.md#in-the-map-editor) works the same way with its pieces. A copy of a prefab has no
+A copy of a prefab has no
 inside: a double click opens the prefab.
 
 Copies of what is in the group are in it too. A new block, or a file dragged into the view, is not: it is selected, so one is
@@ -190,7 +190,7 @@ A flat view cannot show the depth, so there the mouse does not change it, only s
 step, in a thin block with half of its thickness, and after that like the last time. A shape that reaches over the edge of the block cuts what
 there is of it.
 
-Some things cannot be cut: copies of prefabs, what has grown, and nothing can be cut in a shape such as stairs. Then the line at the bottom says why,
+Some things cannot be cut: copies of prefabs, and nothing can be cut in a shape such as stairs. Then the line at the bottom says why,
 and nothing is built instead.
 
 **On the ground in 3D** the shape is pulled up, or below the ground: `0.5 m down`.

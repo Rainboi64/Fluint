@@ -14,10 +14,8 @@ using System.Text.Json;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Measuring;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -442,13 +440,8 @@ internal static class LevelParts
             MaterialLook look => look is { Material: not null, Color: not null },
             GroupMember member => !member.Group.IsNone,
             OnLayer link => !link.Layer.IsNone,
-            Joint joint => !joint.Part.IsNone,
             PrefabLink link => link.Path != null,
-            ByHand by => !by.Piece.IsEmpty,
-            SharedGrid grid => grid.Name != null,
-            SharedValue shared => shared is { Name: not null, Type: not null, Grid: not null, About: not null },
-            SharedCells cells => cells is { Value: not null, Cells: not null },
-            HeightSurface surface => surface is { Value: not null, Material: not null },
+            Ground ground => ground is { Material: not null, Heights: not null },
             _ => true
         };
         if (!isComplete)
@@ -478,14 +471,6 @@ internal static class LevelParts
             case SolidShape shape:
                 Check(shape.Solid);
                 break;
-            case GearPair gears:
-                RequireNear(gears.Other);
-                Require(gears is { Teeth: >= 1, OnTeeth: >= 1 }, "A gear has no teeth.");
-                break;
-            case Cable cable:
-                RequireNear(cable.Other);
-                Require(float.IsFinite(cable.Radius) && float.IsFinite(cable.OnRadius), "The cable has no size.");
-                break;
             case Dimension dimension:
                 RequireNear(dimension.Aside);
                 Require(Enum.IsDefined(dimension.Kind) && Enum.IsDefined(dimension.Way), "A dimension measures something that does not exist.");
@@ -496,22 +481,6 @@ internal static class LevelParts
                     Require(Enum.IsDefined(end.Spot), "A dimension holds on to something that does not exist.");
                 }
 
-                break;
-            case Air air:
-                RequireNear(air.Wind);
-                Require(air is { Density: > 0 and <= 1000, Gust: >= 0 and <= Air.FastestWind, Every: > 0 and <= 600 }, "The air has numbers that cannot be used.");
-                break;
-            case Motor motor:
-                Require(float.IsFinite(motor.Speed), "The motor has no speed.");
-                break;
-            case MotorPlace goal:
-                Require(float.IsFinite(goal.To), "The motor has no place to go to.");
-                break;
-            case JointLimits limits:
-                Require(float.IsFinite(limits.Least) && float.IsFinite(limits.Most), "The joint has no limits.");
-                break;
-            case JointSpring spring:
-                Require(float.IsFinite(spring.Stiffness) && float.IsFinite(spring.Relaxed), "The joint has a spring without numbers.");
                 break;
             case EntityClass entity:
                 RequireText(entity.ClassName, "The class");
@@ -531,62 +500,9 @@ internal static class LevelParts
                 ProjectPaths.Split(link.Path);
                 Require(LevelPrefabs.IsUsable(link.Factor), "A copy has a size that cannot be shown.");
                 break;
-            case Grown grown:
-                Require(grown.Script.Length <= LevelFiles.LongestPrefabPath && (ScriptFiles.IsScript(grown.Script) || OldFlowFiles.IsFlow(grown.Script)), "A living object names something that is not a script.");
-                ProjectPaths.Split(grown.Script);
-                Require(grown.Settings.Count <= Limits.Properties && text.Length <= Limits.TextBytes, "A living object has too many settings.");
-                break;
-            case GrownFrom from:
-                Require(from.Points.Length is > 0 and <= Limits.Corners && from.Height is >= 0 and <= Limits.Farthest, "What a living object grows from is empty or too large.");
-                foreach (var point in from.Points)
-                {
-                    RequireNear(point);
-                }
-
-                break;
-            case GrownOn on:
-                Require(on.Things.Length <= Limits.Corners && !on.Things.Any(id => id.IsNone), "Something grows on too many things.");
-                break;
-            case GrownOnGone gone:
-                Require(gone.Things.Length <= Limits.Corners && gone.Things.Sum(thing => thing.Places.Length) <= GrownOnGone.MostPlaces, "Too much is kept of what something grew on.");
-                foreach (var thing in gone.Things)
-                {
-                    Require(thing.Name.Length <= Limits.TextBytes, "A name is too long.");
-                    foreach (var place in thing.Places)
-                    {
-                        RequireNear(place.Point);
-                        RequireNear(place.Along);
-                        RequireNear(place.Answer?.Position ?? Vector3.Zero);
-                        RequireNear(place.Answer?.Direction ?? Vector3.Zero);
-                    }
-                }
-
-                break;
-            case ByHand by:
-                Require(by.Piece.Path.Length <= PieceName.Longest && !by.Piece.Path.Any(char.IsControl), "The name of a piece is too long or has characters that are not allowed.");
-                break;
-            case SharedGrid grid:
-                RequireText(grid.Name, "The name of a grid");
-                RequireNear(grid.At);
-                Require(grid is { East: > 0, Up: > 0, South: > 0, Cell: >= 0.001f and <= 1000 } && (long)grid.East * grid.Up is <= Limits.Cells and var layer && layer * grid.South <= Limits.Cells,
-                    "A grid has no cells or too many.");
-                break;
-            case SharedValue shared:
-                RequireText(shared.Name, "The name of a value");
-                RequireText(shared.Grid, "The name of a grid");
-                Require(ScriptTypes.Find(shared.Type) is { CanBeTyped: true }, "A value of the level has a type that does not exist.");
-                Require(text.Length <= Limits.TextBytes, "What is said about a value is too long.");
-                break;
-            case SharedCells cells:
-                RequireText(cells.Value, "The name of a value");
-                Require(cells.Tile >= 0 && cells.Cells.Length <= Limits.CellsText, "Cells are nowhere, or too much is in them.");
-                break;
-            case HeightSurface surface:
-                RequireText(surface.Value, "The name of a value");
-                RequireText(surface.Material, "The material");
-                break;
-            case PieceMaterial material:
-                RequireText(material.Material, "The material");
+            case Ground ground:
+                RequireText(ground.Material, "The material");
+                Require(ground.Heights != null && ground.Heights.Tiles.All(tile => tile.Least >= -Limits.Farthest && tile.Most <= Limits.Farthest), "The ground has heights that are not allowed.");
                 break;
         }
     }

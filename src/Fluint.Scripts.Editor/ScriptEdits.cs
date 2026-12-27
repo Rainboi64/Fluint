@@ -15,7 +15,6 @@ using System.Text;
 using System.Text.Json;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI.Nodes;
 
@@ -24,9 +23,9 @@ namespace Fluint.Scripts.Editor;
 /// <summary>What each <see cref="ScriptChange" /> does to a script.</summary>
 /// <remarks>
 ///     A script that is not whole yet is fine: an input without a value, a box that nothing leads to. Refused is only what is a mistake in itself, such as
-///     a wire that does not fit. Which types the pins have is not decided here: the check that comes before every run says it.
+///     a wire that does not fit. Which types the pins have is not decided here: the check says it.
 /// </remarks>
-internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyList<ScriptBoxInfo> boxes, IScriptRunner runner, IScriptFormat format, ScriptGraphs graphs)
+internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyList<ScriptBoxInfo> boxes, IProjectScripts scripts, ScriptGraphs graphs)
 {
     private (ScriptDocument Script, ScriptReading Reading) _known = (drawing.Script, drawing.Reading);
 
@@ -58,7 +57,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
             AddScriptNote add => Add(script, add),
             SetScriptNote set => Set(script, set),
             RemoveScriptNote remove => script with { Notes = script.Notes.Remove(Note(script, remove.In, remove.Name)) },
-            SetScript set => Set(script, set),
+            SetScript set => script with { About = set.About },
             TidyScript tidy => Tidy(script, tidy.In),
             PasteScript paste => Paste(script, paste),
             _ => throw new LevelEditException("invalid_change", $"{change?.GetType().Name ?? "Nothing"} is no change of a script.")
@@ -125,7 +124,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
             return !gives.Then.Contains(wire.Output) ? new ScriptProblem(source.Name, gives.Then.Count == 0 ? $"Nothing can come after \"{source.Name}\"." : $"\"{source.Name}\" has no way out \"{wire.Output}\".",
                     gives.Then.Count == 0 ? "It only works something out, or it ends the function." : $"It has {Listed(gives.Then.Select(then => then.Length == 0 ? "one without a name" : then))}.")
                 : !takes.Acts ? new ScriptProblem(target.Name, takes.Begins ? $"\"{target.Name}\" is where something begins, so nothing comes before it." : $"\"{target.Name}\" only works something out. It is asked whenever its value is needed.")
-                : Leads(script, function, wire.To, wire.From) ? new ScriptProblem(target.Name, "It would go around in a circle.", "Use Repeat, Repeat while or For each to do something several times.")
+                : Leads(script, function, wire.To, wire.From) ? new ScriptProblem(target.Name, "It would go around in a circle.", "Use Repeat to do something several times.")
                 : null;
         }
 
@@ -138,11 +137,6 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
         if (takes.Inputs.FirstOrDefault(pin => pin.Name == wire.Input) is not { } input)
         {
             return new ScriptProblem(target.Name, $"\"{target.Name}\" has no input \"{wire.Input}\".", takes.Inputs.Count == 0 ? "It takes nothing." : $"It has {Listed(takes.Inputs.Select(pin => pin.Name))}.");
-        }
-
-        if (input.Choices != null || input.Type == ScriptInput.CellVariable)
-        {
-            return new ScriptProblem(target.Name, "No wire can lead here.", "It is chosen from a list.");
         }
 
         if (Needs(script, function, wire.From, wire.To))
@@ -162,7 +156,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
             var after = Read(Laid(script, function, wire), false);
             var label = ScriptReading.LabelOf(function, target.Name);
             var known = reading.Problems.ToHashSet();
-            return after.PinsOf(target) is { } pins && pins.Inputs.First(pin => pin.Name == wire.Input).Type is ScriptInput.Any or ScriptInput.ListOfAny
+            return after.PinsOf(target) is { } pins && pins.Inputs.First(pin => pin.Name == wire.Input).Type == ScriptInput.Any
                 ? after.Problems.FirstOrDefault(problem => problem.IsError && problem.Box == label && !known.Contains(problem))
                 : null;
         }
@@ -177,7 +171,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
     /// <summary>Whether an input can be anything, whatever it is at the moment.</summary>
     private bool IsOpen(ScriptBox box, string input)
     {
-        return boxes.FirstOrDefault(info => info.Name == box.Kind)?.Inputs.FirstOrDefault(pin => pin.Name == input)?.Type is ScriptInput.Any or ScriptInput.ListOfAny;
+        return boxes.FirstOrDefault(info => info.Name == box.Kind)?.Inputs.FirstOrDefault(pin => pin.Name == input)?.Type == ScriptInput.Any;
     }
 
     private static bool Leads(ScriptDocument script, string function, string from, string to)
@@ -291,10 +285,16 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
             var similar = boxes.Select(box => box.Name).Where(name => words.Exists(word => name.Contains(word, StringComparison.OrdinalIgnoreCase))).ToList();
             throw new LevelEditException("unknown_box", $"There is no box \"{kind}\".", similar.Count > 0 ? $"Did you mean {Listed(similar)}?" : "script-boxes lists what there is.");
         }
-        else if (info.IsEvent && function.Length > 0)
+        else if (function.Length > 0 && IsEnd(info.Name))
         {
-            throw new LevelEditException("does_not_fit", "An event cannot be in a function.", "Let the event call the function.");
+            throw new LevelEditException("does_not_fit", $"\"{kind}\" cannot be in a function.", "A function takes what it needs, and gives something back.");
         }
+    }
+
+    /// <summary>Where a surface begins and ends. Both are only in the script itself.</summary>
+    private static bool IsEnd(string kind)
+    {
+        return kind is ScriptKinds.Point or ScriptKinds.Surface;
     }
 
     private static ScriptDocument Remove(ScriptDocument script, RemoveScriptBox remove)
@@ -361,12 +361,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
     /// <summary>Whether something can be typed there.</summary>
     private static void Check(ScriptInput input, string json, bool isOpen)
     {
-        if (input.Choices is { } choices && !choices.Contains(ScriptTypes.Read(ScriptTypes.Text, json) as string ?? ""))
-        {
-            throw new LevelEditException("invalid_value", $"The input \"{input.Name}\" cannot be {json}.", $"It is one of {Listed(choices)}.");
-        }
-
-        if (input.Choices == null && !isOpen && ScriptTypes.Find(input.Type) is { } type)
+        if (!isOpen && ScriptTypes.Find(input.Type) is { } type)
         {
             CheckValue($"The input \"{input.Name}\"", type, json, input.Min, input.Max);
         }
@@ -374,7 +369,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
 
     private static void CheckValue(string what, ScriptType type, string json, double? least, double? most)
     {
-        var value = type.CanBeTyped ? ScriptTypes.Read(type, json) : null;
+        var value = ScriptTypes.Read(type, json);
         var number = value is double or int ? Convert.ToDouble(value, CultureInfo.InvariantCulture) : 0;
         if (value == null || number < least || number > most)
         {
@@ -395,9 +390,9 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
             names[name] = ScriptNames.Free(name, taken => ScriptNames.IsTaken(script, paste.In, taken) || names.ContainsValue(taken));
         }
 
-        foreach (var box in piece.Boxes.Where(box => paste.In.Length > 0 ? boxes.Any(info => info.Name == box.Kind && info.IsEvent) : box.Kind == ScriptKinds.Return))
+        foreach (var box in piece.Boxes.Where(box => paste.In.Length > 0 ? IsEnd(box.Kind) : box.Kind == ScriptKinds.Return))
         {
-            throw new LevelEditException("does_not_fit", $"\"{box.Name}\" cannot be here.", paste.In.Length > 0 ? "An event cannot be in a function." : "What gives something back belongs into a function.");
+            throw new LevelEditException("does_not_fit", $"\"{box.Name}\" cannot be here.", paste.In.Length > 0 ? "A surface is not in a function." : "What gives something back belongs into a function.");
         }
 
         return script with
@@ -422,7 +417,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
     {
         var name = add.Name?.Trim() ?? "";
         CheckName(name, "a variable", script.Variables.Any(known => known.Name == name));
-        return With(script, null, new ScriptVariable(name, add.Type, add.Per, JsonOf(add.Default)) { IsShared = add.Shared, IsSetting = add.Setting, Min = add.Min, Max = add.Max, About = add.About ?? "" });
+        return With(script, null, new ScriptVariable(name, add.Type, add.Per, JsonOf(add.Default)) { IsSetting = add.Setting, Min = add.Min, Max = add.Max, About = add.About ?? "" });
     }
 
     private static ScriptDocument Set(ScriptDocument script, SetScriptVariable set)
@@ -431,7 +426,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
         var unset = set.Unset ?? [];
         var next = old with
         {
-            Type = set.Type ?? old.Type, Per = set.Per ?? old.Per, IsShared = set.Shared ?? old.IsShared, Default = unset.Contains("default") ? null : JsonOf(set.Default) ?? old.Default, IsSetting = set.Setting ?? old.IsSetting,
+            Type = set.Type ?? old.Type, Per = set.Per ?? old.Per, Default = unset.Contains("default") ? null : JsonOf(set.Default) ?? old.Default, IsSetting = set.Setting ?? old.IsSetting,
             Min = unset.Contains("min") ? null : set.Min ?? old.Min, Max = unset.Contains("max") ? null : set.Max ?? old.Max, About = set.About ?? old.About
         };
         if (next.Type != old.Type && ScriptTypes.Find(next.Type) is { } type)
@@ -439,38 +434,22 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
             // What belonged to the old type goes with it, so that one change is enough.
             next = next with
             {
-                Default = set.Default == null && next.Default is { } json && (!type.CanBeTyped || ScriptTypes.Read(type, json) == null) ? null : next.Default,
-                Min = type.IsNumber ? next.Min : set.Min, Max = type.IsNumber ? next.Max : set.Max, IsSetting = type.CanBeTyped && next.IsSetting
+                Default = set.Default == null && next.Default is { } json && ScriptTypes.Read(type, json) == null ? null : next.Default,
+                Min = type.IsNumber ? next.Min : set.Min, Max = type.IsNumber ? next.Max : set.Max
             };
         }
 
-        // The same for what a setting cannot be, and for one that is new each time and so cannot belong to the level.
-        next = next with { IsSetting = next.IsSetting && (set.Setting == true || (set.Shared != true && set.Per is null or ScriptPer.Script)) };
-        return With(script, old, next with { IsShared = next.IsShared && (set.Shared == true || (set.Setting != true && set.Per != ScriptPer.Run)) });
+        // The same for what a setting cannot be.
+        return With(script, old, next with { IsSetting = next.IsSetting && (set.Setting == true || set.Per is null or ScriptPer.Script) });
     }
 
     private static ScriptDocument With(ScriptDocument script, ScriptVariable? old, ScriptVariable next)
     {
         var type = ScriptTypes.Find(next.Type) ?? throw new LevelEditException("unknown_type", $"There is no type \"{next.Type}\".",
-            $"There are {Listed(ScriptTypes.All.Select(known => known.Name))}, and lists such as \"list of number\".");
-        if (next.Per == ScriptPer.Cell && !type.FitsInCell)
+            $"There are {Listed(ScriptTypes.All.Select(known => known.Name))}.");
+        if (next.IsSetting && next.Per != ScriptPer.Script)
         {
-            throw new LevelEditException("does_not_fit", $"A cell cannot have a {type}.", "It can have a truth, a whole number, or a number.");
-        }
-
-        if (next.IsShared && (next.Per == ScriptPer.Run || !type.CanBeTyped))
-        {
-            throw new LevelEditException("does_not_fit", $"\"{next.Name}\" cannot belong to the level.", next.Per == ScriptPer.Run ? "It is new each time something happens. The script or every cell can have it." : $"The level cannot have a {type}, only something that can be typed.");
-        }
-
-        if (next is { IsShared: true, IsSetting: true })
-        {
-            throw new LevelEditException("does_not_fit", $"\"{next.Name}\" cannot be a setting.", "It belongs to the level, so it is the same for every object.");
-        }
-
-        if (next.IsSetting && (next.Per != ScriptPer.Script || !type.CanBeTyped))
-        {
-            throw new LevelEditException("does_not_fit", $"\"{next.Name}\" cannot be a setting.", "A setting is one for the whole script, and something that can be typed.");
+            throw new LevelEditException("does_not_fit", $"\"{next.Name}\" cannot be a setting.", "A setting is one for the whole script.");
         }
 
         if (next.Min > next.Max || ((next.Min ?? next.Max) != null && !type.IsNumber))
@@ -486,7 +465,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
         return script with { Variables = old == null ? script.Variables.Add(next) : script.Variables.Replace(old, next) };
     }
 
-    private ScriptDocument Rename(ScriptDocument script, RenameScriptVariable rename)
+    private static ScriptDocument Rename(ScriptDocument script, RenameScriptVariable rename)
     {
         var (variable, to) = (Variable(script, rename.Name), rename.To?.Trim() ?? "");
         if (to == variable.Name)
@@ -495,18 +474,12 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
         }
 
         CheckName(to, "a variable", script.Variables.Any(known => known.Name == to));
-        var reading = Read(script);
         return script with
         {
             Variables = script.Variables.Replace(variable, variable with { Name = to }),
             Boxes =
             [
-                .. script.Boxes.Select(box => box with
-                {
-                    Kind = ScriptKinds.VariableOf(box.Kind) == variable.Name ? box.Kind[..^variable.Name.Length] + to : box.Kind,
-                    Set = (reading.PinsOf(box)?.Inputs ?? []).Where(input => input.Type == ScriptInput.CellVariable && box.Set[input.Name] is { } json && ScriptTypes.Read(ScriptTypes.Text, json) is string name && name == variable.Name)
-                        .Aggregate(box.Set, (map, input) => map.WithText(input.Name, to))
-                })
+                .. script.Boxes.Select(box => ScriptKinds.VariableOf(box.Kind) == variable.Name ? box with { Kind = box.Kind[..^variable.Name.Length] + to } : box)
             ]
         };
     }
@@ -671,39 +644,6 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
         };
     }
 
-    private ScriptDocument Set(ScriptDocument script, SetScript set)
-    {
-        if (set.Beat is { } beat && beat is not (>= 0.000001 and <= 1e6))
-        {
-            throw new LevelEditException("invalid_beat", "The beat cannot be this long.", "It is the time between two beats in seconds, more than 0.");
-        }
-
-        var (grid, name) = set.Grid switch
-        {
-            null => (script.Grid, script.GridName),
-            { ValueKind: JsonValueKind.False or JsonValueKind.Null } => (null, ""),
-            { } wanted => ReadGrid(wanted)
-        };
-        return script with { About = set.About ?? script.About, Beat = set.Beat ?? script.Beat, Grid = grid, GridName = name };
-    }
-
-    /// <summary>A grid as it is written in the file. Only the format knows how, so it reads a file with nothing else in it.</summary>
-    private (CellGridInfo? Grid, string Name) ReadGrid(JsonElement grid)
-    {
-        try
-        {
-            var read = format.Read(path, Encoding.UTF8.GetBytes($"{{\"fluint_script\":1,\"grid\":{JsonSerializer.Serialize(grid)}}}"));
-            return (read.Grid, read.GridName);
-        }
-        catch (LevelEditException exception)
-        {
-            const string where = "Line 1: ";
-            var start = exception.Message.IndexOf(where, StringComparison.Ordinal);
-            throw new LevelEditException("invalid_grid", $"This cannot be the grid: {(start < 0 ? exception.Message : exception.Message[(start + where.Length)..])}",
-                "It looks like {\"size\":[64,1,64],\"cell\":1,\"edge\":\"wrap\"}, or {\"name\":\"ground\"} for one of the level.");
-        }
-    }
-
     private ScriptDocument Tidy(ScriptDocument script, string function)
     {
         CheckFunction(script, function);
@@ -755,7 +695,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
             return _known.Reading;
         }
 
-        var reading = runner.Read(path, script);
+        var reading = scripts.Read(path, script);
         if (keep)
         {
             _known = (script, reading);

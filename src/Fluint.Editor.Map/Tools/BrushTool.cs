@@ -10,7 +10,6 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Text.Json;
 using Fluint.Editor.Map.Panels;
-using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
@@ -18,8 +17,6 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Playing;
-using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.Values;
@@ -27,20 +24,15 @@ using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Editor.Map.Tools;
 
-/// <summary>Paints with a script, on whatever is under the mouse: a click, a line, an area, or an area that is pulled up.</summary>
+/// <summary>Paints copies of a prefab, on whatever is under the mouse: a click plants one, dragging a line of them.</summary>
 /// <remarks>
 ///     It only knows the stroke. What becomes of that is the matter of <see cref="IStrokes" />, which it asks for the preview, and of
 ///     the operation <c>paint</c>, which it runs at the end. The level is not touched before.
 /// </remarks>
 /// <param name="strokes">Null when no loaded module plans strokes.</param>
-/// <param name="calculator">Knows what a script takes. Null when no loaded module does.</param>
-/// <param name="project">Where the scripts are.</param>
-/// <param name="runner">Starts a script that is held.</param>
-/// <param name="player">Tells it where it is held.</param>
-/// <param name="scripts">The same while the level plays.</param>
+/// <param name="project">Where the prefabs are.</param>
 /// <param name="texts">The translations.</param>
-public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calculator = null, IVirtualFileSystem? project = null, IScriptRunner? runner = null, IRunPlayer? player = null,
-    ILevelScripts? scripts = null, ILocalizationManager? texts = null) : IMapTool, IToolSettings
+public sealed class BrushTool(IStrokes? strokes = null, IVirtualFileSystem? project = null, ILocalizationManager? texts = null) : IMapTool, IToolSettings
 {
     public const string ToolId = "brush";
 
@@ -53,21 +45,16 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
     // The largest width and spacing there is.
     private const float MostMetres = 1000;
 
-    private static readonly (string, string, Key, float)[] Strengths = [("quarter", "25 %", Key.D2, 0.25f), ("half", "50 %", Key.D5, 0.5f), ("full", "100 %", Key.D1, 1)];
-
     private readonly List<Vector3> _hand = [];
-    private readonly HeldScript _held = new(runner, player, scripts);
     private MapHit _first;
-    private (long Project, IReadOnlyList<string> Names, HashSet<string> Held) _known = (-1, [], []);
+    private (long Project, IReadOnlyList<string> Names) _known = (-1, []);
     private MapHit? _hover;
-    private bool _isDown, _isStraight;
+    private bool _isDown;
     private Vector2 _pressed, _last;
-    private ImmutableArray<Planted> _plan = [];
+    private ImmutableArray<Pose> _plan = [];
     private (Brush? Brush, long Level, ImmutableArray<Vector3> Points) _planOf;
     private ImmutableArray<Vector3> _points = [];
     private string? _problem;
-    private LevelUndoStep? _pulledAfter;
-    private bool _isPulling;
 
     public string Id => ToolId;
 
@@ -82,38 +69,19 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
     public string Hint(IMapContext context)
     {
         var brush = context.State.Brush;
-        if (brush.Script.Length == 0)
+        if (brush.Prefab.Length == 0)
         {
-            return "Choose a script in the panel Details";
+            return "Choose a prefab in the panel Details";
         }
 
-        var keys = MapKeys.Of(context);
-        if (IsHeld(brush.Script))
-        {
-            return _isDown ? $"Let go to end   {keys.NameOf(MapKeys.Cancel)}: give up" : $"Hold the button down to use {ScriptFiles.NameOf(brush.Script)}   Scroll: size {Snapping.Metres(brush.Width)}";
-        }
-
-        var (name, cancel) = (ScriptFiles.TitleOf(brush.Script), keys.NameOf(MapKeys.Cancel));
-        return _isDown ? _problem ?? $"{(brush.Kind == StrokeKind.Point && _points.Length > 0 ? $"{_plan.Length} × {name}   Scroll: {(brush.Width > 0 ? "width" : "distance")} {Snapping.Metres(brush.Width > 0 ? brush.Width : brush.Spacing)}   " : "")}Shift: straight   {cancel}: give up"
-            : brush.Kind switch
-            {
-                StrokeKind.Point => $"Click or drag to plant {name}   Shift: straight   {MapKeys.Command}: no snapping",
-                StrokeKind.Line => $"Drag the line of {name}   Shift: straight   {MapKeys.Command}: no snapping",
-                StrokeKind.Area => $"Drag around the area of {name}   Shift: rectangle   {MapKeys.Command}: no snapping",
-                _ => $"Drag around the area of {name}, then pull it up   Shift: rectangle   {MapKeys.Command}: no snapping"
-            };
+        var name = LevelFiles.PrefabNameOf(brush.Prefab);
+        return _isDown
+            ? _problem ?? $"{_plan.Length} × {name}   Scroll: {(brush.Width > 0 ? "width" : "distance")} {Snapping.Metres(brush.Width > 0 ? brush.Width : brush.Spacing)}   Shift: straight   {MapKeys.Of(context).NameOf(MapKeys.Cancel)}: give up"
+            : $"Click or drag to plant {name}   Shift: straight   {MapKeys.Command}: no snapping";
     }
 
     public void Update(IMapContext context, InputFrame input)
     {
-        if (_isPulling)
-        {
-            // The tool gets no input until the pulling is over, so now it is.
-            _isPulling = false;
-            SelectPainted(context, _pulledAfter);
-            _pulledAfter = null;
-        }
-
         var keys = MapKeys.Of(context);
         if (keys.IsPressed(input, MapKeys.Cancel, true))
         {
@@ -129,13 +97,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
         }
 
         var brush = context.State.Brush;
-        _hover = context.HasPointer && (input.MouseAvailable || _isDown) && brush.Script.Length > 0 ? Surface(context, input.Pointer, brush) : null;
-        if (IsHeld(brush.Script))
-        {
-            UpdateHeld(context, input, brush);
-            return;
-        }
-
+        _hover = context.HasPointer && (input.MouseAvailable || _isDown) && brush.Prefab.Length > 0 ? Surface(context, input.Pointer, brush) : null;
         if (!_isDown)
         {
             if (context.HasPointer && input.IsMouseButtonJustPressed(MouseButton.Left))
@@ -160,7 +122,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
         Plan(context);
         if (!input.Raw.IsMouseButtonHeld(MouseButton.Left))
         {
-            Finish(context, input.Pointer);
+            Finish(context);
         }
 
         input.ConsumeMouse();
@@ -169,20 +131,19 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
     public void Draw(IMapContext context, IMapPainter painter)
     {
         var brush = context.State.Brush;
-        if (!_isDown || IsHeld(brush.Script))
+        if (!_isDown)
         {
             DrawHover(painter, brush);
             return;
         }
 
         var color = _problem == null ? ThemeColor.Pending : ThemeColor.Problem;
-        var isClosed = brush.Kind is StrokeKind.Area or StrokeKind.Volume;
-        for (var i = 0; i + (isClosed ? 0 : 1) < _points.Length; i++)
+        for (var i = 0; i + 1 < _points.Length; i++)
         {
-            painter.Line(_points[i], _points[(i + 1) % _points.Length], color, 2);
+            painter.Line(_points[i], _points[i + 1], color, 2);
         }
 
-        foreach (var (pose, _, _, _) in _plan)
+        foreach (var pose in _plan)
         {
             DrawPlanted(painter, pose.Position, pose.DirectionToWorld(new Layer.Levels.Geometry.Double3(0, 1, 0)).ToVector3(), color);
         }
@@ -193,39 +154,12 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
     public IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
     {
         var brush = context.State.Brush;
-        var (isHeld, takes) = (IsHeld(brush.Script), IsHeld(brush.Script) ? [] : TakesOf(brush.Script));
-        var slices = new List<WheelSlice> { new("script", texts.Text("wheel.script", "What"), Key.S, null) { Place = WheelPlace.Down, Problem = Scripts().Count > 0 ? null : ProblemOf(context) } };
-        var letters = WheelChoices.LettersOf(Scripts());
-        slices.AddRange(WheelChoices.Of("script", Scripts().Select((name, index) => (name, ScriptFiles.TitleOf(name), letters[index], name)), name => name == ScriptFiles.NameOf(brush.Script), name => Set("script", name)));
-        if (takes.Length > 1)
-        {
-            AddKind(StrokeKind.Point, texts.Text("wheel.plant", "Plant"), Key.P, WheelPlace.Up);
-            AddKind(StrokeKind.Line, texts.Text("wheel.line", "Line"), Key.I, WheelPlace.UpRight);
-            AddKind(StrokeKind.Area, texts.Text("wheel.area", "Area"), Key.A, WheelPlace.Right);
-            AddKind(StrokeKind.Volume, texts.Text("wheel.volume", "Pull up"), Key.U, WheelPlace.DownRight);
-        }
-
-        if (isHeld)
-        {
-            AddMetres("width", texts.Text("wheel.width", "Width"), Key.W, WheelPlace.DownLeft, brush.Width, 1, 2, 5, 10, 20);
-            slices.Add(new WheelSlice("strength", texts.Text("wheel.strength", "Strength"), Key.F, null) { Place = WheelPlace.Left });
-            slices.AddRange(WheelChoices.Of("strength", Strengths, value => value == brush.Strength, value => Set("strength", value)));
-        }
-        else if (brush.Kind == StrokeKind.Point && takes.Length > 0)
-        {
-            AddMetres("width", texts.Text("wheel.width", "Width"), Key.W, WheelPlace.DownLeft, brush.Width, 0, 1, 2, 5, 10, 20);
-            AddMetres("spacing", texts.Text("wheel.spacing", "Distance"), Key.D, WheelPlace.Left, brush.Spacing, 0.5f, 1, 2, 5, 10);
-        }
-
+        var slices = new List<WheelSlice> { new("prefab", texts.Text("wheel.prefab", "Prefab"), Key.P, null) { Place = WheelPlace.Down, Problem = ProblemOf(context) } };
+        var letters = WheelChoices.LettersOf(Prefabs());
+        slices.AddRange(WheelChoices.Of("prefab", Prefabs().Select((name, index) => (name, name, letters[index], name)), name => name == ShortOf(brush.Prefab), name => Set("prefab", name)));
+        AddMetres("width", texts.Text("wheel.width", "Width"), Key.W, WheelPlace.DownLeft, brush.Width, 0, 1, 2, 5, 10, 20);
+        AddMetres("spacing", texts.Text("wheel.spacing", "Distance"), Key.D, WheelPlace.Left, brush.Spacing, 0.5f, 1, 2, 5, 10);
         return slices;
-
-        void AddKind(StrokeKind kind, string title, Key letter, WheelPlace place)
-        {
-            if (takes.Contains(kind))
-            {
-                slices.Add(new WheelSlice($"stroke.{kind.ToString().ToLowerInvariant()}", title, letter, () => context.State.Brush = context.State.Brush with { Kind = kind }) { Place = place, IsSet = brush.Kind == kind });
-            }
-        }
 
         void AddMetres(string name, string title, Key letter, WheelPlace place, float now, params float[] values)
         {
@@ -245,7 +179,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
 
     public bool TakesScroll(IMapContext context)
     {
-        return IsHeld(context.State.Brush.Script) || (_isDown && context.State.Brush.Kind == StrokeKind.Point);
+        return _isDown;
     }
 
     public void Cancel(IMapContext context)
@@ -260,50 +194,17 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
     private void Press(IMapContext context, Vector2 pointer)
     {
         var brush = context.State.Brush;
-        if (brush.Script.Length == 0 || strokes == null)
+        if (brush.Prefab.Length == 0 || strokes == null)
         {
-            context.Say(strokes == null ? "Nothing can be painted, because the module that plans strokes is not loaded." : "Choose a script in the panel Details first.", true);
+            context.Say(strokes == null ? "Nothing can be painted, because the module that plans strokes is not loaded." : "Choose a prefab in the panel Details first.", true);
             return;
         }
 
         _first = Snapped(context, pointer, brush);
         _hand.Clear();
         _hand.Add(Surface(context, pointer, brush).Point);
-        (_isDown, _isStraight, _pressed, _last, _points) = (true, false, pointer, pointer, [_first.Point]);
+        (_isDown, _pressed, _last, _points) = (true, pointer, pointer, [_first.Point]);
         Plan(context);
-    }
-
-    // A script does what it does while the button is down, wherever the mouse is, also when it does not move.
-    private void UpdateHeld(IMapContext context, InputFrame input, Brush brush)
-    {
-        if (context.Scroll != 0)
-        {
-            var step = Snapping.ScrollStep(context, false);
-            context.State.Brush = brush = brush with { Width = Math.Clamp(Snapping.Next(brush.Width, 0, step, context.Scroll), step, MostMetres) };
-        }
-
-        if (!_isDown)
-        {
-            if (!context.HasPointer || !input.IsMouseButtonJustPressed(MouseButton.Left))
-            {
-                return;
-            }
-
-            input.ConsumeMouse();
-            _isDown = _held.Begin(context, brush.Script);
-            if (!_isDown)
-            {
-                return;
-            }
-        }
-
-        if (!input.Raw.IsMouseButtonHeld(MouseButton.Left) || (_hover is { } hover && !_held.Hold(context, brush, hover)))
-        {
-            _held.End();
-            Forget();
-        }
-
-        input.ConsumeMouse();
     }
 
     private void Follow(IMapContext context, InputFrame input)
@@ -316,29 +217,20 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
             _last = pointer;
         }
 
-        _isStraight = input.Raw.IsShiftHeld();
-        if (_isStraight)
+        if (input.Raw.IsShiftHeld())
         {
-            var end = Snapped(context, pointer, brush).Point;
-            _points = brush.Kind is StrokeKind.Area or StrokeKind.Volume ? Rectangle(context, end, brush) : [_first.Point, end];
+            _points = [_first.Point, Snapped(context, pointer, brush).Point];
         }
         else if (_hand.Count > 1 && Vector2.Distance(pointer, _pressed) >= ClickReach || _points.Length > 1)
         {
-            var most = brush.Kind == StrokeKind.Point ? Stroke.MostPoints : GrownFrom.MostPoints;
-            _points = Simplified(_hand, context.View.MetresPerPoint(_first.Point) * Smoothness, most);
+            _points = Simplified(_hand, context.View.MetresPerPoint(_first.Point) * Smoothness);
         }
     }
 
-    private void Finish(IMapContext context, Vector2 pointer)
+    private void Finish(IMapContext context)
     {
-        var (brush, points, problem, plan) = (context.State.Brush, _points, _problem, _plan);
+        var (brush, points, problem) = (context.State.Brush, _points, _problem);
         Forget();
-        if (brush.Kind != StrokeKind.Point && points.Length < 2)
-        {
-            context.Say(brush.Kind == StrokeKind.Line ? "Keep the button down and drag to draw the line." : "Keep the button down and drag around the area.");
-            return;
-        }
-
         if (problem != null)
         {
             context.Say(problem, true);
@@ -346,34 +238,17 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
         }
 
         var before = context.Session.History.Undo.LastOrDefault();
-        if (brush.Kind != StrokeKind.Volume)
+        if (context.ExecuteJson(Request(brush, points)) != null)
         {
-            if (context.ExecuteJson(Request(brush, points, 0)) != null)
-            {
-                SelectPainted(context, before);
-            }
-
-            return;
+            SelectPainted(context, before);
         }
-
-        // What is selected has nothing to do with it, and would be held for as long as this takes.
-        context.Session.Selection = LevelSelection.Empty;
-        var place = plan[0].Pose;
-        (_isPulling, _pulledAfter) = (true, before);
-        context.BeginAmount(new MapAmount
-        {
-            Label = "paint",
-            Origin = place.Position,
-            Along = place.DirectionToWorld(new Layer.Levels.Geometry.Double3(0, 1, 0)).ToVector3(),
-            Request = height => Request(brush, points, Math.Abs(height))
-        }, pointer);
     }
 
-    private static string Request(Brush brush, ImmutableArray<Vector3> points, float height)
+    private static string Request(Brush brush, ImmutableArray<Vector3> points)
     {
         return LevelJson.Serialize(new
         {
-            op = "paint", script = brush.Script, points, kind = brush.Kind, height, spacing = brush.Spacing, width = brush.Width, chance = brush.Chance, upright = brush.Upright
+            op = "paint", prefab = brush.Prefab, points, spacing = brush.Spacing, width = brush.Width, chance = brush.Chance, upright = brush.Upright
         });
     }
 
@@ -387,7 +262,6 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
 
     private void Forget()
     {
-        _held.End(false); // One that was finished has ended already.
         (_isDown, _points, _plan, _problem, _hover) = (false, [], [], null, null);
         _planOf = default;
         _hand.Clear();
@@ -403,15 +277,9 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
 
         _planOf = now;
         (_plan, _problem) = ([], null);
-        if (now.Brush.Kind != StrokeKind.Point && _points.Length < 3 && !(now.Brush.Kind == StrokeKind.Line && _points.Length == 2))
-        {
-            return; // It has only begun.
-        }
-
         try
         {
-            // How high it will be is asked later.
-            _plan = strokes!.Plan(context.Document, new Stroke(now.Brush, _points) { Height = 1 });
+            _plan = strokes!.Plan(context.Document, new Stroke(now.Brush, _points));
         }
         catch (LevelEditException exception)
         {
@@ -425,7 +293,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
 
     private MapHit Surface(IMapContext context, Vector2 pointer, Brush brush)
     {
-        return context.PickSurface(pointer, thing => IsHeld(brush.Script) || strokes?.CanPaintOn(context.Document, thing, brush.Script) != false);
+        return context.PickSurface(pointer, thing => strokes?.CanPaintOn(context.Document, thing, brush.Prefab) != false);
     }
 
     // On the grid, but still on the surface. Something smaller than the grid is hit where the mouse is.
@@ -447,7 +315,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
         snapped += hit.Direction * Vector3.Dot(hit.Point - snapped, hit.Direction);
         if (hit.Id != StableId.None)
         {
-            var again = strokes!.SurfaceFor(context.Document, brush.Script).Find(snapped);
+            var again = strokes!.SurfaceFor(context.Document, brush.Prefab).Find(snapped);
             if (again is not { } found || (found.Position - snapped).Length() > 0.001f)
             {
                 return hit;
@@ -457,27 +325,8 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
         return hit with { Point = snapped };
     }
 
-    private ImmutableArray<Vector3> Rectangle(IMapContext context, Vector3 end, Brush brush)
-    {
-        var (from, up) = (_first.Point, _first.Direction);
-        // Along the walls of the world, as far as the surface allows. On a wall, one side is up.
-        var side = Math.Abs(up.Y) < 0.7071f ? Vector3.Cross(Vector3.UnitY, up) : Vector3.UnitX - up * up.X;
-        side = Vector3.Normalize(side);
-        var other = Vector3.Cross(side, up);
-        var by = end - from;
-        var (a, b) = (side * Vector3.Dot(by, side), other * Vector3.Dot(by, other));
-        var isOnSomething = _first.Id != StableId.None;
-        var surface = isOnSomething ? strokes!.SurfaceFor(context.Document, brush.Script) : null;
-        return [from, Onto(from + a), end, Onto(from + b)];
-
-        Vector3 Onto(Vector3 corner)
-        {
-            return surface?.Find(corner, up) is { } found && (found.Position - corner).Length() <= by.Length() + 1 ? found.Position : corner;
-        }
-    }
-
     // Leaves out points that are nearly on the line between their neighbours (Ramer, Douglas and Peucker).
-    private static ImmutableArray<Vector3> Simplified(List<Vector3> points, float tolerance, int most)
+    private static ImmutableArray<Vector3> Simplified(List<Vector3> points, float tolerance)
     {
         while (true)
         {
@@ -507,7 +356,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
                 }
             }
 
-            if (isKept.Count(kept => kept) <= most)
+            if (isKept.Count(kept => kept) <= Stroke.MostPoints)
             {
                 return [.. points.Where((_, i) => isKept[i])];
             }
@@ -528,7 +377,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
         }
 
         DrawPlanted(painter, hover.Point, brush.Upright ? Vector3.UnitY : hover.Direction, ThemeColor.Pending);
-        if ((brush.Kind != StrokeKind.Point && !IsHeld(brush.Script)) || brush.Width <= 0)
+        if (brush.Width <= 0)
         {
             return;
         }
@@ -568,114 +417,48 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
 
     public IReadOnlyList<ToolSetting> SettingsOf(IMapContext context)
     {
-        var brush = context.State.Brush;
-        ImmutableArray<StrokeKind> takes = IsHeld(brush.Script) ? [] : TakesOf(brush.Script);
-        var values = DescribedValues.Of(typeof(Brush), source => source == "script" ? Scripts() : null);
-        var found = new List<ToolSetting>();
-        foreach (var info in values.Values)
-        {
-            switch (info.Name)
-            {
-                case "script":
-                    found.Add(new ToolSetting(info, JsonSerializer.Serialize(ScriptFiles.NameOf(brush.Script))));
-                    break;
-                case "width" or "upright" or "strength" when IsHeld(brush.Script):
-                    found.Add(new ToolSetting(info, values.Get(brush, info.Name)));
-                    break;
-                case "kind" when takes.Length > 1:
-                    // Only what fits the script.
-                    found.Add(new ToolSetting(info with { Choices = [.. takes.Select(kind => JsonNamingPolicy.SnakeCaseLower.ConvertName(kind.ToString()))] }, values.Get(brush, info.Name)));
-                    break;
-                case "spacing" or "width" or "chance" when brush.Kind == StrokeKind.Point && takes.Length > 0:
-                case "upright" when takes.Length > 0:
-                    found.Add(new ToolSetting(info, values.Get(brush, info.Name)));
-                    break;
-            }
-        }
-
-        return found;
+        var (values, brush) = (Values(), context.State.Brush);
+        return [.. values.Values.Select(info => new ToolSetting(info, info.Name == "prefab" ? JsonSerializer.Serialize(ShortOf(brush.Prefab)) : values.Get(brush, info.Name)))];
     }
 
     public string? Set(IMapContext context, string name, string json)
     {
-        var values = DescribedValues.Of(typeof(Brush), source => source == "script" ? Scripts() : null);
         using var value = JsonDocument.Parse(json);
         var brush = context.State.Brush with { };
-        if (values.Set(brush, name, value.RootElement) is { } problem)
+        if (Values().Set(brush, name, value.RootElement) is { } problem)
         {
             return problem;
         }
 
-        if (name == "script")
-        {
-            brush = brush with { Script = ScriptFiles.PathFor(brush.Script) };
-            if (IsHeld(brush.Script))
-            {
-                context.State.Brush = brush with { Width = brush.Width > 0 ? brush.Width : 2 };
-                return null;
-            }
-
-            var takes = TakesOf(brush.Script);
-            brush = takes.Length == 0 || takes.Contains(brush.Kind) ? brush : brush with { Kind = takes[0] };
-        }
-
-        context.State.Brush = brush;
+        context.State.Brush = name == "prefab" ? brush with { Prefab = LevelFiles.PrefabPathFor(brush.Prefab) } : brush;
         return null;
     }
 
     public string? ProblemOf(IMapContext context)
     {
-        var script = context.State.Brush.Script;
-        if (script.Length == 0)
-        {
-            return Scripts().Count > 0 ? null : "There is no script yet that grows something or has the event \"held\".";
-        }
-
-        if (IsHeld(script))
-        {
-            return null;
-        }
-
-        try
-        {
-            calculator?.TakesOf(script);
-            return null;
-        }
-        catch (LevelEditException exception)
-        {
-            return exception.Code == "script_grows_nothing" ? $"{script} cannot be a brush. It needs the event \"held\", or one that grows something, such as \"grow-from-point\"."
-                : exception.Hint == null ? exception.Message : $"{exception.Message} {exception.Hint}";
-        }
+        return context.State.Brush.Prefab.Length == 0 && Prefabs().Count == 0 ? "There is no prefab in this project yet. Select what should be painted, and make a prefab of it." : null;
     }
 
-    private ImmutableArray<StrokeKind> TakesOf(string script)
+    private DescribedValues Values()
     {
-        try
-        {
-            return script.Length == 0 || calculator == null ? [] : calculator.TakesOf(script);
-        }
-        catch (LevelEditException)
-        {
-            return []; // ProblemOf says why.
-        }
-    }
-
-    /// <summary>Whether a script says itself what happens while the button is down. All others grow something from the stroke.</summary>
-    private bool IsHeld(string script)
-    {
-        Scripts();
-        return _known.Held.Contains(script);
+        return DescribedValues.Of(typeof(Brush), source => source == "prefab" ? Prefabs() : null);
     }
 
     // Asked for on every frame, and it looks into folders.
-    private IReadOnlyList<string> Scripts()
+    private IReadOnlyList<string> Prefabs()
     {
         if (project != null && _known.Project != project.Revision)
         {
-            var held = (scripts?.ThatHear(ScriptSignal.Held) ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            _known = (project.Revision, [.. ScriptFiles.In(project).Select(file => file.Path).Where(path => held.Contains(path) || TakesOf(path).Length > 0).Select(ScriptFiles.NameOf).Order(StringComparer.OrdinalIgnoreCase)], held);
+            _known = (project.Revision, [.. LevelFiles.Everywhere(project).Where(file => LevelFiles.IsPrefab(file.Name)).Select(file => ShortOf(file.Path)).Order(StringComparer.OrdinalIgnoreCase)]);
         }
 
         return _known.Names;
+    }
+
+    // Short where that is enough to find it again.
+    private static string ShortOf(string path)
+    {
+        var name = LevelFiles.PrefabNameOf(path);
+        return LevelFiles.PrefabPathFor(name).Equals(path, StringComparison.OrdinalIgnoreCase) ? name : path;
     }
 }

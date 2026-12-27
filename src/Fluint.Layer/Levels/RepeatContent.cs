@@ -80,12 +80,6 @@ public sealed class RepeatContent
     /// <summary>The same as a list of all pieces, for those who look at each. They are relative to the repeat and are called <c>2/post</c>, <c>3/post</c> and so on.</summary>
     public PrefabContent Content => _content ??= new PrefabContent(Flatten, (long)Shape.Length * Places.Length, Problem == null ? [] : [Problem]);
 
-    /// <summary>Whether a piece of <see cref="Content" /> belongs to one of the others, and to which: 0 for the second.</summary>
-    public int PlaceOfPiece(int piece)
-    {
-        return Shape.IsEmpty ? 0 : piece / Shape.Length;
-    }
-
     private ImmutableArray<LevelPiece> Flatten()
     {
         var pieces = ImmutableArray.CreateBuilder<LevelPiece>(Shape.Length * Places.Length);

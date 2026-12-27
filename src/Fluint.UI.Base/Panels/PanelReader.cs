@@ -316,7 +316,7 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, F
         AllowOn();
     }
 
-    public IReadOnlyList<NodeAction> Nodes(string id, NodeGraph graph, NodeView view, NodeLive? live = null)
+    public IReadOnlyList<NodeAction> Nodes(string id, NodeGraph graph, NodeView view, IReadOnlyDictionary<string, float>? touched = null)
     {
         var actions = new List<NodeAction>();
         Canvas(id, 0, _ => { }, NodeBoard.DescriptionOf(graph));

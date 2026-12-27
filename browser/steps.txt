@@ -53,7 +53,7 @@ key L; wait 10; picture look-5
 key L; wait 10; picture look-6
 key L; wait 10; picture look-7
 key L; wait 10; picture look-8
-# a wheel with a motor, from both pages
+# a cylinder, from the wheel
 key Esc
 move 200 380
 hold Q; wait 10; move 280 380; picture 5-wheel; release Q; wait 5
@@ -62,18 +62,6 @@ drag 150 340 230 420; wait 3
 key Enter
 key Esc; wait 3
 level cylinder
-move 190 380
-hold Q; wait 5; release Q; wait 2
-hold Q; wait 10; picture 7-machine; move 190 300; wait 5; picture 7b-machine; release Q; wait 10
-picture 8-motor
-level motor
-# it runs, and stops where it was
-click 1200 50; wait 60
-picture 9-playing
-level playing
-click 1200 50; wait 10
-picture 9b-paused
-key Esc
 # all of it undone
 key Cmd+Z; key Cmd+Z; key Cmd+Z; key Cmd+Z; key Cmd+Z; key Cmd+Z; key Cmd+Z; key Cmd+Z; key Cmd+Z; key Cmd+Z; wait 5
 picture 10-undone

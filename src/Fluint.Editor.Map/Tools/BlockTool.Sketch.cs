@@ -536,7 +536,7 @@ public sealed partial class BlockTool
 
         return document.Registry.TryGet<PrefabLink>(entity, out var link)
             ? texts.Text("block.no_hole.copy", "{0} is a copy of the prefab \"{1}\", so nothing can be cut out of it here. Open the prefab to cut all copies of it.", document.NameOf(entity), link.Path)
-            : texts.Text("block.no_hole.living", "{0} has grown and is no block, so nothing can be cut out of it. Turn it into normal objects first.", document.NameOf(entity));
+            : texts.Text("block.no_hole.other", "{0} is no block, so nothing can be cut out of it.", document.NameOf(entity));
     }
 
     /// <summary>

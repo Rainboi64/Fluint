@@ -291,8 +291,7 @@ internal sealed record SelectedThings(IReadOnlyList<SelectedThing> Things, IRead
             }
 
             objects.Add(item);
-            // Something that grows from a point has no size of its own, and an entity has none at all.
-            var canStretch = !document.Registry.TryGet<GrownFrom>(item.Entity, out var from) || from.Points.Length >= 2;
+            var canStretch = !document.Registry.Has<Ground>(item.Entity);
             found[owner] = found.TryGetValue(owner, out var known)
                 ? (known.Bounds.Union(item.Bounds), known.Turn, known.IsAlike && known.Turn == item.Pose.Rotation, known.CanStretch && canStretch)
                 : (item.Bounds, item.Pose.Rotation, true, canStretch);

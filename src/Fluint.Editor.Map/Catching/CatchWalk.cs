@@ -9,7 +9,6 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Editor.Map.Scene;
 
@@ -54,7 +53,7 @@ internal static class CatchWalk
         {
             VisitBlock(item, solid, counts, rounds, ref sink);
         }
-        else if (item.Surface != null)
+        else if (item.Ground != null)
         {
             // The border of a piece of ground is cut into its squares, and none of their corners is one.
             foreach (var (from, to) in item.Edges)

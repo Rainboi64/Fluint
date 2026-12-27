@@ -323,9 +323,9 @@ internal static class MapShaders
         }
         """;
 
-    private const string Ground =
+    private const string Grid =
         """
-        UNIFORM_BLOCK(0, GroundConstants) {
+        UNIFORM_BLOCK(0, GridConstants) {
             mat4 view;
             mat4 projection;
             vec4 u_place;  // its middle (x, z), half its width, all of that in metres; how wide a line is in pixels
@@ -339,7 +339,7 @@ internal static class MapShaders
         """;
 
     /// <summary>The grid on the ground: one large square. It counts as a little nearer than it is, so that it does not mix in stripes with a floor at the same height.</summary>
-    public const string GroundVertex = Ground +
+    public const string GridVertex = Grid +
         """
         VARYING(0) out vec2 v_at;
         VARYING(1) out vec3 v_seen;
@@ -355,7 +355,7 @@ internal static class MapShaders
         """;
 
     /// <summary>Every pixel calculates how far the next lines are. Where they come closer together than a few pixels they fade, before they could become a pattern of their own. After Ben Golus, "The Best Darn Grid Shader (Yet)".</summary>
-    public const string GroundPixel = Ground +
+    public const string GridPixel = Grid +
         """
         VARYING(0) in vec2 v_at;
         VARYING(1) in vec3 v_seen;
@@ -826,7 +826,7 @@ internal static class MapShaders
         }
         """;
 
-    /// <summary>The hatching. Every material has one of eight, as in a drawing of a machine; the first one is for what has no material.</summary>
+    /// <summary>The hatching. Every material has one of eight, as in a drawing of a workshop; the first one is for what has no material.</summary>
     public const string SectionPixel = Section +
         """
         VARYING(0) in vec2 v_place;

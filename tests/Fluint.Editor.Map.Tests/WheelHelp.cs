@@ -37,7 +37,7 @@ internal static class WheelHelp
         return map.Wheel().Ways().Single(way => way.Letters.SequenceEqual(letters)).Slice;
     }
 
-    /// <summary>All of them as a person would type them: "J M Motor".</summary>
+    /// <summary>All of them as a person would type them: "D M Mirror".</summary>
     public static string[] Ways(this MapController map)
     {
         return [.. map.Wheel().Ways().Select(way => $"{string.Join(' ', way.Letters.Select(KeyNames.Of))} {way.Slice.Title}")];
