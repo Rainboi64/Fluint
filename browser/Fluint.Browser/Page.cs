@@ -13,9 +13,10 @@ internal static partial class Page
 {
     private const string Module = "fluint.page";
 
-    /// <summary>The address of the page.</summary>
-    [JSImport("address", Module)]
-    public static partial string Address();
+    /// <summary>What Fluint reads from its own folder, as a zip. The page has loaded it beside the program.</summary>
+    [JSImport("programFiles", Module)]
+    [return: JSMarshalAs<JSType.Array<JSType.Number>>]
+    public static partial byte[] ProgramFiles();
 
     /// <summary>What stands behind the question mark in the address under this name, or empty.</summary>
     [JSImport("option", Module)]
