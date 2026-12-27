@@ -93,9 +93,9 @@ The samples of Fluint are the folders in `samples/start`, for the desktop and th
 |---|---|
 | House with a garden | rooms, stairs, railings, furniture, images as materials, and one tree as a prefab, four times |
 | Bearing with a shaft | turned and rounded parts, holes, a bolt as a prefab, and [dimensions](measuring.md) |
-| Old street in the rain | three houses and a lantern as linked prefabs. The moss and the wet stones are [materials that are calculated](materials.md) |
+| Old street in the rain | three houses and a lantern as linked prefabs. The moss and the wet stones are [materials that are calculated](materials.md), and there is [mist](view-looks.md#the-light) in the air |
 | Chess | turned pieces, each a prefab, and a board of four squares that [repeat](repeat.md) |
-| Sponza courtyard | [a whole building](prefabs.md#a-whole-building): two floors of arches from 16 linked prefabs, with one long side and one end mirrored, and with sun and lanterns |
+| Sponza courtyard | [a whole building](prefabs.md#a-whole-building): two floors of arches from 16 linked prefabs, with one long side and one end mirrored, and with sun, [sky](view-looks.md#the-light) and lanterns |
 
 **The screen itself.** Whether it is shown is in `LevelWorkspace.Start`, in the data of the host, so it stays when the module of the editor is replaced. The host shows it at the start. It goes by itself as soon as
 another level is open or this one was changed.

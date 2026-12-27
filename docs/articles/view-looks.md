@@ -114,13 +114,38 @@ The other looks stay simple and quick and do not know the light of the level. Wh
   exported like any other object. Where it stands does not matter. Of several, the oldest that is not hidden counts.
 - **Without a sun there is a white one**, from the front, the right and above.
 - **Lamps** are the entities `light`, with a strength and a colour. At a distance of one metre a strength of 1 is as bright as the sun.
-- **Everything around is grey**, brightest at the horizon and darker below. The level does not mirror itself.
-- **Metal mirrors white panels** as well: one above, three upright ones and two low ones, as somebody puts them around a product to take a picture of it.
+- **Without a sky everything around is grey**, brightest at the horizon and darker below. The level does not mirror itself.
+- **Without a sky metal mirrors white panels** as well: one above, three upright ones and two low ones, as somebody puts them around a product to take a picture of it.
   They light nothing, and the rougher something is, the less it shows them. A plain white wall is as bright as without them.
 - **Every lamp stops at walls** and throws shadows. What glows and is around a lamp lets its light out. A lamp shines as far as white paper is still a hundredth as bright as in the sun:
   one of strength 1 ten metres, one of strength 4 twenty. What is farther away does not ask for it.
 
 Fluint adds no colour: a white wall without a sun or lamp of the level has the same red, green and blue.
+
+**The sky is an object of the level**, like the sun: menu **Add**, `sky`. Without one there is none, and the light around stays grey. Where it stands does not matter.
+
+![A sky over the house with a garden](images/looks/sky.jpg)
+
+- It is calculated from the air of the earth and follows the sun of the level: blue at noon, red where the sun goes down, dark when it is gone. The sun gets its colour from the air
+  too. Turn the sun, and the time of day changes.
+- **Haze** says how much dust and water is in the air, from the blue of a high mountain to a white day. **Strength** makes the sky brighter or darker beside the sun.
+- It lights what sees it, and metal mirrors it. Sixteen small pictures of the level from all over the sky say how much of it each place sees, so a room is not blue under its ceiling. What
+  goes from wall to wall in a room is not calculated yet; there is a little grey light instead.
+- The land below the horizon is grey. Flat views and a group that somebody is inside of show no sky behind it.
+
+After Hillaire, *A Scalable and Production Ready Sky and Atmosphere Rendering Technique* (2020). There is no moon and there are no stars. For a night, let the sun set and give lamps the word.
+
+**Mist** is an object too, `mist`. It is thickest where it stands and below, and gets thinner above.
+
+![Mist in the old street](images/looks/mist.jpg)
+
+- **Distance** is how far one can see in it, **Height** how fast it gets thinner above, and **Color** its own colour.
+- The sun makes rays in it where something throws a shadow, and it is brightest towards the sun. A look can ask for that with `frame.LitMistOf(surfaces)`. Lamps make no rays.
+- What is mist and what is not is calculated exactly for each pixel and needs no steps (Quílez, *Better Fog*, 2010). Only the rays take samples.
+
+**How bright a picture is.** Without a sky as bright as the lights of the level make it, always. Under a sky a view gets used to the light, as an eye does: a dark courtyard gets brighter,
+but stays darker than one in the sun. **Brighter** and **Darker** in the menu of the view, or `map-look --exposure 1`, set it by hand instead, in half steps; one step is twice as bright.
+**Brightness: by itself** or `--exposure auto` goes back.
 
 **Corners are darker**, and what stands on something touches it. For each place Render looks in the picture itself how high the horizon is around it, up to 0.7 metres away, and
 how much light from all around comes in above that. A mirror in a corner shows less of the surroundings too. Only the light from all around gets weaker, not that of the sun and
@@ -152,6 +177,7 @@ product before a white wall, and in a room it makes black iron blue. At last eac
 
 What it does not do:
 
+- Glass shows sharp shadows of the sun, and a room no light that comes from its own walls.
 - At most 16 lamps shine in a view, those that are brightest where the camera is.
 - Things to look through throw no shadow, and several behind each other are not sorted.
 - Shadows are pictures of 2048 by 2048 points: one for the whole level, and in a 3D view a finer one of where it looks, 16 metres wide when the camera is close and up to 128 when it
@@ -216,6 +242,9 @@ It is in the list as soon as its module is there. With `--hotswap` a module can 
 | `Target`, `DepthTarget` | pictures of its own for `Into`, `Inputs` and `Depth` |
 | `Refine`, `Round`, `Kept` | draws the same picture again while nothing changes, says which time it is, and gives a target that keeps what is in it from one time to the next. Mix with the part `1.0 / (frame_round + 1.0)` and every time counts the same |
 | `Quality` | how much the person lets a look ask for |
+| `Lighting` | the sun, the lamps, the sky and the mist of the level |
+| `Exposure` | how much brighter somebody wants the picture |
+| `LitMistOf` | how much of the mist before each place is in the sun |
 | `OpennessOf`, `SunlitOf` | how open each place is, and how much of the sun reaches it, see [The light](#the-light) |
 | `SmoothTarget` | the same with four samples in every pixel, for colours of faces with smooth edges. Whoever reads it gets the average. Numbers such as depths belong into a `Target`, because the average of two depths is a place where nothing is |
 | `DrawGround` | the grid on the ground, for a look that wants something over it |
@@ -326,5 +355,15 @@ While a view is not cut, cutting costs nothing. In a forest of 20,000 pieces, mo
 picture, and the graphics card is not busier than without a cut, because it draws less. `--times --cut` measures it.
 
 The smooth edges of the faces are the larger part of what Colours and Solid take in a forest. The numbers of Render are those of **Balanced** while the camera moves.
+
+What the air costs in Render, for one 3D view in milliseconds:
+
+| | without | with a sky | with a sky and mist |
+|---|---|---|---|
+| House | 5.2 | 4.2 | 5.1 |
+| Forest | 9.9 | 10.3 | 11.8 |
+
+A sky can take less than none, because then there are no white panels to mirror. It is calculated when the sun or the air has changed, in about a millisecond, and the sixteen pictures of the level
+are drawn when the level has changed: moving a block in the house takes 6.3 milliseconds for a picture with all of it.
 
 A view in which nothing changes is not drawn again and costs nothing.
