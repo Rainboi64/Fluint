@@ -159,7 +159,7 @@ internal sealed class LevelLight : IDisposable
         }
 
         light.Constants.Sky.Y = _faces.Strength;
-        return light with { Solids = tree.View, Faces = _faces.View };
+        return light with { Solids = tree.View, Faces = _faces.View, Found = _faces.Found };
     }
 
     private LightInView Shadows(ICommandList commands, ShadowPicture near, MapView view, CutLight? open)
@@ -705,6 +705,12 @@ internal record struct LightInView(IConstantBuffer Buffer, LightConstants Consta
         init;
     }
 
+    public TextureView? Found
+    {
+        readonly get;
+        init;
+    }
+
     /// <summary>For a pass with <see cref="ScreenPass.WithSolids" />.</summary>
     public readonly void BindSolids(ICommandList commands, ISampler sampler)
     {
@@ -712,6 +718,8 @@ internal record struct LightInView(IConstantBuffer Buffer, LightConstants Consta
         commands.SetTexture(Solids ?? Lamps, SolidShaders.Solids);
         commands.SetSampler(sampler, SolidShaders.FaceLight);
         commands.SetTexture(Faces ?? Lamps, SolidShaders.FaceLight);
+        commands.SetSampler(sampler, SolidShaders.FaceFound);
+        commands.SetTexture(Found ?? Lamps, SolidShaders.FaceFound);
     }
 
     /// <summary>For the pipeline that was just begun.</summary>

@@ -43,7 +43,7 @@ internal sealed class FaceLight : IDisposable
     private const int Pause = 16;
 
     // How many of them the card may have at the same time.
-    private const int MostSent = 3;
+    private const int MostSent = 3, MostWaited = 8;
 
     // How long it takes until what is shown is nearly what was found, and until the first light of a level is there, in seconds.
     private const double Follows = 0.1, Comes = 0.4;
@@ -73,7 +73,7 @@ internal sealed class FaceLight : IDisposable
     private bool _isKnown;
     private int _rounds;
     private bool _isFirst = true;
-    private int _since;
+    private int _since, _waited;
     private int _number;
     private bool _isPrepared;
     private double _left;
@@ -253,8 +253,11 @@ internal sealed class FaceLight : IDisposable
     // Looks which parts of the work are done, and how long they took. What was dropped is done again, and less of it at once.
     private void Arrive(bool waits)
     {
+        // Frames that follow each other are done after a few of them. When this one goes on and on, as for a picture that is drawn in a loop, nobody has given the card anything yet.
+        waits |= _sent.Count > 0 && ++_waited > MostWaited;
         while (_sent.TryPeek(out var portion) && portion.Back.Take(waits) is { } pixels)
         {
+            _waited = 0;
             _sent.Dequeue();
             _signs.Push((portion.Picture, portion.Back));
             var now = Stopwatch.GetTimestamp();

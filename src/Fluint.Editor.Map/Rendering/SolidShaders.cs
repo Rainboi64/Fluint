@@ -9,8 +9,8 @@ namespace Fluint.Editor.Map.Rendering;
 /// <summary>What shaders need to follow rays through a <see cref="SolidTree" />, and to read the light on the faces that they meet.</summary>
 internal static class SolidShaders
 {
-    /// <summary>The slots of the two pictures. In a pass on the screen nothing else uses them.</summary>
-    public const int Solids = LookShaders.Image, FaceLight = 11;
+    /// <summary>The slots of the pictures: the solids, the light on their faces as it is shown, and as it was found. In a pass on the screen nothing else uses them.</summary>
+    public const int Solids = LookShaders.Image, FaceLight = 11, FaceFound = 10;
 
     /// <summary>What one can be sure of when a ray is on its way through a form in the tree over all things.</summary>
     private const int Remembered = SolidTree.Levels + SolidForm.Levels;
@@ -243,17 +243,19 @@ internal static class SolidShaders
 
     /// <summary>
     ///     <c>vec4 light_on(hit_thing, face, point)</c>: the light that comes to a point of a face from everything around it, and 1 when it is known. It only asks
-    ///     places of the same face, and of those only the ones that nothing stands in front of. So light never comes around a wall or through it.
+    ///     places of the same face, and of those only the ones that nothing stands in front of. So light never comes around a wall or through it. Where nothing
+    ///     cuts through the four places around a point, which <see cref="FaceLightShaders.Gather" /> has found out, there is nothing to ask.
     /// </summary>
-    public static readonly string Light = $"TEXTURE_2D({FaceLight}, u_face_light);\n" +
+    public static readonly string Light = $"TEXTURE_2D({FaceLight}, u_face_light);\n#ifdef AS_FOUND\n#define u_face_found u_face_light\n#else\nTEXTURE_2D({FaceFound}, u_face_found);\n#endif\n" +
         """
 
         vec4 light_of(int number)
         {
             vec4 light = texelFetch(u_face_light, ivec2(number & 1023, number >> 10), 0);
         #ifdef AS_FOUND
-            // As it was found and not as it is shown: there alpha says how much of what a place sees is the inside of something.
-            light = light.a > 0.0 && light.a <= 1.4 ? vec4(light.rgb, 1.0) : vec4(0.0);
+            // As it was found and not as it is shown: there alpha is 1 and how much of what a place sees is the inside of something, and 4 more when nothing cuts through its cell.
+            float covered = light.a > 3.0 ? light.a - 4.0 : light.a;
+            light = covered > 0.0 && covered <= 1.4 ? vec4(light.rgb, 1.0) : vec4(0.0);
         #endif
             return light;
         }
@@ -308,8 +310,22 @@ internal static class SolidShaders
             return net;
         }
 
+        // Whether nothing cuts through the cell that the point is in.
+        bool is_whole(Net net)
+        {
+            int number = net.first + net.cell.x + net.cell.y * (net.last.x + 1);
+            return texelFetch(u_face_found, ivec2(number & 1023, number >> 10), 0).a > 3.0;
+        }
+
+        // A little above a place.
+        vec3 above_place(Net net, ivec2 which)
+        {
+            vec3 there = solid_at(net.places + which.x + which.y * (net.last.x + 1)).xyz - vec3(net.x.w, net.y.w, net.z.w);
+            return net.x.xyz * there.x + net.y.xyz * there.y + net.z.xyz * there.z + net.up;
+        }
+
         // The light at a place of it when that is known and nothing is between, and 0 otherwise.
-        vec4 light_at(Net net, ivec2 which)
+        vec4 light_at(Net net, ivec2 which, bool is_sure)
         {
             if (which.x < 0 || which.y < 0 || which.x > net.last.x || which.y > net.last.y) {
                 return vec4(0.0);
@@ -319,9 +335,7 @@ internal static class SolidShaders
             if (light.a <= 0.0) {
                 return vec4(0.0);
             }
-            vec3 there = solid_at(net.places + number).xyz - vec3(net.x.w, net.y.w, net.z.w);
-            there = net.x.xyz * there.x + net.y.xyz * there.y + net.z.xyz * there.z + net.up;
-            return sees(net.start, there) ? vec4(light.rgb / light.a, 1.0) : vec4(0.0);
+            return is_sure || sees(net.start, above_place(net, which)) ? vec4(light.rgb / light.a, 1.0) : vec4(0.0);
         }
 
         // Many small things together have one light for each direction.
@@ -356,13 +370,14 @@ internal static class SolidShaders
                 return net.last.x == -1 ? light_of_many(net, looks) : light_of_small(net);
             }
             vec4 all = vec4(0.0);
+            bool is_sure = is_whole(net);
             for (int i = 0; i < 4; i++) {
                 ivec2 away = ivec2(i & 1, i >> 1);
                 vec2 near = mix(1.0 - net.part, net.part, vec2(away));
-                all += light_at(net, net.cell + away) * max(near.x * near.y, 0.0005);
+                all += light_at(net, net.cell + away, is_sure) * max(near.x * near.y, 0.0005);
             }
             for (int i = 0; i < 16 && all.a <= 0.0; i++) {
-                all = light_at(net, net.cell + ivec2(i & 3, i >> 2) - 1);
+                all = light_at(net, net.cell + ivec2(i & 3, i >> 2) - 1, false);
             }
             return all.a > 0.0 ? vec4(all.rgb / all.a, 1.0) : vec4(0.0);
         }
@@ -375,9 +390,10 @@ internal static class SolidShaders
                 return net.last.x == -1 ? light_of_many(net, looks) : light_of_small(net);
             }
             ivec2 first = ivec2(dice.x < net.part.x ? 1 : 0, dice.y < net.part.y ? 1 : 0);
-            vec4 light = light_at(net, net.cell + first);
+            bool is_sure = is_whole(net);
+            vec4 light = light_at(net, net.cell + first, is_sure);
             for (int i = 1; i < 4 && light.a <= 0.0; i++) {
-                light = light_at(net, net.cell + ((first + ivec2(i & 1, i >> 1)) & 1));
+                light = light_at(net, net.cell + ((first + ivec2(i & 1, i >> 1)) & 1), is_sure);
             }
             return light;
         }

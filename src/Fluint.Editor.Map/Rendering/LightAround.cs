@@ -26,12 +26,15 @@ internal sealed class LightAround : ILightAround
 
     public ILookTarget Draw(IViewFrame frame, ILookTarget surfaces)
     {
-        var found = frame.Target(Found, Format.R16G16B16A16Float, 0.5f);
+        var found = frame.Target(Found, Format.R16G16B16A16Float, 1 / 3f);
         frame.DrawScreen(new ScreenPass
         {
             Name = "light from walls", Into = [found], Inputs = [surfaces], WithLight = true, WithSolids = true,
             Shader = """
-                     Surface here = surface_at(input0, ivec2(floor(pixel) * 2.0 + 0.5));
+                     // Another one of the pixels that belong to it in every round, so that all of them together are as fine as the picture.
+                     vec2 one = vec2(textureSize(input0, 0)) / u_target.xy;
+                     vec2 which = frame_round < 0.5 ? vec2(0.5) : fract(vec2(0.75487767, 0.56984029) * frame_round + 0.5);
+                     Surface here = surface_at(input0, ivec2((floor(pixel) + which) * one));
                      out_color = vec4(-1.0, 0.0, 0.0, 0.0);
                      if (here.depth >= nothing || u_sky.y <= 0.0) {
                          return;

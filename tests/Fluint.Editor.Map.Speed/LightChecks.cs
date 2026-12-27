@@ -146,7 +146,7 @@ internal static class LightChecks
                 var place = numbers[form + (int)numbers[form].Z + i];
                 var normal = PackedNormal.Read(place.W);
                 var at = (thing.FirstPlace + i) * 4;
-                if ((float)pixels[at + 3] is > 0 and <= 1.4f)
+                if ((float)pixels[at + 3] % 4 is > 0 and <= 1.4f)
                 {
                     found.Add(new Place(Turned(new Vector3(place.X - x.W, place.Y - y.W, place.Z - z.W)), Turned(normal), new Vector3((float)pixels[at], (float)pixels[at + 1], (float)pixels[at + 2])));
                 }

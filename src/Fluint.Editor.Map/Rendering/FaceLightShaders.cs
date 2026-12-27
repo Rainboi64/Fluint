@@ -80,6 +80,7 @@ internal static class FaceLightShaders
         void main()
         {
             vec4 found = texelFetch(u_from, ivec2(gl_FragCoord.xy), 0);
+            found.a -= found.a > 3.0 ? 4.0 : 0.0;
             // 1 and how much of what it sees are the backs of faces. A place that sees mostly those is inside of something, or right under it. Nobody sees it, and it must not say to
             // others that it is dark there.
             if (found.a <= 0.0 || found.a > 1.4) {
@@ -124,6 +125,28 @@ internal static class FaceLightShaders
                 }
             }
             return all;
+        }
+
+        // Whether something cuts through the cell that begins at a place: nothing stands on its sides and between its corners.
+        bool is_cell_whole(int thing, int number, vec3 point, vec3 normal)
+        {
+            Hit hit = meet(point + normal * 0.02, -normal, 0.05);
+            if (hit.far < 0.0 || hit.is_behind || hit.thing != thing) {
+                return false;
+            }
+            Net net = net_at(thing, hit.face, point);
+            if (net.last.x < 0) {
+                return false;
+            }
+            number -= net.first - int(solid_at(thing + 3).w);
+            ivec2 first = ivec2(number % (net.last.x + 1), number / (net.last.x + 1));
+            bool has_right = first.x < net.last.x;
+            bool has_top = first.y < net.last.y;
+            vec3 a = above_place(net, first);
+            vec3 b = has_right ? above_place(net, first + ivec2(1, 0)) : a;
+            vec3 c = has_top ? above_place(net, first + ivec2(0, 1)) : a;
+            vec3 d = has_right && has_top ? above_place(net, first + 1) : a;
+            return (!has_right || sees(a, b)) && (!has_top || sees(a, c)) && (!has_right || !has_top || (sees(a, d) && sees(b, c) && sees(b, d) && sees(c, d)));
         }
 
         void main()
@@ -175,15 +198,20 @@ internal static class FaceLightShaders
             vec4 light = vec4(all, float(count + inside)) / float(count);
             // What nobody knows yet is most likely as bright as what is around it, and not black.
             light.rgb += unknown / float(count) * known.rgb / max(known.a, 1.0);
+            int home = int(root.w) + number;
+            vec4 before = texelFetch(u_from, ivec2(home & 1023, home >> 10), 0);
+            bool was_whole = before.a > 3.0;
+            before.a -= was_whole ? 4.0 : 0.0;
             if (u_work.w > 0.5) {
-                int home = int(root.w) + number;
-                vec4 before = texelFetch(u_from, ivec2(home & 1023, home >> 10), 0);
                 // In a white room most of the light comes at the end of a long way. What is missing here is missing at the faces around as well, and comes back from them again and again:
                 // 1 + back + back * back and so on. Without that every round before would hold it up.
                 float part = 1.0 / (u_work.w + 1.0);
                 vec3 parts = min(vec3(part) / (1.0 - back / float(count)), vec3(1.0));
                 light = before.a > 0.0 ? vec4(max(mix(before.rgb, light.rgb, parts), vec3(0.0)), mix(before.a, light.a, part)) : light;
             }
+            // Only what changes in the level changes this.
+            bool is_now = u_round.x < 0.5 ? is_cell_whole(thing, number, start - normal * begin.w, normal) : was_whole;
+            light.a += is_now ? 4.0 : 0.0;
             out_color = light;
         }
         """;
