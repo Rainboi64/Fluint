@@ -30,9 +30,8 @@ internal sealed class FaceLight : IDisposable
     // Rays from every place in one round. A card works on many places at the same time, but on the rays of one place one after the other, so they are few.
     private const int Rays = 16;
 
-    // With how much weight, in rounds, the light from before is averaged with that of the next round. Where nothing is there yet it begins with none. When something
-    // has changed, the light from before still counts at first, so that it goes over into the new one without a flicker.
-    private static readonly int[] First = [0, 1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17], Again = [3, 3, 3, 3, 3, 3, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+    // Light on a plain wall has no blotches only after many rays. A small level gets all of them, a large one as many as it can have within some seconds.
+    private const int FewestRounds = 20, MostRounds = 64, RaysInAll = 12_000_000;
 
     // How many rays all places together send in one go at first, and how many at least and at most. A card that was given too much at once drops it without
     // a word, so this begins small.
@@ -72,7 +71,8 @@ internal sealed class FaceLight : IDisposable
     private Vector3 _eye;
     private double _fewest = FewestRays;
     private bool _isKnown;
-    private int[] _rounds = First;
+    private int _rounds;
+    private bool _isFirst = true;
     private int _since;
     private int _number;
     private bool _isPrepared;
@@ -126,6 +126,13 @@ internal sealed class FaceLight : IDisposable
         get;
         private set;
     }
+
+    /// <summary>The light as it was found last, and in its alpha 1 and how much of what a place sees is the inside of something. For tests.</summary>
+    public TextureView? Found => _pictures?.Found.View;
+
+    // With how much weight, in rounds, the light from before is averaged with that of this round. In a new level there is none at first. When something has changed, the light from before
+    // still counts, so that it goes over into the new one without a flicker.
+    private int Before => _isFirst ? _round * 3 / 4 : Math.Max(3, _round - 4);
 
     /// <summary>What both pictures need on the graphics card, in bytes.</summary>
     public long Bytes => (long)_high * Wide * 16;
@@ -186,7 +193,8 @@ internal sealed class FaceLight : IDisposable
                 portion.IsOld = true;
             }
 
-            (_rounds, _round, _thing, _place) = (Strength > 0 ? Again : First, 0, 0, 0);
+            (_isFirst, _round, _thing, _place) = (Strength <= 0, 0, 0, 0);
+            _rounds = Math.Clamp(RaysInAll / Rays / Math.Max(tree.Things.Sum(thing => thing.Places), 1), FewestRounds, MostRounds);
             _order = [.. tree.Things.OrderBy(thing => Priority(thing.Around))];
             IsWorking = true;
             _left = Follows * 6;
@@ -201,8 +209,8 @@ internal sealed class FaceLight : IDisposable
             var now = Stopwatch.GetTimestamp();
             var passed = _last == 0 ? 0 : Math.Min(Stopwatch.GetElapsedTime(_last, now).TotalSeconds, 0.05);
             _last = now;
-            var isDone = _round == _rounds.Length && _sent.Count == 0 && sent == null;
-            Strength = _round == 0 && _rounds == First ? 0 : (float)Math.Min(Strength + passed / Comes, 1);
+            var isDone = _round == _rounds && _sent.Count == 0 && sent == null;
+            Strength = _round == 0 && _isFirst ? 0 : (float)Math.Min(Strength + passed / Comes, 1);
             _left -= isDone ? passed : 0;
             IsWorking = !isDone || _left > 0 || Strength < 1;
             // The last step goes all the way.
@@ -302,7 +310,7 @@ internal sealed class FaceLight : IDisposable
 
     private Portion? Gather(ICommandList commands, LightInView light, TextureView solids)
     {
-        if (_round == _rounds.Length || _signs.Count == 0)
+        if (_round == _rounds || _signs.Count == 0)
         {
             return null;
         }
@@ -426,7 +434,7 @@ internal sealed class FaceLight : IDisposable
     {
         foreach (var some in spans.Chunk(MostSpans))
         {
-            var numbers = new FaceConstants { Work = new Vector4(Wide, high, Rays, solids == null ? 0 : _rounds[_round]), Round = new Vector4(_round, 0, 0, 0) };
+            var numbers = new FaceConstants { Work = new Vector4(Wide, high, Rays, solids == null ? 0 : Before), Round = new Vector4(_round, 0, 0, 0) };
             for (var i = 0; i < some.Length; i++)
             {
                 numbers.Spans[i * 2] = new Vector4(some[i].From, some[i].Row, some[i].To, 0);
@@ -446,7 +454,7 @@ internal sealed class FaceLight : IDisposable
                 commands.SetSampler(_sampler, SolidShaders.Solids);
                 commands.SetSampler(_sampler, SolidShaders.FaceLight);
                 commands.SetTexture(solids, SolidShaders.Solids);
-                commands.SetTexture(View!, SolidShaders.FaceLight);
+                commands.SetTexture(_pictures!.Value.Found.View, SolidShaders.FaceLight);
                 commands.SetSampler(_sampler, LookShaders.FirstInput);
                 commands.SetTexture(_pictures!.Value.Found.View, LookShaders.FirstInput);
             }

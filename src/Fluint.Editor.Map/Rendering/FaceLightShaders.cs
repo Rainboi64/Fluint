@@ -101,7 +101,7 @@ internal static class FaceLightShaders
         """;
 
     /// <summary>The rays of a place.</summary>
-    public static readonly string Gather = LookShaders.Lit + SolidShaders.Rays + SolidShaders.Light + In + From +
+    public static readonly string Gather = LookShaders.Lit + SolidShaders.Rays + "#define AS_FOUND\n" + SolidShaders.Light + In + From +
         """
         // Of the sun and the lamps, with exact shadows.
         vec3 straight_light(vec3 point, vec3 normal)
@@ -145,6 +145,9 @@ internal static class FaceLightShaders
             vec3 other = cross(normal, side);
             int count = int(u_work.z);
             vec3 all = vec3(0.0);
+            vec3 back = vec3(0.0);     // how much of its light a face gives on, for all rays together
+            vec3 unknown = vec3(0.0);  // the same only of faces whose light nobody knows yet
+            vec4 known = vec4(0.0);
             int inside = 0;
             for (int i = 0; i < count; i++) {
                 // Evenly over the half of all directions that the face sees, more of them straight away from it, because from there more light arrives.
@@ -163,12 +166,23 @@ internal static class FaceLightShaders
                 }
                 vec3 on = start + way * hit.far;
                 vec4 around = light_beside(hit.thing, hit.face, on, hit.normal, fract(vec2(float(i) * 0.75487767, float(i) * 0.56984029) + 0.5));
-                all += min(hit.color, vec3(0.9)) * (straight_light(on, hit.normal) + around.rgb);
+                vec3 color = min(hit.color, vec3(0.9));
+                all += color * (straight_light(on, hit.normal) + around.rgb);
+                back += color;
+                unknown += around.a > 0.0 ? vec3(0.0) : color;
+                known += around;
             }
             vec4 light = vec4(all, float(count + inside)) / float(count);
+            // What nobody knows yet is most likely as bright as what is around it, and not black.
+            light.rgb += unknown / float(count) * known.rgb / max(known.a, 1.0);
             if (u_work.w > 0.5) {
                 int home = int(root.w) + number;
-                light = mix(texelFetch(u_from, ivec2(home & 1023, home >> 10), 0), light, 1.0 / (u_work.w + 1.0));
+                vec4 before = texelFetch(u_from, ivec2(home & 1023, home >> 10), 0);
+                // In a white room most of the light comes at the end of a long way. What is missing here is missing at the faces around as well, and comes back from them again and again:
+                // 1 + back + back * back and so on. Without that every round before would hold it up.
+                float part = 1.0 / (u_work.w + 1.0);
+                vec3 parts = min(vec3(part) / (1.0 - back / float(count)), vec3(1.0));
+                light = before.a > 0.0 ? vec4(max(mix(before.rgb, light.rgb, parts), vec3(0.0)), mix(before.a, light.a, part)) : light;
             }
             out_color = light;
         }

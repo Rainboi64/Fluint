@@ -301,7 +301,7 @@ internal sealed class LevelLight : IDisposable
     }
 
     // It gets weaker with the square of the distance and never ends. Where nobody sees it any more it is made to end, so that what is far away need not ask.
-    private static float ReachOf(LevelLamp lamp)
+    internal static float ReachOf(LevelLamp lamp)
     {
         return MathF.Sqrt(Math.Max(lamp.Color.X, Math.Max(lamp.Color.Y, lamp.Color.Z)) / Darkest);
     }

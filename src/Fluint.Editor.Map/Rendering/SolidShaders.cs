@@ -250,7 +250,12 @@ internal static class SolidShaders
 
         vec4 light_of(int number)
         {
-            return texelFetch(u_face_light, ivec2(number & 1023, number >> 10), 0);
+            vec4 light = texelFetch(u_face_light, ivec2(number & 1023, number >> 10), 0);
+        #ifdef AS_FOUND
+            // As it was found and not as it is shown: there alpha says how much of what a place sees is the inside of something.
+            light = light.a > 0.0 && light.a <= 1.4 ? vec4(light.rgb, 1.0) : vec4(0.0);
+        #endif
+            return light;
         }
 
         // The net of places on a face, and where a point is on it.

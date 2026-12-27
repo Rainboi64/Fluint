@@ -188,6 +188,12 @@ internal sealed class Lab : IDisposable
         _device.ThrowOnError("measuring");
     }
 
+    /// <summary>The numbers in a texture as they are.</summary>
+    public byte[] ReadRaw(TextureView view)
+    {
+        return _device.ReadTexture(view);
+    }
+
     /// <summary>The picture, with the first row at the top.</summary>
     public byte[] Read(TextureView view)
     {

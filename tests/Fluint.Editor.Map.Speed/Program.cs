@@ -59,6 +59,11 @@ internal static class Program
             return LookPictures.CheckWhite(lab);
         }
 
+        if (Text("--light") is { } check)
+        {
+            return LightChecks.Run(backend, check);
+        }
+
         if (args.Contains("--tint"))
         {
             using var lab = new Lab(backend);
