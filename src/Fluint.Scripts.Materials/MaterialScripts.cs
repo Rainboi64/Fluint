@@ -288,40 +288,39 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
         var settings = found.TryGet<MaterialSettings>(out var part) ? part.Values : PropertyMap.Empty;
         var key = work.Looks == null ? "" : Library.Entries.GetValueOrDefault(material)?.Key ?? "";
         work.Seen = now; // Asked for before the files are read: what changes meanwhile is seen the next time.
-        work.Task = _background.Start("Material script", () =>
-        {
-            Compile(material, work, script, settings, key);
-            return false;
-        });
+        var attempt = new MaterialCompiler.Attempt();
+        var steps = new Steps<MaterialCompiler.Attempt>(_compiler.Make(attempt, script, settings, key));
+        work.Task = _background.Start("Material script", () => Compile(material, work, steps, attempt, key));
         return work.Task;
     }
 
-    private void Compile(string material, Work work, string script, PropertyMap settings, string known)
+    /// <returns>Whether there is more to do.</returns>
+    private bool Compile(string material, Work work, Steps<MaterialCompiler.Attempt> steps, MaterialCompiler.Attempt attempt, string known)
     {
-        MaterialCompiler.Result? result = null;
-        IReadOnlyList<ScriptProblem> problems = [];
-        var key = "";
         try
         {
-            (key, var others) = _compiler!.KeyOf(script, settings);
-            result = key == known ? null : _compiler.Compile(script, settings, others, out problems);
+            if (steps.Next())
+            {
+                return true;
+            }
         }
         catch (LevelEditException exception)
         {
-            problems = [new ScriptProblem("", exception.Message, exception.Hint)];
+            attempt.Problems = [new ScriptProblem("", exception.Message, exception.Hint)];
         }
         catch (Exception exception)
         {
             // Whatever it is, on this thread nobody else would hear of it.
-            problems = [new ScriptProblem("", $"It cannot be compiled: {exception.Message}")];
+            attempt.Problems = [new ScriptProblem("", $"It cannot be compiled: {exception.Message}")];
         }
 
+        var (key, result, problems) = (attempt.Key, attempt.Result, attempt.Problems);
         lock (Library.Gate)
         {
             work.Task = null;
             if (key.Length > 0 && key == known)
             {
-                return;
+                return false;
             }
 
             var before = Library.Entries.GetValueOrDefault(material);
@@ -333,6 +332,8 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
                 Library.Version++;
             }
         }
+
+        return false;
     }
 
     private sealed class Work

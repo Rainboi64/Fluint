@@ -9,11 +9,11 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Editor.Map.Scene;
 
@@ -25,14 +25,17 @@ namespace Fluint.Editor.Map.Scene;
 ///     and when that went up, each object with its own copy. So it does not matter who edited, the person or an agent,
 ///     and there is no event subscription that could keep a replaced module alive.
 /// </remarks>
-public sealed class MapScene(ISolidTriangulator triangulator)
+public sealed class MapScene(ISolidTriangulator triangulator, IBackground? background = null)
 {
+    // More faces than these at once would make a picture late. Boxes do not count: they are quick.
+    private const int MostFacesAtOnce = 1200;
+
     private readonly Dictionary<StableId, SceneObject> _objects = [];
     private readonly HashSet<StableId> _seen = [];
     // Calculated once for all copies. Forgotten together with the content, so nobody has to clean up.
-    private readonly ConditionalWeakTable<PrefabContent, SceneShape> _shapes = [];
-    // Large things that are repeated are cut into triangles on another thread. Until then they look as they did.
-    private readonly List<Task> _waiting = [];
+    private readonly ConditionalWeakTable<PrefabContent, ShapeWork> _shapes = [];
+    // Large things are cut into triangles beside the picture. Until then they look as they did.
+    private readonly List<ShapeWork> _waiting = [];
     // What repeats show beside the first: one item for each place, all with the same shape.
     private readonly Dictionary<StableId, Repeated> _repeats = [];
     private Dictionary<StableId, MaterialLook> _looks = [];
@@ -40,6 +43,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     private List<SceneObject> _ordered = [];
     private long _prefabs = -1;
     private long _revision = -1;
+    private int _faces;
 
     /// <summary>Everything in the level, oldest first, including groups and layers.</summary>
     public IReadOnlyList<SceneObject> Objects => _ordered;
@@ -65,7 +69,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     public IEnumerable<SceneObject> Shown => Repeats.Count == 0 ? _ordered : _ordered.Concat(Repeats);
 
     /// <summary>What was made for a repeat.</summary>
-    private sealed record Repeated(RepeatContent Content, Task<SceneShape> Shape, SceneObject[] Items);
+    private sealed record Repeated(RepeatContent Content, ShapeWork Shape, SceneObject[] Items);
 
     /// <summary>All ground of the level.</summary>
     public IReadOnlyList<SceneObject> Grounds
@@ -120,13 +124,14 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             MaterialVersion++;
         }
 
-        // The content of a prefab can change without a change in the level.
-        if (document.ContentRevision == _revision && !_waiting.Exists(task => task.IsCompleted))
+        // The content of a prefab can change without a change in the level. What was waited for comes all at once, because every time costs a look at everything.
+        if (document.ContentRevision == _revision && (_waiting.Count == 0 || !_waiting.TrueForAll(shape => shape.IsReady)))
         {
             return false;
         }
 
         _waiting.Clear();
+        _faces = 0;
         _revision = document.ContentRevision;
         if (document.Prefabs.Version != _prefabs)
         {
@@ -167,7 +172,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             }
 
             var (classBefore, versionBefore) = (item.Class, item.Version);
-            Show(item, document, document.PoseOf(entity));
+            Show(item, document, document.PoseOf(entity), _waiting);
             if (item.Class != classBefore && item.Version == versionBefore)
             {
                 item.Version++; // It has another colour.
@@ -215,7 +220,8 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     /// <param name="item">What is drawn.</param>
     /// <param name="document">The level its <see cref="SceneObject.Entity" /> is in.</param>
     /// <param name="pose">Where it is.</param>
-    internal void Show(SceneObject item, LevelDocument document, Pose pose)
+    /// <param name="waiting">Gets what is not ready yet. Until then the object looks as it did, or like nothing.</param>
+    internal void Show(SceneObject item, LevelDocument document, Pose pose, List<ShapeWork> waiting)
     {
         var (registry, entity) = (document.Registry, item.Entity);
         item.Class = registry.TryGet<EntityClass>(entity, out var role) ? role.ClassName : null;
@@ -238,10 +244,15 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             // Not GetValue with a function: that would be a new object for everything in the level, also for what is no copy.
             if (!_shapes.TryGetValue(content, out var shape))
             {
-                _shapes.Add(content, shape = SceneShape.Of(content, triangulator));
+                _shapes.Add(content, shape = ShapeOf(content.Pieces));
             }
 
-            item.UpdateCopy(shape, pose, LevelObjectKind.Copy);
+            if (!shape.IsReady)
+            {
+                waiting.Add(shape);
+            }
+
+            item.UpdateCopy(shape.IsReady ? shape.Shape : item.Shape ?? SceneShape.Nothing, pose, LevelObjectKind.Copy);
             return;
         }
 
@@ -250,7 +261,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     }
 
     /// <summary>The others of a repeat in another document, such as one with a draft in it.</summary>
-    internal IEnumerable<SceneObject> OthersOf(LevelDocument document, Entity repeat, int most, List<Task> waiting)
+    internal IEnumerable<SceneObject> OthersOf(LevelDocument document, Entity repeat, int most, List<ShapeWork> waiting)
     {
         if (document.Repeats.Of(repeat) is not { Places.Length: > 0 } content)
         {
@@ -258,7 +269,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         }
 
         var shape = ShapeOf(content.Shape);
-        if (!shape.IsCompleted)
+        if (!shape.IsReady)
         {
             waiting.Add(shape);
             yield break;
@@ -267,7 +278,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         foreach (var place in content.Places.Take(most))
         {
             var item = new SceneObject { Id = document.IdOf(repeat), Entity = repeat };
-            item.UpdateRepeated(shape.Result, place);
+            item.UpdateRepeated(shape.Shape, place);
             yield return item;
         }
     }
@@ -283,7 +294,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             }
 
             var known = _repeats.GetValueOrDefault(of.Id);
-            if (known == null || known.Content != content || !known.Shape.IsCompleted)
+            if (known == null || known.Content != content || !known.Shape.IsReady)
             {
                 // With other numbers only the places are others.
                 var shape = known != null && known.Content.Shape == content.Shape ? known.Shape : ShapeOf(content.Shape);
@@ -301,7 +312,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
                 _repeats[of.Id] = known = new Repeated(content, shape, items);
             }
 
-            if (!known.Shape.IsCompleted)
+            if (!known.Shape.IsReady)
             {
                 _waiting.Add(known.Shape);
             }
@@ -310,7 +321,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             for (var i = 0; i < known.Items.Length; i++)
             {
                 var item = known.Items[i];
-                item.UpdateRepeated(known.Shape.IsCompleted ? known.Shape.Result : item.Shape ?? SceneShape.Nothing, content.Places[i]);
+                item.UpdateRepeated(known.Shape.IsReady ? known.Shape.Shape : item.Shape ?? SceneShape.Nothing, content.Places[i]);
                 (item.Name, item.Group, item.Layer, item.Root) = (of.Name, of.Group, of.Layer, of.Root);
                 if (item.IsHidden != of.IsHidden)
                 {
@@ -333,17 +344,14 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         Repeats = all ?? (IReadOnlyList<SceneObject>)[];
     }
 
-    // Boxes are quick. What has other shapes in it takes much longer.
-    private static bool IsSlow(ImmutableArray<LevelPiece> pieces)
+    private ShapeWork ShapeOf(ImmutableArray<LevelPiece> pieces)
     {
-        const int many = 200;
-        return pieces.Length > many && pieces.Any(piece => piece.Box == null);
-    }
+        foreach (var piece in pieces)
+        {
+            _faces += piece is { Box: null, Solid: { } solid } ? solid.Faces.Length : 0;
+        }
 
-    private Task<SceneShape> ShapeOf(ImmutableArray<LevelPiece> pieces)
-    {
-        LevelPiece[] seen = [.. pieces.Where(piece => !piece.IsHidden)];
-        return IsSlow(pieces) ? Task.Run(() => SceneShape.Of(seen, triangulator)) : Task.FromResult(SceneShape.Of(seen, triangulator));
+        return new ShapeWork(SceneShape.Begin(pieces, triangulator), _faces > MostFacesAtOnce ? background : null);
     }
 
     /// <summary>The box around objects; a group stands for what is in it.</summary>
@@ -426,6 +434,40 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         {
             item.IsHidden = hidden;
             item.Version++;
+        }
+    }
+}
+
+/// <summary>A shape that is being made.</summary>
+internal sealed class ShapeWork
+{
+    private readonly Steps<SceneShape> _steps;
+    private readonly IBackgroundWork? _work;
+
+    /// <param name="steps">Makes it.</param>
+    /// <param name="background">Where. Null for at once.</param>
+    public ShapeWork(Steps<SceneShape> steps, IBackground? background)
+    {
+        _steps = steps;
+        if (background == null)
+        {
+            steps.ToEnd();
+        }
+        else
+        {
+            _work = background.Start("Shape of a prefab", steps.Next);
+        }
+    }
+
+    public bool IsReady => _work?.HasEnded != false;
+
+    /// <summary>What was made, once it <see cref="IsReady" />. Throws when it could not be.</summary>
+    public SceneShape Shape
+    {
+        get
+        {
+            _work?.Wait(TimeSpan.Zero);
+            return _steps.Result;
         }
     }
 }

@@ -23,6 +23,7 @@ using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Measuring;
+using Fluint.Layer.Threading;
 using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map;
@@ -87,10 +88,11 @@ public sealed partial class MapController : IMapContext
     /// <param name="prefabs">Notices when the files of prefabs change. Null when no loaded module does.</param>
     /// <param name="texts">The translations, or null for English.</param>
     /// <param name="rounder">Knows how round edges can be. Null when no loaded module does.</param>
+    /// <param name="background">Where large things are prepared for the views. Null for at once.</param>
     /// <param name="materials">Notices when the files of materials change. Null when no loaded module does.</param>
     public MapController(LevelWorkspace workspace, ILevelEditor editor, ILevelDocuments documents,
         ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools, MapKeys? keys = null, IPrefabs? prefabs = null,
-        ILocalizationManager? texts = null, IMaterials? materials = null, IMaterialImages? images = null, IMaterialScripts? scripts = null, ISolidRounder? rounder = null)
+        ILocalizationManager? texts = null, IMaterials? materials = null, IMaterialImages? images = null, IMaterialScripts? scripts = null, ISolidRounder? rounder = null, IBackground? background = null)
     {
         _navigation = new Navigation(this);
         _workspace = workspace;
@@ -102,7 +104,7 @@ public sealed partial class MapController : IMapContext
         Keys = keys ?? new MapKeys();
         Editor = editor;
         Documents = documents;
-        Scene = new MapScene(triangulator)
+        Scene = new MapScene(triangulator, background)
         {
             FormOf = name => FormOf(name)
         };

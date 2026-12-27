@@ -13,6 +13,7 @@ using Fluint.Layer.Commands;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Threading;
 using Fluint.Layer.UI.Panels;
 using ImGuiNET;
 using Xunit;
@@ -492,7 +493,7 @@ public sealed class FilesPanelTests : IDisposable
     {
         Write("levels/broken.level", "no level"u8);
         var services = _lab.Packet;
-        var pictures = new LevelPictures(services.GetSingleton<ILevelDocuments>(), services.GetSingleton<IPrefabs>(), services.GetSingleton<Fluint.Layer.Levels.Geometry.ISolidTriangulator>());
+        var pictures = new LevelPictures(services.GetSingleton<ILevelDocuments>(), services.GetSingleton<IPrefabs>(), services.GetSingleton<Fluint.Layer.Levels.Geometry.ISolidTriangulator>(), services.GetSingleton<IBackground>());
         ObjectDrawing? Drawn(string path)
         {
             var file = _lab.Project.Find(path)!;

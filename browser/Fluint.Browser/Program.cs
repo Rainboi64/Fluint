@@ -7,8 +7,8 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.IO.Compression;
-using System.Net.Http;
 using Fluint.Browser;
 using Fluint.Input.Base;
 using Fluint.Layer;
@@ -27,9 +27,8 @@ using Fluint.Windowing.Browser;
 // The same way in as on the desktop: the modules are wired by the container and get a window. Only the loop belongs to the page, so
 // Main is over before the first picture.
 var began = Stopwatch.GetTimestamp();
-using (var client = new HttpClient())
+await using (var files = new MemoryStream(Page.ProgramFiles()))
 {
-    await using var files = await client.GetStreamAsync(new Uri(new Uri(Page.Address()), "files.zip"));
     await ZipFile.ExtractToDirectoryAsync(files, AppContext.BaseDirectory, true);
 }
 

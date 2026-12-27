@@ -14,6 +14,7 @@ using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Finding;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Threading;
 using Fluint.Layer.UI.Panels;
 using Xunit;
 using Assert = Xunit.Assert;
@@ -76,7 +77,7 @@ public class CommanderSwapTests
             services.AddInstance(gate);
             services.AddModule(typeof(SlowSource));
         });
-        using var finder = new Finder(lab.Packet, lab.Packet.Resolve<LevelWorkspace>());
+        using var finder = new Finder(lab.Packet, lab.Packet.Resolve<LevelWorkspace>(), lab.Packet.GetSingleton<IBackground>());
         SlowSource.Began.Reset();
         finder.Find("wall");
         Assert.True(SlowSource.Began.Wait(Patient.Limit)); // One that has not begun would simply not begin.

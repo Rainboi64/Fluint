@@ -10,7 +10,7 @@ const canvas = part('canvas'), note = part('note');
 // What the person wants: Fluint asks for it once per frame
 // ---------------------------------------------------------------------------------------------------------------------
 
-let wishes = [], samples = [], listed;
+let wishes = [], samples = [], listed, program;
 const files = [];
 const wish = text => { wishes.push(text); };
 
@@ -114,7 +114,7 @@ window.addEventListener('beforeunload', keepNow);
 let saidUntil = 0, seen;
 const isSeen = new Promise(done => { seen = done; });
 const pageCalls = {
-    address: () => document.baseURI,
+    programFiles: () => { const taken = program; program = undefined; return taken; },
     option: name => options.get(name) ?? '',
     firstPicture: () => {
         note.hidden = true;
@@ -183,17 +183,33 @@ const ask = text => new Promise(done => {
 /** The level as it would be in its file. */
 window.fluintLevel = () => ask('level');
 
+// How much of Fluint is here. Only as long as nothing more important is said, and never backwards: there is more to load than is known at first.
+let shown = 0;
+function showProgress(loaded, all) {
+    const part = Math.floor(100 * loaded / Math.max(all, 1));
+    if (part <= shown || !note.textContent.startsWith('Loading')) return;
+    shown = part;
+    note.textContent = `Loading… ${part} %`;
+}
+
 try {
     // Without a name in the address the person is asked, and nothing is read before they have said what they want.
     listed = fetch('samples/samples.json').then(answer => answer.json()).then(all => { samples = all; }).catch(() => problem('The samples cannot be loaded.'));
+    // Beside the program and not after it.
+    const programFiles = fetch('files.zip').then(async answer => {
+        if (!answer.ok) throw new Error('A part of Fluint is missing.');
+        return new Uint8Array(await answer.arrayBuffer());
+    });
+    programFiles.catch(() => { }); // It is heard below.
     const first = options.get('open');
     const old = await beginWith(told);
     if (first) openSample(first);
     else if (old) open('kept.zip', old);
-    const runtime = await dotnet.withApplicationArguments(...options.getAll('arg')).create();
+    const runtime = await dotnet.withApplicationArguments(...options.getAll('arg')).withModuleConfig({ onDownloadResourceProgress: showProgress }).create();
     runtime.setModuleImports('fluint.window', pageWindow);
     runtime.setModuleImports('fluint.page', pageCalls);
     runtime.setModuleImports('fluint.store', pageStore);
+    program = await programFiles;
     await runtime.runMain();
 } catch (error) {
     note.textContent = `Fluint cannot begin here. It needs a browser with WebAssembly and WebGL 2.\n${error}`;

@@ -44,6 +44,25 @@ public class PageEventsTests
     }
 
     [Fact]
+    public void ItIsQuietOnlyWhileNothingIsHeardAndNothingIsHeld()
+    {
+        _events.Next();
+        Assert.True(_events.IsQuiet);
+        Add(PageEvent.Move, 10, 0);
+        _events.Next();
+        Assert.False(_events.IsQuiet);
+        Add(PageEvent.ButtonDown, (int)MouseButton.Left);
+        _events.Next();
+        _events.Next();
+        Assert.False(_events.IsQuiet);
+        Add(PageEvent.ButtonUp, (int)MouseButton.Left);
+        _events.Next();
+        Assert.False(_events.IsQuiet);
+        _events.Next();
+        Assert.True(_events.IsQuiet);
+    }
+
+    [Fact]
     public void WhatCameAfterAChange_WaitsWithIt()
     {
         // Pressed at 10, let go at 50: the drag must begin at 10.

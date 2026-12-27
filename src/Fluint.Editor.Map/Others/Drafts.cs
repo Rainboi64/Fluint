@@ -7,7 +7,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
@@ -77,7 +76,7 @@ internal sealed class Drafts(MapController map, IPrefabs? prefabs)
 
             prefabs?.Update(preview.Document);
             var seen = (preview.Version, preview.Document.ContentRevision, map.Scene.Version, other.Rgb, preview.Edits.Count(edit => edit.Draft.IsOver));
-            if (seen != shown.Seen || shown.Waiting.Exists(task => task.IsCompleted))
+            if (seen != shown.Seen || shown.Waiting.Exists(shape => shape.IsReady))
             {
                 (shown.Seen, isNew) = (seen, true);
                 Look(preview, shown, other.Rgb);
@@ -124,7 +123,7 @@ internal sealed class Drafts(MapController map, IPrefabs? prefabs)
                 shown.Items[id] = item = new SceneObject { Id = id, Entity = entity };
             }
 
-            scene.Show(item, document, document.PoseOf(entity));
+            scene.Show(item, document, document.PoseOf(entity), shown.Waiting);
             if (item.HasGeometry)
             {
                 shown.Ghosts.Add(new Ghost(item, color, GhostLook.Coming));
@@ -164,7 +163,7 @@ internal sealed class Drafts(MapController map, IPrefabs? prefabs)
             get;
         } = [];
 
-        public List<Task> Waiting
+        public List<ShapeWork> Waiting
         {
             get;
         } = [];
