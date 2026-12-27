@@ -22,10 +22,10 @@ namespace Fluint.Showings;
 internal sealed record Finding(LevelBounds Box, IReadOnlySet<StableId> Things, Vector3 Middle);
 
 /// <summary>Looks whether a <see cref="ShowingGoal" /> is reached. It looks at the level like somebody who walks through it, with rays, so it does not matter what something was made with.</summary>
-/// <param name="queries">Follows the rays.</param>
+/// <remarks>The rays only meet what was made. They are very many, and a level can have trees with thousands of leaves.</remarks>
 /// <param name="level">The level.</param>
 /// <param name="before">What was there when the build began, which does not count.</param>
-internal sealed class Signs(ILevelQueries queries, LevelDocument level, IReadOnlySet<StableId> before)
+internal sealed class Signs(ISolidTriangulator triangulator, LevelDocument level, IReadOnlySet<StableId> before)
 {
     // A ring of rays. Ten centimetres are seen from two metres away, a door from ten.
     private const int Around = 120;
@@ -43,6 +43,8 @@ internal sealed class Signs(ILevelQueries queries, LevelDocument level, IReadOnl
 
     /// <summary>Everything that is made of something and that somebody has made since. What was there before may have been changed, but that is another matter.</summary>
     private readonly List<Entity> _made = [.. level.Objects().Where(entity => !before.Contains(level.IdOf(entity)) && !level.IsHidden(entity) && level.BoundsOf(entity) != null)];
+
+    private readonly Lazy<List<Body>> _bodies = new(() => [.. level.Objects().Where(entity => !before.Contains(level.IdOf(entity)) && !level.IsHidden(entity)).Select(entity => BodyOf(triangulator, level, entity)).OfType<Body>()]);
 
     private readonly HashSet<StableId> _ids = [.. level.Objects().Select(level.IdOf).Where(id => !before.Contains(id))];
 
@@ -69,17 +71,43 @@ internal sealed class Signs(ILevelQueries queries, LevelDocument level, IReadOnl
         return goal.Sign == ShowingSign.Opening && goal.Count > 1 && of != null ? Math.Min(Openings(of).Count(opening => Fits(opening, goal)), goal.Count) : 0;
     }
 
+    /// <summary>How far along a wall something has to be moved so that it does not lie on another opening. Zero when it is fine where it is, or when there is no better place.</summary>
+    /// <param name="space">The walls.</param>
+    /// <param name="drawn">Where it would be, on a wall that runs along x.</param>
+    public Vector3 Free(Finding space, LevelBounds drawn)
+    {
+        const float beside = 0.25f;
+        List<LevelBounds> taken = [.. Openings(space).Select(opening => opening.Box).Where(box => MathF.Abs(box.Center.Z - drawn.Center.Z) < 1)];
+        for (var i = 0; i < 80; i++)
+        {
+            var by = beside * ((i + 1) / 2) * (i % 2 == 0 ? 1 : -1);
+            var (from, to) = (drawn.Min.X + by - beside, drawn.Max.X + by + beside);
+            if (from >= space.Box.Min.X && to <= space.Box.Max.X && !taken.Any(box => box.Max.X > from && box.Min.X < to))
+            {
+                return new Vector3(by, 0, 0);
+            }
+        }
+
+        return Vector3.Zero;
+    }
+
     /// <summary>The same finding as it is now, or null when nothing of it is there any more.</summary>
     public Finding? Now(Finding finding)
     {
         List<Entity> there = [.. finding.Things.Select(id => level.Registry.TryGetEntity(id, out var entity) ? entity : (Entity?)null).OfType<Entity>().Where(entity => level.BoundsOf(entity) != null)];
-        return there.Count == 0 || there.Count < finding.Things.Count * Most ? null : finding with { Box = BoxOf(there) };
+        return there.Count == 0 || there.Count < finding.Things.Count * Most ? null : finding with { Box = OnFloor(BoxOf(there), finding.Middle) };
     }
 
     /// <summary>The next thing that still has no material, for whoever wants to point at it.</summary>
     public LevelBounds? Missing(ShowingGoal goal, Finding? of)
     {
         return goal.Sign == ShowingSign.Material && of != null && Plain(of) is [var first, ..] ? level.BoundsOf(first) : null;
+    }
+
+    // Walls can begin below the floor that is between them. Doors begin on it.
+    private static LevelBounds OnFloor(LevelBounds box, Vector3 middle)
+    {
+        return middle.Y > box.Min.Y && middle.Y < box.Center.Y ? box with { Min = box.Min with { Y = middle.Y } } : box;
     }
 
     private static bool IsAsLarge(LevelBounds box, Vector3 least)
@@ -132,7 +160,7 @@ internal sealed class Signs(ILevelQueries queries, LevelDocument level, IReadOnl
             return null;
         }
 
-        var floor = queries.Raycast(level, at, -Vector3.UnitY, Far) is [var below, ..] ? below.Point.Y : at.Y;
+        var floor = First(at, -Vector3.UnitY) is { } below ? below.Point.Y : level.BoundsOf(Entity(walls.First()))!.Value.Min.Y;
         var box = BoxOf(walls.Select(Entity));
         if (box.Max.Y - floor < Wall || !IsAsLarge(box, least))
         {
@@ -146,7 +174,7 @@ internal sealed class Signs(ILevelQueries queries, LevelDocument level, IReadOnl
             box = box.Union(ceiling);
         }
 
-        return new Finding(box, walls, at with { Y = floor });
+        return new Finding(OnFloor(box, at with { Y = floor }), walls, at with { Y = floor });
     }
 
     // Something else that is seen from above, over most of it.
@@ -204,7 +232,7 @@ internal sealed class Signs(ILevelQueries queries, LevelDocument level, IReadOnl
         {
             for (var i = 0; i < Around; i++)
             {
-                hits[i, row] = queries.Raycast(level, space.Middle with { Y = HeightOf(row) }, Direction(i, Around), Far).Where(hit => walls.Contains(hit.Id)).Select(hit => (Vector3?)hit.Point).FirstOrDefault();
+                hits[i, row] = First(space.Middle with { Y = HeightOf(row) }, Direction(i, Around), walls)?.Point;
             }
         }
 
@@ -285,9 +313,93 @@ internal sealed class Signs(ILevelQueries queries, LevelDocument level, IReadOnl
         return new Vector3(cos, 0, sin);
     }
 
-    private LevelRayHit? First(Vector3 from, Vector3 direction)
+    private readonly record struct Hit(StableId Id, Vector3 Point);
+
+    /// <param name="Id">What it is.</param>
+    /// <param name="Box">Around it.</param>
+    /// <param name="Corners">Three for each triangle, in the level.</param>
+    private sealed record Body(StableId Id, LevelBounds Box, Vector3[] Corners);
+
+    private static Body? BodyOf(ISolidTriangulator triangulator, LevelDocument level, Entity entity)
     {
-        return queries.Raycast(level, from, direction, Far * 2).FirstOrDefault(hit => _ids.Contains(hit.Id));
+        // A pane or the leaf of a door closes nothing.
+        const float thin = 0.05f;
+        var corners = new List<Vector3>();
+        foreach (var piece in level.PiecesOf(entity))
+        {
+            if (piece.Solid is { } solid && solid.Bounds() is { } own && MathF.Min(own.Size.X, MathF.Min(own.Size.Y, own.Size.Z)) > thin)
+            {
+                corners.AddRange(solid.Faces.SelectMany(face => triangulator.Triangulate(solid, face).Select(index => piece.Pose.ToWorld(solid.Position(face.Vertices[index])).ToVector3())));
+            }
+        }
+
+        return LevelBounds.Around(corners) is { } box ? new Body(level.IdOf(entity), box, [.. corners]) : null;
+    }
+
+    /// <summary>Whether something that was made is between two points.</summary>
+    public bool IsBetween(Vector3 from, Vector3 to)
+    {
+        return First(from, to - from) is { } hit && Vector3.Distance(from, hit.Point) < Vector3.Distance(from, to) - 0.15f;
+    }
+
+    // What one sees first: faces that look away do not count.
+    private Hit? First(Vector3 from, Vector3 direction, IReadOnlySet<StableId>? only = null)
+    {
+        direction = Vector3.Normalize(direction);
+        var (nearest, found) = (Far * 2, (Body?)null);
+        foreach (var body in _bodies.Value)
+        {
+            if ((only != null && !only.Contains(body.Id)) || !Meets(body.Box, from, direction))
+            {
+                continue;
+            }
+
+            var corners = body.Corners;
+            for (var i = 0; i < corners.Length; i += 3)
+            {
+                var (one, other) = (corners[i + 1] - corners[i], corners[i + 2] - corners[i]);
+                var across = Vector3.Cross(direction, other);
+                var area = Vector3.Dot(one, across);
+                if (area < 1e-7f)
+                {
+                    continue;
+                }
+
+                var to = from - corners[i];
+                var u = Vector3.Dot(to, across) / area;
+                var up = Vector3.Cross(to, one);
+                var v = Vector3.Dot(direction, up) / area;
+                var distance = Vector3.Dot(other, up) / area;
+                if (u >= 0 && v >= 0 && u + v <= 1 && distance > 0 && distance < nearest)
+                {
+                    (nearest, found) = (distance, body);
+                }
+            }
+        }
+
+        return found == null ? null : new Hit(found.Id, from + direction * nearest);
+    }
+
+    private static bool Meets(LevelBounds box, Vector3 from, Vector3 direction)
+    {
+        var (near, far) = (0f, float.MaxValue);
+        for (var axis = 0; axis < 3; axis++)
+        {
+            if (MathF.Abs(direction[axis]) < 1e-8f)
+            {
+                if (from[axis] < box.Min[axis] || from[axis] > box.Max[axis])
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            var (a, b) = ((box.Min[axis] - from[axis]) / direction[axis], (box.Max[axis] - from[axis]) / direction[axis]);
+            (near, far) = (MathF.Max(near, MathF.Min(a, b)), MathF.Min(far, MathF.Max(a, b)));
+        }
+
+        return near <= far;
     }
 
     private Entity Entity(StableId id)

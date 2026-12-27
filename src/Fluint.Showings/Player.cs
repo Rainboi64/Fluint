@@ -26,7 +26,7 @@ namespace Fluint.Showings;
 ///     <see cref="MapState.Stage" />, a copy that belongs to nobody. What a step changes is written down while it plays, and in the turn of the person that tells how far they are.
 /// </remarks>
 public sealed partial class Player(ModulePacket packet, LevelWorkspace workspace, ILevelDocuments? documents = null, ILevelEditor? editor = null, IPanelHost? panels = null, IPanelLayout? layout = null,
-    IInputScript? script = null, ILocalizationManager? texts = null, ILevelQueries? queries = null) : IShowings, IDisposable
+    IInputScript? script = null, ILocalizationManager? texts = null, ISolidTriangulator? triangulator = null) : IShowings, IDisposable
 {
     private const string Us = "Fluint";
 
@@ -225,7 +225,7 @@ public sealed partial class Player(ModulePacket packet, LevelWorkspace workspace
     // An agent can write one, so that it is told what is wrong before anybody sees it.
     private void CheckBuild(Showing showing)
     {
-        if (queries == null)
+        if (triangulator == null)
         {
             throw new LevelEditException("cannot", texts.Text("cannot", "This Fluint cannot show it."));
         }

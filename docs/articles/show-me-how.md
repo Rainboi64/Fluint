@@ -58,6 +58,53 @@ For everything else the last row in the search asks the [agent](commander.md#ask
 
 It only plays when the person says yes, in an example as well, and what it clicks is never an answer of the person to a question about rights.
 
+## Something to build, step by step
+
+A showing can also be a **build**: the person makes something in a level of their own, and keeps it. The first one is the small house, see [the start screen](start-screen.md#the-first-build). It is a
+build as soon as its steps have a **goal**.
+
+```json
+{
+  "title": "Build a table",
+  "answer": "A top and something that holds it.",
+  "then": "That is your table.",
+  "steps": [
+    {"says": "Draw the foot, and type how high it is.", "goal": {"sign": "thing", "name": "foot", "least": [0.4,0.4,0.4]},
+     "parts": [
+       {"says": "Take the block tool.", "does": "create_box"},
+       {"says": "Draw it on the ground.", "at": [-0.5,0,-0.5], "hand": "drag", "to": [0.5,0,0.5]},
+       {"says": "Type how high it is.", "types": "0.75"},
+       {"says": "Enter keeps it.", "does": "map.build"}]},
+    {"says": "Draw the top on it, and type how thick it is.", "goal": {"sign": "cover", "of": "foot"},
+     "parts": [
+       {"says": "Take the block tool.", "does": "create_box"},
+       {"says": "From corner to corner.", "spot": {"of": "foot", "part": [0,1,0]}, "hand": "drag", "to_spot": {"of": "foot", "part": [1,1,1]}},
+       {"says": "Type how thick it is.", "types": "0.25"},
+       {"says": "Enter keeps it.", "does": "map.build"}]}
+  ]
+}
+```
+
+- **Nobody plays it first.** The person begins at once. **Do it for me** does one step in their level, **Show me** plays one step in a copy, and **Leave** ends it. What was built stays.
+- **`goal` says what has to be there**, not how it was made. So another tool, another size or an agent are all fine, and a step that is done already is skipped. Undo goes back a step. A step that is done stays
+  done, also when something is put into the door later.
+- **`name`** gives what was found a name. Later steps say `of`, and put the hand there with `spot`: `{"of": "room", "part": [0.5,0,1], "by": [0,2,0]}` is the middle of the southern lower edge of the box around it,
+  and two metres up. So the hand draws the door on the wall that is there.
+- **`parts`** are what the hand does. They are steps as in every showing, and only they have keys and places.
+- **`repeats`** does the parts again as long as something is missing, and `{"of": ""}` is the next thing that does, such as a wall without a material.
+- **`sample`** is the id of a [sample](start-screen.md#for-modules) that it is built in. Without it, it is built in the level that is open. **`invites`** puts a line on the start screen.
+
+| Sign | is there when |
+|---|---|
+| `thing` | something was made that is at least as large as `least` |
+| `space` | there are walls all around a place, whatever they are made of |
+| `opening` | one can look out through the walls of the space `of`, `count` times. `least` is the width and height, `above` and `below` say how high above the floor it may begin |
+| `cover` | something else lies over most of `of`. A flat ceiling is part of a space, and does not count |
+| `material` | most parts of `of` have a material |
+| `look` | the 3D view has the look `look` |
+
+Only what was made since the beginning counts. Closing Fluint ends a build. The level is there the next time, and nobody asks whether to go on.
+
 ## For a module
 
 A module brings showings with one class:

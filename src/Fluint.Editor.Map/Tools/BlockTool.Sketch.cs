@@ -416,7 +416,13 @@ public sealed partial class BlockTool
         var session = context.Session;
         var grid = session.Grid;
         session.Grid = grid with { Snap = false };
-        context.ExecuteJson(Shapes.RequestOnWall(context.State, shape, plane.Block.ToString(), bounds, drawn));
+        var requests = ((bool[])[true, false]).Select(isOnFloor => Shapes.RequestOnWall(context.State, shape, plane.Block.ToString(), bounds, drawn, isOnFloor)).Distinct().ToList();
+        // The foot of the wall can be below the floor, and then it is as it was drawn.
+        if (context.Editor.ExecuteJson(session, requests[0]) is { Ok: false })
+        {
+            context.ExecuteJson(requests[^1]);
+        }
+
         session.Grid = grid;
         session.Selection = LevelSelection.Empty;
     }

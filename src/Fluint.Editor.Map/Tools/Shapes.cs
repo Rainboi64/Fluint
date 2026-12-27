@@ -57,13 +57,13 @@ public static class Shapes
     /// <param name="wall">The id of the wall.</param>
     /// <param name="bounds">The box around the wall. What is drawn beyond it is left out.</param>
     /// <param name="drawn">The rectangle on the wall.</param>
-    public static string RequestOnWall(MapState state, OperationInfo shape, string wall, LevelBounds bounds, LevelBounds drawn)
+    /// <param name="isOnFloor">One walks through what has no sill, so that goes down to the foot of the wall when it nearly does.</param>
+    public static string RequestOnWall(MapState state, OperationInfo shape, string wall, LevelBounds bounds, LevelBounds drawn, bool isOnFloor)
     {
         const float step = 0.5f;
         const string sill = "sill_height";
         var (low, high) = (MathF.Max(drawn.Min.Y, bounds.Min.Y), MathF.Min(drawn.Max.Y, bounds.Max.Y));
-        // One walks through what has no sill, so it goes down to the floor when it nearly does.
-        low = !Has(shape, sill) && low - bounds.Min.Y < step ? bounds.Min.Y : low;
+        low = isOnFloor && !Has(shape, sill) && low - bounds.Min.Y < step ? bounds.Min.Y : low;
         var request = new JsonObject
         {
             ["op"] = shape.Name, ["wall"] = wall, ["at"] = Json(drawn.Center), ["width"] = MathF.Sqrt(drawn.Size.X * drawn.Size.X + drawn.Size.Z * drawn.Size.Z), ["height"] = high - low, ["floor"] = low

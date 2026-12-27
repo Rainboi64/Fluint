@@ -28,6 +28,9 @@ public sealed partial class Player
     // The hand gives up when the same thing over and over leads nowhere.
     private const int MostTimes = 8;
 
+    /// <summary>The tool that somebody has who has none.</summary>
+    private const string Usual = "select";
+
     private Build? _build;
     private bool _isGuided;
 
@@ -104,7 +107,7 @@ public sealed partial class Player
     private void Follow(Build build)
     {
         var level = build.Level;
-        if (Map.SessionIn(level).History.Transaction != null || queries == null)
+        if (Map.SessionIn(level).History.Transaction != null || triangulator == null)
         {
             return;
         }
@@ -112,7 +115,8 @@ public sealed partial class Player
         if (build.Revision != level.Revision)
         {
             var undone = level.Sessions.Sum(session => session.History.Undo.Count);
-            Look(build, new Signs(queries, level, build.Before), undone);
+            build.Signs = new Signs(triangulator, level, build.Before);
+            Look(build, build.Signs, undone);
             build.Revision = level.Revision;
         }
 
@@ -174,6 +178,15 @@ public sealed partial class Player
         }
 
         (build.Missing, build.Counted) = build.IsDone || build.Next.Goal is not { } next ? (null, 0) : (signs.Missing(next, build.Finding(next.Of)), signs.Count(next, build.Finding(next.Of)));
+        build.Shift = Vector3.Zero;
+        build.Shift = build.IsDone ? Vector3.Zero : ShiftOf(build, signs);
+    }
+
+    // A second window does not go where the first one is, and neither where the person has put a door.
+    private static Vector3 ShiftOf(Build build, Signs signs)
+    {
+        return build.Next.Goal is { Sign: ShowingSign.Opening, Of: { } of } && build.Finding(of) is { } walls && build.Parts.FirstOrDefault(part => part is { Spot: not null, ToSpot: not null }) is { } drawn
+            ? signs.Free(walls, LevelBounds.FromCorners(PlaceOf(drawn.Spot!, build), PlaceOf(drawn.ToSpot!, build))) : Vector3.Zero;
     }
 
     /// <summary>Where a step is about, in what is there now.</summary>
@@ -181,7 +194,7 @@ public sealed partial class Player
     private static Vector3 PlaceOf(ShowingSpot spot, Build? build)
     {
         var box = spot.Of.Length == 0 ? build?.Missing : build?.Finding(spot.Of)?.Box;
-        return box is { } at ? at.Min + at.Size * spot.Part + spot.By : throw new LevelEditException("no_spot", $"Nothing is called \"{spot.Of}\" here.");
+        return box is { } at ? at.Min + at.Size * spot.Part + spot.By + build!.Shift : throw new LevelEditException("no_spot", $"Nothing is called \"{spot.Of}\" here.");
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -198,12 +211,22 @@ public sealed partial class Player
         var frames = DoStep(run, build).GetEnumerator();
         _run = run;
         // Whatever it has done so far stays. It is the level of the person, and they can undo it.
-        run.Leading = script!.Lead(() => Move(run, frames, _ => _run = null), () => _run = null);
+        run.Leading = script!.Lead(() => Move(run, frames, _ => _run = null), () =>
+        {
+            _run = null;
+            PutAway(run); // But nothing half drawn follows the mouse of the person now.
+        });
     }
 
     private IEnumerable<bool> DoStep(Run run, Build build)
     {
         var step = build.At;
+        // The editor puts away what was in the hand first.
+        foreach (var frame in run.Hand.Rest(0.1))
+        {
+            yield return frame;
+        }
+
         for (var time = 0; time < (build.Next.Repeats || build.Next.Goal!.Count > 1 ? MostTimes : 1) && build.At == step && !build.IsDone; time++)
         {
             foreach (var part in build.Parts)
@@ -285,7 +308,7 @@ public sealed partial class Player
     // Whatever is in the hand of the person or selected gives keys another meaning.
     private void PutAway(Run run)
     {
-        Map.Tool = "select";
+        Map.Tool = Usual;
         Map.Walks.Remove(run.View);
         run.Session.Selection = LevelSelection.Empty;
         run.Session.Inside = StableId.None;
@@ -342,8 +365,7 @@ public sealed partial class Player
             return false;
         }
 
-        var distance = Vector3.Distance(view.Camera.Position, place);
-        return queries!.Raycast(run.Document, view.Camera.Position, (place - view.Camera.Position) / distance, distance - 0.15f).Count == 0;
+        return run.Build?.Signs?.IsBetween(view.Camera.Position, place) != true;
     }
 
     private static Vector3? AtOf(Run run, ShowingStep step)
@@ -401,7 +423,7 @@ public sealed partial class Player
             {
                 next = 1; // The tool is in the hand.
             }
-            else if (parts is [{ Hand: ShowingHand.Click }, { Does: { } then }, ..] && ways.Any(slice => slice.Id == then && slice.Problem == null))
+            else if (Map.Tool == Usual && parts is [{ Hand: ShowingHand.Click }, { Does: { } then }, ..] && ways.Any(slice => slice.Id == then && slice.Problem == null))
             {
                 next = 1; // It is selected.
             }
@@ -434,12 +456,13 @@ public sealed partial class Player
     // The first one has to be possible now. When something is selected or another tool is in the hand, that is put away first. The others will be when it is their turn, so their keys are the last known ones.
     private IReadOnlyList<string> KeysNow(Build build, ShowingStep part, bool isFirst)
     {
+        const string away = "map.cancel";
         if (part.Does is not { } does)
         {
-            return ShownFor([], part);
+            // With a tool in the hand a click selects nothing.
+            return ShownFor(isFirst && part.Hand == ShowingHand.Click && Map.Tool != Usual ? [.. panels!.WheelKeys?.KeysOf(away).Take(1) ?? []] : [], part);
         }
 
-        const string away = "map.cancel";
         try
         {
             build.Known[does] = StrokesFor(does, build.View, build.Level);
@@ -456,7 +479,7 @@ public sealed partial class Player
     private (Vector2 At, Vector2? To)? PlaceIn(Build build)
     {
         var part = build.Parts.FirstOrDefault(part => (part.At, part.Spot) is not (null, null));
-        if (part == null || queries == null || !Map.Panes.TryGetValue(build.View, out var pane) || Map.SessionIn(build.Level) is not { History.Transaction: null } session)
+        if (part == null || triangulator == null || !Map.Panes.TryGetValue(build.View, out var pane) || Map.SessionIn(build.Level) is not { History.Transaction: null } session)
         {
             return null;
         }
@@ -514,6 +537,12 @@ public sealed partial class Player
 
         /// <summary>The keys that did something when it was possible.</summary>
         public Dictionary<string, IReadOnlyList<KeyStroke>> Known { get; } = [];
+
+        /// <summary>Looks at the level as it was last.</summary>
+        public Signs? Signs;
+
+        /// <summary>How far the next place is moved, because there is something already.</summary>
+        public Vector3 Shift;
 
         public LevelBounds? Missing;
         public long Revision = -1;
