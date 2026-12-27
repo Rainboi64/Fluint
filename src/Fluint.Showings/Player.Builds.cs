@@ -84,11 +84,9 @@ public sealed partial class Player
             Map.IsGuided = _isGuided = isGuided;
         }
 
-        if (workspace.Start.Wanted is { } wanted && All.FirstOrDefault(showing => showing.IsBuild && showing.Id == wanted) is { } chosen)
+        if (workspace.Start.Wanted is { } wanted)
         {
-            workspace.Start.Wanted = null;
-            _offered = chosen;
-            Accept(); // Says what is wrong when it cannot begin.
+            BeginWanted(wanted); // In a method of its own, because this one may cost nothing.
         }
 
         if (_waits is not { } waits || workspace.Start.Wanted != null || workspace.Current is not { } level || !Map.IsOpen || Map.Panes.Count == 0)
@@ -107,6 +105,16 @@ public sealed partial class Player
         else if (level != waits.Before || level.Revision != waits.Revision)
         {
             _waits = null; // The person has gone on with something else.
+        }
+    }
+
+    private void BeginWanted(string wanted)
+    {
+        if (All.FirstOrDefault(showing => showing.IsBuild && showing.Id == wanted) is { } chosen)
+        {
+            workspace.Start.Wanted = null;
+            _offered = chosen;
+            Accept(); // Says what is wrong when it cannot begin.
         }
     }
 
