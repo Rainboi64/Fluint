@@ -62,6 +62,9 @@ public sealed class McpHttpTransport : IDisposable
     /// <summary>Lasting connections of older clients. When there are more, the one unused longest is closed.</summary>
     public const int MaxSessions = 32;
 
+    // A client that asks again and again can meet the opening of the port more than once.
+    private const int MaxStarts = 5;
+
     private static readonly TimeSpan SessionIdleTimeout = TimeSpan.FromHours(1);
 
     private readonly HashSet<string> _allowedOrigins;
@@ -125,12 +128,40 @@ public sealed class McpHttpTransport : IDisposable
     /// <exception cref="HttpListenerException">The port is in use.</exception>
     public void Start()
     {
-        // The literal address, never '+', '*' or 0.0.0.0: those would listen on every network interface.
-        _listener = new HttpListener();
-        _listener.Prefixes.Add($"http://127.0.0.1:{Port}{EndpointPath}/");
-        _listener.Start();
-
+        _listener = Open(StartListener);
         _ = Task.Run(AcceptLoopAsync);
+    }
+
+    /// <summary>Calls <paramref name="start" />, and again when a client connected at the very moment the port opened.</summary>
+    /// <remarks>
+    ///     The <see cref="HttpListener" /> of .NET cannot take a client that is already waiting when it opens its port: it fails with an
+    ///     <see cref="ArgumentNullException" /> before it is complete. The port then belongs to a socket that nobody can close any more, so
+    ///     every further start would find it in use. Only the garbage collector still reaches that socket, and collecting closes it.
+    /// </remarks>
+    internal static HttpListener Open(Func<HttpListener> start)
+    {
+        for (var attempt = 1;; attempt++)
+        {
+            try
+            {
+                return start();
+            }
+            catch (ArgumentNullException) when (attempt < MaxStarts)
+            {
+            }
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+    }
+
+    private HttpListener StartListener()
+    {
+        // The literal address, never '+', '*' or 0.0.0.0: those would listen on every network interface.
+        var listener = new HttpListener();
+        listener.Prefixes.Add($"http://127.0.0.1:{Port}{EndpointPath}/");
+        listener.Start();
+        return listener;
     }
 
     /// <summary>Lets a program in with a token of its own. All it does is done by <paramref name="caller" />, whatever it calls itself.</summary>

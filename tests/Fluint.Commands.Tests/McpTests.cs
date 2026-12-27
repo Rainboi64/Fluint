@@ -2,6 +2,7 @@ using System.IO.Pipelines;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Fluint.Layer.Commands;
@@ -748,6 +749,47 @@ public class McpTests
             server.Dispose();
             await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync($"http://127.0.0.1:{port}/mcp"));
         }
+    }
+
+    [Fact]
+    public void AClientThatConnectsWhileThePortOpens_DoesNotStopTheServer()
+    {
+        var starts = 0;
+        var port = 0;
+        using var listener = McpHttpTransport.Open(() =>
+        {
+            if (++starts == 1)
+            {
+                // What HttpListener does then: it fails, and leaves a socket behind that has the port.
+                port = LeaveASocketBehind();
+                throw new ArgumentNullException("obj");
+            }
+
+            var next = new HttpListener();
+            next.Prefixes.Add($"http://127.0.0.1:{port}/mcp/");
+            next.Start();
+            return next;
+        });
+
+        Assert.Equal((2, true), (starts, listener.IsListening));
+
+        // What goes wrong every time is still reported.
+        starts = 0;
+        Assert.Throws<ArgumentNullException>(() => McpHttpTransport.Open(() =>
+        {
+            starts++;
+            throw new ArgumentNullException("obj");
+        }));
+        Assert.Equal(5, starts);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int LeaveASocketBehind()
+    {
+        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        socket.Listen();
+        return ((IPEndPoint)socket.LocalEndPoint!).Port;
     }
 
     [Fact]

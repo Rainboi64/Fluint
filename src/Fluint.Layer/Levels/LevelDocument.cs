@@ -201,10 +201,10 @@ public sealed class LevelDocument
         return Everything().Where(entity => !IsSetting(entity)).ToList();
     }
 
-    /// <summary>Whether this is saved with the level but no object in it: the colour of a material.</summary>
+    /// <summary>Whether this is saved with the level but no object in it: the colour of a material, or the view it opens with.</summary>
     public bool IsSetting(Entity entity)
     {
-        return Registry.Has<MaterialLook>(entity);
+        return Registry.Has<MaterialLook>(entity) || Registry.Has<OpeningView>(entity);
     }
 
     /// <summary>The objects and what else is saved with the level, see <see cref="IsSetting" />.</summary>
@@ -234,6 +234,7 @@ public sealed class LevelDocument
     {
         return Registry.TryGet<ObjectName>(entity, out var name) ? name.Value
             : Registry.TryGet<MaterialLook>(entity, out var look) ? $"material {look.Material}"
+            : Registry.Has<OpeningView>(entity) ? "opening view"
             : IdOf(entity).ToString();
     }
 
@@ -256,6 +257,15 @@ public sealed class LevelDocument
             : Registry.Has<MaterialLook>(entity) ? LevelObjectKind.Material
             : LevelObjectKind.Other;
     }
+
+    /// <summary>The entity that says which view the level opens with, or null when nothing does.</summary>
+    public Entity? OpeningViewEntry()
+    {
+        return NewestWith<OpeningView>();
+    }
+
+    /// <summary>What the 3D view shows when the level is opened, or null when that is where the person was last.</summary>
+    public OpeningView? OpeningView => OpeningViewEntry() is { } entry && Registry.TryGet<OpeningView>(entry, out var view) ? view : null;
 
     /// <summary>The entity that says how a material looks, or null when nobody has set that.</summary>
     public Entity? MaterialEntry(string material)
@@ -476,5 +486,17 @@ public sealed class LevelDocument
     private LevelBounds? OwnBounds(Entity entity)
     {
         return Registry.Has<GroupMarker>(entity) ? Repeats.Of(entity)?.Bounds : BoundsOf(entity);
+    }
+
+    // Two users can have made one at the same moment.
+    private Entity? NewestWith<T>() where T : struct
+    {
+        var newest = default(Entity?);
+        foreach (var row in Registry.View<T>())
+        {
+            newest = newest is not { } known || IdOf(row.Entity).CompareTo(IdOf(known)) > 0 ? row.Entity : known;
+        }
+
+        return newest;
     }
 }

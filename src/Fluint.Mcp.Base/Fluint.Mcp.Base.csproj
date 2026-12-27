@@ -78,4 +78,8 @@
         -->
         <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0"/>
     </ItemGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="Fluint.Commands.Tests"/>
+    </ItemGroup>
+
 </Project>

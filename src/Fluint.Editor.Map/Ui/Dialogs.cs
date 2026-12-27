@@ -32,6 +32,13 @@ internal sealed class Dialogs(MapController map, MapFiles files, IPanelLayout la
     // Set when saving under a name is the answer to "Save changes?".
     private bool _thenGoOn;
 
+    /// <summary>Lets the person choose another folder than that of the project, or null where that is not possible.</summary>
+    public Action? OtherFolder
+    {
+        get;
+        set;
+    }
+
     private enum Kind
     {
         None,
@@ -244,10 +251,19 @@ internal sealed class Dialogs(MapController map, MapFiles files, IPanelLayout la
 
         ImGui.EndChild();
         Folder();
-        if (ImGui.Button("Cancel", new Vector2(100, 30)))
+        if (OtherFolder is { } other)
         {
-            Close();
+            if (ImGui.Button($"{Text("dialog.other_folder", "Another folder...")}###other_folder", new Vector2(150, 30)))
+            {
+                Close();
+                other();
+                return;
+            }
+
+            ImGui.SameLine();
         }
+
+        CancelButton();
     }
 
     private void DrawSaveAs()

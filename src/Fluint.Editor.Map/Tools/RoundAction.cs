@@ -38,7 +38,7 @@ public sealed class RoundAction(MapController map, ISolidRounder? rounder, ILoca
 
     private string? WhyNot()
     {
-        return map.WhyNotWork() ?? map.Edit.WhyNot(RoundEdgesRequest.Operation)
+        return map.Edit.WhyNot(RoundEdgesRequest.Operation)
             ?? (map.Edit.IsOn && map.Edit.Kind == ElementKind.Corners
                 ? texts.Text("edit.round.only_edges", "Edges can be rounded, and those around faces. {0} picks edges.", map.Keys.NameOf(MapKeys.Edges))
                 : Block == null ? texts.Text("round.one_block", "Select one block to round its edges, or open it with {0} to choose some.", map.Keys.NameOf(MapKeys.EditMode))

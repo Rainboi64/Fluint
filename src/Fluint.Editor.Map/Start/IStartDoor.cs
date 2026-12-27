@@ -46,6 +46,7 @@ internal interface IStartDoor
 
     /// <summary>Once per frame, also while the start screen is not shown.</summary>
     /// <param name="isSeen">Whether the level can be seen now, with nothing over it.</param>
+    /// <exception cref="Fluint.Layer.Levels.LevelEditException">What comes later than it was asked for cannot be opened.</exception>
     void Follow(bool isSeen);
 }
 

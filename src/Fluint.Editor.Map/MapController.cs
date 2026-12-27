@@ -75,7 +75,6 @@ public sealed partial class MapController : IMapContext
     private (int, LevelSelection?) _selectionBoundsOf;
     private LevelSharing? _sharing;
     private long _sharingVersion, _lastNotice;
-    private string? _toldThatItOnlyShows;
     private (LevelSession Session, LevelSelection Selection, IMapTool? Tool)? _pickedBefore;
     private readonly ConditionalWeakTable<IMapOverlay, string> _brokenOverlays = [];
 
@@ -296,7 +295,7 @@ public sealed partial class MapController : IMapContext
     // What it is for. What a tool in the hand has comes first in the list.
     private (MapWheelKind Kind, string Title) WheelNow(List<WheelSlice> all)
     {
-        if (_activeTool is { } tool && !IsFinished(State.ActiveView))
+        if (_activeTool is { } tool)
         {
             Safely(tool, () => tool.WheelOf(this), all.AddRange);
             if (all.Count > 0)
@@ -510,7 +509,7 @@ public sealed partial class MapController : IMapContext
     }
 
     /// <summary>What can be done right now, for the line at the bottom.</summary>
-    public string Hint => Transform.IsRunning ? Transform.Hint(this) : PointedView is { } view && IsFinished(view) ? "" : Ask(tool => tool.Hint(this)) ?? "";
+    public string Hint => Transform.IsRunning ? Transform.Hint(this) : Ask(tool => tool.Hint(this)) ?? "";
 
     public bool HasPointer
     {
@@ -518,7 +517,7 @@ public sealed partial class MapController : IMapContext
         private set;
     }
 
-    /// <summary>The view the mouse is in, or null. Also when it is a finished picture, where tools do not have it.</summary>
+    /// <summary>The view the mouse is in, or null.</summary>
     public string? PointedView
     {
         get;
@@ -602,19 +601,37 @@ public sealed partial class MapController : IMapContext
     public IReadOnlyList<MapHit> Pick(Vector2 point)
     {
         Scene.Update(Document);
-        return ScenePicker.At(Scene, View, point);
+        var hits = ScenePicker.At(Scene, View, point);
+        if (IsFinished(View.Id))
+        {
+            hits.RemoveAll(hit => !IsInPicture(hit.Id));
+        }
+
+        return hits;
     }
 
     public MapHit PickSurface(Vector2 point, Func<StableId, bool>? counts = null)
     {
         Scene.Update(Document);
-        return ScenePicker.Surface(Scene, View, point, counts);
+        return ScenePicker.Surface(Scene, View, point, IsFinished(View.Id) ? id => IsInPicture(id) && counts?.Invoke(id) != false : counts);
     }
 
     public IReadOnlyList<StableId> PickInside(Vector2 from, Vector2 to, bool whole)
     {
         Scene.Update(Document);
-        return ScenePicker.Inside(Scene, View, from, to, whole);
+        var found = ScenePicker.Inside(Scene, View, from, to, whole);
+        if (IsFinished(View.Id))
+        {
+            found.RemoveAll(id => !IsInPicture(id));
+        }
+
+        return found;
+    }
+
+    // Whether a finished picture shows it. Nobody can mean something that they do not see.
+    private bool IsInPicture(StableId id)
+    {
+        return Scene.Find(id)?.IsMark != true;
     }
 
     public IReadOnlyList<ElementHit> PickElements(Vector2 point, ElementKind kind)
@@ -752,39 +769,23 @@ public sealed partial class MapController : IMapContext
     public NoteRoom RoomForNotes => IsDragging || Transform.IsRunning || Edit.IsOn || Walk.IsOnNow || State.Stage != null || Ask(tool => tool.LeavesNotes(this) ? "yes" : "") != "yes" ? NoteRoom.None
         : IsWaiting || _captured != null || _held != null || _navigation.IsBusy || _still.Since < Stillness ? NoteRoom.Same : NoteRoom.New;
 
-    /// <summary>Whether somebody can work in the view that was used last. If not, the person is told, because they have just tried it.</summary>
-    internal bool CanWork()
-    {
-        if (WhyNotWork() is not { } problem)
-        {
-            return true;
-        }
-
-        Say(problem);
-        return false;
-    }
-
-    /// <summary>Why nobody can work in the view that was used last, or null when they can.</summary>
-    internal string? WhyNotWork()
-    {
-        return IsFinished(State.ActiveView) ? Looks!.OnlyShows(State.ActiveView) : null;
-    }
-
     /// <summary>Draws the marks of whoever has the input over one view.</summary>
     public void Draw(IMapPainter painter)
     {
-        if (Looks is { } looks && looks.IsFinished(painter.View.Id))
+        // Over a finished picture there is only what the person is working on. When nothing is selected, that is nothing.
+        var isFinished = Looks is { } looks && looks.IsFinished(painter.View.Id);
+        if (!isFinished)
         {
-            Section?.Draw(painter, true);
-            _navigation.Draw(painter);
-            Walk.Draw(painter);
-            return;
+            Others.Draw(painter); // First, so that it is behind everything the person can grab.
         }
 
-        Others.Draw(painter); // First, so that it is behind everything the person can grab.
         Edit.Draw(painter);
-        ForOverlays(overlay => overlay.Draw(this, painter));
-        Section?.Draw(painter, false);
+        if (!isFinished)
+        {
+            ForOverlays(overlay => overlay.Draw(this, painter));
+        }
+
+        Section?.Draw(painter, isFinished);
         if (Transform.IsRunning)
         {
             Transform.Draw(this, painter);
@@ -910,9 +911,8 @@ public sealed partial class MapController : IMapContext
         // What follows the mouse without a button stays in the view where it began.
         var kind = Transform.IsRunning ? Transform.View : _captured ?? (isHeld ? null : under);
         PointedView = kind != null && State.Panes.ContainsKey(kind) ? kind : null;
-        // What follows the mouse goes on, also when its view becomes a finished picture meanwhile.
-        var isFinished = PointedView != null && !Transform.IsRunning && IsFinished(PointedView);
-        HasPointer = PointedView != null && !isFinished;
+        var isFinished = PointedView != null && IsFinished(PointedView);
+        HasPointer = PointedView != null;
         if (PointedView != null)
         {
             State.ActiveView = PointedView;
@@ -1027,7 +1027,7 @@ public sealed partial class MapController : IMapContext
                 LookMenuView = View.Id;
             }
         }
-        else if (isFree && !isFinished && Inside.StepAt(View.Id, Pointer) is { } step)
+        else if (isFree && Inside.StepAt(View.Id, Pointer) is { } step)
         {
             frame.ConsumeMouse();
             if (isClicked)
@@ -1064,19 +1064,6 @@ public sealed partial class MapController : IMapContext
         else if (isFree && !isFinished && IsForOverlay(isClicked))
         {
             frame.ConsumeMouse();
-        }
-        else if (isFinished)
-        {
-            frame.ConsumeMouse();
-            if (isClicked && _toldThatItOnlyShows != View.Id)
-            {
-                _toldThatItOnlyShows = View.Id;
-                Say(Looks!.OnlyShows(View.Id));
-            }
-        }
-        else if (HasPointer)
-        {
-            _toldThatItOnlyShows = null; // Whoever has worked since then may have forgotten it.
         }
 
         Ask(tool => { tool.Update(this, frame); return ""; });
@@ -1170,6 +1157,7 @@ public sealed partial class MapController : IMapContext
         current = State.Stage ?? current;
         if (ReferenceEquals(current, _document))
         {
+            OpenWithItsView();
             return;
         }
 
@@ -1185,6 +1173,28 @@ public sealed partial class MapController : IMapContext
         if (Session.History.Transaction != null)
         {
             Editor.Rollback(Session);
+        }
+
+        OpenWithItsView();
+    }
+
+    // Once for each time that the level is opened, and as soon as there are views. What the person has noted for them is from another time.
+    private void OpenWithItsView()
+    {
+        State.Seen = Session;
+        if (Session.HasSeen || State.Views.Count == 0)
+        {
+            return;
+        }
+
+        Session.HasSeen = true;
+        if (Document.OpeningView is { } opening)
+        {
+            Session.Look = opening.Look;
+            foreach (var view in State.Views.Keys.Where(view => State.DirectionOf(view) == LevelView.Perspective))
+            {
+                Session.Cameras[view] = opening.Camera;
+            }
         }
     }
 

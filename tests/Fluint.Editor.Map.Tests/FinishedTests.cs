@@ -16,7 +16,7 @@ using Xunit;
 
 namespace Fluint.Editor.Map.Tests;
 
-/// <summary>A view that shows a finished picture has nothing in it that belongs to the work, and nobody works in it.</summary>
+/// <summary>A view that shows a finished picture has nothing in it but the level and what somebody is working on.</summary>
 public sealed class FinishedTests : IDisposable
 {
     private const LevelView Front = LevelView.Front, Space = LevelView.Perspective;
@@ -62,47 +62,43 @@ public sealed class FinishedTests : IDisposable
     }
 
     [Fact]
-    public void AClickSelectsNothing_AndSaysOnceWhereOneCanWork()
+    public void OneWorksInItLikeInEveryOtherLook()
     {
         Show(Front, ViewLooks.Materials);
         _map.Click(Front, new(0.5f, 0.5f, 0));
-        Assert.Empty(_map.Selected());
-        Assert.Equal("Render only shows. L goes to Sketch.", _map.Map.Message.Text);
-        Assert.False(_map.Map.Message.IsProblem);
-
-        _map.Map.Say("something else");
-        _map.Click(Front, new(0.5f, 0.5f, 0));
-        Assert.Equal("something else", _map.Map.Message.Text);
-
-        // What it says about the key is true.
-        _map.Press(Key.L);
-        Assert.Equal(ViewLooks.Spatial, _map.Map.State.LookOf(_map.Of(Front)));
-        _map.Click(Front, new(0.5f, 0.5f, 0));
         Assert.Equal(["crate"], _map.Selected());
+
+        var before = _map.Bounds("crate");
+        _map.Drag(Front, new(0.5f, 0.5f, 0), new(3.5f, 2.5f, 0));
+        Assert.NotEqual(before, _map.Bounds("crate"));
+
+        _map.Press(Key.G);
+        Assert.True(_map.Map.IsDragging);
+        _map.Press(Key.Escape);
+        Assert.False(_map.Map.IsDragging);
+
+        _map.Press(Key.Delete);
+        Assert.Empty(_map.Map.Scene.Objects);
     }
 
     [Fact]
-    public void NoToolAndNoKeyChangesTheLevel_ButTheCameraMoves()
+    public void WhatItDoesNotShowCannotBeClicked()
     {
-        _map.Click(Front, new(0.5f, 0.5f, 0));
-        Assert.Equal(["crate"], _map.Selected());
+        var forms = _map.Host.Packet.GetInstances().OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms).ToList();
+        _map.Map.FormOf = name => forms.Find(form => form.ClassName == name);
+        _map.Box("area", new Vector3(4, -1, -1), new Vector3(6, 1, 1));
+        _map.Do("""{"op":"set_entity","objects":["area"],"class":"trigger"}""");
+        _map.Session.Selection = LevelSelection.Empty;
+        _map.Click(Front, new(4, 0.5f, 0));
+        Assert.NotEmpty(_map.Selected());
+        _map.Session.Selection = LevelSelection.Empty;
+
         Show(Front, ViewLooks.Materials);
-        var revision = _map.Document.Revision;
-        _map.Drag(Front, new(0.5f, 0.5f, 0), new(3, 2, 0));
-        foreach (var key in (Key[])[Key.G, Key.R, Key.S])
+        foreach (var x in (float[])[4, 5])
         {
-            _map.Map.Say("");
-            _map.Press(key);
-            Assert.StartsWith("Render only shows.", _map.Map.Message.Text);
-            Assert.False(_map.Map.IsDragging);
+            _map.Click(Front, new(x, 0.5f, 0));
+            Assert.Empty(_map.Selected());
         }
-
-        Assert.Equal((revision, ""), (_map.Document.Revision, _map.Map.Hint));
-        Assert.Equal((false, StableId.None, null), (_map.Map.HasPointer, _map.Map.Hovered, _map.Map.Cursor));
-
-        var before = _map.Map.ViewOf(_map.Of(Front))!.Camera;
-        _map.Wheel(3);
-        Assert.NotEqual(before, _map.Map.ViewOf(_map.Of(Front))!.Camera);
     }
 
     [Fact]
@@ -116,21 +112,23 @@ public sealed class FinishedTests : IDisposable
     }
 
     [Fact]
-    public void NothingIsDrawnOverIt()
+    public void OnlyWhatSomebodyWorksOnIsDrawnOverIt()
     {
         var overlay = new Overlay();
         IReadOnlyList<IMapOverlay> overlays = [overlay];
         _map.Map.Overlays = () => overlays;
-        _map.Click(Front, new(0.5f, 0.5f, 0));
-        _map.MoveTo(Front, new(0.5f, 0.5f, 0));
-        var before = Drawn(Front);
-        Assert.True(before.Lines + before.Triangles + before.Handles > 0);
+        _map.MoveTo(Front, new(8, 8, 0));
+        Drawn(Front);
         Assert.Equal(1, overlay.Draws);
 
         Show(Front, ViewLooks.Materials);
         var paper = Drawn(Front);
         Assert.Equal((0, 0, 0), (paper.Lines, paper.Triangles, paper.Handles));
         Assert.Empty(paper.Texts);
+
+        _map.Click(Front, new(0.5f, 0.5f, 0));
+        paper = Drawn(Front);
+        Assert.True(paper.Lines + paper.Triangles + paper.Handles > 0);
         Assert.Equal(1, overlay.Draws);
     }
 

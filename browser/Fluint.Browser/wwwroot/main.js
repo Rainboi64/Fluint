@@ -10,7 +10,7 @@ const canvas = part('canvas'), note = part('note');
 // What the person wants: Fluint asks for it once per frame
 // ---------------------------------------------------------------------------------------------------------------------
 
-let wishes = [], samples = [];
+let wishes = [], samples = [], listed;
 const files = [];
 const wish = text => { wishes.push(text); };
 
@@ -26,11 +26,14 @@ async function open(name, bytes, kind = 'file') {
 
 const problem = text => { note.hidden = true; pageCalls.say(text, true); };
 
+// The project is called like the card of the sample, and not like its file.
 async function openSample(name) {
     try {
         const answer = await fetch(`samples/${name}.zip`);
         if (!answer.ok) throw new Error(`There is no sample "${name}".`);
-        await open(`${name}.zip`, new Uint8Array(await answer.arrayBuffer()), 'sample');
+        const content = new Uint8Array(await answer.arrayBuffer());
+        await listed;
+        await open(`${samples.find(sample => sample.name === name)?.title ?? name}.zip`, content, 'sample');
     } catch (error) {
         problem(error.message);
         wish('nothing:');
@@ -182,7 +185,7 @@ window.fluintLevel = () => ask('level');
 
 try {
     // Without a name in the address the person is asked, and nothing is read before they have said what they want.
-    fetch('samples/samples.json').then(answer => answer.json()).then(all => { samples = all; }).catch(() => problem('The samples cannot be loaded.'));
+    listed = fetch('samples/samples.json').then(answer => answer.json()).then(all => { samples = all; }).catch(() => problem('The samples cannot be loaded.'));
     const first = options.get('open');
     const old = await beginWith(told);
     if (first) openSample(first);

@@ -99,7 +99,7 @@ public sealed class MapActions(MapController map)
     private void DeleteFaces()
     {
         var faces = map.Session.Selection.Faces;
-        if (map.CanWork() && map.Edit.CanUse(DeletesFaces)
+        if (map.Edit.CanUse(DeletesFaces)
                           && map.ExecuteJson(LevelJson.Serialize(new { op = DeletesFaces, @object = map.Session.Selection.Objects[0].ToString(), faces })) != null)
         {
             map.Say(map.Texts.Text("edit.deleted_faces", "Deleted {0}. The block is open there.", map.Texts.Count(ElementKind.Faces, faces.Length)));
@@ -154,7 +154,7 @@ public sealed class MapActions(MapController map)
     /// <summary>Takes the tool that makes one shape of several blocks. It shows the result before it is taken.</summary>
     public void Combine(SolidCombining? how = null)
     {
-        if (!map.CanWork() || map.Edit.Refuses())
+        if (map.Edit.Refuses())
         {
             return;
         }
@@ -419,7 +419,7 @@ public sealed class MapActions(MapController map)
     /// <summary>Scrolling and digits say how many the selected repeat has.</summary>
     public void CountRepeat()
     {
-        if (SelectedRepeat != null && map.CanWork() && map.Tools.OfType<RepeatTool>().FirstOrDefault() is { } tool)
+        if (SelectedRepeat != null && map.Tools.OfType<RepeatTool>().FirstOrDefault() is { } tool)
         {
             if (map.Document.Registry.TryGet<Repeat>(SelectedRepeat.Entity, out var numbers) && numbers.Kind == RepeatKind.Mirror)
             {
