@@ -318,6 +318,7 @@ public sealed class MaterialImages(LevelWorkspace workspace, IBackground backgro
                 }
 
                 (pixels, isSolid) = Solid(reader.Read(bytes, most));
+                _ = pixels.Average; // Here nobody waits for it.
                 if (most < Math.Max(width, height))
                 {
                     var full = SizeOf(width, height, Most);

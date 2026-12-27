@@ -37,6 +37,8 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
 
     private readonly List<Chunk> _chunks = [];
     private readonly Dictionary<string, Vector3> _materialColors = [];
+    private readonly Dictionary<string, (byte R, byte G, byte B)?> _imageColors = [];
+    private long _imagesVersion;
     private readonly Dictionary<string, MaterialImage?> _materialImages = [];
     private readonly List<bool> _hasImage = [];
     private readonly HashSet<SceneObject> _present = [];
@@ -132,7 +134,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
 
     public void Update(MapScene scene, Palette palette)
     {
-        var isRecoloured = palette.Version != _paletteVersion || scene.MaterialVersion != _materialVersion;
+        var isRecoloured = palette.Version != _paletteVersion || scene.MaterialVersion != _materialVersion || HaveImagesOtherColors();
         if (scene.Version != _version || isRecoloured)
         {
             Fill(scene, palette, isRecoloured);
@@ -141,10 +143,24 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         textures.Update(scene.Document, SkinMaterials, isRecoloured);
     }
 
+    // Images come one after the other once a level is open. Each time everything is coloured again, but not when an image has only become smaller.
+    private bool HaveImagesOtherColors()
+    {
+        var version = textures.ColorVersion;
+        if (version == _imagesVersion)
+        {
+            return false;
+        }
+
+        _imagesVersion = version;
+        return _imageColors.Any(known => textures.ColorOf(known.Key) != known.Value);
+    }
+
     private void Fill(MapScene scene, Palette palette, bool isRecoloured)
     {
         if (isRecoloured)
         {
+            _imageColors.Clear();
             _materialColors.Clear();
             _materialImages.Clear();
         }
@@ -269,8 +285,12 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
 
         if (!_materialColors.TryGetValue(material, out var color))
         {
-            var (r, g, b) = materials.ColorOf(scene.Document, material);
-            _materialColors.Add(material, color = new Vector3(r, g, b) / 255f);
+            // Where images are not drawn the wall has the colour that its image has from far away, and not one that somebody has guessed from its name.
+            var image = textures.ColorOf(material);
+            _imageColors[material] = image;
+            var (r, g, b) = image == null ? materials.ColorOf(scene.Document, material) : materials.TintOf(scene.Document, material);
+            color = new Vector3(r, g, b) / 255f * (image is var (red, green, blue) ? new Vector3(red, green, blue) / 255f : Vector3.One);
+            _materialColors.Add(material, color);
         }
 
         return color;

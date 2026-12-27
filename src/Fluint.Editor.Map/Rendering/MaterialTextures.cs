@@ -85,6 +85,15 @@ internal sealed class MaterialTextures : IDisposable
         return _scripts?.Find(material)?.Average;
     }
 
+    /// <summary>The colour that the image of a material has from far away, or null as long as there is none.</summary>
+    public (byte R, byte G, byte B)? ColorOf(string material)
+    {
+        return _scripts?.Find(material) != null ? null : _images?.Find(material)?.Pixels?.Average;
+    }
+
+    /// <summary>Another number whenever <see cref="ColorOf" /> may say something else.</summary>
+    public long ColorVersion => _images?.Version ?? 0;
+
     /// <summary>The picture at a path that a script looks into. White as long as it is not there.</summary>
     public TextureView PictureOf(string path)
     {
