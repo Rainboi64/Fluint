@@ -33,7 +33,7 @@ public sealed class LevelFollower
     private readonly LevelDocument _level;
     private readonly HashSet<StableId> _changed = [];
     private readonly Queue<StableId> _next = [];
-    private Dictionary<StableId, IReadOnlyList<ComponentRecord>?> _read = [];
+    private List<List<LevelNews.Item>> _read = [];
     // Everything from here on was read. From the end to the beginning: what is destroyed meanwhile only moves things to the beginning that were read already.
     private int _rest;
     private long _prefabs = -1;
@@ -74,7 +74,7 @@ public sealed class LevelFollower
             _rest = Math.Min(_rest, registry.EntityCount) - 1;
             if (_rest >= 0 && registry.GetStableId(registry.Entities[_rest]) is { IsNone: false } id && !_changed.Contains(id))
             {
-                _read[id] = registry.GetComponents(registry.Entities[_rest]);
+                Add(id, registry.GetComponents(registry.Entities[_rest]));
             }
 
             if (++count % AtOnce == 0 && Stopwatch.GetElapsedTime(began) >= time)
@@ -97,7 +97,7 @@ public sealed class LevelFollower
             }
 
             var id = _next.Dequeue();
-            _read[id] = registry.TryGetEntity(id, out var entity) ? registry.GetComponents(entity) : null;
+            Add(id, registry.TryGetEntity(id, out var entity) ? registry.GetComponents(entity) : null);
             if (++count % AtOnce == 0 && Stopwatch.GetElapsedTime(began) >= time)
             {
                 return _next.Count == 0 && _changed.Count == 0;
@@ -105,6 +105,17 @@ public sealed class LevelFollower
         }
 
         return true;
+    }
+
+    // In blocks: one list of a large level would have to be moved again and again while it grows, and a picture would wait for that.
+    private void Add(StableId id, IReadOnlyList<ComponentRecord>? components)
+    {
+        if (_read.Count == 0 || _read[^1].Count == LevelNews.Block)
+        {
+            _read.Add(new List<LevelNews.Item>(_read.Count == 0 ? 4 : LevelNews.Block));
+        }
+
+        _read[^1].Add(new LevelNews.Item(id, components));
     }
 
     /// <summary>What was read since the last time, for the other thread.</summary>
@@ -157,10 +168,17 @@ public sealed class LevelFollower
 /// <summary>What has changed in a level, see <see cref="LevelFollower" />. Nothing in it changes any more.</summary>
 public sealed class LevelNews
 {
-    private readonly Dictionary<StableId, IReadOnlyList<ComponentRecord>?> _objects;
+    internal const int Block = 256;
+
+    // In the order in which they were read. Something that has changed meanwhile is there twice, and the later one counts.
+    private readonly List<List<Item>> _objects;
     private readonly LevelPrefabs? _prefabs;
 
-    internal LevelNews(Dictionary<StableId, IReadOnlyList<ComponentRecord>?> objects, LevelPrefabs? prefabs, long revision)
+    /// <param name="Id">The object.</param>
+    /// <param name="Components">All of it, or null when it is gone.</param>
+    internal readonly record struct Item(StableId Id, IReadOnlyList<ComponentRecord>? Components);
+
+    internal LevelNews(List<List<Item>> objects, LevelPrefabs? prefabs, long revision)
     {
         (_objects, _prefabs, Revision) = (objects, prefabs, revision);
     }
@@ -172,7 +190,7 @@ public sealed class LevelNews
     }
 
     /// <summary>What is new, different or gone.</summary>
-    public IReadOnlyCollection<StableId> Changed => _objects.Keys;
+    public IReadOnlySet<StableId> Changed => field ??= _objects.SelectMany(block => block).Select(item => item.Id).ToHashSet();
 
     /// <summary>Whether what copies of prefabs show may be different.</summary>
     public bool HasPrefabs => _prefabs != null;
@@ -182,7 +200,7 @@ public sealed class LevelNews
     {
         ArgumentNullException.ThrowIfNull(copy);
         var registry = copy.Registry;
-        foreach (var (id, components) in _objects)
+        foreach (var (id, components) in _objects.SelectMany(block => block))
         {
             var exists = registry.TryGetEntity(id, out var entity);
             if (components == null)

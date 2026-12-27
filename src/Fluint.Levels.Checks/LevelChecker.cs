@@ -87,7 +87,7 @@ public sealed class LevelChecker(ModulePacket packet, ILevelEditor? editor = nul
 
         // What can be repaired comes first: whoever goes from one to the next gets rid of those quickly.
         var able = packet.GetInstances<ILevelRepair>().SelectMany(repair => repair.Codes).ToHashSet();
-        problems.Finish(finding => able.Contains(finding.Code) ? 0 : 1);
+        problems.Finish(finding => finding.IsOftenMeant ? 2 : able.Contains(finding.Code) ? 0 : 1);
         return false;
     }
 

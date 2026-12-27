@@ -98,6 +98,14 @@ public sealed record LevelFinding(string Message, IReadOnlyList<string> Objects,
         init;
     }
 
+    /// <summary>Whether people often do this on purpose, such as a beam that goes into a wall. It is then only counted, and no note comes by itself.</summary>
+    [JsonIgnore]
+    public bool IsOftenMeant
+    {
+        get;
+        init;
+    }
+
     /// <summary>Whether it is the same problem as another one, although something measured in it may be different.</summary>
     public bool IsSameAs(LevelFinding other)
     {

@@ -90,7 +90,7 @@ public sealed class ProblemNotesTests : IDisposable
 
     private string Words => string.Join(' ', Paper().Texts);
 
-    private bool IsThere => Paper().Texts.Contains("It is meant");
+    private bool IsThere => Paper().Texts.Contains("On purpose");
 
     private void Press(string button)
     {
@@ -114,7 +114,7 @@ public sealed class ProblemNotesTests : IDisposable
         Wait();
         Assert.Contains("\"table\" is open: a side is missing.", Words);
         Assert.DoesNotContain("problem", Words); // With a single one there is nothing to count.
-        Assert.DoesNotContain("It is meant", Paper("1").Texts); // Only in one view.
+        Assert.DoesNotContain("On purpose", Paper("1").Texts); // Only in one view.
         var steps = _map.Session.History.Undo.Count;
         Press("Close it");
         Assert.True(_map.Document.TryGetSolid(_map.Document.FindByName("table").Single(), out var solid) && solid.Topology.IsClosed);
@@ -128,21 +128,33 @@ public sealed class ProblemNotesTests : IDisposable
     }
 
     [Fact]
-    public void WhatIsMeantIsQuiet_AndUndoBringsItBack()
+    public void OverlapsAreOnlyCounted_AndOnPurposeTheyAreQuiet()
     {
         _map.Box("beam", new(0.5f, 0.2f, 0), new(3, 0.6f, 0.4f));
         Wait();
+        Assert.Equal("1 overlap", Words); // Often it is meant, so no note comes by itself.
+        Press("1 overlap");
+        Wait();
         Assert.Contains("\"table\" and \"beam\" overlap.", Words);
-        Assert.DoesNotContain("Remove", Words); // No button: often it is meant.
-        Press("It is meant");
-        Assert.False(IsThere);
+        Assert.DoesNotContain("Remove", Words);
+        Press("On purpose");
+        Wait();
+        Assert.Equal("", Words);
         _map.Do("""{"op": "translate", "objects": ["beam"], "by": [0, 0.1, 0]}""");
         Wait();
         Assert.Equal("", Words);
         _map.Host.Editor.Undo(_map.Session);
         _map.Host.Editor.Undo(_map.Session);
         Wait();
-        Assert.True(IsThere);
+        Assert.Equal("1 overlap", Words);
+        // A real problem is not hidden by them.
+        Open("table");
+        _map.Box("post", new(2.5f, 0, 0), new(3.5f, 1, 1));
+        Wait();
+        Assert.Contains("\"table\" is open", Words);
+        Press(Paper().Texts.First(text => text.StartsWith("1 of", StringComparison.Ordinal)));
+        Wait();
+        Assert.Contains("\"beam\" and \"post\" overlap.", Words);
     }
 
     [Fact]
@@ -203,19 +215,19 @@ public sealed class ProblemNotesTests : IDisposable
         var camera = _map.Session.Cameras[View];
         Press("3 problems");
         Wait();
-        Assert.Contains("Problem 1 of 3", Words);
+        Assert.Contains("1 of 3", Words);
         Assert.Contains("\"table\"", Words);
         Assert.Equal(camera, _map.Session.Cameras[View]); // It can be seen from here.
-        Press("Problem 1 of 3");
+        Press("1 of 3");
         Wait();
         Assert.Contains("\"shelf\"", Words);
         Assert.NotEqual(camera, _map.Session.Cameras[View]);
-        Press("Problem 2 of 3");
+        Press("2 of 3");
         Wait();
         Assert.Contains("\"case\"", Words);
-        Press("Problem 3 of 3");
+        Press("3 of 3");
         Wait();
-        Assert.Contains("Problem 1 of 3", Words);
+        Assert.Contains("1 of 3", Words);
         Press("Close it");
         Wait();
         Assert.Contains("2 problems", Words);

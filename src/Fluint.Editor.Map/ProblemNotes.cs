@@ -36,6 +36,9 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
     // Of each picture, to read what has changed.
     private static readonly TimeSpan Slice = TimeSpan.FromMilliseconds(0.4);
 
+    // Of two objects, the smaller one is marked. When it is at least this part of the other, both are.
+    private const float SameSize = 0.6f;
+
     private const string Next = "/next", Close = "/close", Meant = "/meant";
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -51,7 +54,7 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
     private bool _isLooking;
 
     // What the line says, worked out once: for which problems, which of them is open, the words and how wide they are.
-    private (ImmutableArray<LevelFinding> All, Found? Open, string Text, float Width) _line;
+    private (ImmutableArray<LevelFinding> All, Found? Open, string Text, float Width, bool IsQuiet) _line;
 
     /// <summary>A problem without what was measured: whether it is the same one as before.</summary>
     private readonly record struct Key(string Code, StableId First, StableId Second)
@@ -87,16 +90,13 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
     private sealed record Result(ImmutableArray<LevelFinding> All, HashSet<Key> Keys, IReadOnlyList<LevelFinding> Fresh, long Revision);
 
     /// <summary>The problem whose note is open, and how its objects were when it was found.</summary>
-    private sealed class Found(LevelFinding finding, (Pose Pose, Solid? Solid)[] objects, StableId at)
+    private sealed class Found(LevelFinding finding, (Pose Pose, Solid? Solid)[] objects)
     {
         public LevelFinding Finding => finding;
 
-        /// <summary>Where the note stands: at the smaller one of two.</summary>
-        public StableId At => at;
-
         public IReadOnlyList<LevelRepair>? Repairs { get; set; }
 
-        /// <summary>The boxes around its objects, and first of all that around <see cref="At" />.</summary>
+        /// <summary>The boxes to mark, and first of all that around the smaller object, where the note stands.</summary>
         public LevelBounds[] Boxes { get; init; } = [];
 
         public NoteCard? Card { get; set; }
@@ -286,10 +286,12 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
             return;
         }
 
-        if (isFirst ? _all.Length == 1 : result.Fresh.Count > 0 && result.Fresh.All(finding => finding.About.Any(result.Fresh[0].About.Contains)))
+        // What is often meant is only counted. The others come first in the list.
+        List<LevelFinding> fresh = [.. (isFirst ? _all : result.Fresh).Where(finding => !finding.IsOftenMeant)];
+        if (fresh.Count > 0 && (isFirst ? fresh.Count == 1 : fresh.TrueForAll(finding => finding.About.Any(fresh[0].About.Contains))))
         {
             // What somebody has just done to one object. When much has come at once, the line says how much.
-            Open(context, isFirst ? _all[0] : result.Fresh[0]);
+            Open(context, fresh[0]);
         }
     }
 
@@ -304,8 +306,13 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
 
         var objects = finding.About.Select(id => document.Registry.TryGetEntity(id, out var entity) ? entity : default).ToArray();
         var boxes = objects.Select(entity => document.BoundsOf(entity) ?? new LevelBounds(document.PoseOf(entity).Position, document.PoseOf(entity).Position)).ToArray();
-        var at = boxes.Length > 1 && boxes[1].Size.Length() < boxes[0].Size.Length() ? 1 : 0;
-        _open = new Found(finding, [.. objects.Select(entity => Found.StateOf(document, entity))], finding.About[at]) { Boxes = at == 0 ? boxes : [boxes[1], boxes[0]] };
+        Array.Sort(boxes, (a, b) => a.Size.Length().CompareTo(b.Size.Length()));
+        if (boxes.Length > 1 && boxes[0].Size.Length() < boxes[1].Size.Length() * SameSize)
+        {
+            boxes = [boxes[0]]; // A large wall around everything would only be in the way.
+        }
+
+        _open = new Found(finding, [.. objects.Select(entity => Found.StateOf(document, entity))]) { Boxes = boxes };
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -320,7 +327,7 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
             return null;
         }
 
-        found.Card ??= new NoteCard(found.Finding.Short!.In(texts), [.. repairs.Select(repair => (repair.Id, repair.Title.In(texts))), (Meant, texts.Text("note.meant", "It is meant"))], repairs.Count, Close, painter!.WidthOf);
+        found.Card ??= new NoteCard(found.Finding.Short!.In(texts), [.. repairs.Select(repair => (repair.Id, repair.Title.In(texts))), (Meant, texts.Text("note.meant", "On purpose"))], repairs.Count, Close, painter!.WidthOf);
         return found.Card.In(view, least, most);
     }
 
@@ -346,7 +353,7 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
     }
 
     /// <summary>The line that counts: with several problems, or with one whose note is not to be seen.</summary>
-    private (string Text, Vector2 From, Vector2 Size)? LineIn(MapView view, IMapPainter? painter = null)
+    private (string Text, Vector2 From, Vector2 Size, bool IsQuiet)? LineIn(MapView view, IMapPainter? painter = null)
     {
         if (_isAway || view.Id != _view || _all.IsEmpty || (_all.Length == 1 && NoteIn(view, painter) != null))
         {
@@ -362,12 +369,26 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
             }
 
             var index = open == null ? -1 : _all.IndexOf(open.Finding);
-            var text = index >= 0 ? texts.Text("note.of", "Problem {0} of {1}", index + 1, _all.Length) : _all.Length == 1 ? texts.Text("note.one", "1 problem") : texts.Text("note.count", "{0} problems", _all.Length);
-            _line = (_all, open, text, painter.WidthOf(text, NoteCard.Small) + 34);
+            var overlaps = _all.Count(finding => finding is { IsOftenMeant: true, Code: "overlap" });
+            var text = index >= 0 ? texts.Text("note.of", "{0} of {1}", index + 1, _all.Length)
+                : overlaps == 0 ? Problems(_all.Length)
+                : overlaps == _all.Length ? Overlaps(overlaps)
+                : $"{Problems(_all.Length - overlaps)}, {Overlaps(overlaps)}";
+            _line = (_all, open, text, painter.WidthOf(text, NoteCard.Small) + 34, index < 0 && _all.All(finding => finding.IsOftenMeant));
         }
 
         var size = new Vector2(_line.Width, 22);
-        return (_line.Text, new Vector2(MathF.Round((view.Size.X - size.X) / 2), view.Size.Y - size.Y - 10), size);
+        return (_line.Text, new Vector2(MathF.Round((view.Size.X - size.X) / 2), view.Size.Y - size.Y - 10), size, _line.IsQuiet);
+
+        string Problems(int count)
+        {
+            return count == 1 ? texts.Text("note.one", "1 problem") : texts.Text("note.count", "{0} problems", count);
+        }
+
+        string Overlaps(int count)
+        {
+            return count == 1 ? texts.Text("note.one_overlap", "1 overlap") : texts.Text("note.overlaps", "{0} overlaps", count);
+        }
     }
 
     private static bool IsIn(Vector2 point, Vector2 from, Vector2 size)
@@ -416,7 +437,7 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
         {
             if (pressed == Meant)
             {
-                Do(LevelJson.Serialize(new { op = "accept_problem", problem = found.Finding.Code, objects = found.Finding.About.Select(id => id.ToString()) }), texts.Text("note.meant", "It is meant"));
+                Do(LevelJson.Serialize(new { op = "accept_problem", problem = found.Finding.Code, objects = found.Finding.About.Select(id => id.ToString()) }), texts.Text("note.meant", "On purpose"));
             }
             else if (found.Repairs?.FirstOrDefault(repair => repair.Id == pressed) is { } repair)
             {
@@ -481,8 +502,12 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
         if (line is { } count)
         {
             var isHot = hot == Next;
-            painter.Fill(count.From, count.From + count.Size, isHot ? ThemeColor.Hover : ThemeColor.Backdrop, isHot ? 0.95f : 0.7f, 3);
-            var color = isHot ? ThemeColor.Text : ThemeColor.Muted;
+            if (isHot || !count.IsQuiet)
+            {
+                painter.Fill(count.From, count.From + count.Size, isHot ? ThemeColor.Hover : ThemeColor.Backdrop, isHot ? 0.95f : 0.7f, 3);
+            }
+
+            var color = isHot ? ThemeColor.Text : (CanvasColor)ThemeColor.Muted with { Opacity = count.IsQuiet ? 0.65f : 1 };
             painter.Text(count.From + new Vector2(10, 4), count.Text, color, NoteCard.Small);
             var tip = count.From + new Vector2(count.Size.X - 13, count.Size.Y / 2);
             painter.Line(tip + new Vector2(-2, -3.5f), tip + new Vector2(1.5f, 0), color, 1.2f);

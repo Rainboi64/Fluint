@@ -45,7 +45,7 @@ public sealed class OverlapRule(ILevelQueries queries) : ILevelRule
                 found.Add((volume, new LevelFinding(RuleHelpers.Text($"{a.Name} and {b.Name} share {volume:0.####} m³."), [a.Name, b.Name],
                     RuleHelpers.Rounded(place.Center))
                 {
-                    Code = "overlap", About = RuleHelpers.About(a.Id, b.Id),
+                    Code = "overlap", IsOftenMeant = true, About = RuleHelpers.About(a.Id, b.Id),
                     // A zone that means something to the game is meant to have things in it.
                     Short = a.Role != null || b.Role != null ? null
                         : a.Id == b.Id ? new LocalText("problem.overlaps_itself", "The parts of {0} overlap.", Called(context, a.Entity))
