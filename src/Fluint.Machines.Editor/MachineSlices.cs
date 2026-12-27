@@ -160,7 +160,7 @@ public sealed class MachineSlices(IJointFinder? finder = null, IMatter? matter =
 
             WheelSlice Stiffer(string which, string title, Key letter, int steps)
             {
-                return new WheelSlice(which, title, letter, () => Do(context, new { op = "set_joint", joint = name, stiffness = Math.Clamp(JointMaker.Next(spring.Stiffness, steps), 0.001f, 1e9f) })) { Behind = stiffness };
+                return new WheelSlice(which, title, letter, () => Do(context, new { op = "set_joint", joint = name, stiffness = Math.Clamp(SpringChoice.Next(spring.Stiffness, steps), 0.001f, 1e9f) })) { Behind = stiffness };
             }
         }
 
