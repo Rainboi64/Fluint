@@ -233,10 +233,20 @@ internal static class LookShaders
             return shown + (chance(ivec3(pixel, 1)) + chance(ivec3(pixel, 2))) * 0.5 / 255.0;
         }
 
-        // The light around a place from a smaller picture, as on_surface(), and how much of it is known. Red is below 0 where nothing is.
-        vec4 walls_beside(sampler2D from, float depth)
+        // Which place in a pixel of the smaller picture it is about: another one in every round, so that all of them together are as fine as the picture.
+        vec2 walls_place()
+        {
+            return frame_round < 0.5 ? vec2(0.5) : fract(vec2(0.75487767, 0.56984029) * frame_round + 0.5);
+        }
+
+        // The light around a place from a smaller picture, as on_surface(), and how much of it is known. Red is below 0 where nothing is. Where two faces meet both are as far away, so
+        // what counts is whether it was found on the same plane.
+        vec4 walls_beside(sampler2D from, vec3 point, vec3 normal, float depth)
         {
             ivec2 last = textureSize(from, 0) - 1;
+            vec2 one = u_size.xy / vec2(last + 1);
+            vec2 which = walls_place();
+            float thick = metres(depth) * 0.75 + depth * 0.00002;
             vec2 at = pixel / u_size.xy * vec2(last + 1) - 0.5;
             ivec2 cell = ivec2(floor(at));
             vec2 t = at - vec2(cell);
@@ -245,16 +255,22 @@ internal static class LookShaders
             float weights = 0.0;
             float nearest = 1e9;
             vec4 likely = vec4(0.0);
-            for (int i = 0; i < 4; i++) {
-                ivec2 away = ivec2(i & 1, i >> 1);
-                vec4 there = texelFetch(from, clamp(cell + away, ivec2(0), last), 0);
-                float apart = abs(there.y - depth);
-                float weight = (away.x == 1 ? t.x : 1.0 - t.x) * (away.y == 1 ? t.y : 1.0 - t.y) * max(1.0 - apart / room, 0.0);
-                vec4 light = there.x < 0.0 ? vec4(0.0) : vec4(there.xzw, 1.0);
-                all += light * weight;
-                weights += weight;
-                if (apart < nearest) {
-                    nearest = apart;
+            // The four around it. At the edge of a face it can be that none of them is on it, and then those around these.
+            for (int i = 0; i < 16 && (i < 4 || nearest > 1.0); i++) {
+                ivec2 away = i < 4 ? ivec2(i & 1, i >> 1) : ivec2(i & 3, i >> 2) - 1;
+                ivec2 there = clamp(cell + away, ivec2(0), last);
+                vec4 found = texelFetch(from, there, 0);
+                vec4 light = found.x < 0.0 ? vec4(0.0) : vec4(found.xzw, 1.0);
+                // How far it is away in depth and from the plane, both in parts of what may be.
+                float apart = abs(found.y - depth) / room;
+                float off = found.y <= 0.0 ? 100.0 : abs(dot(world(floor((vec2(there) + which) * one) + 0.5, found.y) - point, normal)) / thick * 0.5;
+                if (i < 4) {
+                    float weight = (away.x == 1 ? t.x : 1.0 - t.x) * (away.y == 1 ? t.y : 1.0 - t.y) * max(1.0 - apart, 0.0) * max(1.0 - off, 0.0);
+                    all += light * weight;
+                    weights += weight;
+                }
+                if (max(apart, off) < nearest) {
+                    nearest = max(apart, off);
                     likely = light;
                 }
             }
@@ -288,7 +304,7 @@ internal static class LookShaders
             vec4 u_all_shadows;    // middle, half the width in metres, pixels
             vec4 u_near_shadows;   // the same, no pixels when there is no such picture
             vec4 u_shades;         // of the shadows of lamps the rows of pixels in all, in the third number; then how fast the soft edge of a shadow of the sun gets wider
-            vec4 u_sky;            // 1 when there is one; how much the light on the faces counts, from 0 to 1
+            vec4 u_sky;            // 1 when there is one; how much the light on the faces counts, from 0 to 1; 1 when the view is cut open
             vec4 u_sky_form;       // the middle of the level and how far it reaches
             vec4 u_mist;           // how much a metre takes away where it is thickest, up to where that is, how many metres above it is a third
             vec4 u_mist_color;
@@ -668,7 +684,9 @@ internal static class LookShaders
             if (has_sky) {
                 // In a room there is light that came in and went from wall to wall. As long as nobody follows it, it is a little of that of the sky, and grey.
                 float inside = dot(sky(vec3(0.0, 1.0, 0.0), 1.0), vec3(0.2126, 0.7152, 0.0722)) * mix(0.25, 0.4, normal.y * 0.5 + 0.5);
-                from_all = mix(mix(vec3(inside), from_all, shade.sky), from_walls.rgb, from_walls.a);
+                vec3 from_sky = mix(vec3(inside), from_all, shade.sky);
+                // The light on the faces is that of the whole level. What is cut open has that and what falls in from above now.
+                from_all = mix(from_sky, u_sky.z > 0.5 ? max(from_walls.rgb, from_sky) : from_walls.rgb, from_walls.a);
                 in_it = mix(mix(vec3(inside), from_walls.rgb, from_walls.a), in_it, shade.mirrored);
             }
             result.scattered = scattering * from_all * around;

@@ -48,7 +48,7 @@ internal sealed class CornerShade : IOpenness
         """
         bool has_walls(vec2 at)
         {
-            if (u_sky.y < 1.0) {
+            if (u_sky.y < 1.0 || u_sky.z > 0.5) {
                 return false;
             }
             ivec2 last = textureSize(input1, 0) - 1;

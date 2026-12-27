@@ -63,7 +63,7 @@ internal static class SolidShaders
             return to_light(shown);
         }
 
-        // How far a ray gets, at most so far. kind 0: up to the nearest thing, 1: whether there is any, 2: any that does not glow.
+        // How far a ray gets, at most so far. kind 0: up to the nearest thing, 1: whether there is any, 2: any that does not glow, 3: up to the nearest face that looks at it.
         float follow_ray(vec3 start, vec3 direction, float most, int kind, out Hit hit)
         {
             vec3 waiting[REMEMBERED];
@@ -139,7 +139,7 @@ internal static class SolidShaders
                         float near = max(n.x, max(n.y, n.z));
                         float far = min(f.x, min(f.y, f.z));
                         float met = near > 0.0 ? near : far;
-                        if (near <= far && met > 0.0 && met < best) {
+                        if (near <= far && met > 0.0 && met < best && (kind != 3 || near > 0.0)) {
                             best = met;
                             hit.is_behind = near <= 0.0;
                             int axis = hit.is_behind ? (f.x <= far ? 0 : f.y <= far ? 1 : 2) : (n.x >= near ? 0 : n.y >= near ? 1 : 2);
@@ -165,7 +165,7 @@ internal static class SolidShaders
                             vec3 q = cross(s, e.xyz);
                             float v = dot(way, q) / det;
                             float met = dot(f, q) / det;
-                            if (u >= 0.0 && v >= 0.0 && (last.w > 0.5 ? max(u, v) : u + v) <= 1.0 && met > 0.0 && met < best) {
+                            if (u >= 0.0 && v >= 0.0 && (last.w > 0.5 ? max(u, v) : u + v) <= 1.0 && met > 0.0 && met < best && (kind != 3 || det > 0.0)) {
                                 best = met;
                                 local = normalize(cross(e.xyz, f));
                                 hit.is_behind = det < 0.0;
@@ -179,7 +179,7 @@ internal static class SolidShaders
                 if (is_down) {
                     continue;
                 }
-                if (kind != 0 && best < most) {
+                if (kind != 0 && kind != 3 && best < most) {
                     break;
                 }
                 goes_on = false;
@@ -204,7 +204,7 @@ internal static class SolidShaders
             hit.normal = vec3(0.0);
             hit.color = vec3(0.0);
             hit.thing = owner;
-            if (kind == 0 && best < most) {
+            if ((kind == 0 || kind == 3) && best < most) {
                 hit.normal = normalize(solid_at(owner).xyz * local.x + solid_at(owner + 1).xyz * local.y + solid_at(owner + 2).xyz * local.z);
                 hit.color = solid_color(color);
             }
@@ -215,6 +215,14 @@ internal static class SolidShaders
         {
             Hit hit;
             follow_ray(from, way, far, 0, hit);
+            return hit;
+        }
+
+        // The same for faces that look at whoever asks. What is around the beginning does not count.
+        Hit meet_face(vec3 from, vec3 way, float far)
+        {
+            Hit hit;
+            follow_ray(from, way, far, 3, hit);
             return hit;
         }
 
@@ -379,6 +387,17 @@ internal static class SolidShaders
             for (int i = 0; i < 16 && all.a <= 0.0; i++) {
                 all = light_at(net, net.cell + ivec2(i & 3, i >> 2) - 1, false);
             }
+        #ifndef AS_FOUND
+            // Under something that lies there nobody knows the light, and nobody sees it, until what lies there is faded because somebody works on something else. Then it is as around it.
+            if (all.a <= 0.0) {
+                Hit over = meet(net.start, looks, 1000.0);
+                for (int step = 1; step <= 16 && over.is_behind && over.far >= 0.0 && all.a <= 0.0; step *= 2) {
+                    for (int i = 0; i < 16; i++) {
+                        all += light_at(net, net.cell + (ivec2(i & 3, i >> 2) - 1) * step, true);
+                    }
+                }
+            }
+        #endif
             return all.a > 0.0 ? vec4(all.rgb / all.a, 1.0) : vec4(0.0);
         }
 

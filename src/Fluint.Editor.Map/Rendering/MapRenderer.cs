@@ -545,7 +545,7 @@ internal sealed class MapRenderer : IDisposable
         var size = new Vector2(width, height);
         var time = (float)(Stopwatch.GetElapsedTime(_start).TotalSeconds % 3600);
         var isCrowded = _geometry.Pieces > Crowd;
-        var hasWalls = view.Section == null && !isCrowded;
+        var hasWalls = !isCrowded;
         var frame = new ViewFrame(view, size, scale, false, time, Palette, isFinished, showsHidden, isCrowded, quality, target.Round, _light.Lighting, exposure, hasWalls);
         Ask(frame);
         ViewFrame? closer = null;

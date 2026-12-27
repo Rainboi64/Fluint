@@ -9,11 +9,14 @@ using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Fluint.Editor.Map.Rendering;
 using Fluint.Editor.Map.Scene;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Lights;
+using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
 
 namespace Fluint.Editor.Map.Speed;
 
@@ -28,7 +31,7 @@ internal static class LightChecks
     public static int Run(string backend, string which, string? films = null)
     {
         _films = films;
-        var checks = new Dictionary<string, Func<string, bool>> { ["room"] = WhiteRoom, ["open"] = OpenRoom, ["black"] = BlackLevel, ["walls10"] = backend => DarkRooms(backend, 10), ["walls15"] = backend => DarkRooms(backend, 15), ["walls20"] = backend => DarkRooms(backend, 20), ["grows"] = LevelGrows, ["new"] = NewBlock, ["moves"] = MovedBlock, ["dropped"] = DroppedParts, ["slow"] = SlowCard };
+        var checks = new Dictionary<string, Func<string, bool>> { ["room"] = WhiteRoom, ["open"] = OpenRoom, ["black"] = BlackLevel, ["walls10"] = backend => DarkRooms(backend, 10), ["walls15"] = backend => DarkRooms(backend, 15), ["walls20"] = backend => DarkRooms(backend, 20), ["grows"] = LevelGrows, ["new"] = NewBlock, ["parts"] = PartsOfLevel, ["moves"] = MovedBlock, ["dropped"] = DroppedParts, ["slow"] = SlowCard };
         var isRight = true;
         foreach (var (name, check) in checks.Where(one => which == "all" || which.Split(',').Contains(one.Key)))
         {
@@ -233,6 +236,39 @@ internal static class LightChecks
         return step <= 3 && away <= 20;
     }
 
+    // The same room whole, with the group open that it is, with another object hidden, and with its ceiling cut away. No light may be lost for that.
+    private static bool PartsOfLevel(string backend)
+    {
+        using var lab = new Lab(backend);
+        lab.Session.Grid = lab.Session.Grid with { Snap = false };
+        lab.Do(LitRoom.Replace("\n]", "").TrimEnd().TrimEnd(']') + """, {"op": "create_box", "name": "other", "min": [2,0,3], "max": [3,1,4], "material": "wall"}]""");
+        var pictures = new List<byte[]> { lab.Read(Settle(lab, InRoom)) };
+        pictures.Add(Shown(lab.Id("room"), null));
+        pictures.Add(Shown(default, new ViewSection(Vector3.UnitY, 2.9f)));
+        lab.Document.Registry.Set(lab.Document.FindByName("other").Single(), new HiddenMarker());
+        Settle(lab, InRoom);
+        pictures.Add(Shown(default, null));
+        Keep(pictures);
+        var light = pictures.ConvertAll(picture => Small(picture).Average());
+        Console.WriteLine($"  on average {light[0]:0} of 255 whole, {light[1]:0} with the group open, {light[2]:0} without a ceiling, {light[3]:0} with a block hidden");
+        return light[1] > light[0] - 4 && light[2] > light[0] - 30 && light[3] > light[0] - 4; // The ceiling itself is not in the third.
+
+        byte[] Shown(StableId inside, ViewSection? cut)
+        {
+            var view = new MapView(LevelView.Perspective, InRoom, Size, section: cut);
+            TextureView picture = null!;
+            for (var i = 0; i < 40; i++)
+            {
+                lab.Scene.Update(lab.Document);
+                lab.Renderer.Update(lab.Scene, new Palette(new ThemeValues()), [], [], default, null, inside);
+                picture = lab.Renderer.Draw(view, Vector2.One, 1, ViewLooks.Materials);
+                lab.Finish();
+            }
+
+            return lab.Read(picture);
+        }
+    }
+
     // Somebody pulls a red block past a lamp and through the sun that comes in at an open side. Its light may follow a moment later, but nothing flickers, and it is still when the block is.
     private static bool MovedBlock(string backend)
     {
@@ -348,14 +384,18 @@ internal static class LightChecks
             }
         }
 
+        Keep(pictures);
+        return pictures;
+    }
+
+    private static void Keep(List<byte[]> pictures)
+    {
         if (_films != null)
         {
             Directory.CreateDirectory(_films);
             using var film = File.Create(Path.Combine(_films, $"{Directory.GetFiles(_films).Length:00}-{Size.X}x{Size.Y}.rgba"));
             pictures.ForEach(picture => film.Write(picture));
         }
-
-        return pictures;
     }
 
     // The largest change of an average over 8 x 8 pixels, from one picture to the next and away from the first.

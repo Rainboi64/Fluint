@@ -127,7 +127,7 @@ public interface IViewFrame
     /// <summary>
     ///     The light that comes to each place from all around, from wall to wall: that of the sky through windows, and that of sun and lamps by way of other faces. It
     ///     is found little by little while the view stands still. Give it to a <see cref="FacePass" /> without a shader as its third input. Null where nobody follows it:
-    ///     in a level that is cut open, and in a crowd of things, where it would take too long. The light of the sky is still there without it.
+    ///     in a crowd of things, where it would take too long. The light of the sky is still there without it.
     /// </summary>
     /// <param name="surfaces">See <see cref="OpennessOf" />.</param>
     ILookTarget? LightAroundOf(ILookTarget surfaces);

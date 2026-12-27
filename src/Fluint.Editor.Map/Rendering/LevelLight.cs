@@ -151,7 +151,7 @@ internal sealed class LevelLight : IDisposable
     public LightInView DrawShadows(ICommandList commands, ShadowPicture near, MapView view, CutLight? open = null, bool withFaces = false)
     {
         var light = Shadows(commands, near, view, open);
-        if (!withFaces || open != null || _scene == null || _palette == null || _geometry.SolidBounds == null)
+        if (!withFaces || _scene == null || _palette == null || _geometry.SolidBounds == null)
         {
             return light;
         }
@@ -171,7 +171,7 @@ internal sealed class LevelLight : IDisposable
             _faces.Work(commands, tree, changed, light, _lighting, view.IsFlat ? view.Camera.Target : view.Camera.Position, waits);
         }
 
-        light.Constants.Sky.Y = _faces.Strength;
+        (light.Constants.Sky.Y, light.Constants.Sky.Z) = (_faces.Strength, open == null ? 0 : 1);
         return light with { Solids = tree.View, Faces = _faces.View, Found = _faces.Found };
     }
 

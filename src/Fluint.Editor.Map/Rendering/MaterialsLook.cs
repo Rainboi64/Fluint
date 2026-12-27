@@ -67,7 +67,7 @@ public sealed class MaterialsLook : IViewLook
     internal static readonly IReadOnlyList<FacePass> LitAsFound = Of("pressed", Found);
 
     /// <summary>The same with the light that goes from wall to wall, from the third input.</summary>
-    internal static readonly IReadOnlyList<FacePass> LitFromWalls = Of("pressed", Found + "from_walls = walls_beside(input2, depth);\nfrom_walls.a *= u_sky.y;\n");
+    internal static readonly IReadOnlyList<FacePass> LitFromWalls = Of("pressed", Found + "from_walls = walls_beside(input2, point, normal, depth);\nfrom_walls.a *= u_sky.y;\n");
 
     private static IReadOnlyList<FacePass> Of(string shown, string shade = Asked, string rays = "vec2(0.5)") =>
     [
