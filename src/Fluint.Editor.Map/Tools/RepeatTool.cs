@@ -186,6 +186,26 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
         context.State.Tool = Id;
     }
 
+    public IReadOnlyList<PanelAction> ActionsOf(IMapContext context)
+    {
+        var all = new List<PanelAction>();
+        if (!_isFixed)
+        {
+            all.Add(ToolKeys.Of(context, "next_kind", texts.Text("now.next_kind", "The next of row, grid, around and mirror"), MapKeys.ToolAction(Id), texts.Text("now.next_kind.short", "Next kind")));
+        }
+
+        if (!IsRunning)
+        {
+            return all;
+        }
+
+        all.AddRange([ToolKeys.GiveUp(context, texts, texts.Text("now.escape.take_back", "Take it back")), ToolKeys.Done(context, texts), ToolKeys.Counts(context, texts)]);
+        all.AddRange(_isFixed ? [] : ToolKeys.Along(context, texts));
+        all.AddRange(_counts == Counting.No ? _typed.Actions(texts, texts.Text("now.distance", "Exact distance"), texts.Text("now.distance.short", "Distance"))
+            : _count.Actions(texts, texts.Text("now.number", "How many of them"), texts.Text("now.number.short", "Number"), _counts != Counting.Angle));
+        return all;
+    }
+
     public IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
     {
         var choice = ChoiceOf(context);

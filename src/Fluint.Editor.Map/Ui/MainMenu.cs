@@ -102,6 +102,11 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
             all.Add(Entry("search", Text("menu.search", "Search and run..."), MapKeys.Commander, () => overlays.Toggle(IPanelOverlays.Commander), startsGroup: true));
         }
 
+        if (map.ShowKeys is { } show)
+        {
+            all.Add(Entry("keys", Text("menu.keys", "What every key does"), MapKeys.KeyMap, show) with { OtherWords = Text("menu.keys.words", "shortcuts keyboard hotkeys cheat sheet key map bindings") });
+        }
+
         all.AddRange(selection.Edit.Select((entry, index) => index == 0 ? entry with { Item = entry.Item with { StartsGroup = true } } : entry));
         all.AddRange(Enum.GetValues<ElementKind>().Select(kind =>
             Entry($"kind.{kind.ToString().ToLowerInvariant()}", texts.NameOf(kind), MapKeys.KindAction(kind), () => map.Edit.Choose(kind), map.Edit.IsOn) with

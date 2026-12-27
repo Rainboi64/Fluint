@@ -103,6 +103,44 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
 
     public string? OtherWords => texts.Text("tool.block.words", "box cube draw build");
 
+    public IReadOnlyList<PanelAction> ActionsOf(IMapContext context)
+    {
+        var all = new List<PanelAction>();
+        if (_sketch != null)
+        {
+            all.Add(ToolKeys.GiveUp(context, texts, texts.Text("now.lines.give_up", "Give the lines up")));
+            all.Add(LineDrawing.Back(context, texts, _length));
+            all.Add(ToolKeys.Done(context, texts, texts.Text("now.lines.close", "Close the shape")));
+            all.AddRange(_length.Actions(texts, texts.Text("now.length", "Exact length of this line"), texts.Text("now.length.short", "Length"), true));
+            return all;
+        }
+
+        if (_drag != Drag.None)
+        {
+            return [ToolKeys.GiveUp(context, texts, texts.Text("now.escape.doing", "Put it back"))];
+        }
+
+        if (CanCount(context))
+        {
+            all.Add(ToolKeys.Counts(context, texts));
+        }
+
+        all.AddRange(CountActions(context));
+        if (Adjusted(context) != null || context.State.PendingBlock != null)
+        {
+            all.Add(ToolKeys.Done(context, texts));
+        }
+
+        return all;
+    }
+
+    private IEnumerable<PanelAction> CountActions(IMapContext context)
+    {
+        return _counting == Counted.Nothing ? []
+            : _count.Actions(texts, texts.Text("now.number", "How many of them"), texts.Text("now.number.short", "Number"), true)
+                .Concat(_counting == Counted.Parts ? ToolKeys.Along(context, texts) : []);
+    }
+
     public IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
     {
         if (context is not MapController map)

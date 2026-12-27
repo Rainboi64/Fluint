@@ -637,20 +637,7 @@ internal sealed class NodeHand(NodeSheet sheet, ILocalizationManager texts)
                 return;
         }
 
-        NodeOrder? order = (key, input.Command, input.Shift) switch
-        {
-            (Key.Tab, _, _) => NodeOrder.Leave,
-            (Key.Delete or Key.Backspace, _, _) or (Key.X, false, _) => NodeOrder.Delete,
-            (Key.Z, true, true) or (Key.Y, true, _) => NodeOrder.Redo,
-            (Key.Z, true, false) => NodeOrder.Undo,
-            (Key.C, true, _) => NodeOrder.Copy,
-            (Key.X, true, _) => NodeOrder.Cut,
-            (Key.V, true, _) => NodeOrder.Paste,
-            (Key.D, true, _) => NodeOrder.Duplicate,
-            (Key.C, false, _) => NodeOrder.Frame,
-            _ => null
-        };
-        if (order is { } wanted)
+        if (NodeKeys.OrderOf(key, input.Command, input.Shift) is { } wanted)
         {
             _actions.Add(new NodeOrdered(wanted, at));
         }

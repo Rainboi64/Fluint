@@ -37,6 +37,10 @@ internal static class Icons
 
     public static readonly PanelIcon Menu = new("menu", [Line((-6, -4), (6, -4)), Line((-6, 0), (6, 0)), Line((-6, 4), (6, 4))]);
 
+    /// <summary>A keyboard with two rows of keys and the space bar.</summary>
+    public static readonly PanelIcon Keys = new("keys",
+        [Loop((-8, -5), (8, -5), (8, 5), (-8, 5)), Line((-5, -2), (-4, -2)), Line((-1.5f, -2), (-0.5f, -2)), Line((2, -2), (3, -2)), Line((5, -2), (5.6f, -2)), Line((-3.5f, 2), (3.5f, 2))]);
+
     public static readonly PanelIcon Back = new("back", [Line((7, 0), (-7, 0)), Line((-2, -5), (-7, 0), (-2, 5))]);
 
     public static readonly PanelIcon Move = new("move",

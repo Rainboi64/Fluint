@@ -98,6 +98,11 @@ public sealed class CombineTool(ILocalizationManager? texts = null) : IMapTool, 
 
     public string? OtherWords => texts.Text("tool.combine.words", "boolean union difference intersection");
 
+    public IReadOnlyList<PanelAction> ActionsOf(IMapContext context)
+    {
+        return IsRunning ? [ToolKeys.GiveUp(context, texts), ToolKeys.Done(context, texts)] : [];
+    }
+
     public IReadOnlyList<WheelSlice> WheelOf(IMapContext context)
     {
         var choice = ChoiceOf(context);

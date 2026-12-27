@@ -47,6 +47,14 @@ public sealed class PanelOverlays : IPanelOverlays
 
     public bool HasKeyboard => _box != null || _overlays.Value.Any(overlay => IsOpen(overlay) && PlaceOf(overlay).HoldsInput);
 
+    public bool HasBox => _box != null || _overlays.Value.Any(overlay => IsOpen(overlay) && PlaceOf(overlay) is { TakesKeyboard: true, Fills: false });
+
+    public (Layer.Mathematics.Vector2 Position, Layer.Mathematics.Vector2 Size)? Lines
+    {
+        get;
+        private set;
+    }
+
     private PanelHand? Hand => (_host as PanelHost)?.Hand;
 
     public bool Has(string overlay)
@@ -82,6 +90,7 @@ public sealed class PanelOverlays : IPanelOverlays
         var (lines, linesSpace) = free is var (at, room) ? (new Vector2(at.X, at.Y), new Vector2(room.X, room.Y)) : (corner, space);
         var open = _overlays.Value.Where(IsOpen).Select(overlay => (Overlay: overlay, Place: PlaceOf(overlay))).ToList();
         _taken.Clear();
+        (Vector2 From, Vector2 To)? below = null;
         foreach (var (overlay, place) in open.Where(entry => entry.Place is { Fills: true, IsGlass: false }))
         {
             DrawFull(overlay, place, corner, space, isHeld);
@@ -89,8 +98,13 @@ public sealed class PanelOverlays : IPanelOverlays
 
         foreach (var (overlay, place) in open.Where(entry => entry.Place is { TakesKeyboard: false, Fills: false }))
         {
-            DrawLine(overlay, place, lines, linesSpace, isHeld, fades);
+            if (DrawLine(overlay, place, lines, linesSpace, isHeld, fades) is { } drawn && place.Edge == OverlayEdge.Bottom)
+            {
+                below = below is { } others ? (Vector2.Min(others.From, drawn.From), Vector2.Max(others.To, drawn.To)) : drawn;
+            }
         }
+
+        Lines = below is { } all ? (new Layer.Mathematics.Vector2(all.From.X, all.From.Y), new Layer.Mathematics.Vector2(all.To.X - all.From.X, all.To.Y - all.From.Y)) : null;
 
         foreach (var id in _news.Keys.Except(open.Select(entry => entry.Overlay.Id)).ToList())
         {
@@ -228,7 +242,8 @@ public sealed class PanelOverlays : IPanelOverlays
         Hand?.GiveBack();
     }
 
-    private void DrawLine(IPanelOverlay overlay, OverlayPlace place, Vector2 corner, Vector2 size, bool isHeld, bool fades)
+    /// <returns>Where it is, or null when it is gone.</returns>
+    private (Vector2 From, Vector2 To)? DrawLine(IPanelOverlay overlay, OverlayPlace place, Vector2 corner, Vector2 size, bool isHeld, bool fades)
     {
         var (news, age) = _news.GetValueOrDefault(overlay.Id, (place.News, 0));
         age = news == place.News ? age : 0;
@@ -237,7 +252,7 @@ public sealed class PanelOverlays : IPanelOverlays
         {
             _news.Remove(overlay.Id);
             Try(overlay, overlay.Close);
-            return;
+            return null;
         }
 
         // Several at the same edge stand one behind the other, the first nearest to it.
@@ -259,6 +274,7 @@ public sealed class PanelOverlays : IPanelOverlays
                                         | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.AlwaysAutoResize
                                         | (place.LetsThrough ? ImGuiWindowFlags.NoMouseInputs : ImGuiWindowFlags.None));
         _taken[place.Edge] = taken + ImGui.GetWindowHeight() + 8;
+        var where = (ImGui.GetWindowPos(), ImGui.GetWindowPos() + ImGui.GetWindowSize());
         ImGui.PopStyleColor();
         ImGui.PopStyleVar(3);
         if (!ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup))
@@ -289,6 +305,7 @@ public sealed class PanelOverlays : IPanelOverlays
         ImGui.End();
         ImGui.PopStyleVar();
         _news[overlay.Id] = (place.News, isWatched ? 0 : age + ImGui.GetIO().DeltaTime);
+        return where;
     }
 
     private static void SetPlace(OverlayPlace place, Vector2 corner, Vector2 size)

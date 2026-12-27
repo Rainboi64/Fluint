@@ -258,10 +258,38 @@ public sealed partial class MapController : IMapContext
         return With(title, all, view);
     }
 
-    // Which way the view looks, and how, has nothing to do with what fits now. So it is always there.
+    /// <summary>What the keys do that somebody has for themselves now, before all others: an open row in the corner of a view, what follows the mouse, or the tool in the hand.</summary>
+    /// <returns>And whether the keys of nobody else work meanwhile.</returns>
+    internal (IReadOnlyList<PanelAction> Actions, bool IsAll) OwnActions()
+    {
+        if (Transform.IsRunning)
+        {
+            return (Transform.ActionsOf(this), true);
+        }
+
+        if (Corner?.ActionsNow() is { } row)
+        {
+            return (row, true);
+        }
+
+        var all = new List<PanelAction>();
+        if (_activeTool is { } tool)
+        {
+            Safely(tool, () => tool.ActionsOf(this), all.AddRange);
+        }
+
+        return (all, IsDragging);
+    }
+
+    // Which way the view looks, and how, has nothing to do with what fits now, and neither have the keys. So they are always there.
     private WheelOffer? With(string title, List<WheelSlice> all, string view, string? problem = null)
     {
         all.AddRange(Switch?.Slices(view, problem) ?? []);
+        if (ShowKeys is { } show)
+        {
+            all.Add(new WheelSlice("keys", Texts.Text("wheel.keys", "Keys"), Key.Slash, show) { IsAside = true, Place = WheelPlace.Down, Action = MapKeys.KeyMap });
+        }
+
         return all.Count == 0 ? null : new WheelOffer(title, all);
     }
 
@@ -286,7 +314,7 @@ public sealed partial class MapController : IMapContext
 
         return Actions.HasSelection || BoundsOfGuides() != null
             ? (MapWheelKind.Objects, Session.Selection.Objects is [var only] ? Texts.Text("wheel.of.one", "{0} selected", WhatIs(only)) : Texts.Text("wheel.of.several", "{0} selected", Session.Selection.Objects.Length))
-            : (MapWheelKind.Nothing, Texts.Text("wheel.of.nothing", "Nothing selected"));
+            : (MapWheelKind.Nothing, !Walk.IsOnNow ? Texts.Text("wheel.of.nothing", "Nothing selected") : Walk.IsOnFootNow ? Texts.Text("wheel.of.on_foot", "On foot") : Texts.Text("wheel.of.flying", "Flying"));
     }
 
     private string WhatIs(StableId id)
@@ -303,7 +331,7 @@ public sealed partial class MapController : IMapContext
         };
     }
 
-    private void PutAway()
+    internal void PutAway()
     {
         (State.Tool, State.ElementTool) = Edit.IsOn ? (State.Tool, ElementTool.ToolId) : (SelectTool.ToolId, State.ElementTool);
     }
@@ -418,6 +446,13 @@ public sealed partial class MapController : IMapContext
 
     /// <summary>Lets what is under the mouse fill the space of all views, or brings them all back. Set by the window, which knows what is there.</summary>
     public Action? Fill
+    {
+        get;
+        set;
+    }
+
+    /// <summary>Shows what every key does now, or no more. Set by the window, and null when no module can draw that.</summary>
+    public Action? ShowKeys
     {
         get;
         set;

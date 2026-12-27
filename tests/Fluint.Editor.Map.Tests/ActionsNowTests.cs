@@ -54,13 +54,13 @@ public sealed class ActionsNowTests : IDisposable
     {
         Box("crate", new V3(0, 0, 0), new V3(2, 2, 2));
         var turn = Named("Turn");
-        Assert.Equal(("R", "Q R", true, null), (turn.Keys.Single().Name, string.Join(' ', turn.OnWheel), turn.IsForNow, turn.Problem));
+        Assert.Equal(("R", "Q R", true, null), (turn.Keys.Single().Name, string.Join(' ', turn.OnWheel.Select(stroke => stroke.Name)), turn.IsForNow, turn.Problem));
         Assert.Equal([Key.R], turn.Keys[0].Keys);
         Assert.Equal(["R"], turn.Way);
         Assert.Equal(["Q", "D", "M"], Named("Mirror").Way);
         Assert.Contains("rotate", turn.OtherWords);
         Assert.Equal([$"{MapKeys.Command}+D", "Shift+D"], Named("Duplicate").Keys.Select(stroke => stroke.Name));
-        Assert.Equal(["Q", "D", "D"], Named("Duplicate").OnWheel);
+        Assert.Equal(["Q", "D", "D"], Named("Duplicate").OnWheel.Select(stroke => stroke.Name));
         Assert.False(Now.Single(action => action.Id == "undo").IsForNow);
         Assert.Equal(["Q"], Named("What fits now, on a wheel").Way);
 
@@ -124,6 +124,9 @@ public sealed class ActionsNowTests : IDisposable
         Look("walking");
         Assert.Contains("W", Named("Go forward").Way);
         Assert.Null(Named("Go forward").Condition);
+        Map.Session.Selection = LevelSelection.Empty;
+        _lab.Frame(2);
+        Assert.Equal("Flying", Map.WheelOf(Map.State.ActiveView)?.Title);
 
         Assert.Empty(twice);
         // Those of modules that are not in this window have no tool here. Everything else that is known has a key at some moment.
@@ -136,6 +139,8 @@ public sealed class ActionsNowTests : IDisposable
             var now = Now;
             Assert.Equal(now.Count, now.Select(action => action.Id).Distinct().Count());
             Assert.All(now, action => Assert.False(string.IsNullOrWhiteSpace(action.Title), action.Id));
+            // The keyboard with all of them opens everywhere, and its key is nobody else's.
+            Assert.Equal("keys", Assert.Single(now, action => action.Keys.Any(stroke => stroke.Keys.Contains(Key.Slash))).Id);
             seen.UnionWith(now.Where(action => action.Keys.Count > 0).Select(action => action.Binding!));
             twice.AddRange(now.Where(action => action is { Problem: null, Condition: null }).SelectMany(action => action.Keys.Select(stroke => (stroke.Name, action.Title))).GroupBy(one => one.Name)
                 .Where(group => group.Count() > 1).Select(group => $"{where}: {group.Key} is {string.Join(" and ", group.Select(one => one.Title))}"));

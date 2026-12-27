@@ -447,7 +447,7 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
         return action.Binding?.StartsWith("map.file.", StringComparison.Ordinal) == true
             ? throw new LevelEditException("outside", texts.Text("outside", "{0} is about your files, and a showing leaves those alone.", action.Title))
             : action.Problem != null ? throw new LevelEditException("not_now", $"{action.Title}: {action.Problem}")
-            : action.OnWheel.Count > 0 && panels!.WheelKeys?.WheelKey is { Length: > 0 } && (run.Session.History.Transaction == null || action.Keys.Count == 0) ? [.. action.OnWheel.Select(name => new KeyStroke(name, Hand.Read(name)))]
+            : action.OnWheel.Count > 0 && panels!.WheelKeys?.WheelKey != null && (run.Session.History.Transaction == null || action.Keys.Count == 0) ? action.OnWheel
             : action.Keys.Count > 0 ? [action.Keys[0]]
             : throw new LevelEditException("no_keys", texts.Text("no_keys", "{0} has no key now.", action.Title));
     }
