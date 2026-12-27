@@ -198,10 +198,19 @@ public sealed class LevelNews
     /// <summary>Makes the copy like the level was. All news have to be told, one after the other.</summary>
     public void TellTo(LevelDocument copy)
     {
+        foreach (var _ in Telling(copy))
+        {
+        }
+    }
+
+    /// <summary>The same with a pause after every object, for whoever cannot do it all at once.</summary>
+    public IEnumerable<object?> Telling(LevelDocument copy)
+    {
         ArgumentNullException.ThrowIfNull(copy);
         var registry = copy.Registry;
         foreach (var (id, components) in _objects.SelectMany(block => block))
         {
+            yield return null;
             var exists = registry.TryGetEntity(id, out var entity);
             if (components == null)
             {

@@ -23,6 +23,7 @@ public sealed class LevelProblems(LevelDocument document)
 {
     private readonly Queue<StableId> _waiting = [];
     private List<LevelFinding> _found = [];
+    private IReadOnlyCollection<StableId> _current = [];
 
     public LevelDocument Document => document;
 
@@ -42,19 +43,21 @@ public sealed class LevelProblems(LevelDocument document)
     /// <summary>How many objects still have to be looked at.</summary>
     public int Waiting => _waiting.Count;
 
-    /// <summary>How many objects are looked at in one piece. Whoever does it finds out how many are done in a short time.</summary>
-    public int AtOnce
+    /// <summary>What <see cref="ILevelChecker.Look" /> is in the middle of. Nobody else needs it.</summary>
+    public IEnumerator<object?>? Work
     {
         get;
         set;
-    } = 8;
+    }
 
     /// <summary>These are new, different or gone. What was known about them is forgotten.</summary>
     /// <param name="changed">By id.</param>
     /// <param name="hasPrefabs">Whether prefabs were read again.</param>
     public void Notice(IReadOnlyCollection<StableId> changed, bool hasPrefabs = false)
     {
-        var affected = Parts.AffectedBy(changed, hasPrefabs);
+        // What it was in the middle of is looked at from the beginning.
+        var affected = Parts.AffectedBy([.. changed, .. _current], hasPrefabs);
+        (_current, Work) = ([], null);
         Parts.Remove(affected);
         _found.RemoveAll(finding => finding.About.Any(affected.Contains));
         List<StableId> all = [.. affected.Concat(_waiting).Distinct().Order()];
@@ -65,29 +68,33 @@ public sealed class LevelProblems(LevelDocument document)
         }
     }
 
-    /// <summary>The next objects to look at, now among the <see cref="Parts" />. Those that come later are not there yet, so two that are near each other are compared once.</summary>
-    public IReadOnlyCollection<StableId> Next()
+    /// <summary>
+    ///     The next objects to look at. Whoever takes them adds them to the <see cref="Parts" /> before looking. Those that come later are not there yet, so two that are near each
+    ///     other are compared once.
+    /// </summary>
+    /// <param name="most">How many at most.</param>
+    public IReadOnlyCollection<StableId> Next(int most)
     {
         var next = new HashSet<StableId>();
-        while (next.Count < AtOnce && _waiting.TryDequeue(out var id))
+        while (next.Count < most && _waiting.TryDequeue(out var id))
         {
             next.Add(id);
         }
 
-        Parts.Add(next);
-        return next;
+        return _current = next;
     }
 
     /// <summary>Takes in what was found about the <see cref="Next" /> objects. Of several with the same code about the same objects the first one counts.</summary>
-    public void Add(IEnumerable<LevelFinding> findings)
+    public void Add(LevelFinding finding)
     {
-        _found.AddRange(findings);
+        _found.Add(finding);
     }
 
     /// <summary>All was looked at.</summary>
     /// <param name="rank">What comes first, smallest first.</param>
     public void Finish(Func<LevelFinding, int> rank)
     {
+        _current = [];
         _found = [.. _found.DistinctBy(finding => (finding.Code, finding.About[0], finding.About[^1]))];
         Findings = [.. _found.OrderBy(rank).ThenBy(finding => finding.Rule, StringComparer.Ordinal).ThenBy(finding => finding.About[0]).ThenBy(finding => finding.About[^1])];
     }

@@ -14,6 +14,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Layer.Levels;
 
@@ -43,7 +44,11 @@ public interface ILevelRule : IModule
         get;
     }
 
-    IEnumerable<LevelFinding> Check(LevelRuleContext context);
+    /// <summary>
+    ///     Looks, and gives what it finds one by one. A null in between is a pause: nothing was found there, but where there is only one thread a picture can be drawn. A rule for
+    ///     notes makes one with <c>yield return null</c> after everything that may take a while.
+    /// </summary>
+    IEnumerable<LevelFinding?> Check(LevelRuleContext context);
 
     /// <summary>
     ///     Whether the editor looks by itself while somebody builds, and shows what is found as a small note at the object. Such a rule is about single objects, or about two that
@@ -145,9 +150,9 @@ public sealed class LevelRuleContext(LevelRuleParts parts, IReadOnlyDictionary<s
 
     /// <summary>
     ///     Pairs of solids to look at whose boxes are at most this far apart, the older object first. All others cannot touch. Two in the same copy of a prefab are
-    ///     left out: that is checked with the prefab, not again for each of its copies.
+    ///     left out: that is checked with the prefab, not again for each of its copies. A null in between is a pause, as in <see cref="ILevelRule.Check" />, to hand on.
     /// </summary>
-    public IEnumerable<(LevelRuleSolid First, LevelRuleSolid Second)> Neighbours(float gap)
+    public IEnumerable<(LevelRuleSolid First, LevelRuleSolid Second)?> Neighbours(float gap)
     {
         var solids = parts.Solids;
         if (_changed is { Count: <= Few })
@@ -162,6 +167,8 @@ public sealed class LevelRuleContext(LevelRuleParts parts, IReadOnlyDictionary<s
                         yield return InOrder(a, b);
                     }
                 }
+
+                yield return null;
             }
 
             yield break;
@@ -178,6 +185,8 @@ public sealed class LevelRuleContext(LevelRuleParts parts, IReadOnlyDictionary<s
                     yield return InOrder(sorted[i], sorted[j]);
                 }
             }
+
+            yield return null;
         }
 
         static bool IsNear(LevelRuleSolid first, LevelRuleSolid second, float gap)
@@ -197,6 +206,18 @@ public sealed class LevelRuleContext(LevelRuleParts parts, IReadOnlyDictionary<s
             var order = a.Id.CompareTo(b.Id);
             return order < 0 || (order == 0 && a.Order < b.Order);
         }
+    }
+
+    /// <summary>The solids whose boxes reach into another box, without looking at all of them.</summary>
+    public IEnumerable<LevelRuleSolid> SolidsIn(LevelBounds box)
+    {
+        return parts.SolidsIn(box);
+    }
+
+    /// <summary>All that a ray in this box can meet, for <see cref="ILevelQueries.Raycast" />: also ground, and what stands for a missing prefab.</summary>
+    public IReadOnlyCollection<Entity> ObjectsIn(LevelBounds box)
+    {
+        return parts.ObjectsIn(box);
     }
 
     /// <summary>What a ray of <see cref="ILevelQueries.Raycast" /> hit. Null when it is not one of <see cref="Solids" />.</summary>
@@ -297,7 +318,7 @@ public interface ILevelChecker : IModule
 
     /// <summary>
     ///     Does one piece of looking for what is worth a note, see <see cref="ILevelRule.IsForNotes" />, and says whether there is more. One piece is short, so that it can
-    ///     be done with <see cref="Threading.IBackground" /> also where there is only one thread.
+    ///     be done with <see cref="IBackground" /> also where there is only one thread.
     /// </summary>
     /// <param name="problems">What is known so far, and where to look. Its level may belong to another thread than the one on the screen.</param>
     bool Look(LevelProblems problems);
@@ -309,7 +330,13 @@ public interface ILevelChecker : IModule
     /// <param name="document">The level they were found in, or a <see cref="LevelDocument.CopyToRead" /> of it. It is not changed.</param>
     /// <param name="findings">From <see cref="Check" /> or <see cref="LevelProblems.Findings" />.</param>
     /// <returns>For each of them its repairs, in the same order.</returns>
-    IReadOnlyList<IReadOnlyList<LevelRepair>> RepairsFor(LevelDocument document, IReadOnlyList<LevelFinding> findings);
+    IReadOnlyList<IReadOnlyList<LevelRepair>> RepairsFor(LevelDocument document, IReadOnlyList<LevelFinding> findings)
+    {
+        return BeginRepairs(document, findings).ToEnd();
+    }
+
+    /// <summary>The same in short pieces, for <see cref="IBackground" />. The level must not change until it is finished.</summary>
+    Steps<IReadOnlyList<IReadOnlyList<LevelRepair>>> BeginRepairs(LevelDocument document, IReadOnlyList<LevelFinding> findings);
 }
 
 /// <summary>A rule as data. The names of its settings have the rule's name in front.</summary>

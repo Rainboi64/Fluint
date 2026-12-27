@@ -6,21 +6,19 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Levels.Checks;
 
 /// <summary>Finds the rules of all modules and runs them.</summary>
 public sealed class LevelChecker(ModulePacket packet, ILevelEditor? editor = null) : ILevelChecker
 {
-    // Of one piece of looking. In between, a program with a single thread draws a picture.
-    private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(2), Long = TimeSpan.FromMilliseconds(6);
-
-    private const int MostAtOnce = 512;
+    // How many objects are taken in together. They are then compared with all that came before.
+    private const int AtOnce = 64;
 
     public IReadOnlyList<LevelRuleInfo> GetRules()
     {
@@ -57,7 +55,7 @@ public sealed class LevelChecker(ModulePacket packet, ILevelEditor? editor = nul
                 setting => settings != null && settings.TryGetValue($"{rule.Name}.{setting.Name}", out var value) ? value : setting.Default);
             try
             {
-                foreach (var finding in rule.Check(new LevelRuleContext(parts, values)).ToList())
+                foreach (var finding in rule.Check(new LevelRuleContext(parts, values)).OfType<LevelFinding>().ToList())
                 {
                     (document.IsAccepted(finding.Code, finding.About) ? accepted : findings).Add(finding with { Rule = rule.Name });
                 }
@@ -75,39 +73,69 @@ public sealed class LevelChecker(ModulePacket packet, ILevelEditor? editor = nul
     public bool Look(LevelProblems problems)
     {
         ArgumentNullException.ThrowIfNull(problems);
-        var began = Stopwatch.GetTimestamp();
-        if (problems.Waiting > 0)
+        problems.Work ??= LookAtAll(problems).GetEnumerator();
+        var pace = new Pace();
+        while (problems.Work.MoveNext())
         {
-            var next = problems.Next();
-            problems.Add(FindIn(problems.Parts, next, Rules().Where(rule => rule.IsForNotes)).Where(finding => finding.Short != null));
-            var took = Stopwatch.GetElapsedTime(began);
-            problems.AtOnce = took < Short ? Math.Min(problems.AtOnce * 2, MostAtOnce) : took > Long ? Math.Max(problems.AtOnce / 2, 1) : problems.AtOnce;
-            return true;
+            if (pace.IsOver)
+            {
+                return true;
+            }
+        }
+
+        problems.Work = null;
+        return false;
+    }
+
+    private IEnumerable<object?> LookAtAll(LevelProblems problems)
+    {
+        while (problems.Waiting > 0)
+        {
+            var next = problems.Next(AtOnce);
+            foreach (var _ in problems.Parts.Adding(next))
+            {
+                yield return null;
+            }
+
+            foreach (var finding in FindIn(problems.Parts, next, Rules().Where(rule => rule.IsForNotes)))
+            {
+                if (finding?.Short != null)
+                {
+                    problems.Add(finding);
+                }
+
+                yield return null;
+            }
         }
 
         // What can be repaired comes first: whoever goes from one to the next gets rid of those quickly.
         var able = packet.GetInstances<ILevelRepair>().SelectMany(repair => repair.Codes).ToHashSet();
         problems.Finish(finding => finding.IsOftenMeant ? 2 : able.Contains(finding.Code) ? 0 : 1);
-        return false;
     }
 
-    public IReadOnlyList<IReadOnlyList<LevelRepair>> RepairsFor(LevelDocument document, IReadOnlyList<LevelFinding> findings)
+    public Steps<IReadOnlyList<IReadOnlyList<LevelRepair>>> BeginRepairs(LevelDocument document, IReadOnlyList<LevelFinding> findings)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(findings);
+        return new Steps<IReadOnlyList<IReadOnlyList<LevelRepair>>>(Offers(document, findings));
+    }
+
+    private IEnumerable<IReadOnlyList<IReadOnlyList<LevelRepair>>?> Offers(LevelDocument document, IReadOnlyList<LevelFinding> findings)
+    {
         var known = editor == null ? [] : packet.GetInstances<ILevelRepair>().OrderBy(repair => repair.GetType().FullName, StringComparer.Ordinal).ToList();
         var rules = Rules();
+        var all = new List<IReadOnlyList<LevelRepair>>();
+        var pace = new Pace();
         Trial? trial = null; // Only when there is something to try.
-        return [.. findings.Select(Of)];
-
-        IReadOnlyList<LevelRepair> Of(LevelFinding finding)
+        foreach (var finding in findings)
         {
-            if (finding.Code.Length == 0 || rules.Find(rule => rule.Name == finding.Rule) is not { } rule)
+            var offered = new List<LevelRepair>();
+            all.Add(offered);
+            if (finding.Code.Length == 0 || rules.Find(rule => rule.Name == finding.Rule) is not { } own)
             {
-                return [];
+                continue;
             }
 
-            var offered = new List<LevelRepair>();
             foreach (var repair in known.Where(one => one.Codes.Contains(finding.Code)).SelectMany(one => FoundBy(one, document, finding)))
             {
                 if (offered.Exists(other => other.Id == repair.Id))
@@ -116,49 +144,64 @@ public sealed class LevelChecker(ModulePacket packet, ILevelEditor? editor = nul
                 }
 
                 trial ??= new Trial(document, editor!);
+                using var work = trial.Try(repair, finding, own, rules).GetEnumerator();
+                for (var isMore = true; isMore;)
+                {
+                    try
+                    {
+                        isMore = work.MoveNext();
+                        if (isMore && work.Current == true)
+                        {
+                            offered.Add(repair);
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        // Something of another module failed. Then the button would fail too, and the copy may be damaged.
+                        (trial, isMore) = (null, false);
+                    }
+
+                    if (pace.IsOver)
+                    {
+                        yield return null;
+                        pace.Begin();
+                    }
+                }
+            }
+        }
+
+        yield return all;
+    }
+
+    // What somebody has said is meant is left out. A rule that fails is too: level-check says why. A null is a pause.
+    private static IEnumerable<LevelFinding?> FindIn(LevelRuleParts parts, IReadOnlyCollection<StableId>? changed, IEnumerable<ILevelRule> rules)
+    {
+        foreach (var rule in rules)
+        {
+            IEnumerator<LevelFinding?>? found = null;
+            while (Next(out var finding))
+            {
+                yield return finding == null || parts.Document.IsAccepted(finding.Code, finding.About) ? null : finding with { Rule = rule.Name };
+            }
+
+            bool Next(out LevelFinding? finding)
+            {
+                finding = null;
                 try
                 {
-                    if (trial.Works(repair, finding, changed => FindAround(trial.Parts, changed, rule)))
+                    found ??= rule.Check(new LevelRuleContext(parts, rule.Settings.ToDictionary(setting => setting.Name, setting => setting.Default), changed)).GetEnumerator();
+                    if (found.MoveNext())
                     {
-                        offered.Add(repair);
+                        finding = found.Current;
+                        return true;
                     }
                 }
                 catch (Exception)
                 {
-                    // Something of another module failed. Then the button would fail too, and the copy may be damaged.
-                    trial = null;
+                    // As above.
                 }
-            }
 
-            return offered;
-        }
-
-        // Its own rule, and what else would show a note.
-        List<LevelFinding> FindAround(LevelRuleParts parts, IReadOnlySet<StableId> changed, ILevelRule rule)
-        {
-            var found = FindIn(parts, changed, rules.Where(one => one.IsForNotes)).ToList();
-            return rule.IsForNotes ? found : [.. found, .. FindIn(parts, null, [rule])];
-        }
-    }
-
-    // What somebody has said is meant is left out. A rule that fails is too: level-check says why.
-    private static IEnumerable<LevelFinding> FindIn(LevelRuleParts parts, IReadOnlyCollection<StableId>? changed, IEnumerable<ILevelRule> rules)
-    {
-        foreach (var rule in rules)
-        {
-            List<LevelFinding> found = [];
-            try
-            {
-                found = [.. rule.Check(new LevelRuleContext(parts, rule.Settings.ToDictionary(setting => setting.Name, setting => setting.Default), changed))];
-            }
-            catch (Exception)
-            {
-                // As above.
-            }
-
-            foreach (var finding in found.Where(finding => !parts.Document.IsAccepted(finding.Code, finding.About)))
-            {
-                yield return finding with { Rule = rule.Name };
+                return false;
             }
         }
     }
@@ -183,45 +226,81 @@ public sealed class LevelChecker(ModulePacket packet, ILevelEditor? editor = nul
     }
 
     // A copy of the level in which repairs are tried, one after the other, and taken back.
-    private sealed class Trial
+    private sealed class Trial(LevelDocument document, ILevelEditor editor)
     {
-        private readonly ILevelEditor _editor;
-        private readonly LevelSession _session;
+        private LevelRuleParts? _parts;
+        private LevelSession? _session;
 
-        public Trial(LevelDocument document, ILevelEditor editor)
+        /// <summary>At the end whether the repair works. Before that only pauses.</summary>
+        public IEnumerable<bool?> Try(LevelRepair repair, LevelFinding finding, ILevelRule own, IReadOnlyList<ILevelRule> rules)
         {
-            var copy = document.Copy();
-            (_editor, _session, Parts) = (editor, copy.OpenSession("check", LevelUserKind.Agent), new LevelRuleParts(copy));
-        }
-
-        public LevelRuleParts Parts
-        {
-            get;
-        }
-
-        public bool Works(LevelRepair repair, LevelFinding finding, Func<IReadOnlySet<StableId>, List<LevelFinding>> look)
-        {
-            if (!_editor.ExecuteJson(_session, repair.Operations).Ok || _session.History.Undo.Count == 0)
+            if (_session == null)
             {
-                return false;
+                var follower = new LevelFollower(document);
+                while (!follower.Read(TimeSpan.FromMilliseconds(2)))
+                {
+                    yield return null;
+                }
+
+                var copy = follower.NewCopy();
+                foreach (var _ in follower.Take().Telling(copy))
+                {
+                    yield return null;
+                }
+
+                copy.Prefabs.SeenDocument = copy.Revision; // They are as they were, so nobody has to read files.
+                var parts = new LevelRuleParts(copy, true);
+                foreach (var _ in parts.Adding([.. copy.Objects().Select(copy.IdOf)]))
+                {
+                    yield return null;
+                }
+
+                (_parts, _session) = (parts, copy.OpenSession("check", LevelUserKind.Agent));
             }
 
-            // Only near what it has changed, before and after.
-            var step = _session.History.Undo[^1];
-            var changed = Follow([.. step.Changes.Select(change => change.EntityId), .. finding.About]);
-            var after = look(changed);
-            _editor.Undo(_session);
-            _session.History.Redo.Clear();
-            var before = look(Follow(changed));
-            return !after.Exists(finding.IsSameAs) && after.TrueForAll(one => before.Exists(one.IsSameAs));
-        }
+            if (!editor.ExecuteJson(_session, repair.Operations).Ok || _session.History.Undo.Count == 0)
+            {
+                yield return false;
+                yield break;
+            }
 
-        private IReadOnlySet<StableId> Follow(IReadOnlyCollection<StableId> changed)
-        {
-            var affected = Parts.AffectedBy(changed);
-            Parts.Remove(affected);
-            Parts.Add(affected);
-            return affected;
+            yield return null;
+            // Only near what it has changed, before and after.
+            var changed = _parts!.AffectedBy([.. _session.History.Undo[^1].Changes.Select(change => change.EntityId), .. finding.About]);
+            var after = new List<LevelFinding>();
+            foreach (var one in Look(changed))
+            {
+                after.AddRange(one == null ? [] : [one]);
+                yield return null;
+            }
+
+            editor.Undo(_session);
+            _session.History.Redo.Clear();
+            yield return null;
+            var before = new List<LevelFinding>();
+            foreach (var one in Look(_parts.AffectedBy(changed)))
+            {
+                before.AddRange(one == null ? [] : [one]);
+                yield return null;
+            }
+
+            yield return !after.Exists(finding.IsSameAs) && after.TrueForAll(one => before.Exists(one.IsSameAs));
+            yield break;
+
+            // Its own rule, and what else would show a note.
+            IEnumerable<LevelFinding?> Look(IReadOnlySet<StableId> affected)
+            {
+                _parts.Remove(affected);
+                foreach (var _ in _parts.Adding(affected))
+                {
+                    yield return null;
+                }
+
+                foreach (var one in FindIn(_parts, affected, rules.Where(rule => rule.IsForNotes)).Concat(own.IsForNotes ? [] : FindIn(_parts, null, [own])))
+                {
+                    yield return one;
+                }
+            }
         }
     }
 

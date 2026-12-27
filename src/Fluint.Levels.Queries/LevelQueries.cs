@@ -109,6 +109,13 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         float maxDistance = float.PositiveInfinity)
     {
         ArgumentNullException.ThrowIfNull(document);
+        return Raycast(document, document.Objects(), origin, direction, maxDistance);
+    }
+
+    public IReadOnlyList<LevelRayHit> Raycast(LevelDocument document, IEnumerable<Entity> among, Vector3 origin, Vector3 direction, float maxDistance = float.PositiveInfinity)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(among);
         var along = ((Double3)direction).Normalized();
         if (along == Double3.Zero)
         {
@@ -116,7 +123,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         }
 
         var hits = new List<LevelRayHit>();
-        foreach (var entity in document.Objects())
+        foreach (var entity in among)
         {
             if (document.IsHidden(entity))
             {
@@ -167,7 +174,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
     public IReadOnlyList<Entity> InBox(LevelDocument document, LevelBounds box, bool whole = false)
     {
         ArgumentNullException.ThrowIfNull(document);
-        var boxSurface = BoxSurface(box);
+        var boxSurface = new SharedSpace.Columns(BoxSurface(box));
         return document.Objects().Where(entity =>
         {
             if (document.IsHidden(entity)
@@ -199,7 +206,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
 
             // The boxes overlap; a slanted or hollow solid may still miss.
             return piece.IsPoint ? box.Contains(bounds)
-                : !piece.Solid!.Topology.IsClosed || SharedSpace.Volume(Triangles(piece.Solid, piece.Pose), boxSurface) > 1e-6;
+                : !piece.Solid!.Topology.IsClosed || SharedSpace.Volume(new SharedSpace.Columns(Triangles(piece.Solid, piece.Pose)), boxSurface) > 1e-6;
         }
     }
 
@@ -230,14 +237,24 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         }
     }
 
-    private static double? SharedVolume(ReadOnlySpan<Triangle> a, ReadOnlySpan<Triangle> b)
+    public PlacedSolid Place(Solid solid, Pose pose)
     {
-        var shared = SharedSpace.Volume(a, b);
+        ArgumentNullException.ThrowIfNull(solid);
+        return new Surface(Triangles(solid, pose), solid.Topology.IsClosed);
+    }
+
+    public double? SharedVolume(PlacedSolid first, PlacedSolid second)
+    {
+        return first is Surface { Closed: true } a && second is Surface { Closed: true } b && SharedVolume(a, b) is { } volume ? Math.Round(volume, 6) : null;
+    }
+
+    private static double? SharedVolume(Surface a, Surface b)
+    {
+        var shared = SharedSpace.Volume(a.Columns, b.Columns);
 
         // Walls that touch can overlap by a rounding error. Spread over their whole surface that is a volume, so
         // compare with the volume of a layer as thin as the tolerance.
-        var smaller = Math.Min(AreaOf(a), AreaOf(b));
-        return shared > smaller / 2 * Solid.Tolerance ? shared : null;
+        return shared > Math.Min(a.Area, b.Area) / 2 * Solid.Tolerance ? shared : null;
     }
 
     private static double AreaOf(ReadOnlySpan<Triangle> triangles)
@@ -256,7 +273,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         double? shared = null;
         if (a.Closed && b.Closed)
         {
-            if (SharedVolume(a.Triangles, b.Triangles) is { } volume)
+            if (SharedVolume(a, b) is { } volume)
             {
                 return new SolidRelationInfo(SolidRelation.Overlapping, 0, null, null, Math.Round(volume, 6),
                     Rounded(common()));
@@ -396,5 +413,18 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
     }
 
     /// <summary>What two things are compared by.</summary>
-    private sealed record Surface(Triangle[] Triangles, bool Closed);
+    private sealed class Surface(Triangle[] triangles, bool closed) : PlacedSolid
+    {
+        private double? _area;
+
+        public Triangle[] Triangles => triangles;
+
+        public bool Closed => closed;
+
+        public override int Weight => triangles.Length;
+
+        public double Area => _area ??= AreaOf(triangles);
+
+        public SharedSpace.Columns Columns => field ??= new SharedSpace.Columns(triangles);
+    }
 }

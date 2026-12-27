@@ -211,15 +211,24 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
     {
         var news = following.Follower.Take();
         var known = following.Known;
+        IEnumerator<object?>? telling = null;
         var isTold = false;
         _isLooking = true;
         _work = background!.Start("problems", () =>
         {
             var problems = following.Problems;
-            if (!isTold)
+            if (telling != null || !isTold)
             {
-                isTold = true;
-                news.TellTo(problems.Document);
+                telling ??= news.Telling(problems.Document).GetEnumerator();
+                for (var pace = new Pace(); telling.MoveNext();)
+                {
+                    if (pace.IsOver)
+                    {
+                        return true;
+                    }
+                }
+
+                (telling, isTold) = (null, true);
                 problems.Notice(news.Changed, news.HasPrefabs);
                 return true;
             }
@@ -237,19 +246,24 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
     private void AskForRepairs(Following following, Found found)
     {
         _isLooking = false;
+        Steps<IReadOnlyList<IReadOnlyList<LevelRepair>>>? steps = null;
         _work = background!.Start("repairs", () =>
         {
-            IReadOnlyList<LevelRepair> repairs = [];
+            var isMore = false;
             try
             {
-                repairs = checker!.RepairsFor(following.Problems.Document, [found.Finding])[0];
+                steps ??= checker!.BeginRepairs(following.Problems.Document, [found.Finding]);
+                isMore = steps.Next();
             }
             finally
             {
-                found.Repairs = repairs; // Without any there is still the sentence.
+                if (!isMore)
+                {
+                    found.Repairs = steps is { HasResult: true } ? steps.Result[0] : []; // Without any there is still the sentence.
+                }
             }
 
-            return false;
+            return isMore;
         });
     }
 

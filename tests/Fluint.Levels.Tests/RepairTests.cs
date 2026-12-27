@@ -226,6 +226,67 @@ public class RepairTests
         Assert.Equal(Level.State(level.Document), Level.State(copy));
     }
 
+    public static TheoryData<string> Samples => [.. Directory.GetDirectories(Path.Combine(AppContext.BaseDirectory, "samples", "start")).Select(folder => $"start/{Path.GetFileName(folder)}"), "world"];
+
+    /// <summary>Whoever opens a sample for the first time should not read that something is wrong with it. What overlaps on purpose is accepted: open the file, look at it, and use level-accept.</summary>
+    [Theory]
+    [MemberData(nameof(Samples))]
+    public void NoSampleHasAProblem(string sample)
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "samples", sample);
+        var host = new TestHost(workspace: new LevelWorkspace(folder));
+        var count = 0;
+        foreach (var file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Where(file => Path.GetExtension(file) is ".level" or ".prefab"))
+        {
+            var document = host.Documents.Open(Path.GetRelativePath(folder, file).Replace('\\', '/'));
+            host.Packet.GetSingleton<IPrefabs>().Update(document);
+            Assert.NotEmpty(document.Objects());
+            Assert.Empty(document.PrefabProblems());
+            var problems = new LevelProblems(document);
+            problems.Notice([.. document.Objects().Select(document.IdOf)]);
+            while (host.Packet.GetSingleton<ILevelChecker>().Look(problems))
+            {
+            }
+
+            Assert.Empty(problems.Findings.Select(finding => $"{Path.GetFileName(file)}: {finding.Message}"));
+            count++;
+        }
+
+        Assert.True(count > 0);
+        host.Dispose();
+    }
+
+    [Fact]
+    public void ARayThatAsksOnlyWhatIsNearHitsWhatOneThatAsksAllHits()
+    {
+        using var level = new Level();
+        var random = new Random(3);
+        level.Do("""
+                 [{"op": "create_layer", "name": "roof"}, {"op": "create_ground", "name": "hill", "position": [4,0,4], "size": [16,16]},
+                  {"op": "create_box", "name": "post", "min": [9,0,9], "max": [9.2,3,9.2]}, {"op": "repeat", "objects": ["post"], "kind": "row", "count": 4, "step": [-2,0,0]}]
+                 """);
+        for (var i = 0; i < 60; i++)
+        {
+            level.Host.Editor.ExecuteJson(level.Session, Something(level, random));
+        }
+
+        var context = new LevelRuleContext(new LevelRuleParts(level.Document), new Dictionary<string, double?>());
+        var hits = 0;
+        for (var i = 0; i < 500; i++)
+        {
+            var from = new Vector3(random.Next(-8, 28) / 2f, random.Next(0, 12) / 2f, random.Next(-8, 28) / 2f);
+            var way = i % 3 == 0 ? new Vector3(0, -1, 0) : Vector3.Normalize(new Vector3(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f, random.NextSingle() - 0.5f));
+            var length = random.NextSingle() * 6;
+            var margin = new Vector3(0.01f, 0.01f, 0.01f);
+            var box = LevelBounds.FromCorners(from, from + way * length);
+            var all = level.Host.Queries.Raycast(level.Document, from, way, length);
+            Assert.Equal(all, level.Host.Queries.Raycast(level.Document, context.ObjectsIn(new LevelBounds(box.Min - margin, box.Max + margin)), from, way, length));
+            hits += all.Count;
+        }
+
+        Assert.True(hits > 300, $"{hits}");
+    }
+
     // Something that a person could do, in a small space so that much of it touches.
     private static string Something(Level level, Random random)
     {
