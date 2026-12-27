@@ -182,9 +182,9 @@ public interface IMapContext
     }
 
     /// <summary>
-    ///     Whether a view shows a finished picture, see <see cref="Looks.ViewLookAttribute.IsFinished" />. Nothing is drawn over it and nothing in it
-    ///     can be clicked or dragged. The editor asks this before it calls a tool, so only somebody who draws into other views than the one with
-    ///     the mouse has to ask as well.
+    ///     Whether a view shows a finished picture, see <see cref="Looks.ViewLookAttribute.IsFinished" />. Over it there is only what the person is
+    ///     working on. The editor asks this before it calls an overlay, so a tool only has to ask when it draws something that belongs to nothing
+    ///     that is selected.
     /// </summary>
     bool IsFinished(string view);
 

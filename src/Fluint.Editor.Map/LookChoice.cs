@@ -78,14 +78,6 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
         return Shown(view)?.About.IsFinished == true;
     }
 
-    /// <summary>For somebody who tries to work in a finished picture: that this cannot be, and how to come to a view where it can.</summary>
-    internal string OnlyShows(string view)
-    {
-        var (title, key) = (TitleOf(ShownIn(view)), map.Keys.NameOf(MapKeys.NextLook));
-        return key.Length > 0 && After(view) is { About.IsFinished: false } next ? texts.Text("look.only_shows", "{0} only shows. {1} goes to {2}.", title, key, TitleOf(next))
-            : texts.Text("look.only_shows.choose", "{0} only shows. Choose another look in the corner of the view.", title);
-    }
-
     private ViewLookEntry? Shown(string view)
     {
         // Everything that is drawn over a view asks this, so it makes nothing for the garbage collector.

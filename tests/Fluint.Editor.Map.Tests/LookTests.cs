@@ -224,7 +224,7 @@ public sealed class LookTests : IDisposable
     }
 
     [Fact]
-    public void AFinishedPictureIsNotDrawnAgainForTheSelection_AndHasNoAreasForTheGame()
+    public void AFinishedPictureShowsTheSelection_AndHasNoAreasForTheGame()
     {
         var forms = _map.Host.Packet.GetInstances().OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms).ToList();
         _map.Map.FormOf = name => forms.Find(form => form.ClassName == name);
@@ -234,7 +234,8 @@ public sealed class LookTests : IDisposable
         var a = _map.Map.Scene.Objects.Single(item => item.Name == "a").Id;
         Assert.Equal((1, 1), (Draw(ViewLooks.Materials), Draw("solid", LevelView.Front)));
         Update(a);
-        Assert.Equal((0, 1), (Draw(ViewLooks.Materials), Draw("solid", LevelView.Front)));
+        Assert.Equal((1, 1), (Draw(ViewLooks.Materials), Draw("solid", LevelView.Front)));
+        Assert.Equal((0, 0), (Draw(ViewLooks.Materials), Draw("solid", LevelView.Front)));
 
         Assert.Equal(6, _renderer.Geometry.SolidBounds!.Value.Max.X);
         Assert.True(_map.Host.Editor.ExecuteJson(_map.Session, """{"op":"set_entity","objects":["area"],"class":"trigger"}""").Ok);

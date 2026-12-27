@@ -414,10 +414,10 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         }
     }
 
-    /// <summary>One object with the colours it has while somebody works.</summary>
-    public void Add(BlockBatch batch, MapScene scene, Palette palette, SceneObject item, int number)
+    /// <summary>One object, with the colours it has while somebody works or those of a finished picture.</summary>
+    public void Add(BlockBatch batch, MapScene scene, Palette palette, SceneObject item, int number, bool isFinished)
     {
-        Add(batch, palette, material => ColorOf(scene, palette, material), ImageOf, _shapes.NumberOf, item, number, false);
+        Add(batch, palette, material => ColorOf(scene, palette, material), ImageOf, _shapes.NumberOf, item, number, isFinished);
     }
 
     private static void Add(BlockBatch batch, Palette palette, Func<string, Vector3> colorOf, Func<string, MaterialImage?> imageOf, Func<string, int> numberOf, SceneObject item, int number,

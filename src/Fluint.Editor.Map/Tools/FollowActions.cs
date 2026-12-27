@@ -51,8 +51,8 @@ public sealed class FollowActions(MapController map, ILocalizationManager? texts
         new(MapKeys.Move, texts.Text("action.move", "Move"), Icons.Move, false, () => Transform(MapGizmo.Move), () => WhyNot(MapGizmo.Move)) { OtherWords = texts.Text("action.move.words", "shift drag grab") },
         new(MapKeys.Rotate, texts.Text("action.rotate", "Turn"), Icons.Rotate, false, () => Transform(MapGizmo.Rotate), () => WhyNot(MapGizmo.Rotate)) { OtherWords = texts.Text("action.rotate.words", "rotate spin") },
         new(MapKeys.Scale, texts.Text("action.scale", "Resize"), Icons.Resize, false, () => Transform(MapGizmo.Resize), () => WhyNot(MapGizmo.Resize)) { OtherWords = texts.Text("action.scale.words", "scale size stretch") },
-        new(MapKeys.Extrude, texts.Text("action.extrude", "Pull out"), Icons.Extrude, true, Extrude, () => map.WhyNotWork() ?? map.Edit.WhyNot(ExtrudeFaces, OnlyFacesExtrude)) { OtherWords = texts.Text("action.extrude.words", "extrude push") },
-        new(MapKeys.Inset, texts.Text("action.inset", "Inset"), Icons.Inset, true, Inset, () => map.WhyNotWork() ?? map.Edit.WhyNot(InsetFaces, OnlyFacesInset)) { OtherWords = texts.Text("action.inset.words", "rim border frame") },
+        new(MapKeys.Extrude, texts.Text("action.extrude", "Pull out"), Icons.Extrude, true, Extrude, () => map.Edit.WhyNot(ExtrudeFaces, OnlyFacesExtrude)) { OtherWords = texts.Text("action.extrude.words", "extrude push") },
+        new(MapKeys.Inset, texts.Text("action.inset", "Inset"), Icons.Inset, true, Inset, () => map.Edit.WhyNot(InsetFaces, OnlyFacesInset)) { OtherWords = texts.Text("action.inset.words", "rim border frame") },
         Round.Follow
     ];
 
@@ -65,12 +65,12 @@ public sealed class FollowActions(MapController map, ILocalizationManager? texts
 
     private string? WhyNot(MapGizmo mode)
     {
-        return map.WhyNotWork() ?? map.Edit.WhyNot(SelectionRequests.NameOf(mode)) ?? map.Transform.WhyNot(map, mode);
+        return map.Edit.WhyNot(SelectionRequests.NameOf(mode)) ?? map.Transform.WhyNot(map, mode);
     }
 
     private void Transform(MapGizmo mode)
     {
-        if (map.CanWork() && map.Edit.CanUse(SelectionRequests.NameOf(mode)))
+        if (map.Edit.CanUse(SelectionRequests.NameOf(mode)))
         {
             map.Transform.Begin(map, mode, map.Pointer);
         }
@@ -78,7 +78,7 @@ public sealed class FollowActions(MapController map, ILocalizationManager? texts
 
     private void Extrude()
     {
-        if (!map.CanWork() || !map.Edit.CanUse(ExtrudeFaces, OnlyFacesExtrude))
+        if (!map.Edit.CanUse(ExtrudeFaces, OnlyFacesExtrude))
         {
             return;
         }
@@ -99,7 +99,7 @@ public sealed class FollowActions(MapController map, ILocalizationManager? texts
 
     private void Inset()
     {
-        if (map.CanWork() && map.Edit.CanUse(InsetFaces, OnlyFacesInset))
+        if (map.Edit.CanUse(InsetFaces, OnlyFacesInset))
         {
             map.BeginAmount(new MapAmount
             {

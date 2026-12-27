@@ -22,8 +22,8 @@ the browser keeps the project.
 **A sample opens as a copy.** On the desktop the copies are in the folder `samples of mine` next to the program, one folder for each. A copy that you have not changed is used
 again; beside one that you have changed comes a new one, with a number. In a page a sample becomes a project of yours with your first change, called like its card.
 
-It opens as its card shows it, because its level [brings that view](views.md#the-view-that-a-level-opens-with). The look is **Render**, which only shows. Choose another look, such as Sketch, to work on the level in 3D; the other views are for
-working at once.
+It opens as its card shows it, because its level [brings that view](views.md#the-view-that-a-level-opens-with). The look is **Render**, [the finished picture](view-looks.md#the-finished-picture), and you can click
+and move things in it at once.
 
 **Another folder…** is in the dialog of **Open…** on the desktop, and shows the dialog of the system to choose a folder. Fluint opens the level in it that was changed last. An empty folder becomes a new project. In a folder with other things and no
 level nothing is opened, and Fluint says so. It looks for levels directly in the folder and in `levels/`, not everywhere. On Linux the button needs `zenity` or `kdialog`.
