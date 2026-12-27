@@ -181,10 +181,10 @@ Measured on an Apple M4 with Chrome and .NET 11.0.1, on the same computer that s
 
 | | Interpreted | Compiled ahead |
 |---|---|---|
-| Sent to the browser, without samples | 7.9 MB | 19.9 MB |
-| `world` in the editor, 1600 x 900: first picture | 2.5 s | 2.4 s |
-| Work of the processor for one picture, four views | 6.0 ms | 3.6 ms |
-| the same with Objects, Details and Files open | 8.6 ms | 4.6 ms |
+| Sent to the browser, without samples | 7.0 MB | 16.5 MB |
+| `world` in the editor, 1600 x 900: first picture | 1.5 s | 1.7 s |
+| Work of the processor for one picture, four views | 4.2 ms | 2.8 ms |
+| the same with Objects, Details and Files open | 6.3 ms | 3.7 ms |
 
 The middle picture counts, and only the work inside of the page: what the graphics card needs is not in it.
 
