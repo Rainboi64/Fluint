@@ -230,7 +230,7 @@ public sealed class MapKeys : IWheelKeys
             .Select(group => (GroupAction(group.Id), group.Shortcut == Key.Unknown ? [] : (Key[])[group.Shortcut], (Key[])[])).ToList());
     }
 
-    string IWheelKeys.WheelKey => NameOf(Wheel);
+    KeyStroke? IWheelKeys.WheelKey => CombinationsOf(Wheel).FirstOrDefault() is { } keys ? KeyStroke.Of(keys) : null;
 
     IReadOnlyList<KeyStroke> IWheelKeys.KeysOf(string action)
     {

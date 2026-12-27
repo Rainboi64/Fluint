@@ -293,11 +293,11 @@ public sealed class ViewSwitchTests : IDisposable
     {
         Enter();
         var all = _lab.Panels.ActionsOf(MapViews.PanelOf(View));
-        Assert.Equal(["Q", "V", "T"], all.Single(action => action.Title == "View: Top").OnWheel);
+        Assert.Equal(["Q", "V", "T"], all.Single(action => action.Title == "View: Top").OnWheel.Select(stroke => stroke.Name));
         // The line of the menu and the slice are the same thing.
-        Assert.Equal(["Q", "L", "R"], Assert.Single(all, action => action.Binding == ViewSwitch.ActionOf("materials")).OnWheel);
-        Assert.Equal(["Q", "V", "4"], Assert.Single(all, action => action.Binding == ViewSwitch.ResetAction).OnWheel);
-        Assert.Equal(["Q", "V", "W"], Assert.Single(all, action => action.Binding == MapKeys.Maximise).OnWheel);
+        Assert.Equal(["Q", "L", "R"], Assert.Single(all, action => action.Binding == ViewSwitch.ActionOf("materials")).OnWheel.Select(stroke => stroke.Name));
+        Assert.Equal(["Q", "V", "4"], Assert.Single(all, action => action.Binding == ViewSwitch.ResetAction).OnWheel.Select(stroke => stroke.Name));
+        Assert.Equal(["Q", "V", "W"], Assert.Single(all, action => action.Binding == MapKeys.Maximise).OnWheel.Select(stroke => stroke.Name));
     }
 
     [Fact]

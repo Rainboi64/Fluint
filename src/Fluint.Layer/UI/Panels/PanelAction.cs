@@ -44,8 +44,8 @@ public sealed record PanelAction(string Id, string Title, Action? Run)
         init;
     } = [];
 
-    /// <summary>The keys that lead to it on the wheel, one after the other, as a person reads them. Empty when it is not there now.</summary>
-    public IReadOnlyList<string> OnWheel
+    /// <summary>The keys that lead to it on the wheel, one after the other. Empty when it is not there now.</summary>
+    public IReadOnlyList<KeyStroke> OnWheel
     {
         get;
         init;
@@ -93,7 +93,7 @@ public sealed record PanelAction(string Id, string Title, Action? Run)
     }
 
     /// <summary>What to show beside it: the key that does it at once, or else the way over the wheel. Each text is one press.</summary>
-    public IReadOnlyList<string> Way => Keys.Count > 0 ? [Keys[0].Name] : OnWheel;
+    public IReadOnlyList<string> Way => Keys.Count > 0 ? [Keys[0].Name] : [.. OnWheel.Select(stroke => stroke.Name)];
 }
 
 /// <summary>Keys that are pressed together.</summary>

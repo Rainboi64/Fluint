@@ -33,6 +33,7 @@ public sealed class ShowingRulesTests : IDisposable
 
     public void Dispose()
     {
+        KeyNames.Learn(_ => null);
         _lab.Dispose();
     }
 
@@ -92,17 +93,20 @@ public sealed class ShowingRulesTests : IDisposable
     [Theory]
     [InlineData("usual", "Q B", "Enter", new[] { Key.Q, Key.B, Key.Minus, Key.D1, Key.Enter })]
     [InlineData("other letters", "W T", "P", new[] { Key.W, Key.T, Key.Minus, Key.D1, Key.P })]
+    [InlineData("another keyboard", "A B", "Enter", new[] { Key.Q, Key.B, Key.Minus, Key.D1, Key.Enter })]
     [InlineData("no wheel", "U", "Enter", new[] { Key.U, Key.Minus, Key.D1, Key.Enter })]
     public void ItShowsAndPressesTheKeysOfThePerson(string keys, string first, string last, Key[] pressed)
     {
         using var lab = new ShowingLab(keys switch
         {
-            "usual" => [],
+            "usual" or "another keyboard" => [],
             "other letters" => [Bound(MapKeys.Wheel, Key.W), Bound("wheel.create_box", Key.T), Bound(MapKeys.Build, Key.P)],
             _ => [Bound(MapKeys.Wheel), Bound(MapKeys.ToolAction("block"), Key.U)]
         });
         lab.Frame(3);
         var door = lab.Player.All.Single(showing => showing.Id == "map.door");
+        // What is printed on a key says nothing about its place: both are Q in the code.
+        KeyNames.Learn(key => keys == "another keyboard" && key == Key.Q ? "a" : null);
         lab.Player.Play(door);
         var stage = lab.Workspace.Map.Stage!;
         lab.Watch();

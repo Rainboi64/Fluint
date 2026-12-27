@@ -176,7 +176,7 @@ public sealed class KeyMapTests : IDisposable
         _lab.Frame(5);
 
         var action = _lab.Panels.ActionsOf(Panel).Single(action => action.Id == "keys");
-        Assert.Equal(["/", "Q /"], [action.Keys.Single().Name, string.Join(' ', action.OnWheel)]);
+        Assert.Equal(["/", "Q /"], [action.Keys.Single().Name, string.Join(' ', action.OnWheel.Select(stroke => stroke.Name))]);
         Assert.Contains("shortcuts", action.OtherWords);
         Assert.False(action.IsForNow);
         action.Run!();

@@ -92,7 +92,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
     public IReadOnlyList<WheelWay> WaysIn(string panel)
     {
         ArgumentNullException.ThrowIfNull(panel);
-        var key = host.WheelKeys?.WheelKey is { Length: > 0 } name ? new[] { name } : [];
+        string[] key = host.WheelKeys?.WheelKey is { } stroke ? [stroke.Name] : [];
         return [.. host.WheelOf(panel).Ways().Select(way => new WheelWay(way.Slice, [.. key, .. way.Letters.Select(KeyNames.OnKeyboard)]))];
     }
 
@@ -162,8 +162,8 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
     // The letters, also several in one frame. Null when one of them has chosen something, or when it closed.
     private Opened? Typed(WheelContent content, Opened open, WheelFrame frame, Vector2 pointer)
     {
-        var own = host.WheelKeys?.WheelKey;
-        List<Key> letters = [.. frame.Letters.Where(letter => KeyNames.OnKeyboard(letter) != own)];
+        var own = host.WheelKeys?.WheelKey?.Keys;
+        List<Key> letters = [.. frame.Letters.Where(letter => own is not [var one] || letter != one)];
         while (letters.Count > 0)
         {
             var ring = open.Behind is { } id && content.BehindOf(id) is { Count: > 0 } behind ? behind : content.First;
@@ -360,7 +360,7 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger, ILocali
         }
 
         return (texts?.Fetch("wheel.hint", "Tap {0} and type the letters, or hold it and flick") ?? "Tap {0} and type the letters, or hold it and flick")
-            .Replace("{0}", host.WheelKeys?.WheelKey ?? "");
+            .Replace("{0}", host.WheelKeys?.WheelKey?.Name ?? "");
     }
 
     private bool WasTold()

@@ -54,13 +54,13 @@ public sealed class ActionsNowTests : IDisposable
     {
         Box("crate", new V3(0, 0, 0), new V3(2, 2, 2));
         var turn = Named("Turn");
-        Assert.Equal(("R", "Q R", true, null), (turn.Keys.Single().Name, string.Join(' ', turn.OnWheel), turn.IsForNow, turn.Problem));
+        Assert.Equal(("R", "Q R", true, null), (turn.Keys.Single().Name, string.Join(' ', turn.OnWheel.Select(stroke => stroke.Name)), turn.IsForNow, turn.Problem));
         Assert.Equal([Key.R], turn.Keys[0].Keys);
         Assert.Equal(["R"], turn.Way);
         Assert.Equal(["Q", "D", "M"], Named("Mirror").Way);
         Assert.Contains("rotate", turn.OtherWords);
         Assert.Equal([$"{MapKeys.Command}+D", "Shift+D"], Named("Duplicate").Keys.Select(stroke => stroke.Name));
-        Assert.Equal(["Q", "D", "D"], Named("Duplicate").OnWheel);
+        Assert.Equal(["Q", "D", "D"], Named("Duplicate").OnWheel.Select(stroke => stroke.Name));
         Assert.False(Now.Single(action => action.Id == "undo").IsForNow);
         Assert.Equal(["Q"], Named("What fits now, on a wheel").Way);
 

@@ -156,10 +156,10 @@ public sealed class PanelHost : IPanelHost
         var own = OwnActionsOf(panel);
         var all = own.Concat(WindowActions?.Invoke(own.Count > 0 || Keyboard == panel) ?? []).DistinctBy(action => action.Id).ToList();
         var content = WheelOf(panel);
-        var first = WheelKeys?.WheelKey is { Length: > 0 } name ? new[] { name } : [];
+        KeyStroke[] first = WheelKeys?.WheelKey is { } key ? [key] : [];
         foreach (var (slice, letters) in content.Ways())
         {
-            string[] way = [.. first, .. letters.Select(KeyNames.OnKeyboard)];
+            KeyStroke[] way = [.. first, .. letters.Select(letter => KeyStroke.Of(letter))];
             var at = slice.Action == null ? -1 : all.FindIndex(action => action.Binding == slice.Action && action.OnWheel.Count == 0);
             if (at >= 0)
             {
@@ -176,7 +176,7 @@ public sealed class PanelHost : IPanelHost
             var parent = slice.Behind == null ? null : content.First.First(other => other.Id == slice.Behind);
             all.Add(new PanelAction($"wheel.{(parent == null ? "" : $"{parent.Id}.")}{slice.Id}", slice.IsSet != null && parent != null ? $"{parent.Title}: {slice.Title}" : slice.Title, slice.Run)
             {
-                Binding = slice.Action, Keys = slice.Action is { } key ? WheelKeys?.KeysOf(key) ?? [] : [], OnWheel = way, IsForNow = !IsAside(slice), Short = slice.Title, Place = parent?.Title, OtherWords = slice.OtherWords, Problem = slice.Problem
+                Binding = slice.Action, Keys = slice.Action is { } does ? WheelKeys?.KeysOf(does) ?? [] : [], OnWheel = way, IsForNow = !IsAside(slice), Short = slice.Title, Place = parent?.Title, OtherWords = slice.OtherWords, Problem = slice.Problem
             });
         }
 

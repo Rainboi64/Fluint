@@ -77,7 +77,7 @@ public sealed class ScriptWindowTests : IDisposable
         var now = _lab.Panels.ActionsOf("script");
         Assert.Empty(new KeyMapContent(now).Clashes);
         var duplicate = now.Single(action => action.Title == "Duplicate" && action.Keys.Count > 0);
-        Assert.Equal(("script.duplicate", $"{CommandKey.Name}+D", "Q D"), (duplicate.Id, duplicate.Keys.Single().Name, string.Join(' ', duplicate.OnWheel)));
+        Assert.Equal(("script.duplicate", $"{CommandKey.Name}+D", "Q D"), (duplicate.Id, duplicate.Keys.Single().Name, string.Join(' ', duplicate.OnWheel.Select(stroke => stroke.Name))));
         Assert.Equal(["Delete", "Backspace", "X"], now.Single(action => action.Id == "script.delete").Keys.Select(stroke => stroke.Name));
         Assert.Equal("Space", now.Single(action => action.Id == "script.add").Keys.Single().Name);
         // G moves nothing here, but the window still opens its panels and saves.

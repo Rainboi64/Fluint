@@ -55,4 +55,4 @@ public IReadOnlyList<PanelAction> ActionsOf(IMapContext context)
 - `Run` is what a click on the key does.
 - A panel says its keys the same way in `IEditorPanel.ActionsOf`.
 
-A key in code is a place, named as on an American keyboard. `KeyNames.OnKeyboard` is what is printed there. `KeyDrawing` draws a single key for everybody who wants to show one.
+A key in code is a place, named as on an American keyboard. `KeyNames.OnKeyboard` is what is printed there. Never read a key back from its name: a `KeyStroke` has both. `KeyDrawing` draws a single key for everybody who wants to show one.
