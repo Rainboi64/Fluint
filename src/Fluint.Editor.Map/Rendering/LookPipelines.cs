@@ -33,8 +33,9 @@ internal sealed class LookPipelines(IGraphicsFactory factory, bool isCut = false
     private readonly Dictionary<object, IDisposable> _shared = [];
     private readonly Dictionary<(string Pass, LookBlend Blend, LookDepth Depth, LookFaces Which, bool IsFinished, string Script, bool IsGround), ScriptSet> _scripts = [];
 
-    // The same as above for who asks in every frame: comparing the texts would cost more than drawing. Forgotten whenever something changes.
-    private readonly Dictionary<(ByReference Pass, bool IsFinished, ByReference Script, bool IsGround), ScriptSet> _found = [];
+    // The same as above for who asks in every frame: comparing the texts would cost more than drawing. Forgotten whenever something changes. A look makes its
+    // passes anew for every frame, but not the texts in them.
+    private readonly Dictionary<(ByReference Shader, ByReference Functions, LookBlend Blend, LookDepth Depth, LookFaces Which, bool IsFinished, ByReference Script, bool IsGround), ScriptSet> _found = [];
     private bool _isChanged;
 
     // Scripts that are compiled at the same time.
@@ -141,7 +142,7 @@ internal sealed class LookPipelines(IGraphicsFactory factory, bool isCut = false
     /// <param name="isGround">See <see cref="Of(LookPass, bool, bool)" />.</param>
     public PipelineSet? Of(FacePass pass, bool isFinished, ScriptShader script, IReadOnlyList<TextureView> colors, TextureView? depth, bool isGround = false)
     {
-        var asked = (new ByReference(pass), isFinished, new ByReference(script), isGround);
+        var asked = (new ByReference(pass.Shader ?? ""), new ByReference(pass.Functions), pass.Blend, pass.Test, pass.Which, isFinished, new ByReference(script), isGround);
         if (_found.TryGetValue(asked, out var made))
         {
             return made.Set;
