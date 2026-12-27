@@ -72,7 +72,7 @@ A rule shows notes when `IsForNotes` is true. It is then about one object or two
 
 ## How it stays quick
 
-- `LevelFollower` keeps a second copy of the level. On the thread of the picture it only reads the objects that have changed, at most 0.4 ms in each picture. The first time that is the whole level, in many pictures.
+- `LevelFollower` keeps a second copy of the level. On the thread of the picture it only reads the objects that have changed, for about 0.4 ms in each picture. The first time that is the whole level, in many pictures.
 - Everything else happens on another thread. After a change, only the changed object and what is near it are looked at again.
 - When nothing changes, nothing is done.
 
@@ -81,8 +81,8 @@ The option `--notes` of the speed tool measures it, see `tests/Fluint.Editor.Map
 | | 20,000 blocks | Sponza courtyard |
 |---|---|---|
 | all of the level, beside the picture | 1.0 s | 0.5 s |
-| one object moved, beside the picture | 1 to 6 ms | 1 to 9 ms |
-| the most in one picture, while the level is read | 0.4 ms | 0.4 ms |
+| one object moved, beside the picture | 3 to 6 ms, 30 ms the first time | 2 to 5 ms, 11 ms the first time |
+| usually the most in one picture, while the level is read | 0.4 ms | 0.4 ms |
 | a picture in which nothing changes | under 0.001 ms | under 0.001 ms |
 
-The very first time after the program has started, single pictures take up to 5 ms more, because the code is compiled then.
+The very first time after the program has started, two or three pictures take up to 7 ms more, because the code is compiled then. While a level of 20,000 blocks is read, a single picture can take 4 ms.
