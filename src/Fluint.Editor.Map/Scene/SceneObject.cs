@@ -10,7 +10,6 @@ using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map.Scene;
@@ -96,7 +95,6 @@ public sealed class SceneObject
     private bool _hasDirection;
     private Solid? _solid;
     private SolidShading? _shading;
-    private long _surfaceShown = -1;
 
     public required StableId Id
     {
@@ -142,13 +140,6 @@ public sealed class SceneObject
         set;
     }
 
-    /// <summary>What it moves with while the level runs, when a hand can move that. See <see cref="LevelMotion.MoverOf(Entity)" />.</summary>
-    public MotionId? Mover
-    {
-        get;
-        internal set;
-    }
-
     /// <summary>The group it is directly in, or <see cref="StableId.None" />.</summary>
     public StableId Group
     {
@@ -190,8 +181,8 @@ public sealed class SceneObject
         internal set;
     }
 
-    /// <summary>Its corners. Those of a copy or of something living are calculated when somebody asks, which can take a while; see <see cref="Shape" />.</summary>
-    public Vector3[] Points => _points ??= Surface is { } surface ? Border(surface) : Array.ConvertAll(_copied!.Details.Points, point => _pose.ToWorld(point).ToVector3());
+    /// <summary>Its corners. Those of a copy are calculated when somebody asks, which can take a while; see <see cref="Shape" />.</summary>
+    public Vector3[] Points => _points ??= Ground is { } ground ? Border(ground) : Array.ConvertAll(_copied!.Details.Points, point => _pose.ToWorld(point).ToVector3());
 
     // Which corners belong together is the same in all copies, and those lists are shared.
     public (int From, int To)[] Edges => _copied?.Details.Edges ?? _edges;
@@ -206,28 +197,28 @@ public sealed class SceneObject
     internal SoftEdge?[]? SoftEdges => _copied == null ? _solid == null ? null : SoftEdge.Of(_solid, _pose) : _copied.Details.SoftEdges is not { } soft ? null
         : Array.ConvertAll(soft, sides => sides?.TurnedBy(_pose));
 
-    /// <summary>For the ground over a grid: its form now. Its <see cref="Points" /> and <see cref="Edges" /> are only its border, and it has no <see cref="Faces" />.</summary>
-    public HeightField? Surface
+    /// <summary>For ground: its form. Its <see cref="Points" /> and <see cref="Edges" /> are only its border, and it has no <see cref="Faces" />.</summary>
+    public HeightField? Ground
     {
         get;
         private set;
     }
 
-    /// <summary>The material of <see cref="Surface" />.</summary>
-    public string SurfaceMaterial
+    /// <summary>The material of <see cref="Ground" />.</summary>
+    public string GroundMaterial
     {
         get;
         private set;
     } = "";
 
-    /// <summary>What it is made of when it is a copy, living or a part of a machine that runs, or null. All that look the same have the same object.</summary>
+    /// <summary>What it is made of when it is a copy or repeated, or null. All that look the same have the same object.</summary>
     internal SceneShape? Shape => _copied;
 
     /// <summary>Where <see cref="Shape" /> is.</summary>
     internal Pose Pose => _pose;
 
     /// <summary>The materials of its faces, each once.</summary>
-    public IReadOnlyList<string> Materials => _copied?.Materials ?? (Surface != null ? [SurfaceMaterial] : _materials ??= [.. Faces.Select(face => face.Material).Distinct()]);
+    public IReadOnlyList<string> Materials => _copied?.Materials ?? (Ground != null ? [GroundMaterial] : _materials ??= [.. Faces.Select(face => face.Material).Distinct()]);
 
     /// <summary>Around what is drawn. For a marker that is more than the point the entity is at.</summary>
     public LevelBounds DrawnBounds
@@ -236,31 +227,18 @@ public sealed class SceneObject
         private set;
     }
 
-    /// <summary>The same as <see cref="LevelDocument.BoundsOf" /> for a solid, an entity or a copy of a prefab. For a part of a machine that runs: where it is now.</summary>
+    /// <summary>The same as <see cref="LevelDocument.BoundsOf" /> for a solid, an entity or a copy of a prefab.</summary>
     public LevelBounds Bounds
     {
         get => _bounds ??= _copied!.BoundsAt(_pose).Core;
         private set => _bounds = value;
     }
 
-    /// <summary>For a piece of something living that was changed by hand: which one. Empty for everything else.</summary>
-    public PieceName Piece
-    {
-        get;
-        internal set;
-    }
-
     /// <summary>The names of the pieces it consists of, each with the first of its <see cref="Points" />. Empty for a block.</summary>
     internal IReadOnlyList<(int First, string Name)> Parts => _copied?.Details.Parts ?? [];
 
     /// <summary>Whether it can be seen and hit, unlike a group or a layer.</summary>
-    public bool HasGeometry => Surface != null || _copied?.Parts > 0 || (_copied == null && _points?.Length > 0);
-
-    /// <summary>For something that has grown: the name of a part of its <see cref="Shape" />, which is a piece or something in one.</summary>
-    internal string? PieceAt(int part)
-    {
-        return Kind is LevelObjectKind.Living or LevelObjectKind.Piece ? _copied?.NameOf(part) : null;
-    }
+    public bool HasGeometry => Ground != null || _copied?.Parts > 0 || (_copied == null && _points?.Length > 0);
 
     /// <summary>Takes over the object's shape and place. Does nothing when both are the same as before.</summary>
     internal bool Update(LevelObjectKind kind, Solid? solid, Pose pose, ISolidTriangulator triangulator, bool hasDirection = false)
@@ -294,72 +272,51 @@ public sealed class SceneObject
         return true;
     }
 
-    /// <summary>The same for the ground over a grid.</summary>
-    /// <param name="surface">Its form, or null when its value is not there.</param>
-    /// <param name="material">What it looks like.</param>
-    internal void UpdateSurface(HeightField? surface, string material)
+    /// <summary>The same for ground.</summary>
+    internal void UpdateGround(Ground ground, Pose pose)
     {
-        if (surface == null)
-        {
-            (Surface, SurfaceMaterial) = (null, material);
-            Update(LevelObjectKind.Surface, null, Pose.Identity, null!);
-            return;
-        }
-
-        if (!ReferenceEquals(surface, Surface) || material != SurfaceMaterial)
-        {
-            (Kind, Surface, SurfaceMaterial, _solid, _copied, _surfaceShown) = (LevelObjectKind.Surface, surface, material, null, null, -1);
-            _faces = [];
-        }
-
-        FollowSurface();
-    }
-
-    /// <summary>Notices that the ground has another form than before.</summary>
-    internal void FollowSurface()
-    {
-        if (Surface is not { } surface || surface.Field.Version == _surfaceShown)
+        if (Ground is { } known && ReferenceEquals(known.Heights, ground.Heights) && known.Place == pose.Position && GroundMaterial == ground.Material)
         {
             return;
         }
 
-        _surfaceShown = surface.Field.Version;
+        (Kind, GroundMaterial, _pose) = (LevelObjectKind.Ground, ground.Material, pose);
+        var form = Ground = new HeightField(ground.Heights, pose.Position);
         Version++;
-        _points = null;
-        if (_edges.Length != Sides(surface).Total)
+        (_points, _faces) = (null, []);
+        if (_edges.Length != Sides(form).Total)
         {
-            _edges = [.. Enumerable.Range(0, Sides(surface).Total).Select(i => (i, (i + 1) % Sides(surface).Total))];
+            _edges = [.. Enumerable.Range(0, Sides(form).Total).Select(i => (i, (i + 1) % Sides(form).Total))];
         }
 
-        Bounds = DrawnBounds = surface.Bounds;
+        Bounds = DrawnBounds = form.Bounds;
     }
 
-    private static (int East, int South, int Total) Sides(HeightField surface)
+    private static (int East, int South, int Total) Sides(HeightField ground)
     {
-        return (surface.East, surface.South, 2 * (surface.East + surface.South));
+        return (ground.East, ground.South, 2 * (ground.East + ground.South));
     }
 
     // Once around it, from corner to corner.
-    private static Vector3[] Border(HeightField surface)
+    private static Vector3[] Border(HeightField ground)
     {
-        var (east, south, total) = Sides(surface);
+        var (east, south, total) = Sides(ground);
         var points = new Vector3[total];
         for (var i = 0; i < total; i++)
         {
-            points[i] = i < east ? surface.CornerAt(i, 0) : i < east + south ? surface.CornerAt(east, i - east)
-                : i < 2 * east + south ? surface.CornerAt(2 * east + south - i, south) : surface.CornerAt(0, total - i);
+            points[i] = i < east ? ground.CornerAt(i, 0) : i < east + south ? ground.CornerAt(east, i - east)
+                : i < 2 * east + south ? ground.CornerAt(2 * east + south - i, south) : ground.CornerAt(0, total - i);
         }
 
         return points;
     }
 
-    /// <summary>The same for a copy of a prefab, and for something that has grown.</summary>
-    /// <param name="shape">What is in the prefab. The same object means the same content. Null when that is not ready: then it stays what it was.</param>
+    /// <summary>The same for a copy of a prefab, and for a repeat.</summary>
+    /// <param name="shape">What is in the prefab. The same object means the same content.</param>
     /// <param name="pose">Where the copy is.</param>
     /// <param name="kind">Which of them it is.</param>
-    internal bool UpdateCopy(SceneShape? shape, Pose pose, LevelObjectKind kind)
+    internal bool UpdateCopy(SceneShape shape, Pose pose, LevelObjectKind kind)
     {
-        shape ??= _copied ?? SceneShape.Nothing;
         if (ReferenceEquals(shape, _copied) && pose == _pose && kind == Kind)
         {
             return false;
@@ -372,25 +329,14 @@ public sealed class SceneObject
         return true;
     }
 
-    /// <summary>The same for a part of a machine that runs. It is drawn like a copy, so that moving it sends only its place to the graphics card.</summary>
-    /// <param name="shape">The object at the origin, with the corners and faces of <paramref name="solid" /> in the same order.</param>
-    /// <param name="solid">Its own shape when it is a block.</param>
-    /// <param name="pose">Where it is now.</param>
-    /// <param name="kind">What it is.</param>
-    internal void UpdateMoving(SceneShape shape, Solid? solid, Pose pose, LevelObjectKind kind)
+    /// <summary>The same for one of the others of a repeat. There can be thousands, so nothing is calculated that nobody may ask for.</summary>
+    /// <param name="shape">What is repeated.</param>
+    /// <param name="pose">Where this one is.</param>
+    internal void UpdateRepeated(SceneShape shape, Pose pose)
     {
-        if (!ReferenceEquals(shape, _copied) || !ReferenceEquals(solid, _solid) || kind != Kind || pose != _pose)
+        if (!ReferenceEquals(shape, _copied) || pose != _pose)
         {
-            (Kind, _copied, _solid) = (kind, shape, solid);
-            Put(pose);
-        }
-    }
-
-    /// <summary>Puts what has a <see cref="Shape" /> somewhere else. This happens for every picture, so nothing is calculated that nobody may ask for.</summary>
-    internal void MoveTo(Pose pose)
-    {
-        if (pose != _pose)
-        {
+            (Kind, _copied) = (LevelObjectKind.Repeat, shape);
             Put(pose);
         }
     }

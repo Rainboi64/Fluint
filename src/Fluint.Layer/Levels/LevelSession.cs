@@ -146,7 +146,7 @@ public sealed class LevelSession
     } = LevelSelection.Empty;
 
     /// <summary>
-    ///     The group, or the thing that has grown, that the user works inside of: a click selects what is directly in it. Or
+    ///     The group that the user works inside of: a click selects what is directly in it. Or
     ///     <see cref="StableId.None" />. It may be gone by now, so ask <see cref="PathInside" />.
     /// </summary>
     public StableId Inside

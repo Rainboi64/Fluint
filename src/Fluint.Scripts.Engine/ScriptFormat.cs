@@ -12,7 +12,6 @@ using System.Text;
 using System.Text.Json;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -24,12 +23,10 @@ public sealed class ScriptFormat : IScriptFormat
     private const int Version = 1;
     private const string Header = "fluint_script";
 
-    private static readonly LineFormat File = new("script");
-
     public ScriptDocument Read(string path, byte[] content)
     {
-        var lines = File.Split(path, content);
-        var script = File.ReadLine(path, 1, lines[0], ReadHeader);
+        var lines = LineFormat.Split(path, content);
+        var script = LineFormat.ReadLine(path, 1, lines[0], ReadHeader);
         var variables = new List<ScriptVariable>();
         var functions = new List<ScriptFunction>();
         var boxes = new List<ScriptBox>();
@@ -42,7 +39,7 @@ public sealed class ScriptFormat : IScriptFormat
                 continue;
             }
 
-            var name = File.ReadLine(path, i + 1, lines[i], fields =>
+            var name = LineFormat.ReadLine(path, i + 1, lines[i], fields =>
             {
                 if (fields.Names.Contains("variable"))
                 {
@@ -67,7 +64,7 @@ public sealed class ScriptFormat : IScriptFormat
             });
             if (!known.TryAdd(name, i + 1))
             {
-                throw File.Damaged(path, i + 1, $"{name} is already in line {known[name]}");
+                throw LineFormat.Damaged(path, i + 1, $"{name} is already in line {known[name]}");
             }
         }
 
@@ -114,21 +111,7 @@ public sealed class ScriptFormat : IScriptFormat
             throw new FormatException($"it has version {number} of the format, and this Fluint knows version {Version}");
         }
 
-        var beat = fields.Number("beat", ScriptDocument.DefaultBeat);
-        var grid = fields.Object("grid");
-        var gridName = grid?.Text("name") is { } name ? Named(name, "the grid") : "";
-        var hasSize = gridName.Length == 0 || grid!.Names.Contains("size");
-        if (!hasSize && grid != null)
-        {
-            grid.CheckAllRead(); // Somebody else brings it.
-        }
-
-        return new ScriptDocument
-        {
-            About = fields.Text("about") ?? "",
-            Beat = beat is >= 0.000001 and <= 1e6 ? beat : throw new FormatException("\"beat\" is the time between two beats in seconds, more than 0"),
-            Grid = grid != null && hasSize ? LineFormat.ReadGrid(grid) : null, GridName = gridName
-        };
+        return new ScriptDocument { About = fields.Text("about") ?? "" };
     }
 
     private static ScriptVariable ReadVariable(LineFields fields)
@@ -138,18 +121,11 @@ public sealed class ScriptFormat : IScriptFormat
         var per = fields.Text("per") switch
         {
             null or "script" => ScriptPer.Script,
-            "cell" => ScriptPer.Cell,
             "run" => ScriptPer.Run,
-            var word => throw new FormatException($"\"per\" is \"{word}\" and should be \"cell\", \"run\", or left out")
+            var word => throw new FormatException($"\"per\" is \"{word}\" and should be \"run\", or left out")
         };
         return new ScriptVariable(name, type, per, fields.Find("default")?.GetRawText())
         {
-            IsShared = fields.Text("of") switch
-            {
-                null or "script" => false,
-                "level" => true,
-                var word => throw new FormatException($"\"of\" is \"{word}\" and should be \"level\", or left out")
-            },
             IsSetting = fields.Find("setting") switch
             {
                 null => false,
@@ -202,7 +178,7 @@ public sealed class ScriptFormat : IScriptFormat
     private static ScriptBox ReadBox(LineFields fields)
     {
         var name = Named(fields.Text("name"), "a box");
-        var kind = fields.Text("box") ?? throw new FormatException("\"box\" says what it is, such as \"if\", \"set:Fire\" or \"call:Branch\"");
+        var kind = fields.Text("box") ?? throw new FormatException("\"box\" says what it is, such as \"mix\", \"get:Rust\" or \"call:Grain\"");
         var at = fields.Numbers("at", 2) ?? [0, 0];
         var from = new List<ScriptWire>();
         if (fields.Object("from") is { } inputs)
@@ -246,22 +222,6 @@ public sealed class ScriptFormat : IScriptFormat
     {
         writer.WriteNumber(Header, Version);
         WriteText(writer, "about", script.About);
-        if (script.Beat != ScriptDocument.DefaultBeat)
-        {
-            writer.WriteNumber("beat", script.Beat);
-        }
-
-        if (script.HasGrid)
-        {
-            writer.WriteStartObject("grid");
-            WriteText(writer, "name", script.GridName);
-            if (script.Grid is { } grid)
-            {
-                LineFormat.WriteGrid(writer, grid);
-            }
-
-            writer.WriteEndObject();
-        }
     }
 
     private static void WriteVariable(Utf8JsonWriter writer, ScriptVariable variable)
@@ -270,12 +230,7 @@ public sealed class ScriptFormat : IScriptFormat
         writer.WriteString("type", variable.Type);
         if (variable.Per != ScriptPer.Script)
         {
-            writer.WriteString("per", variable.Per == ScriptPer.Cell ? "cell" : "run");
-        }
-
-        if (variable.IsShared)
-        {
-            writer.WriteString("of", "level");
+            writer.WriteString("per", "run");
         }
 
         if (variable.Default is { } json)

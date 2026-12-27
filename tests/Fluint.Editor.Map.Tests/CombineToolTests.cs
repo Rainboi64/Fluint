@@ -11,7 +11,6 @@ using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 using Fluint.Levels.Tests;
-using Fluint.Machines.Editor;
 using Xunit;
 
 namespace Fluint.Editor.Map.Tests;
@@ -92,21 +91,18 @@ public class CombineToolTests
         Assert.Equal(["a", "b", "far"], Names(map));
     }
 
-    /// <summary>J alone is the tool Joint.</summary>
     [Fact]
-    public void CommandAndJIsNotTheKeyOfJoints()
+    public void CommandAndJTakesIt_OnEveryKeyboard()
     {
-        using var map = new MapDriver(tools: [new SelectTool(), new MotorTool(), new CombineTool()]);
+        using var map = new MapDriver(tools: [new SelectTool(), new CombineTool()]);
         map.Press(Key.LeftSuper, Key.J);
         Assert.Equal("combine", map.Map.State.Tool);
         map.Press(Key.Escape);
         map.Press(Key.LeftControl, Key.J);
         Assert.Equal("combine", map.Map.State.Tool);
         map.Press(Key.Escape);
-        map.Press(Key.U);
-        Assert.Equal("select", map.Map.State.Tool);
         map.Press(Key.J);
-        Assert.Equal("motor", map.Map.State.Tool);
+        Assert.Equal("select", map.Map.State.Tool);
         Assert.EndsWith("+J", map.Map.Keys.NameOf(MapKeys.Combine));
     }
 

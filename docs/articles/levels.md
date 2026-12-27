@@ -135,11 +135,10 @@ A face stays the one face that was made, whatever its number of corners, also wh
 | `stairs` | flights of three or more equal steps that are too steep or have too little space above | `max_rise` 0.22 m, `min_run` 0.2 m, `min_headroom` 2 m | ramps; unequal steps; the step from the floor to the first one; where the stairs lead |
 | `entity` | entities inside a solid | `depth` 0.01 m | whether there is enough room around them; solids with a class, such as triggers, are allowed |
 | `geometry` | holes in the surface, faces that look inwards or cross themselves | none | faces of one solid that go through each other |
-| `living` | [living things](living-things.md) that cannot grow, and changes by hand whose piece is gone | none | |
 | `prefab` | copies of [prefabs](prefabs.md) that cannot be shown | none | |
 | `material` | [materials](materials.md) in use whose file is damaged or has a mistake | none | a material without a file, because it needs none |
 
-Checking, describing, drawing and exporting take long in a large level. They look at a copy of it, and the window goes on. Only a picture of a level that runs is drawn from the level itself.
+Checking, describing, drawing and exporting take long in a large level. They look at a copy of it, and the window goes on.
 
 When a command keeps the window from drawing for more than half a second, the log names it: *The window stood still for 730 ms, because the command 'level-save' ran on the main thread.*
 
@@ -198,7 +197,6 @@ A whole number that says how many there are of something, such as the sides of a
 |---|---|---|---|
 | `ILevelEditor` | singleton | `Fluint.Levels.Editor` | replace, to change how edits, transactions and undo work |
 | `ILevelDocuments` | singleton | `Fluint.Levels.Editor` | replace |
-| `IGrower`, `ISurfaces`, `IStrokes` | singleton | `Fluint.Growing` | replace; see [Living things](living-things.md) and [The brush](brush.md) |
 | `IViewLook` | instanced | `Fluint.Levels.Looks`, and Materials in `Fluint.Editor.Map` | **add your own**: a new [look](view-looks.md) for the views |
 | `IPrefabs` | singleton | `Fluint.Levels.Editor` | replace; see [Prefabs](prefabs.md) |
 | `IMaterials` | singleton | `Fluint.Levels.Editor` | replace; see [Materials](materials.md) |
@@ -208,6 +206,7 @@ A whole number that says how many there are of something, such as the sides of a
 | `ISolidSplitter`, `ISolidCombiner` | singleton | `Fluint.Levels.Operations` | replace, for a better cutting algorithm |
 | `ISolidTriangulator` | singleton | `Fluint.Levels.Queries` | replace |
 | `ILevelQueries` | singleton | `Fluint.Levels.Queries` | replace |
+| `IStrokes` | singleton | `Fluint.Levels.Queries` | replace; see [The brush](brush.md) |
 | `IMaterialPalette` | singleton | `Fluint.Levels.Queries` | replace, to guess other colours |
 | `IMaterialImages` | singleton | `Fluint.Levels.Rendering` | replace, for images that come from somewhere else than a file |
 | `ILevelChecker` | singleton | `Fluint.Levels.Checks` | replace |
@@ -215,8 +214,6 @@ A whole number that says how many there are of something, such as the sides of a
 | `ILevelExport` | singleton | `Fluint.Levels.Export` | replace |
 | `ILevelExporter` | instanced | `Fluint.Levels.Export` | **add your own**: a new format appears in `level-export` |
 | `ILevelViewRenderer` | singleton | `Fluint.Levels.Rendering` | replace |
-| `ILevelRunner`, `IMachines`, `ILooseThings` | singleton | `Fluint.Machines.*` | replace; see [Machines](machines.md) and [Loose things](loose-things.md) |
-| `ILevelScripts` | singleton | `Fluint.Scripts.Engine` | replace; see [Scripts](scripts.md#on-objects-and-in-prefabs) |
 | `ICommand` | instanced | `Fluint.Levels.Commands` | add your own |
 | `IVirtualFileSystem` | singleton | `Fluint.VirtualFileSystem.Base` | replace, to keep projects in another way |
 | `ILevelFileStore` | host instance | `Fluint.Storage` | the program that hosts the modules; only reads old files |
@@ -244,7 +241,6 @@ A level is a text file, `levels/<name>.level`. The first line is about the file,
 
 - Objects are sorted by id, and in a line the name comes first and the other components follow in the order of the alphabet. So a moved door is one changed line in Git, and saving an unchanged level gives the same bytes.
 - It is UTF-8 with `\n` on every system. Reading also accepts the line ends of Windows and objects in another order, as a merge may leave them.
-- [Shared values, their grids and their cells](shared-values.md#in-the-file-of-a-level) are lines too, but no objects.
 - Components that this version does not know are kept as they are.
 - A damaged file is refused with the line and the reason, and so is one with an unresolved merge conflict. Nothing is guessed.
 

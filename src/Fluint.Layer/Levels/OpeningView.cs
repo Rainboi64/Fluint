@@ -14,7 +14,7 @@ using Fluint.Layer.Mathematics;
 namespace Fluint.Layer.Levels;
 
 /// <summary>What the 3D view shows when the level is opened. A level without one opens where the person was in it last.</summary>
-/// <remarks>It is a setting of the level like its air: saved and undone with it, and no object. When two users have made one at the same moment, the newer counts, see <see cref="LevelDocument.OpeningViewEntry" />.</remarks>
+/// <remarks>It is a setting of the level: saved and undone with it, and no object. When two users have made one at the same moment, the newer counts, see <see cref="LevelDocument.OpeningViewEntry" />.</remarks>
 /// <param name="Position">Where the camera is.</param>
 /// <param name="Target">What it looks at.</param>
 /// <param name="Angle">Its vertical angle of view in degrees, as <see cref="LevelCamera.Zoom" />.</param>

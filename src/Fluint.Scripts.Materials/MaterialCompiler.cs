@@ -11,19 +11,16 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
-using Fluint.Layer.Configuration;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Scripts.Materials;
 
 /// <summary>Turns one script and the settings of one material into what draws it. Many threads can use it at once.</summary>
-internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat format, IScriptChecker checker, IScriptShaders shaders, IScriptSurfaces surfaces, IMaterialImages? images,
-    IConfigurationManager? configuration)
+internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat format, IScriptChecker checker, IScriptShaders shaders, IScriptSurfaces surfaces, IMaterialImages? images)
 {
     // Of each way that a face can look, for what a material looks like on the whole.
     private const int PointsOfAverage = 196;
@@ -33,15 +30,21 @@ internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Shared> _shared = new(StringComparer.Ordinal);
 
-    // A compiler that was replaced may make something else of the same script.
-    private readonly string _compilers = string.Join(' ', new object[] { checker, shaders, surfaces }.Select(module => module.GetType().Module.ModuleVersionId));
+    /// <summary>Checks and writes every script again.</summary>
+    public void Forget()
+    {
+        lock (_gate)
+        {
+            _shared.Clear();
+        }
+    }
 
     /// <summary>A fingerprint of everything that decides what comes out, and the scripts that were read for it.</summary>
     /// <exception cref="LevelEditException">A script is not there, or damaged.</exception>
     public (string Key, Sources Sources) KeyOf(string path, PropertyMap settings)
     {
         var scripts = new Dictionary<string, ScriptDocument>(StringComparer.Ordinal);
-        var text = new StringBuilder(_compilers);
+        var text = new StringBuilder();
         Add(path);
         var sources = new Sources(Fingerprint(text.ToString()), scripts);
         text.Append('\n').AppendJoin('\n', settings.Select(setting => $"{setting.Key}={setting.Value}"));
@@ -118,7 +121,7 @@ internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat
                 return known;
             }
 
-            var script = checker.Check(path, scripts[path], other => scripts.GetValueOrDefault(other) ?? format.Read(other, Read(other)), RunLimits.For(null, configuration), out var problems);
+            var script = checker.Check(path, scripts[path], other => scripts.GetValueOrDefault(other) ?? format.Read(other, Read(other)), out var problems);
             ScriptShader? shader = null;
             if (script is { Surface: < 0 })
             {

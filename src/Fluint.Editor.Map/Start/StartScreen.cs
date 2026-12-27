@@ -14,7 +14,6 @@ using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
-using Fluint.Layer.Machines;
 using Fluint.Layer.VirtualFileSystem;
 using Fluint.Layer.Windowing;
 
@@ -37,12 +36,12 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
 
     /// <summary>The screen with the door that fits: projects are on a shelf, or they are folders.</summary>
     public static StartScreen For(ModulePacket packet, LevelWorkspace workspace, SmallPictures pictures, MapFiles files, MapController map, ILocalizationManager? texts,
-        IOutsideFiles? outside, IProjectShelf? shelf, RecentLevels? recent, ILevelDocuments documents, ILevelEditor editor, ILevelRunner? runner, IFolderDialog? folders, Action choose)
+        IOutsideFiles? outside, IProjectShelf? shelf, RecentLevels? recent, ILevelDocuments documents, ILevelEditor editor, IFolderDialog? folders, Action choose)
     {
         // A view and not a copy: it follows when a module with a sample is added or replaced.
         var samples = packet.ViewInstances<IReadOnlyList<Sample>>(modules => [.. modules.OfType<ISampleSource>().SelectMany(source => source.Samples).OrderBy(sample => sample.Place)]);
         IStartDoor door = shelf != null && outside != null ? new ShelfDoor(shelf, outside, workspace, samples, pictures, texts)
-            : new FolderDoor(workspace, files, documents, editor, recent, samples, pictures, runner, folders, choose, texts);
+            : new FolderDoor(workspace, files, documents, editor, recent, samples, pictures, folders, choose, texts);
         return new StartScreen(workspace, door, map.Keys, pictures, problem => map.Say(problem, true), texts);
     }
 

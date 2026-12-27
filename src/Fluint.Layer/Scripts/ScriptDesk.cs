@@ -11,7 +11,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
-using Fluint.Layer.Playing;
 using Fluint.Layer.UI.Nodes;
 
 namespace Fluint.Layer.Scripts;
@@ -62,13 +61,6 @@ public sealed class OpenScript
 
     /// <summary>The revision of the project when the file was last looked at.</summary>
     public long SeenProject
-    {
-        get;
-        set;
-    }
-
-    /// <summary>The boxes there were when it was last checked. Only compared, and weak, because they come from a module that can leave.</summary>
-    public WeakReference? SeenBoxes
     {
         get;
         set;
@@ -140,20 +132,6 @@ public sealed class ScriptView
         set;
     }
 
-    /// <summary>Whether it shows which way a run goes.</summary>
-    public bool IsWatching
-    {
-        get;
-        set;
-    } = true;
-
-    /// <summary>The name of the run that was chosen, when the script runs more than once. Null for the last one that goes on.</summary>
-    public string? Run
-    {
-        get;
-        set;
-    }
-
     public NodeView Of(ScriptPlace place)
     {
         if (!Views.TryGetValue(place, out var view))
@@ -174,7 +152,7 @@ public sealed class ScriptView
             Trail.Add(new ScriptPlace(path, function));
         }
 
-        (Picked, Run) = (null, null);
+        Picked = null;
         Opened++;
     }
 }

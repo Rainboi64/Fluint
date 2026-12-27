@@ -178,31 +178,6 @@ public readonly record struct NodeWire(NodeEnd From, NodeEnd To);
 /// <param name="Size">How large it is.</param>
 public sealed record NodeFrame(string Id, string Text, Vector2 Position, Vector2 Size);
 
-/// <summary>What is going on in the boxes right now. It comes on top of the drawing and changes nothing in it.</summary>
-public sealed record NodeLive
-{
-    /// <summary>The wires that were used last. While there are any, those of the order that were not are fainter.</summary>
-    public IReadOnlySet<NodeWire> Used
-    {
-        get;
-        init;
-    } = ImmutableHashSet<NodeWire>.Empty;
-
-    /// <summary>What an output has given last, as a short text.</summary>
-    public IReadOnlyDictionary<NodeEnd, string> Values
-    {
-        get;
-        init;
-    } = ImmutableDictionary<NodeEnd, string>.Empty;
-
-    /// <summary>The boxes that somebody else has just changed, and how fresh that is: 1 at first, and then less.</summary>
-    public IReadOnlyDictionary<string, float> Touched
-    {
-        get;
-        init;
-    } = ImmutableDictionary<string, float>.Empty;
-}
-
 /// <summary>Which part of a drawing is seen, and what is selected in it. Whoever shows the drawing keeps it, and can change it too.</summary>
 public sealed class NodeView
 {

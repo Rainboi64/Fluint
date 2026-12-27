@@ -78,19 +78,13 @@ public sealed class LevelRuleContext
         var pieces = document.Objects().Where(entity => !document.IsHidden(entity))
             .SelectMany(entity => document.PiecesOf(entity).Where(piece => !piece.IsPlaceholder).Select(piece => (Entity: entity, Piece: piece))).ToList();
         Solids = pieces.Where(item => !item.Piece.IsPoint).Select(item => new LevelRuleSolid(item.Entity, item.Piece.Name, item.Piece.Solid!, item.Piece.Pose,
-            item.Piece.Bounds()!.Value) { Role = item.Piece.Role, Prefab = PrefabOf(item.Entity), Whole = WholeOf(item.Entity) }).ToList();
+            item.Piece.Bounds()!.Value) { Role = item.Piece.Role, Prefab = PrefabOf(item.Entity) }).ToList();
         Points = pieces.Where(item => item.Piece.IsPoint)
             .Select(item => new LevelRulePoint(item.Entity, item.Piece.Name, item.Piece.Role?.ClassName ?? "", item.Piece.Pose.Position)).ToList();
 
         string? PrefabOf(Entity entity)
         {
-            return document.Registry.TryGet<Grown>(WholeOf(entity), out var grown) ? grown.Script : document.Registry.TryGet<PrefabLink>(entity, out var link) ? link.Path : null;
-        }
-
-        // What was changed by hand still belongs to the living object.
-        Entity WholeOf(Entity entity)
-        {
-            return document.Registry.Has<ByHand>(entity) && document.GroupOf(entity) is { } thing ? thing : entity;
+            return document.Registry.TryGet<PrefabLink>(entity, out var link) ? link.Path : null;
         }
     }
 
@@ -157,18 +151,11 @@ public sealed record LevelRuleSolid(Entity Entity, string Name, Solid Solid, Pos
         init;
     }
 
-    /// <summary>The copy or the living object that it is a part of.</summary>
-    public Entity Whole
-    {
-        get;
-        init;
-    } = Entity;
-
-    /// <summary>Whether both are in the same copy or living object. How they lie is then a matter of the prefab or the script and not of this level.</summary>
+    /// <summary>Whether both are in the same copy. How they lie is then a matter of the prefab and not of this level.</summary>
     public bool IsInSameCopyAs(LevelRuleSolid other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return Prefab != null && Whole == other.Whole;
+        return Prefab != null && Entity == other.Entity;
     }
 
     /// <summary>Whether a point of the world is inside.</summary>

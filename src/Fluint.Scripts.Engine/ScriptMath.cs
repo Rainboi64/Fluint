@@ -5,11 +5,8 @@
 //
 
 using System;
-using System.Globalization;
 using Fluint.Layer.Graphics.API;
-using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -76,22 +73,6 @@ internal static class ScriptMath
         return (int)Math.Round(value, MidpointRounding.AwayFromZero);
     }
 
-    public static float ToCell(double value)
-    {
-        // Adding zero turns -0 into 0. They are equal but have other bits.
-        return double.IsNaN(value) ? 0 : (float)value + 0f;
-    }
-
-    public static bool Chance(ulong key, double of)
-    {
-        return SeededDice.ToFraction(SeededDice.Mix(key, 0)) < of;
-    }
-
-    public static double Random(ulong key, double from, double to)
-    {
-        return from + (to - from) * SeededDice.ToFraction(SeededDice.Mix(key, 0));
-    }
-
     public static double Mix(double a, double b, double by)
     {
         return a + (b - a) * by;
@@ -102,19 +83,14 @@ internal static class ScriptMath
         return new ScriptColor((float)Mix(a.Red, (double)b.Red, by), (float)Mix(a.Green, (double)b.Green, by), (float)Mix(a.Blue, (double)b.Blue, by));
     }
 
-    public static Pose Mix(Pose a, Pose b, double by)
+    public static Vector3 Mix(Vector3 a, Vector3 b, double by)
     {
-        var at = new Vector3((float)Mix(a.Position.X, (double)b.Position.X, by), (float)Mix(a.Position.Y, (double)b.Position.Y, by), (float)Mix(a.Position.Z, (double)b.Position.Z, by));
-
-        // The short way round.
-        var (p, q) = (a.Rotation, b.Rotation);
-        var side = p.X * q.X + p.Y * q.Y + p.Z * q.Z + p.W * q.W < 0 ? -1.0 : 1.0;
-        return new Pose(at, p.Equals(q) ? p : Quaternion.Normalize(new Quaternion((float)Mix(p.X, q.X * side, by), (float)Mix(p.Y, q.Y * side, by), (float)Mix(p.Z, q.Z * side, by), (float)Mix(p.W, q.W * side, by))));
+        return new Vector3((float)Mix(a.X, (double)b.X, by), (float)Mix(a.Y, (double)b.Y, by), (float)Mix(a.Z, (double)b.Z, by));
     }
 
-    public static double Noise(Pose at, double size)
+    public static double Noise(Vector3 at, double size)
     {
-        var (x, y, z) = (at.Position.X / size, at.Position.Y / size, at.Position.Z / size);
+        var (x, y, z) = (at.X / size, at.Y / size, at.Z / size);
         var (left, low, back) = (Math.Floor(x), Math.Floor(y), Math.Floor(z));
         var (a, b, c) = (Smooth(x - left), Smooth(y - low), Smooth(z - back));
         var (i, j, k) = ((uint)(long)left, (uint)(long)low, (uint)(long)back);
@@ -136,11 +112,18 @@ internal static class ScriptMath
         }
     }
 
-    /// <param name="image">The picture. Its first row is at the top.</param>
-    /// <param name="across">1 is the picture once, to the right.</param>
-    /// <param name="up">1 is the picture once.</param>
-    public static ScriptColor Image(ImagePixels image, double across, double up)
+    /// <param name="image">The picture. Its first row is at the top. Without one it is white.</param>
+    /// <param name="on">Where on the face, in metres.</param>
+    /// <param name="width">How wide the picture is there.</param>
+    /// <param name="height">And how high.</param>
+    public static ScriptColor Image(ImagePixels? image, Vector3 on, double width, double height)
     {
+        if (image == null)
+        {
+            return new ScriptColor(1, 1, 1);
+        }
+
+        var (across, up) = (on.X / width, on.Y / height);
         var (x, y) = ((across - Math.Floor(across)) * image.Width - 0.5, (Math.Ceiling(up) - up) * image.Height - 0.5);
         var (left, top) = ((int)Math.Floor(x), (int)Math.Floor(y));
         return new ScriptColor(Part(0), Part(1), Part(2));
@@ -167,57 +150,19 @@ internal static class ScriptMath
         return (color.Red, color.Green, color.Blue);
     }
 
-    public static Pose Place(double east, double up, double south)
+    public static Vector3 Place(double east, double up, double south)
     {
-        return Pose.At(new Vector3((float)east, (float)up, (float)south));
+        return new Vector3((float)east, (float)up, (float)south);
     }
 
-    public static (double, double, double) Parts(Pose place)
+    public static (double, double, double) Parts(Vector3 place)
     {
-        return (place.Position.X, place.Position.Y, place.Position.Z);
+        return (place.X, place.Y, place.Z);
     }
 
-    public static double Distance(Pose a, Pose b)
+    public static double Distance(Vector3 a, Vector3 b)
     {
-        var (x, y, z) = ((double)a.Position.X - b.Position.X, (double)a.Position.Y - b.Position.Y, (double)a.Position.Z - b.Position.Z);
+        var (x, y, z) = ((double)a.X - b.X, (double)a.Y - b.Y, (double)a.Z - b.Z);
         return Math.Sqrt(x * x + y * y + z * z);
-    }
-
-    public static bool Same(Pose a, Pose b)
-    {
-        return a.Equals(b);
-    }
-
-    public static bool Same(string a, string b)
-    {
-        return string.Equals(a, b, StringComparison.Ordinal);
-    }
-
-    // What is outside of the grid has nothing, and nothing can be put there.
-
-    public static T ReadCell<T>(T[]? cells, int cell) where T : struct
-    {
-        // Before the level plays there are none.
-        return cells != null && (uint)cell < (uint)cells.Length ? cells[cell] : default;
-    }
-
-    public static void WriteCell<T>(T[] cells, int cell, T value)
-    {
-        if ((uint)cell < (uint)cells.Length)
-        {
-            cells[cell] = value;
-        }
-    }
-
-    /// <summary>A name one step further in, with the rounds of all loops around it.</summary>
-    public static PieceName Child(PieceName name, string step, params string[] rounds)
-    {
-        return rounds.Length == 0 ? name.Child(step) : name.Child($"{step} {string.Join('-', rounds)}");
-    }
-
-    /// <summary>What a round of a loop is called.</summary>
-    public static string Round(string called, int round)
-    {
-        return called.Length == 0 ? round.ToString(CultureInfo.InvariantCulture) : called;
     }
 }

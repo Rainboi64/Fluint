@@ -1342,14 +1342,14 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         AllowOn();
     }
 
-    public IReadOnlyList<NodeAction> Nodes(string id, NodeGraph graph, NodeView view, NodeLive? live = null)
+    public IReadOnlyList<NodeAction> Nodes(string id, NodeGraph graph, NodeView view, IReadOnlyDictionary<string, float>? touched = null)
     {
         if (!memory.Boards.TryGetValue(id, out var board))
         {
             memory.Boards.Add(id, board = new NodeBoard(Language));
         }
 
-        var actions = board.Show(this, id, graph, view, live);
+        var actions = board.Show(this, id, graph, view, touched);
         // For Accept: what comes last is the drawing, also when a value is typed on it.
         var (canvas, at, size) = _canvas;
         if (canvas == id)

@@ -25,7 +25,6 @@ using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Localization;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.Storage;
 using Fluint.Layer.Threading;
@@ -96,8 +95,8 @@ public sealed class MapWindow : IDisposable
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
         IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null, IWheel? wheel = null,
-        IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null, ILevelKeys? keys = null, ILevelScripts? actors = null, IImageReader? reader = null, IWindowCapture? capture = null, ILevelViewRenderer? renderer = null,
-        ILevelRunner? runner = null, IFolderDialog? folders = null)
+        IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null, IImageReader? reader = null, IWindowCapture? capture = null,
+        ILevelViewRenderer? renderer = null, IFolderDialog? folders = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -123,7 +122,6 @@ public sealed class MapWindow : IDisposable
         var sources = packet.ViewInstances<IReadOnlyList<ICatchSource>>(modules => [.. modules.OfType<ICatchSource>()]);
         _controller.CatchSources = () => sources.Value;
         _controller.Rounds = () => rounds;
-        (_controller.Followed.Keys, _controller.Followed.Scripts) = (keys, actors);
         (_controller.OpenFile, _controller.Fill) = (_files.Open, Fill);
         _views = new OpenViews(_controller, layout);
         _controller.Remembered = _views.CameraOf;
@@ -151,7 +149,7 @@ public sealed class MapWindow : IDisposable
         _fingers = new VisitInput(_controller);
         _storage = storage;
         Start = StartScreen.For(packet, workspace, new SmallPictures(factory, background, reader), _files, _controller, texts, outside, shelf,
-            storage == null ? null : new RecentLevels(workspace, storage.State, capture, renderer, background), documents, editor, runner, folders, _dialogs.Open);
+            storage == null ? null : new RecentLevels(workspace, storage.State, capture, renderer, background), documents, editor, folders, _dialogs.Open);
         _dialogs.OtherFolder = Start.Door is FolderDoor { HasFolders: true } door ? door.ChooseFolder : null;
         RecallWalker();
         workspace.Map.IsOpen = true;
@@ -516,7 +514,7 @@ public sealed class MapWindow : IDisposable
             IsHeld = _controller.Keys.IsHeld(input, MapKeys.Wheel),
             Letters = isFree || isOpen ? LettersIn(input) : [],
             IsClicked = input.IsMouseButtonJustReleased(MouseButton.Left),
-            IsGivenUp = IsAsking || _overlays is { HasKeyboard: true } || _controller.Keys.IsDriving || input.IsMouseButtonJustPressed(MouseButton.Right) || _controller.Keys.IsPressed(input, MapKeys.Cancel, true),
+            IsGivenUp = IsAsking || _overlays is { HasKeyboard: true } || input.IsMouseButtonJustPressed(MouseButton.Right) || _controller.Keys.IsPressed(input, MapKeys.Cancel, true),
             Refuse = reason => _controller.Say(reason, true)
         });
         if (isOpen && _wheel is not { IsOpen: true })
@@ -600,14 +598,14 @@ public sealed class MapWindow : IDisposable
             HasSeveralViews = map.State.Panes.Count > 1;
             map.State.Panes.Clear();
             var others = map.Others.All.Where(_ => !map.State.Others.AreHidden).SelectMany(other => other.Selected).ToList();
-            _renderer.Update(map.Scene, Palette, map.State.Follow is { Drives: true } ? [] : map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered,
-                map.Edit.Block is { } block ? (block, map.Session.Selection, map.IsDragging ? [] : map.HoveredElements) : null, map.ChosenPiece, map.Session.Inside);
+            _renderer.Update(map.Scene, Palette, map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered,
+                map.Edit.Block is { } block ? (block, map.Session.Selection, map.IsDragging ? [] : map.HoveredElements) : null, map.Session.Inside);
             _renderer.Show(map.Drafts.Ghosts, map.Drafts.Version);
             return map.IsDragging;
         }
     }
 
-    // A finger looks and plays. For editing it is too thick, and it has no second button.
+    // A finger looks. For editing it is too thick, and it has no second button.
     private IInputManager HandsOf(IWindow window)
     {
         var hands = window.InputManager;

@@ -75,7 +75,7 @@ internal sealed class Drafts(MapController map, IPrefabs? prefabs)
                 _shown.Add(preview, shown = new Shown());
             }
 
-            prefabs?.Update(preview.Document); // Something may grow in it, which goes on by itself.
+            prefabs?.Update(preview.Document);
             var seen = (preview.Version, preview.Document.ContentRevision, map.Scene.Version, other.Rgb, preview.Edits.Count(edit => edit.Draft.IsOver));
             if (seen != shown.Seen || shown.Waiting.Exists(task => task.IsCompleted))
             {
@@ -124,7 +124,7 @@ internal sealed class Drafts(MapController map, IPrefabs? prefabs)
                 shown.Items[id] = item = new SceneObject { Id = id, Entity = entity };
             }
 
-            scene.Show(item, document, null, document.PoseOf(entity), shown.Waiting);
+            scene.Show(item, document, document.PoseOf(entity));
             if (item.HasGeometry)
             {
                 shown.Ghosts.Add(new Ghost(item, color, GhostLook.Coming));

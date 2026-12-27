@@ -1,5 +1,7 @@
 ## What is Fluint
 
+Fluint is a program to design levels and parts: buildings, landscapes, and things made of exact blocks.
+
 This project was born out of the frustrations of the cumbersome, non-intuitive, level design process that modern 3D tools provide. our mission with this project is to build a utility that's aimed at making the level design process as efficient and mindless as possible, we want to provide powerful yet fluent tools for the designer.
 
 ## The Fluint paradigm
@@ -36,9 +38,8 @@ Currently these modules include :
 - [`Fluint.Input.Base`](.) is a module that implements mouse, and keyboard input into Fluint.
 - [`Fluint.IO.Base`](.) is a module that opens model files with Assimp. Nothing uses it yet; importing models into a level will.
 - [`Fluint.Localization.Base`](.) is a module that implements a localization/globalization system into fluint, with expandability in mind.
-- [`Fluint.Scripts.*`](articles/scripts.md) are the modules for scripts, the language of Fluint for automata, simulations, living things and materials: a compiler, what plays them on a level, boxes, commands, and the [panel](articles/script-panel.md) to draw them in.
-- [`Fluint.Machines.*`](articles/machines.md) are the modules for mechanisms that run: an exact engine for joints, gears, cables and cams, operations, commands, and what the map editor shows of them.
-- [`Fluint.Growing`](articles/living-things.md) grows objects such as trees from a script and keeps them alive. [The brush](articles/brush.md) paints with them.
+- [`Fluint.Scripts.*`](articles/scripts.md) are the modules for scripts, the language in which one draws materials: a compiler, shaders, boxes, commands, and the [panel](articles/script-panel.md) to draw them in.
+- [`Fluint.Levels.*`](articles/levels.md) are the modules of the level core. The [ground](articles/ground.md) and [the brush](articles/brush.md) are part of it.
 - [`Fluint.Chat`](articles/chat.md) is a module that lets a person write to an AI agent that builds in the level. `Fluint.Chat.Claude` is the agent for Claude, `Fluint.Chat.Connected` lets an agent answer that you run yourself, `Fluint.Chat.ClaudeCode` runs the Claude Code that you have installed, and `Fluint.Chat.Panel` the panel.
 - [`Fluint.Levels.Looks`](articles/view-looks.md) is a module with the ways a view can draw a level: lines, X-ray, blueprint, sketch and more.
 - [`Fluint.Commander`](articles/commander.md) is a module with the box that finds everything, runs every command and asks the AI agent.

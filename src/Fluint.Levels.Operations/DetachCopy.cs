@@ -12,9 +12,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Scripts;
 
 namespace Fluint.Levels.Operations;
 
@@ -29,7 +27,7 @@ public sealed record DetachCopyRequest
     }
 }
 
-public sealed class DetachCopy(ILevelScripts? scripts = null) : LevelOperation<DetachCopyRequest>
+public sealed class DetachCopy : LevelOperation<DetachCopyRequest>
 {
     public override string Name => "detach_copy";
 
@@ -52,39 +50,7 @@ public sealed class DetachCopy(ILevelScripts? scripts = null) : LevelOperation<D
         }
     }
 
-    // What the scripts in the copy do differently from the prefab.
-    private List<ActorSetting> SettingsOf(IEditContext context, Entity copy)
-    {
-        if (!context.Document.Registry.Has<CopySettings>(copy))
-        {
-            return [];
-        }
-
-        var settings = (scripts ?? throw new LevelEditException("no_scripts", $"{context.Document.NameOf(copy)} has its own settings for scripts, and the module that knows them is not loaded."))
-            .SettingsOf(context.Document, copy).Where(setting => setting is { IsOwn: true, Object.Length: > 0, Value: not null }).ToList();
-        context.Remove<CopySettings>(copy);
-        return settings;
-    }
-
-    // Each part has them itself from now on, and a copy in it says them for what is inside of that.
-    private static void Keep(IEditContext context, Entity entity, string name, List<ActorSetting> settings)
-    {
-        var registry = context.Document.Registry;
-        foreach (var setting in settings.Where(setting => setting.Object == name && registry.Has<ObjectScripts>(entity)))
-        {
-            registry.TryGet<ObjectScripts>(entity, out var own);
-            var script = own.Items[setting.Number];
-            context.Set(entity, new ObjectScripts(own.Items.SetItem(setting.Number, script with { Settings = script.Settings.With(setting.Variable.Name, setting.Value!) })));
-        }
-
-        foreach (var setting in settings.Where(setting => setting.Object.StartsWith($"{name}/", StringComparison.Ordinal)))
-        {
-            registry.TryGet<CopySettings>(entity, out var inside);
-            context.Set(entity, new CopySettings(inside.Values.With($"{setting.Object[(name.Length + 1)..]}/{setting.Variable.Name}", setting.Value!)));
-        }
-    }
-
-    private void Detach(IEditContext context, Entity copy)
+    private static void Detach(IEditContext context, Entity copy)
     {
         var document = context.Document;
         var registry = document.Registry;
@@ -96,16 +62,13 @@ public sealed class DetachCopy(ILevelScripts? scripts = null) : LevelOperation<D
 
         registry.TryGet<PrefabLink>(copy, out var link);
         var mirrors = link.Factor.X * link.Factor.Y * link.Factor.Z < 0;
-        var isLoose = registry.Has<Loose>(copy); // It is one piece and stays that.
         var isOnLayer = registry.TryGet<OnLayer>(copy, out var layer);
-        var settings = SettingsOf(context, copy);
         var parts = source.Objects().Where(entity => source.KindOf(entity) != LevelObjectKind.Layer).ToList();
         KeepColors(context, content);
         context.Remove<PrefabLink>(copy);
 
         // A prefab of a single thing becomes that thing. A group with one member would only be in the way.
         var isSingle = parts.Count == 1 && source.KindOf(parts[0]) != LevelObjectKind.Group;
-        var around = isSingle ? null : AroundAll();
         if (!isSingle)
         {
             context.Remove<Pose>(copy);
@@ -115,21 +78,14 @@ public sealed class DetachCopy(ILevelScripts? scripts = null) : LevelOperation<D
         var ids = new Dictionary<StableId, Entity>();
         foreach (var part in parts)
         {
-            if (part == around)
-            {
-                ids.Add(source.IdOf(part), copy);
-                continue;
-            }
-
             var entity = isSingle ? copy : NewPart(document.IdOf(copy), $"{name}.{source.NameOf(part)}");
             ids.Add(source.IdOf(part), entity);
             Fill(entity, part);
-            Keep(context, entity, source.NameOf(part), settings);
         }
 
         foreach (var part in parts)
         {
-            if (part != around && source.KindOf(part) != LevelObjectKind.Joint && source.GroupOf(part) is { } group)
+            if (source.GroupOf(part) is { } group)
             {
                 context.Set(ids[source.IdOf(part)], new GroupMember(document.IdOf(ids[source.IdOf(group)])));
             }
@@ -138,15 +94,7 @@ public sealed class DetachCopy(ILevelScripts? scripts = null) : LevelOperation<D
         var copied = ids.ToDictionary(pair => pair.Key, pair => document.IdOf(pair.Value));
         foreach (var entity in ids.Values)
         {
-            context.MapOn(entity, copied);
-        }
-
-        // A group with everything in it, such as one that falls as one piece, becomes the group that the copy becomes. When more than its mark is on it, it stays a part.
-        Entity? AroundAll()
-        {
-            var outer = parts.Where(part => source.KindOf(part) != LevelObjectKind.Joint && source.GroupOf(part) == null).ToList();
-            return outer is [var one] && source.KindOf(one) == LevelObjectKind.Group && isLoose && !source.Registry.Has<HiddenMarker>(one) && !source.Registry.Has<ObjectScripts>(one)
-                ? one : null;
+            context.MapDimension(entity, copied);
         }
 
         Entity NewPart(StableId group, string wanted)
@@ -170,8 +118,7 @@ public sealed class DetachCopy(ILevelScripts? scripts = null) : LevelOperation<D
             var kind = source.KindOf(part);
             foreach (var component in source.Registry.GetComponents(part))
             {
-                if (component.Value is not (ObjectName or GroupMember or OnLayer or Pose or SolidShape or PrefabLink or HiddenMarker)
-                    && !(isLoose && component.Value is Loose))
+                if (component.Value is not (ObjectName or GroupMember or OnLayer or Pose or SolidShape or PrefabLink or HiddenMarker))
                 {
                     registry.Apply(Change.ComponentAdded(document.IdOf(entity), component.TypeName, component.Value));
                 }

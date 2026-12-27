@@ -330,7 +330,7 @@ public class InsideTests
 
         int Opaque(StableId inside)
         {
-            renderer.Update(map.Map.Scene, new Palette(new ThemeValues()), [], [], StableId.None, null, null, inside);
+            renderer.Update(map.Map.Scene, new Palette(new ThemeValues()), [], [], StableId.None, null, inside);
             return graphics.Faces().Count(color => color.W == 1);
         }
     }

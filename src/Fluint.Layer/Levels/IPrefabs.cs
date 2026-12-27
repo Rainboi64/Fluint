@@ -6,8 +6,6 @@
 
 #nullable enable
 
-using System;
-
 namespace Fluint.Layer.Levels;
 
 /// <summary>
@@ -31,16 +29,12 @@ namespace Fluint.Layer.Levels;
 public interface IPrefabs : IModule
 {
     /// <summary>
-    ///     Reads what is new or has changed since the last call, and lets living objects grow. The level does not count as changed
+    ///     Reads what is new or has changed since the last call. The level does not count as changed
     ///     by it, and there is nothing to undo. Costs next to nothing when nothing happened.
     /// </summary>
     /// <param name="document">The level.</param>
-    /// <param name="patience">
-    ///     How long to wait for living objects. Nothing for a window, which shows what there is; <see cref="TimeSpan.MaxValue" /> for
-    ///     whoever needs everything, such as an export. It ends in any case, because growing has a limit.
-    /// </param>
     /// <returns>Whether copies may look different now.</returns>
-    bool Update(LevelDocument document, TimeSpan patience = default);
+    bool Update(LevelDocument document);
 
     /// <summary>What is in a prefab, for placing a copy of it in a level.</summary>
     /// <param name="document">The level, or the prefab, that the copy is for.</param>

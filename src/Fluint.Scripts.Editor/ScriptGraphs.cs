@@ -120,18 +120,16 @@ internal sealed class ScriptGraphs(ILocalizationManager? texts)
         {
             var json = box.Set[input.Name];
             var isTouched = json != null || wired.Contains(input.Name);
-            var isOwn = !input.IsNeeded && input.Default == null && ScriptTypes.Find(input.Type) is { CanBeTyped: false };
             inputs.Add(new NodePin(input.Name, isGet ? "" : ScriptWords.PinOf(texts, input.Name), ColorOfType(input.Type))
             {
-                Value = known == null || IsLeftOut(input) ? null : ScriptFields.Of(input, ScriptWords.PinOf(texts, input.Name), script.Variables), Json = ScriptFields.Shown(input.Type, json),
-                // Its own cell is what is nearly always meant, so it takes no space for saying so. How often an event happens neither.
-                IsQuiet = !isTouched && (isOwn || (pins.Begins && !input.IsNeeded) || (IsLeftOut(input) && input.Name != free) || (pins.Inputs.Count > Many && !input.IsNeeded && !IsLeftOut(input))),
-                Hint = Hint(ScriptWords.PinOf(texts, input.Name), input.Type, isOwn ? $"{input.About} {ScriptWords.Fetch(texts, "own", "Without a wire it is the one that this runs for.")}".Trim() : input.About)
+                Value = known == null || IsLeftOut(input) ? null : ScriptFields.Of(input, ScriptWords.PinOf(texts, input.Name)), Json = ScriptFields.Shown(input.Type, json),
+                IsQuiet = !isTouched && ((IsLeftOut(input) && input.Name != free) || (pins.Inputs.Count > Many && !input.IsNeeded && !IsLeftOut(input))),
+                Hint = Hint(ScriptWords.PinOf(texts, input.Name), input.Type, input.About)
             });
         }
 
         var hasInside = box.Kind.StartsWith(ScriptKinds.Call, StringComparison.Ordinal) || ScriptFiles.IsFunctionElsewhere(box.Kind, out _, out _);
-        var title = ScriptWords.TitleOf(texts, box.Kind, pins.Title);
+        var title = ScriptWords.TitleOf(texts, box.Kind);
         return new NodeBox(box.Name, box.Kind == ScriptKinds.Function ? box.In : title, box.Position)
         {
             Look = isGet ? NodeLook.Pill : pins.Begins || hasInside ? NodeLook.Start : pins.Acts || known == null ? NodeLook.Plain : NodeLook.Quiet, Inputs = inputs.ToImmutable(), Outputs = Outputs(pins, isGet),
@@ -157,7 +155,7 @@ internal sealed class ScriptGraphs(ILocalizationManager? texts)
     /// <summary>One of the eight inputs that a box has only as far as they are used.</summary>
     private static bool IsLeftOut(ScriptInput input)
     {
-        return input is { IsNeeded: false, Default: null, IsLazy: true } && input.Type == ScriptTypes.Truth.Name;
+        return input is { IsNeeded: false, Default: null } && input.Type == ScriptTypes.Truth.Name;
     }
 
     private static uint ColorOfType(string type)

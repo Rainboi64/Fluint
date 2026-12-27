@@ -17,7 +17,6 @@ using Fluint.Layer.Levels.Lights;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -335,7 +334,7 @@ public sealed class SectionTests : IDisposable
     }
 
     [Fact]
-    public void WhileAMachineRunsOnlyWhatMovesIsCutAgain()
+    public void OnlyWhatIsMovedIsCutAgain()
     {
         var palette = new Palette(new ThemeValues());
         var factory = new ThemeTests.FakeGraphics().Factory;
@@ -347,18 +346,13 @@ public sealed class SectionTests : IDisposable
         }
 
         _map.Box("part", Vector3.Zero, Vector3.One);
-        Do("""{"op":"create_joint","kind":"slider","name":"rail","part":"part","at":[0,0,0],"axis":[1,0,0],"speed":60}""");
         Update();
         Assert.Equal((21, 42), (batch.Cuts, batch.Triangles));
-        var runner = _map.Host.Packet.GetSingleton<ILevelRunner>();
-        runner.RunTo(_map.Document, 0.1);
+        Do("""{"op":"translate","objects":["part"],"by":[0.5,0,0]}""");
         Update();
-        var before = batch.Cuts;
-        runner.RunTo(_map.Document, 0.2);
+        Assert.Equal((22, 42), (batch.Cuts, batch.Triangles));
         Update();
-        Assert.Equal((before + 1, 42), (batch.Cuts, batch.Triangles));
-        Update();
-        Assert.Equal(before + 1, batch.Cuts);
+        Assert.Equal(22, batch.Cuts);
         return;
 
         void Update()

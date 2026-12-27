@@ -180,10 +180,6 @@ const ask = text => new Promise(done => {
     window.fluintResult = done;
     wish(text);
 });
-/** Lets the level run without pictures and gives how long it took and where everything is. */
-window.fluintRun = seconds => ask(`run:${seconds}`);
-/** Where everything that moves is now. */
-window.fluintPlaces = () => ask('places');
 /** The level as it would be in its file. */
 window.fluintLevel = () => ask('level');
 

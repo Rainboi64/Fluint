@@ -33,7 +33,7 @@ internal static class SharedSpace
     {
         var (a, b) = (new Extent(first), new Extent(second));
         var ground = Math.Max(a.Ground, b.Ground);
-        // Borrowed, because a machine that is checked asks thousands of times, and new memory each time would stop the whole program now and then.
+        // Borrowed, because the check of a level asks for every two blocks that are close, and new memory each time would stop the whole program now and then.
         var (tops, others, reach) = (ArrayPool<Top>.Shared.Rent(first.Length), ArrayPool<Top>.Shared.Rent(second.Length), ArrayPool<double>.Shared.Rent(second.Length));
         try
         {

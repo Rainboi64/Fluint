@@ -217,7 +217,7 @@ public sealed record ExportNode
     }
 
     /// <summary>
-    ///     Where it is relative to the node it is in, when that is a copy of a prefab or a living object. Null for all others: the
+    ///     Where it is relative to the node it is in, when that is a copy of a prefab. Null for all others: the
     ///     pose of a group is always the identity.
     /// </summary>
     public Pose? Local

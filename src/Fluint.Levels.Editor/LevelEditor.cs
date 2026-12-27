@@ -439,8 +439,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
     }
 
     /// <summary>
-    ///     The edit, with what follows from it for things that grow on others, and refused when it places more copies than a level
-    ///     can show. Copies that were too many before do not matter.
+    ///     The edit, refused when it places more copies than a level can show. Copies that were too many before do not matter.
     /// </summary>
     private Action<IEditContext> WithinLimits(LevelDocument document, Action<IEditContext> edit)
     {
@@ -448,12 +447,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
         var before = document.Prefabs.Excess;
         return context =>
         {
-            using (var recorder = new ChangeRecorder(document.Registry))
-            {
-                edit(context);
-                GrownOnStep.Finish(context, recorder.Drain());
-            }
-
+            edit(context);
             prefabs?.Update(document);
             if (document.Prefabs.Excess.Values.FirstOrDefault(_ => document.Prefabs.Excess.Count > before.Count) is { } reason)
             {
@@ -478,12 +472,9 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
         prefabs?.Update(document);
         var created = net.Where(change => change.Kind == ChangeKind.EntityCreated).Select(change => change.EntityId)
             .ToHashSet();
-        var cells = CellsIn(net);
-        created.ExceptWith(cells);
         var deleted = net.Where(change => change.Kind == ChangeKind.EntityDestroyed).Select(change => change.EntityId)
             .ToHashSet();
-        deleted.ExceptWith(cells);
-        var changed = net.Select(change => change.EntityId).Where(id => !cells.Contains(id)).Concat(ShapedIn(document, net)).Where(id => !created.Contains(id) && !deleted.Contains(id));
+        var changed = net.Select(change => change.EntityId).Where(id => !created.Contains(id) && !deleted.Contains(id));
 
         var result = new EditResult
         {
@@ -492,15 +483,9 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
             Created = Describe(created),
             Changed = Describe(changed.Distinct()),
             Deleted = net.Where(change => change.Kind == ChangeKind.ComponentRemoved
-                                          && change.OldValue is ObjectName or MaterialLook or SharedValue or SharedGrid && deleted.Contains(change.EntityId))
+                                          && change.OldValue is ObjectName or MaterialLook && deleted.Contains(change.EntityId))
                 .Select(change => new LevelObjectName(change.EntityId,
-                    change.OldValue switch
-                    {
-                        MaterialLook look => $"material {look.Material}",
-                        SharedValue value => $"value {value.Name}",
-                        SharedGrid grid => $"grid {grid.Name}",
-                        _ => ((ObjectName)change.OldValue!).Value
-                    }))
+                    change.OldValue is MaterialLook look ? $"material {look.Material}" : ((ObjectName)change.OldValue!).Value))
                 .OrderBy(name => name.Id).ToList(),
             Warnings = warnings.ToList(),
             InTransaction = session.History.Transaction != null
@@ -515,35 +500,6 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
                     : null)
                 .OfType<LevelObjectInfo>().ToList();
         }
-    }
-
-    // A stroke over a ground changes many tiles. Nobody knows those, but everybody knows the ground.
-    private static HashSet<StableId> CellsIn(IReadOnlyList<Change> net)
-    {
-        return [.. net.Where(change => (change.OldValue ?? change.NewValue) is SharedCells).Select(change => change.EntityId)];
-    }
-
-    private static List<StableId> ShapedIn(LevelDocument document, IReadOnlyList<Change> net)
-    {
-        var values = net.Select(change => change.OldValue ?? change.NewValue).OfType<SharedCells>().Select(cells => cells.Value).ToHashSet();
-        var shaped = new List<StableId>();
-        if (values.Count == 0)
-        {
-            return shaped;
-        }
-
-        var seen = new HashSet<string>();
-        foreach (var row in document.Registry.View<HeightSurface>())
-        {
-            if (values.Contains(row.Item1.Value))
-            {
-                seen.Add(row.Item1.Value);
-                shaped.Add(document.IdOf(row.Entity));
-            }
-        }
-
-        shaped.AddRange(document.Values.All.Values.Where(value => values.Contains(value.Value.Name) && !seen.Contains(value.Value.Name)).Select(value => document.IdOf(value.Entity)));
-        return shaped;
     }
 
     // An agent has no hand to move its pointer with, so the pointer goes to what the agent does.

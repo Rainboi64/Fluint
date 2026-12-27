@@ -55,7 +55,7 @@ public sealed class SetEntity : LevelOperation<SetEntityRequest>
         var registry = context.Document.Registry;
         foreach (var entity in context.FindMembers(request.Objects))
         {
-            if (registry.Has<PrefabLink>(entity) || registry.Has<Grown>(entity) || registry.Has<ByHand>(entity))
+            if (registry.Has<PrefabLink>(entity))
             {
                 throw LevelPrefabs.RefuseInside(context.Document, entity);
             }
@@ -64,7 +64,7 @@ public sealed class SetEntity : LevelOperation<SetEntityRequest>
             var existing = registry.TryGet<EntityClass>(entity, out var data);
             if (request.Class == "")
             {
-                if (!registry.Has<SolidShape>(entity) && !registry.Has<HeightSurface>(entity))
+                if (!registry.Has<SolidShape>(entity) && !registry.Has<Ground>(entity))
                 {
                     throw new LevelEditException("invalid_class", $"{name} is nothing but an entity, so it needs a class.",
                         "Use delete to remove it.");

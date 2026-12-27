@@ -12,7 +12,6 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Levels.Tests;
 using Xunit;

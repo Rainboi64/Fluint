@@ -79,17 +79,9 @@ public static class MaterialFiles
             }
         }
 
-        foreach (var source in document.Prefabs.Contents.Values.Select(content => content.Source).OfType<LevelDocument>().Prepend(document))
+        foreach (var row in document.Registry.View<Ground>())
         {
-            foreach (var row in source.Registry.View<Grown>())
-            {
-                names.UnionWith(source.Growths.Of(source.IdOf(row.Entity)).Pieces.Where(piece => piece.Prefab.Length == 0).Select(piece => piece.Material));
-            }
-
-            foreach (var row in source.Registry.View<PieceMaterial>())
-            {
-                names.Add(row.Item1.Material);
-            }
+            names.Add(row.Item1.Material);
         }
 
         return names;

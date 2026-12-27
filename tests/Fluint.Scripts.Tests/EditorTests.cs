@@ -18,7 +18,33 @@ namespace Fluint.Scripts.Tests;
 /// <summary>Drawing scripts: every change is a change of the file, and nothing that somebody wrote is lost.</summary>
 public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : IDisposable
 {
-    private const string Test = "scripts/test.script";
+    private const string Test = "materials/test.script";
+
+    // Spots in a colour, where there are enough of two kinds of noise, and a function that is used twice.
+    private const string Spots = """
+        {"fluint_script":1}
+        {"variable":"Much","type":"number","default":0.5,"setting":true,"min":0,"max":1,"about":"Much of it is dirty."}
+        {"variable":"Tint","type":"color","default":"#6b2f14","setting":true}
+        {"function":"Speckle","takes":[{"name":"at","type":"place"},{"name":"size","type":"number"}],"gives":[{"name":"value","type":"number"}]}
+        {"in":"Speckle","name":"in","box":"function","at":[0,0]}
+        {"in":"Speckle","name":"half","box":"divided-by","from":{"a":"in.size"},"set":{"b":2},"at":[200,100]}
+        {"in":"Speckle","name":"large","box":"noise","from":{"at":"in.at","size":"in.size"},"at":[400,0]}
+        {"in":"Speckle","name":"small","box":"noise","from":{"at":"in.at","size":"half"},"at":[400,200]}
+        {"in":"Speckle","name":"both","box":"mix","from":{"a":"large","b":"small"},"set":{"by":0.3},"at":[600,0]}
+        {"in":"Speckle","name":"out","box":"return","from":{"value":"both"},"at":[800,0]}
+        {"name":"point","box":"point","then":"dirty","at":[0,0]}
+        {"name":"wide","box":"call:Speckle","from":{"at":"point.at"},"set":{"size":0.6},"at":[200,300]}
+        {"name":"fine","box":"call:Speckle","from":{"at":"point.at"},"set":{"size":0.1},"at":[200,500]}
+        {"name":"much","box":"get:Much","at":[200,700]}
+        {"name":"tint","box":"get:Tint","at":[600,300]}
+        {"name":"wide enough","box":"more-than","from":{"a":"wide","b":"much"},"at":[400,300]}
+        {"name":"fine enough","box":"more-than","from":{"a":"fine","b":"much"},"at":[400,500]}
+        {"name":"both enough","box":"all-of","from":{"a":"wide enough","b":"fine enough"},"at":[600,500]}
+        {"name":"dirty","box":"if","from":{"is":"both enough"},"then":{"yes":"spot","no":"clean"},"at":[800,0]}
+        {"name":"spot","box":"surface","from":{"color":"tint"},"at":[1000,0]}
+        {"name":"clean","box":"surface","set":{"roughness":0.4},"at":[1000,300]}
+        """;
+
     private readonly ScriptHost _host = new();
 
     private IScriptEditor Editor => _host.Packet.GetSingleton<IScriptEditor>();
@@ -61,20 +87,31 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
         return Assert.Single(Editor.Graph(Editor.Look(Test), function).Boxes, box => box.Id == name);
     }
 
-    [Theory]
-    [InlineData("fire", "")]
-    [InlineData("life", "")]
-    [InlineData("tree", "")]
-    [InlineData("tree", "Branch")]
-    public void EverySampleIsDrawnWithoutAMistake(string sample, string function)
+    public static TheoryData<string, string> Drawings
     {
-        Open(ScriptHost.Sample(sample));
+        get
+        {
+            var all = new TheoryData<string, string> { { Spots, "" }, { Spots, "Speckle" }, { SurfaceCases.All.Single(one => one.Name == "ways").Text, "First" } };
+            foreach (var sample in ScriptHost.SampleNames)
+            {
+                all.Add(ScriptHost.Sample(sample), "");
+            }
+
+            return all;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Drawings))]
+    public void AMaterialIsDrawnWithoutAMistake(string script, string function)
+    {
+        Open(script);
         var drawing = Editor.Look(Test);
         Assert.Empty(drawing.Problems);
         var graph = Editor.Graph(drawing, function);
         Assert.Same(graph, Editor.Graph(Editor.Look(Test), function));
         var calls = drawing.Script.Boxes.Where(box => box.In == function && box.Kind.StartsWith(ScriptKinds.Call, StringComparison.Ordinal)).Select(box => box.Name).ToHashSet();
-        Assert.Equal(sample == "tree", calls.Count > 0);
+        Assert.Equal(function.Length == 0 && script.Contains("call:", StringComparison.Ordinal), calls.Count > 0);
         Assert.All(graph.Boxes.Where(box => calls.Contains(box.Id)), box => Assert.Equal(NodeLook.Start, box.Look));
         var boxes = graph.Boxes.ToDictionary(box => box.Id);
         Assert.Equal(drawing.Script.Boxes.Where(box => box.In == function).Sum(box => box.From.Length + box.Then.Length), graph.Wires.Length);
@@ -88,7 +125,7 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
     }
 
     [Fact]
-    public void AMaterialIsDrawnLikeEveryScript_AndAMistakeIsAtItsBox()
+    public void WhatAMaterialBeginsAndEndsWith_BelongsOutsideOfFunctions()
     {
         Open("""
              {"variable":"Top","type":"color","default":"#c0392b","setting":true}
@@ -106,42 +143,37 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
         Assert.DoesNotContain(Editor.Choices(Editor.Look(Test), "Inner", null), choice => choice.Kind is "point" or "surface");
         Change(new RemoveScriptFunction("Inner"));
 
-        // A graphics card has no chance, and the box that wants it is named.
-        Change(new AddScriptBox("chance", "dice", new Vector2(200, 200)), new AddScriptBox("choose", "either", new Vector2(400, 200), PropertyMap.Empty.With("yes", "1").With("no", "0")),
-            new ConnectScript("dice", "either.is"), new ConnectScript("either", "surface.metalness"));
-        Assert.Contains(Editor.Look(Test).Problems, problem => problem is { Box: "dice", IsError: true });
-        Assert.NotNull(Drawn("dice").Problem);
+        // Every point is calculated by itself, and the box that forgets it is named.
+        Change(new AddScriptVariable("Count", "number"), new AddScriptBox("increase:Count", "count", new Vector2(200, 200)), new ConnectScript("point", "count"), new ConnectScript("count", "surface"));
+        Assert.Contains(Editor.Look(Test).Problems, problem => problem is { Box: "count", IsError: true });
+        Assert.NotNull(Drawn("count").Problem);
     }
 
     [Fact]
     public void ABoxReadsLikeInThePicture()
     {
-        Open(ScriptHost.Sample("fire"));
-        var fire = Drawn("fire");
-        Assert.Equal((NodeLook.Pill, "Fire"), (fire.Look, fire.Title));
-        var beat = Drawn("beat");
-        Assert.Equal((NodeLook.Start, "Every cell, each beat"), (beat.Look, beat.Title));
-        var burning = Drawn("burning");
-        Assert.Equal(["@yes", "@no"], burning.Outputs.Select(pin => pin.Id));
-        Assert.Equal(["@in", "is"], burning.Inputs.Select(pin => pin.Id));
-        Assert.Equal("Set Fire", Drawn("light").Title);
-        // Three are used and one is free for the next; the others are only shown when they are needed.
-        Assert.Equal(["a", "b", "c", "d"], Drawn("dry and near").Inputs.Where(pin => !pin.IsQuiet).Select(pin => pin.Id));
-        Assert.Equal("Fire", PanelValues.TextOf(Drawn("any fire").Inputs.Single(pin => pin.Id == "has").Json!));
+        Open(Spots);
+        var much = Drawn("much");
+        Assert.Equal((NodeLook.Pill, "Much"), (much.Look, much.Title));
+        Assert.Equal(NodeLook.Start, Drawn("point").Look);
+        var dirty = Drawn("dirty");
+        Assert.Equal(["@yes", "@no"], dirty.Outputs.Select(pin => pin.Id));
+        Assert.Equal(["@in", "is"], dirty.Inputs.Select(pin => pin.Id));
+        // Two are used and one is free for the next; the others are only shown when they are needed.
+        Assert.Equal(["a", "b", "c"], Drawn("both enough").Inputs.Where(pin => !pin.IsQuiet).Select(pin => pin.Id));
+        Assert.Equal("0.6", Drawn("wide").Inputs.Single(pin => pin.Id == "size").Json);
     }
 
     [Fact]
-    public void AScriptIsDrawnBoxByBox_Runs_AndIsTakenBack()
+    public void AMaterialIsDrawnBoxByBox_Looks_AndIsTakenBack()
     {
         Editor.Make(Test, "You");
-        Change(new AddScriptVariable("Count", "whole"));
-        Change(new AddScriptBox("start", At: new Vector2(0, 0)), new AddScriptBox("set:Count", At: new Vector2(200, 0)), new AddScriptBox("plus", "sum", new Vector2(0, 100)));
-        var drawing = Change(new ConnectScript("start", "Count"), new ConnectScript("sum.result", "Count.to"), new SetScriptBox("sum", PropertyMap.Empty.With("a", "3").With("b", "4")));
+        Change(new AddScriptVariable("Glow", "number", Default: System.Text.Json.JsonDocument.Parse("3").RootElement));
+        Change(new AddScriptBox("get:Glow", At: new Vector2(0, 0)), new AddScriptBox("surface", At: new Vector2(400, 0)), new AddScriptBox("plus", "sum", new Vector2(200, 0)));
+        var drawing = Change(new ConnectScript("Glow", "sum.a"), new ConnectScript("sum.result", "surface.glow"), new SetScriptBox("sum", PropertyMap.Empty.With("b", "4")));
         Assert.Empty(drawing.Problems);
-        Assert.Contains("""{"name":"Count","box":"set:Count","from":{"to":"sum"},"at":[200,0]}""", File());
-        _host.Runner.Start(_host.Session, new Layer.Playing.RunStart { Path = Test, Speed = 0, Ticks = 1 });
-        _host.Wait();
-        Assert.Equal("7", _host.Value("Count"));
+        Assert.Contains("""{"name":"surface","box":"surface","from":{"glow":"sum"},"at":[400,0]}""", File());
+        Assert.Equal(7, _host.Look(File()).Glow);
 
         var full = File();
         while (Editor.Look(Test).Undo.Count > 0)
@@ -163,13 +195,13 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
     {
         Open("""
              {"variable":"N","type":"number"}
-             {"name":"begin","box":"start","then":"check"}
+             {"name":"begin","box":"point","then":"check"}
              {"name":"check","box":"if","set":{"is":true},"then":{"yes":"set"}}
              {"name":"n","box":"get:N"}
              {"name":"set","box":"set:N","set":{"to":1}}
              {"name":"a","box":"plus","set":{"a":1,"b":1}}
              {"name":"b","box":"plus","from":{"a":"a"},"set":{"b":1}}
-             {"name":"place","box":"place","set":{"x":1,"y":2,"z":3}}
+             {"name":"place","box":"place","set":{"east":1,"up":2,"south":3}}
              """);
         Assert.Contains("needs a truth", Refused(new ConnectScript("n", "check.is")));
         Assert.Contains("circle", Refused(new ConnectScript("b", "a.a")));
@@ -206,12 +238,13 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
     [Fact]
     public void ARenamedVariableKeepsAllUses()
     {
-        Open(ScriptHost.Sample("fire"));
-        var drawing = Change(new RenameScriptVariable("Fire", "Flame"));
+        Open(Spots);
+        var drawing = Change(new RenameScriptVariable("Much", "Dirt"));
         Assert.Empty(drawing.Problems);
-        Assert.DoesNotContain("\"Fire\"", File().Replace("\"about\":\"Fire", "", StringComparison.Ordinal));
-        Assert.Contains("""{"has":"Flame","within":1}""", File());
-        Assert.Contains("There is \"Fuel\" already", Refused(new RenameScriptVariable("Flame", "Fuel")));
+        Assert.DoesNotContain("\"Much\"", File());
+        Assert.DoesNotContain(":Much", File());
+        Assert.Contains("\"about\":\"Much of it", File());
+        Assert.Contains("There is \"Tint\" already", Refused(new RenameScriptVariable("Dirt", "Tint")));
     }
 
     [Fact]
@@ -219,25 +252,21 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
     {
         Open("""
              {"function":"Branch","takes":[{"name":"Length","type":"number"}],"gives":[{"name":"value","type":"number"}]}
-             {"name":"begin","box":"start","then":"keep"}
-             {"variable":"kept","type":"number"}
-             {"name":"keep","box":"set:kept","from":{"to":"mine"}}
+             {"name":"surface","box":"surface","from":{"glow":"mine"}}
              {"name":"mine","box":"call:Branch","set":{"Length":4}}
              {"in":"Branch","name":"in","box":"function"}
              {"in":"Branch","name":"half","box":"divided-by","from":{"a":"in"},"set":{"b":2}}
              {"in":"Branch","name":"out","box":"return","from":{"value":"half"}}
              """);
         Open("""
-             {"variable":"kept","type":"number"}
-             {"name":"begin","box":"start","then":"keep"}
-             {"name":"keep","box":"set:kept","from":{"to":"branch"}}
-             {"name":"branch","box":"scripts/test.script:Branch","set":{"Length":1}}
-             """, "scripts/other.script");
-        Assert.Empty(Editor.Look("scripts/other.script").Problems);
+             {"name":"surface","box":"surface","from":{"glow":"branch"}}
+             {"name":"branch","box":"materials/test.script:Branch","set":{"Length":1}}
+             """, "materials/other.script");
+        Assert.Empty(Editor.Look("materials/other.script").Problems);
         Change(new RenameScriptFunction("Branch", "Twig"), new RenameScriptPin("Twig", "Length", "Long"));
         Assert.Empty(Editor.Look(Test).Problems);
-        Assert.Empty(Editor.Look("scripts/other.script").Problems);
-        Assert.Contains("""{"name":"branch","box":"scripts/test.script:Twig","set":{"Long":1}""", File("scripts/other.script"));
+        Assert.Empty(Editor.Look("materials/other.script").Problems);
+        Assert.Contains("""{"name":"branch","box":"materials/test.script:Twig","set":{"Long":1}""", File("materials/other.script"));
     }
 
     [Fact]
@@ -246,71 +275,35 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
         Open("""{"variable":"N","type":"number","default":2,"setting":true,"min":0,"max":5}""");
         var variable = Assert.Single(Change(new SetScriptVariable("N", "truth")).Script.Variables);
         Assert.Equal(("truth", null, null, null, true), (variable.Type, variable.Default, variable.Min, variable.Max, variable.IsSetting));
-        Assert.False(Assert.Single(Change(new SetScriptVariable("N", Per: ScriptPer.Cell)).Script.Variables).IsSetting);
+        Assert.False(Assert.Single(Change(new SetScriptVariable("N", Per: ScriptPer.Run)).Script.Variables).IsSetting);
         Assert.Contains("There is no type", Refused(new SetScriptVariable("N", "money")));
-    }
-
-    [Fact]
-    public void AVariableCanBelongToTheLevel()
-    {
-        Open("");
-        Change(new AddScriptVariable("Water", "number", Shared: true), new AddScriptVariable("Catch", "number", Setting: true), new AddScriptVariable("Way", "place"));
-        Assert.Contains("""{"variable":"Water","type":"number","of":"level"}""", File());
-        Assert.True(Look("Catch", new SetScriptVariable("Catch", Shared: true)) is { IsShared: true, IsSetting: false });
-        Assert.True(Look("Catch", new SetScriptVariable("Catch", Setting: true)) is { IsShared: false, IsSetting: true });
-        Assert.True(Look("Water", new SetScriptVariable("Water", Per: ScriptPer.Cell)) is { IsShared: true, Per: ScriptPer.Cell });
-        Assert.Contains("every object", Refused(new SetScriptVariable("Water", Per: ScriptPer.Script, Shared: true, Setting: true)));
-        Assert.Contains("cannot belong to the level", Refused(new SetScriptVariable("Water", Per: ScriptPer.Run, Shared: true)));
-        Assert.Contains("cannot belong to the level", Refused(new SetScriptVariable("Water", "block", ScriptPer.Script)));
-        Assert.False(Look("Water", new SetScriptVariable("Water", Per: ScriptPer.Run)).IsShared);
-
-        ScriptVariable Look(string name, SetScriptVariable set)
-        {
-            return Change(set).Script.Variables.Single(variable => variable.Name == name);
-        }
-    }
-
-    [Fact]
-    public void AGridCanBeOneOfTheLevel()
-    {
-        Open("");
-        var script = Grid("""{"name":"ground"}""");
-        Assert.Equal(("ground", null), (script.GridName, script.Grid));
-        Assert.Contains("\"grid\":{\"name\":\"ground\"}", File());
-        script = Grid("""{"name":"ground","size":[8,1,8],"cell":2}""");
-        Assert.Equal(("ground", 8, 2f), (script.GridName, script.Grid!.East, script.Grid.CellSize));
-        Assert.Equal("ground", Change(new SetScript("It rains.")).Script.GridName);
-        script = Grid("false");
-        Assert.False(script.HasGrid);
-
-        ScriptDocument Grid(string json)
-        {
-            return Change(new SetScript(Grid: System.Text.Json.JsonDocument.Parse(json).RootElement)).Script;
-        }
     }
 
     [Fact]
     public void SomeBoxesBecomeAFunction_AndTheScriptDoesTheSame()
     {
         const string text = """
-                            {"variable":"N","type":"number","default":1}
-                            {"name":"begin","box":"start","then":"first"}
+                            {"variable":"N","type":"number","per":"run","default":1}
+                            {"name":"begin","box":"point","then":"first"}
+                            {"variable":"M","type":"number","default":3}
+                            {"name":"m","box":"get:M"}
                             {"name":"n","box":"get:N"}
-                            {"name":"twice","box":"times","from":{"a":"n"},"set":{"b":2}}
+                            {"name":"twice","box":"times","from":{"a":"m"},"set":{"b":2}}
                             {"name":"first","box":"set:N","from":{"to":"twice"},"then":"second"}
-                            {"name":"second","box":"set:N","from":{"to":"more"}}
+                            {"name":"second","box":"set:N","from":{"to":"more"},"then":"surface"}
+                            {"name":"surface","box":"surface","from":{"glow":"n"}}
                             {"name":"more","box":"plus","from":{"a":"n","b":"twice"}}
                             """;
-        Assert.Equal("6", ScriptHost.Run(text)["N"]);
+        Assert.Equal(12, _host.Look(text).Glow);
         Open(text);
         var drawing = Change(new GatherScript(["twice", "first"], "Double"));
         Assert.Empty(drawing.Problems);
         var function = Assert.Single(drawing.Script.Functions);
-        Assert.Equal(["n"], function.Takes.Select(pin => pin.Name));
+        Assert.Equal(["m"], function.Takes.Select(pin => pin.Name));
         Assert.Equal(["twice"], function.Gives.Select(pin => pin.Name));
-        Assert.Equal(["Double", "begin", "more", "n", "second"], drawing.Script.Boxes.Where(box => box.In.Length == 0).Select(box => box.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["Double", "begin", "m", "more", "n", "second", "surface"], drawing.Script.Boxes.Where(box => box.In.Length == 0).Select(box => box.Name).Order(StringComparer.Ordinal));
         Assert.Contains("call:Double", File());
-        Assert.NotNull(ScriptHost.Run(File())["N"]);
+        Assert.Equal(12, _host.Look(File()).Glow);
         Editor.Undo(Test, "You");
         Assert.Empty(Editor.Look(Test).Script.Functions);
     }
@@ -318,32 +311,32 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
     [Fact]
     public void ALoopBecomesAFunctionOnlyAsAWhole()
     {
-        Open(ScriptHost.Sample("tree"));
-        Assert.Contains("goes on", Refused(new GatherScript(["wood", "go on"], "Part", "Branch")));
-        Assert.Contains("cannot be in another function", Refused(new GatherScript(["begin", "wood"], "Part", "Branch")));
-        Assert.Empty(Change(new GatherScript(["go on", "three", "Branch", "steps are left", "one less", "shorter", "around", "leaning"], "Smaller ones", "Branch")).Problems);
+        Open(SurfaceCases.All.Single(one => one.Name == "ways").Text);
+        Assert.Contains("goes on", Refused(new GatherScript(["sum up", "low"], "Part")));
+        Assert.Contains("cannot be in another function", Refused(new GatherScript(["p", "side"], "Part")));
+        Assert.Empty(Change(new GatherScript(["sum up", "odd", "is odd", "low", "add", "add less", "rounds"], "Sum up")).Problems);
     }
 
     [Fact]
     public void WhatWasCopiedGetsNewNames_AndItsVariables()
     {
-        Open(ScriptHost.Sample("fire"));
-        var piece = ScriptPiece.Of(Editor.Look(Test).Script, "", new HashSet<string> { "any fire", "dry and near", "fuel" });
+        Open(Spots);
+        var piece = ScriptPiece.Of(Editor.Look(Test).Script, "", new HashSet<string> { "tint", "wide enough", "much" });
         Assert.NotNull(piece);
         Change(new PasteScript(piece, new Vector2(500, 500)));
-        Assert.Equal(["any fire 2", "fuel 2"], Box("dry and near 2").From.Select(wire => wire.Box).Order(StringComparer.Ordinal));
+        Assert.Equal("much 2", Assert.Single(Box("wide enough 2").From).Box);
 
-        Open("", "scripts/empty.script");
-        var other = Editor.Change("scripts/empty.script", [new PasteScript(piece, Vector2.Zero)], "You");
-        Assert.Equal(["Fire", "Fuel"], other.Script.Variables.Select(variable => variable.Name).Order(StringComparer.Ordinal));
-        Assert.Contains(other.Script.Boxes, box => box.Name == "any fire" && box.Position.X >= 0);
+        Open("", "materials/empty.script");
+        var other = Editor.Change("materials/empty.script", [new PasteScript(piece, Vector2.Zero)], "You");
+        Assert.Equal(["Much", "Tint"], other.Script.Variables.Select(variable => variable.Name).Order(StringComparer.Ordinal));
+        Assert.Contains(other.Script.Boxes, box => box.Name == "wide enough" && box.Position.X >= 0);
     }
 
     [Fact]
     public void AScriptWithoutPlacesGetsThem_WhenOneBoxIsMoved()
     {
         Open("""
-             {"name":"begin","box":"start","then":"wait"}
+             {"name":"begin","box":"point","then":"wait"}
              {"name":"wait","box":"if","from":{"is":"more"}}
              {"name":"more","box":"more-than","set":{"a":1,"b":2}}
              """);
@@ -359,10 +352,10 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
     [Fact]
     public void TidyTakesACommentAlong()
     {
-        Open(ScriptHost.Sample("fire"));
-        Change(new AddScriptNote("It dies", new Vector2(180, 0), new Vector2(560, 200)));
+        Open(Spots);
+        Change(new AddScriptNote("Where it is dirty", new Vector2(180, 260), new Vector2(420, 300)));
         var before = Inside();
-        Assert.Contains("dies", before);
+        Assert.Contains("wide", before);
         Change(new TidyScript());
         Assert.Subset(Inside(), before);
         return;
@@ -409,13 +402,14 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
     public void AMistakeIsShownAtItsBox_AndIsSaved()
     {
         Open("""
-             {"variable":"far","type":"number"}
-             {"name":"begin","box":"start"}
+             {"variable":"far","type":"number","per":"run"}
+             {"name":"begin","box":"point"}
+             {"name":"surface","box":"surface"}
              """);
-        var drawing = Change(new AddScriptBox("set:far", "keep"), new ConnectScript("begin", "keep"), new AddScriptBox("distance", "check"), new ConnectScript("check", "keep.to"));
-        Assert.Contains(drawing.Problems, problem => problem.Box == "check");
-        Assert.Contains("check", File());
-        Assert.NotNull(Drawn("check").Problem);
+        var drawing = Change(new AddScriptBox("set:far", "keep"), new ConnectScript("begin", "keep"), new AddScriptBox("if", "check"), new ConnectScript("keep", "check"));
+        Assert.Contains(drawing.Problems, problem => problem.Box == "keep");
+        Assert.Contains("keep", File());
+        Assert.NotNull(Drawn("keep").Problem);
         Assert.Null(Drawn("begin").Problem);
     }
 
@@ -438,62 +432,34 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
     [Fact]
     public void OnlyWhatFitsIsOfferedForAWire()
     {
-        Open(ScriptHost.Sample("fire"));
+        Open(Spots);
         var drawing = Editor.Look(Test);
         var all = Editor.Choices(drawing, "");
-        Assert.Contains(all, choice => choice.Kind == "set:Fire");
+        Assert.Contains(all, choice => choice.Kind == "set:Much");
         Assert.Equal(all.Count, all.Select(choice => choice.Kind).Distinct().Count());
-        foreach (var end in new[] { new NodeEnd("any fire", "result", true), new NodeEnd("beat", "@", true), new NodeEnd("ease", "value", true), new NodeEnd("look at", "", true) })
+        foreach (var end in new[] { new NodeEnd("wide enough", "result", true), new NodeEnd("tint", "value", true), new NodeEnd("point", "at", true), new NodeEnd("point", "@", true) })
         {
-            if (Editor.Graph(drawing, "").Boxes.All(box => box.Id != end.Box))
-            {
-                continue;
-            }
-
-            var output = drawing.Reading.PinsOf(drawing.Script.Boxes.First(box => box.Name == end.Box))!.Outputs.FirstOrDefault()?.Name ?? "";
-            var from = end.Pin.StartsWith('@') ? end : end with { Pin = output };
-            var some = Editor.Choices(drawing, "", from);
+            var some = Editor.Choices(drawing, "", end);
             Assert.InRange(some.Count, 3, all.Count - 1);
             // Whatever is offered can be connected.
             foreach (var choice in some)
             {
-                Editor.Change(Test, [new AddScriptBox(choice.Kind, "new one"), from.Pin.StartsWith('@') ? new ConnectScript("beat", "new one") : new ConnectScript($"{from.Box}.{from.Pin}", $"new one.{choice.Pin}")], "You");
+                Editor.Change(Test, [new AddScriptBox(choice.Kind, "new one"), end.Pin.StartsWith('@') ? new ConnectScript("point", "new one") : new ConnectScript($"{end.Box}.{end.Pin}", $"new one.{choice.Pin}")], "You");
                 Editor.Undo(Test, "You");
             }
         }
 
-        var back = Editor.Choices(drawing, "", new NodeEnd("burning", "is", false));
-        Assert.Contains(back, choice => choice is { Kind: "get:Fire", Pin: "value" });
-        Assert.DoesNotContain(back, choice => choice.Kind == "get:Catch");
-        // The beginnings stay outside of functions.
-        Open(ScriptHost.Sample("tree"), "scripts/tree.script");
-        Assert.DoesNotContain(Editor.Choices(Editor.Look("scripts/tree.script"), "Branch"), choice => choice.Kind == "every-cell");
+        var back = Editor.Choices(drawing, "", new NodeEnd("fine", "size", false));
+        Assert.Contains(back, choice => choice is { Kind: "get:Much", Pin: "value" });
+        Assert.DoesNotContain(back, choice => choice.Kind == "get:Tint");
     }
 
     [Fact]
-    public void ARunGoesOnWithWhatWasDrawn()
-    {
-        Open("""
-             {"variable":"N","type":"number"}
-             {"name":"beat","box":"beat","then":"more"}
-             {"name":"more","box":"increase:N","set":{"by":1}}
-             """);
-        _host.Runner.Start(_host.Session, new Layer.Playing.RunStart { Path = Test, Speed = 0, Ticks = 0 });
-        _host.Step(3);
-        var before = double.Parse(_host.Value("N"), System.Globalization.CultureInfo.InvariantCulture);
-        Change(new SetScriptBox("more", PropertyMap.Empty.With("by", "100")));
-        _host.Step();
-        Assert.Equal(before + 100, double.Parse(_host.Value("N"), System.Globalization.CultureInfo.InvariantCulture));
-    }
-
-    [Fact]
-    public void TheFirstLineAndTheGridCanBeSet()
+    public void TheFirstLineCanBeSet()
     {
         Open("");
-        Change(new SetScript("It lives.", 0.5, System.Text.Json.JsonDocument.Parse("""{"size":[8,1,8],"cell":1}""").RootElement));
-        Assert.StartsWith("""{"fluint_script":1,"about":"It lives.","beat":0.5,"grid":{"size":[8,1,8]""", File());
-        Assert.Contains("cannot be the grid", Refused(new SetScript(Grid: System.Text.Json.JsonDocument.Parse("""{"size":"big"}""").RootElement)));
-        Assert.Null(Change(new SetScript(Grid: System.Text.Json.JsonDocument.Parse("false").RootElement)).Script.Grid);
+        Change(new SetScript("It shines."));
+        Assert.StartsWith("""{"fluint_script":1,"about":"It shines."}""", File());
     }
 
     [Fact]

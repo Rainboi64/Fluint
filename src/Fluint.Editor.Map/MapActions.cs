@@ -394,18 +394,17 @@ public sealed class MapActions(MapController map)
         }
     }
 
-    /// <summary>Whether something in the selection is repeated, or has grown and is ready, so that it can become normal objects.</summary>
+    /// <summary>Whether something in the selection is repeated, so that it can become normal objects.</summary>
     public bool CanMakePlain
     {
         get
         {
             var ids = map.Session.Selection.Objects.ToHashSet();
-            var things = ids.Count == 0 ? [] : map.Scene.Objects.Where(item => item.Kind is LevelObjectKind.Living or LevelObjectKind.Repeat && map.Scene.IsIn(item, ids)).ToList();
-            return things.Count > 0 && things.TrueForAll(item => item.Kind == LevelObjectKind.Repeat || map.Document.Growths.Of(item.Id) is { Progress: 1, Problem: null });
+            return ids.Count > 0 && map.Scene.Objects.Any(item => item.Kind == LevelObjectKind.Repeat && map.Scene.IsIn(item, ids));
         }
     }
 
-    /// <summary>What has grown or is repeated becomes normal objects.</summary>
+    /// <summary>What is repeated becomes normal objects.</summary>
     public void MakePlain()
     {
         if (CanMakePlain && Do("make_plain") is { } result)
@@ -596,25 +595,12 @@ public sealed class MapActions(MapController map)
         }
     }
 
-    /// <summary>The tool of a group that was used last, at first its first one.</summary>
-    public IMapTool LastOf(ToolGroup group)
-    {
-        var tools = map.Tools.Where(tool => tool.Group?.Id == group.Id).ToList();
-        return tools.Find(tool => tool.Id == map.State.LastTools.GetValueOrDefault(group.Id)) ?? tools[0];
-    }
-
     /// <summary>Reacts to the keyboard. Called when neither a camera nor a tool used the key.</summary>
     public void Shortcuts(InputFrame input)
     {
         if (map.Tools.FirstOrDefault(tool => map.Keys.IsPressed(input, MapKeys.ToolAction(tool.Id))) is { } chosen)
         {
             map.Choose(chosen);
-            return;
-        }
-
-        if (map.Tools.FirstOrDefault(tool => tool.Group is { } group && map.Keys.IsPressed(input, MapKeys.GroupAction(group.Id)))?.Group is { } pressed)
-        {
-            map.Choose(LastOf(pressed));
             return;
         }
 
@@ -665,7 +651,6 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.Hide, HideSelection);
         yield return (MapKeys.ShowAll, ShowAll);
         yield return (MapKeys.Frame, Frame);
-        yield return (MapKeys.Follow, map.Followed.Toggle);
         yield return (MapKeys.Maximise, () => map.Fill?.Invoke());
         yield return (MapKeys.NextLook, () => map.Looks?.Next(map.State.ActiveView));
         yield return (MapKeys.Section, () => map.Section?.Toggle(map.State.ActiveView));

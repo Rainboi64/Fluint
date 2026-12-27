@@ -30,7 +30,7 @@ internal sealed class LevelPictures(ILevelDocuments documents, IPrefabs? prefabs
 
     private const int Most = 500;
 
-    // What lives in it may take long to grow. Then it is drawn as far as it is.
+    // Copies of large prefabs may take long. Then it is drawn as far as it is.
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(15);
 
     private readonly Dictionary<string, Entry> _known = new(StringComparer.Ordinal);
@@ -94,7 +94,7 @@ internal sealed class LevelPictures(ILevelDocuments documents, IPrefabs? prefabs
     {
         prefabs?.Update(document);
         scene.Update(document);
-        if ((scene.IsWaiting || document.Growths.Unfinished.Count > 0) && Stopwatch.GetElapsedTime(since) < Patience)
+        if (scene.IsWaiting && Stopwatch.GetElapsedTime(since) < Patience)
         {
             return;
         }

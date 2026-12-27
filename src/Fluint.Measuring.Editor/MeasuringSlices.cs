@@ -21,11 +21,10 @@ public sealed class MeasuringSlices(ILocalizationManager? texts = null) : IMapSl
 {
     private const string DeletesGuides = "delete_guides";
 
-    public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheel wheel)
+    public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheelKind kind)
     {
         ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(wheel);
-        return wheel.Kind != MapWheelKind.Nothing ? [] : [Measure(context, texts) with { Place = WheelPlace.DownRight }, Guide(context, texts) with { Behind = MeasureTool.ToolId }];
+        return kind != MapWheelKind.Nothing ? [] : [Measure(context, texts) with { Place = WheelPlace.DownRight }, Guide(context, texts) with { Behind = MeasureTool.ToolId }];
     }
 
     internal static IReadOnlyList<WheelSlice> OfTool(IMapContext context, ILocalizationManager? texts)

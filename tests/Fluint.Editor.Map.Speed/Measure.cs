@@ -105,29 +105,6 @@ internal static class Measure
         }
 
         registry.Set(thing, pose);
-        if (scene == "forest")
-        {
-            var growths = Enumerable.Range(0, frames).Select(i => Scenes.Form(1000 + i % 4, Math.Min(each, pieces))).ToList();
-            Time("one grows differently", i =>
-            {
-                lab.Document.Growths.Set(id, growths[i]);
-                do
-                {
-                    lab.Draw(Inside(0), Scale);
-                } while (lab.Scene.IsWaiting);
-            });
-            var changed = registry.Create();
-            registry.Set(changed, new GroupMember(id));
-            Time("one piece changed by hand", i =>
-            {
-                registry.Set(changed, new ByHand(new PieceName($"branch {i % 40}/twig 0"), true));
-                do
-                {
-                    lab.Draw(Inside(0), Scale);
-                } while (lab.Scene.IsWaiting);
-            });
-            registry.Destroy(changed);
-        }
 
         lab.Scene.Update(lab.Document);
         var overview = Overview(0);

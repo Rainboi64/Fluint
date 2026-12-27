@@ -2,11 +2,11 @@
 
 A view shows a level with a million pieces. This page says how, for whoever adds something that is drawn.
 
-Blocks made by hand are collected in chunks of 64 (`LevelGeometry`). Copies of prefabs and living things can be very many and are often alike, so they go another way:
+Blocks made by hand are collected in chunks of 64 (`LevelGeometry`). Copies of prefabs can be very many and are often alike, so they go another way:
 
 | In `Fluint.Editor.Map` | |
 |---|---|
-| `SceneShape` | what is in a prefab or has grown: boxes as a place, a turn and a size; everything else as triangles and lines. All things that look the same have the same object |
+| `SceneShape` | what is in a prefab: boxes as a place, a turn and a size; everything else as triangles and lines. All things that look the same have the same object |
 | `ShapeStore` | the shapes on the graphics card, each once, in pages of 1 MB |
 | `ThingBatch` | the things: per thing a shape, a place and colours. To move one, only these numbers are sent |
 | `ViewCut` | what a view sees |

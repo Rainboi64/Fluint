@@ -33,10 +33,9 @@ when several blocks are selected (`Q C J`). While the tool is in use, Details sh
 - `subtract` without `objects` cuts everything that the solids in `with` touch. It also cuts boxes and [outlines](levels.md#holes).
 - A group stands for the blocks in it.
 - Every face keeps its material and its image, and the image stays in its place. The walls of a hole have the most common material of the block, or `material`.
-- What a [joint](machines.md) held on to is now the joined block. A joint between two blocks that become one is deleted, with a warning.
 - When the result is in several pieces, they are called `wall`, `wall.part-2` and so on, with a warning.
 
-The result is a closed block like any other, for Edit mode, holes, machines and export.
+The result is a closed block like any other, for Edit mode, holes and export.
 
 ## What is refused
 

@@ -35,7 +35,7 @@ internal sealed class NodePainter(NodeSheet sheet, ILocalizationManager texts)
     private readonly Dictionary<(string Text, float Widest, bool Wraps), string[]> _fitted = [];
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
 
-    public void Draw(ICanvas canvas, NodeView view, NodeLive? live, NodeScene scene)
+    public void Draw(ICanvas canvas, NodeView view, IReadOnlyDictionary<string, float>? touched, NodeScene scene)
     {
         if (_fitted.Count > 4000)
         {
@@ -60,27 +60,19 @@ internal sealed class NodePainter(NodeSheet sheet, ILocalizationManager texts)
             }
         }
 
-        DrawWires(canvas, view, live, scene);
+        DrawWires(canvas, view, scene);
         foreach (var box in sheet.Graph.Boxes)
         {
             if (_seen.Contains(box.Id) && !view.Selected.Contains(box.Id))
             {
-                DrawBox(canvas, view, live, box, scene);
+                DrawBox(canvas, view, touched, box, scene);
             }
         }
 
         // What is selected lies on top, so that it stays in sight while it is moved.
         foreach (var id in view.Selected.Where(_seen.Contains))
         {
-            DrawBox(canvas, view, live, sheet.Box(id)!, scene);
-        }
-
-        if (live != null && view.Scale >= ReadableScale)
-        {
-            foreach (var (end, text) in live.Values)
-            {
-                DrawValue(canvas, view, end, text);
-            }
+            DrawBox(canvas, view, touched, sheet.Box(id)!, scene);
         }
 
         if (scene.Pulled is var (from, isOutput, color, isOrder, isWrong))
@@ -144,10 +136,9 @@ internal sealed class NodePainter(NodeSheet sheet, ILocalizationManager texts)
         }
     }
 
-    private void DrawWires(ICanvas canvas, NodeView view, NodeLive? live, NodeScene scene)
+    private void DrawWires(ICanvas canvas, NodeView view, NodeScene scene)
     {
         var width = Math.Clamp(view.Scale, 0.45f, 1.6f);
-        var isLive = live is { Used.Count: > 0 };
         foreach (var strand in sheet.Strands)
         {
             if (strand.Ends == scene.Taken)
@@ -162,9 +153,8 @@ internal sealed class NodePainter(NodeSheet sheet, ILocalizationManager texts)
                 continue;
             }
 
-            var isUsed = live?.Used.Contains(strand.Ends) == true;
             var isMarked = view.Wire == strand.Ends || scene.Hover.Wire == strand.Ends;
-            var opacity = isLive && !isUsed && strand.IsOrder ? 0.3f : strand.IsOrder || isUsed ? 1 : 0.85f;
+            var opacity = strand.IsOrder ? 1 : 0.85f;
             if (isMarked)
             {
                 canvas.Curve(from, towards, coming, to, (CanvasColor)ThemeColor.Accent with { Opacity = view.Wire == strand.Ends ? 0.9f : 0.45f }, (strand.IsOrder ? OrderWidth : ValueWidth) * width + 3);
@@ -174,14 +164,14 @@ internal sealed class NodePainter(NodeSheet sheet, ILocalizationManager texts)
         }
     }
 
-    private void DrawBox(ICanvas canvas, NodeView view, NodeLive? live, NodeBox box, NodeScene scene)
+    private void DrawBox(ICanvas canvas, NodeView view, IReadOnlyDictionary<string, float>? touched, NodeBox box, NodeScene scene)
     {
         var (shape, scale) = (sheet.Shapes[box.Id], view.Scale);
         var from = view.ToScreen(sheet.PlaceOf(box.Id));
         var to = from + shape.Size * scale;
         var isPill = box.Look == NodeLook.Pill;
         var round = (isPill ? NodeShape.PillHeight / 2 : Rounding) * scale;
-        if (live?.Touched.GetValueOrDefault(box.Id) is > 0 and var fresh)
+        if (touched?.GetValueOrDefault(box.Id) is > 0 and var fresh)
         {
             canvas.Fill(from - new Vector2(4, 4), to + new Vector2(4, 4), ThemeColor.Other, fresh * 0.6f, round + 4);
         }
@@ -319,20 +309,6 @@ internal sealed class NodePainter(NodeSheet sheet, ILocalizationManager texts)
         {
             canvas.Triangle(at + new Vector2(-4.5f, -5.5f) * by, at + new Vector2(6, 0) * by, at + new Vector2(-4.5f, 5.5f) * by, fill);
         }
-    }
-
-    private void DrawValue(ICanvas canvas, NodeView view, NodeEnd end, string text)
-    {
-        if (!_seen.Contains(end.Box) || sheet.Shapes[end.Box].PlaceOf(end) is not { } pin)
-        {
-            return;
-        }
-
-        var size = 11 * Math.Min(view.Scale, 1.2f);
-        var at = view.ToScreen(sheet.PlaceOf(end.Box) + pin) + new Vector2(8, -17) * view.Scale;
-        var wide = canvas.WidthOf(text, size);
-        canvas.Fill(at - new Vector2(4, 1), at + new Vector2(wide + 4, size * 1.3f + 1), ThemeColor.Backdrop, 0.92f, 3);
-        canvas.Text(at, text, CanvasColor.FromData(sheet.PinOf(end)!.Color), size);
     }
 
     private bool IsWired(NodeEnd end)

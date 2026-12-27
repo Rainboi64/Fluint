@@ -10,19 +10,40 @@ using Xunit;
 
 namespace Fluint.Scripts.Tests;
 
-/// <summary>What boxes mean when they run.</summary>
-public class LanguageTests
+/// <summary>What the boxes of a script mean.</summary>
+public sealed class LanguageTests : IDisposable
 {
-    /// <summary>Works out one box and gives its result.</summary>
-    private static string Result(string type, string box, string set, string output = "", string more = "")
+    // What a surface can glow is never below 0, so a number is moved up on the way out.
+    private const double Up = 50;
+
+    private readonly ScriptHost _host = new();
+
+    public void Dispose()
     {
-        return ScriptHost.Run($$"""
-            {"variable":"r","type":"{{type}}"}
-            {"name":"go","box":"start","then":"s"}
-            {"name":"s","box":"set:r","from":{"to":"x{{(output.Length == 0 ? "" : "." + output)}}"} }
-            {"name":"x","box":"{{box}}",{{set}}}
-            {{more}}
-            """)["r"];
+        _host.Dispose();
+    }
+
+    /// <summary>What the box "x" gives, which is a number.</summary>
+    private double Number(string lines, string output = "")
+    {
+        return _host.Look($$$"""
+            {{{lines}}}
+            {"name":"moved","box":"plus","from":{"a":"x{{{(output.Length == 0 ? "" : $".{output}")}}}"},"set":{"b":{{{Up}}}}}
+            {"name":"surface","box":"surface","from":{"glow":"moved"}}
+            """).Glow - Up;
+    }
+
+    private double Number(string box, string set, string output)
+    {
+        return Number($$$"""{"name":"x","box":"{{{box}}}",{{{set}}}}""", output);
+    }
+
+    private bool Truth(string box, string set)
+    {
+        return Number($$$"""
+            {"name":"is","box":"{{{box}}}",{{{set}}}}
+            {"name":"x","box":"choose","from":{"is":"is"},"set":{"yes":1,"no":0}}
+            """) > 0.5;
     }
 
     [Theory]
@@ -33,13 +54,13 @@ public class LanguageTests
     [InlineData("divided-by", 7, 0, 0)]
     [InlineData("remainder", -7, 3, 2)]
     [InlineData("remainder", 7, 0, 0)]
-    [InlineData("power", 2, 10, 1024)]
+    [InlineData("power", 2, 5, 32)]
     [InlineData("power", -1, 0.5, 0)]
     [InlineData("smaller-of", 7, 2, 2)]
     [InlineData("larger-of", 7, 2, 7)]
     public void TwoNumbers(string box, double a, double b, double expected)
     {
-        Assert.Equal(expected, double.Parse(Result("number", box, string.Create(CultureInfo.InvariantCulture, $"\"set\":{{\"a\":{a},\"b\":{b}}}")), CultureInfo.InvariantCulture), 12);
+        Assert.Equal(expected, Number(box, string.Create(CultureInfo.InvariantCulture, $"\"set\":{{\"a\":{a},\"b\":{b}}}"), ""), 10);
     }
 
     [Theory]
@@ -54,220 +75,153 @@ public class LanguageTests
     [InlineData("cosine", 180, -1)]
     public void OneNumber(string box, double a, double expected)
     {
-        Assert.Equal(expected, double.Parse(Result("number", box, string.Create(CultureInfo.InvariantCulture, $"\"set\":{{\"a\":{a}}}")), CultureInfo.InvariantCulture), 12);
+        Assert.Equal(expected, Number(box, string.Create(CultureInfo.InvariantCulture, $"\"set\":{{\"a\":{a}}}"), ""), 10);
     }
 
     [Theory]
-    [InlineData("equal", 1, 1, true)]
-    [InlineData("not-equal", 1, 1, false)]
-    [InlineData("more-than", 2, 1, true)]
-    [InlineData("less-than", 2, 1, false)]
-    [InlineData("at-least", 1, 1, true)]
-    [InlineData("at-most", 2, 1, false)]
-    public void Comparing(string box, double a, double b, bool expected)
+    [InlineData(-3, 1)]
+    [InlineData(2, 2)]
+    [InlineData(9, 4)]
+    public void ALimit(double value, double expected)
     {
-        Assert.Equal(expected ? "true" : "false", Result("truth", box, $"\"set\":{{\"a\":{a},\"b\":{b}}}"));
+        Assert.Equal(expected, Number("limit", string.Create(CultureInfo.InvariantCulture, $"\"set\":{{\"value\":{value},\"least\":1,\"most\":4}}"), ""), 10);
     }
 
     [Theory]
-    [InlineData("equal", "\"set\":{\"a\":\"x\",\"b\":\"x\"}", "true")]
-    [InlineData("equal", "\"set\":{\"a\":[1,2,3],\"b\":[1,2,4]}", "false")]
-    [InlineData("equal", "\"set\":{\"a\":\"#ff0000\",\"b\":\"#ff0000\"}", "true")]
-    [InlineData("all-of", "\"set\":{\"a\":true,\"c\":true}", "true")]
-    [InlineData("all-of", "\"set\":{\"a\":true,\"c\":false}", "false")]
-    [InlineData("any-of", "\"set\":{\"b\":false,\"h\":true}", "true")]
-    [InlineData("not", "\"set\":{\"a\":true}", "false")]
-    [InlineData("chance", "\"set\":{\"of\":1}", "true")]
-    [InlineData("chance", "\"set\":{\"of\":0}", "false")]
-    public void Truths(string box, string set, string expected)
+    [InlineData("equal", "1", "1", true)]
+    [InlineData("equal", "[1,2,3]", "[1,2,4]", false)]
+    [InlineData("equal", "\"#ff0000\"", "\"#ff0000\"", true)]
+    [InlineData("not-equal", "1", "1", false)]
+    [InlineData("more-than", "2", "1", true)]
+    [InlineData("less-than", "2", "1", false)]
+    [InlineData("at-least", "1", "1", true)]
+    [InlineData("at-most", "2", "1", false)]
+    public void Comparing(string box, string a, string b, bool expected)
     {
-        Assert.Equal(expected, Result("truth", box, set));
+        Assert.Equal(expected, Truth(box, $"\"set\":{{\"a\":{a},\"b\":{b}}}"));
+    }
+
+    [Theory]
+    [InlineData("all-of", "\"set\":{\"a\":true,\"c\":true}", true)]
+    [InlineData("all-of", "\"set\":{\"a\":true,\"c\":false}", false)]
+    [InlineData("any-of", "\"set\":{\"b\":false,\"h\":true}", true)]
+    [InlineData("not", "\"set\":{\"a\":true}", false)]
+    public void Truths(string box, string set, bool expected)
+    {
+        Assert.Equal(expected, Truth(box, set));
     }
 
     [Fact]
-    public void OtherTypes()
+    public void ColoursAndPlaces()
     {
-        Assert.Equal("\"#ff0000\"", Result("color", "color", "\"set\":{\"red\":1}"));
-        Assert.Equal("[1,2,3]", Result("place", "place", "\"set\":{\"east\":1,\"up\":2,\"south\":3}"));
-        Assert.Equal("2", Result("number", "parts-of-place", "\"set\":{\"place\":[1,2,3]}", "up"));
-        Assert.Equal("5", Result("number", "distance", "\"set\":{\"a\":[0,0,0],\"b\":[3,0,4]}"));
-        Assert.Equal("[1,0,0]", Result("place", "mix", "\"set\":{\"a\":[0,0,0],\"b\":[4,0,0],\"by\":0.25}"));
-        Assert.Equal("\"b\"", Result("text", "choose", "\"set\":{\"is\":false,\"yes\":\"a\",\"no\":\"b\"}"));
-        Assert.Equal("\"ab\"", Result("text", "join-texts", "\"set\":{\"a\":\"a\",\"b\":\"b\"}"));
-        Assert.Equal("3", Result("whole", "count-items", "\"set\":{\"list\":[1,2,3]}"));
-        Assert.Equal("2", Result("number", "item", "\"set\":{\"list\":[1,2,3],\"number\":2}"));
-        Assert.Equal("[1,2,3]", Result("list of number", "add-item", "\"set\":{\"list\":[1,2],\"item\":3}"));
-        Assert.Equal("[[0,0,0,0,-90,0],[1,0,0,0,-90,0],[2,0,0,0,-90,0]]", Result("list of place", "points-along", "\"set\":{\"points\":[[0,0,0],[2,0,0]],\"every\":0.9}"));
+        Assert.Equal(1, Number("parts-of-color", "\"set\":{\"color\":\"#ff0000\"}", "red"), 6);
+        Assert.Equal(2, Number("parts-of-place", "\"set\":{\"place\":[1,2,3]}", "up"), 6);
+        Assert.Equal(5, Number("distance", "\"set\":{\"a\":[0,0,0],\"b\":[3,0,4]}", ""), 6);
+        Assert.Equal(1, Number("""
+            {"name":"to","box":"place","set":{"east":4,"up":2}}
+            {"name":"between","box":"mix","from":{"b":"to"},"set":{"a":[0,0,0],"by":0.25}}
+            {"name":"x","box":"parts-of-place","from":{"place":"between"}}
+            """, "east"), 6);
+        Assert.Equal(0.5, Number("""
+            {"name":"own","box":"color","set":{"red":1,"green":0,"blue":0}}
+            {"name":"between","box":"mix","from":{"a":"own"},"set":{"b":"#000000","by":0.5}}
+            {"name":"x","box":"parts-of-color","from":{"color":"between"}}
+            """, "red"), 6);
     }
 
     [Fact]
     public void ANumberIsRoundedWhereAWholeOneIsWanted_AndBroughtBackIntoTheLimits()
     {
-        Assert.Equal("3", Result("whole", "plus", "\"set\":{\"a\":2.4,\"b\":0.1}"));
-        Assert.Equal("true", Result("truth", "chance", "\"from\":{\"of\":\"much\"}", "", """{"name":"much","box":"plus","set":{"a":5}}"""));
-        Assert.Equal("2147483647", Result("whole", "power", "\"set\":{\"a\":10,\"b\":20}"));
+        const string rounds = """
+            {"variable":"n","type":"number","per":"run"}
+            {"name":"p","box":"point","then":"loop"}
+            {"name":"much","box":"plus","set":{"a":2.4,"b":0.1}}
+            {"name":"loop","box":"repeat","from":{"times":"much"},"then":{"each":"more","after":"surface"}}
+            {"name":"more","box":"increase:n"}
+            {"name":"n","box":"get:n"}
+            """;
+        Assert.Equal(3, _host.Look(rounds + "\n" + """{"name":"surface","box":"surface","from":{"glow":"n"}}""").Glow);
+        Assert.Equal(1, _host.Look(rounds + "\n" + """{"name":"surface","box":"surface","from":{"metalness":"n"}}""").Metalness);
     }
 
     [Fact]
-    public void TextAndListsFromAModuleAreNeverNull()
+    public void LoopsCountTheirRounds_AndWhiteWiresCanMeetAgain()
     {
-        Assert.Equal("\"\"", Result("text", "test-nothing", "\"at\":[0,0]", "text"));
-        Assert.Equal("0", Result("whole", "count-items", "\"from\":{\"list\":\"n.list\"}", "", """{"name":"n","box":"test-nothing"}"""));
-    }
-
-    [Fact]
-    public void LoopsCountTheirRounds_AndWhatTheyGaveStays()
-    {
-        var found = ScriptHost.Run("""
-            {"variable":"last","type":"whole"}
-            {"variable":"list","type":"list of number","default":[2,3,4]}
-            {"variable":"product","type":"number","default":1}
-            {"variable":"rounds","type":"whole"}
-            {"variable":"sum","type":"whole"}
-            {"name":"go","box":"start","then":"three"}
-            {"name":"three","box":"repeat","set":{"times":3},"then":{"each":"two","after":"items"}}
-            {"name":"two","box":"repeat","from":{"times":"three.number"},"then":{"each":"add"}}
+        // Three rounds with 1, 2 and 3 rounds in them, and every second of the outer ones adds ten more.
+        var look = _host.Look("""
+            {"variable":"sum","type":"whole","per":"run"}
+            {"variable":"ends","type":"whole","per":"run"}
+            {"name":"p","box":"point","then":"three"}
+            {"name":"three","box":"repeat","set":{"times":3},"then":{"each":"two","after":"surface"}}
+            {"name":"two","box":"repeat","from":{"times":"three.number"},"then":{"each":"add","after":"odd"}}
             {"name":"add","box":"increase:sum","from":{"by":"two.number"}}
-            {"name":"items","box":"for-each","from":{"list":"the list"},"then":{"each":"multiply","after":"while"}}
-            {"name":"the list","box":"get:list"}
-            {"name":"product","box":"get:product"}
-            {"name":"times","box":"times","from":{"a":"product","b":"items.item"}}
-            {"name":"multiply","box":"set:product","from":{"to":"times"}}
-            {"name":"while","box":"repeat-while","from":{"is":"small"},"then":{"each":"count","after":"keep"}}
-            {"name":"rounds","box":"get:rounds"}
-            {"name":"small","box":"less-than","from":{"a":"rounds"},"set":{"b":7}}
-            {"name":"count","box":"increase:rounds"}
-            {"name":"keep","box":"set:last","from":{"to":"while.number"}}
-            """);
-        Assert.Equal(("10", "24", "7", "7"), (found["sum"], found["product"], found["rounds"], found["last"]));
-    }
-
-    [Fact]
-    public void WhiteWiresCanMeetAgain()
-    {
-        var found = ScriptHost.Run("""
-            {"variable":"a","type":"whole"}
-            {"variable":"b","type":"whole"}
-            {"name":"go","box":"start","then":"both"}
-            {"name":"both","box":"repeat","set":{"times":4},"then":{"each":"odd"}}
-            {"name":"half","box":"remainder","from":{"a":"both.number"},"set":{"b":2}}
+            {"name":"half","box":"remainder","from":{"a":"three.number"},"set":{"b":2}}
             {"name":"is odd","box":"equal","from":{"a":"half"},"set":{"b":1}}
             {"name":"odd","box":"if","from":{"is":"is odd"},"then":{"yes":"ten","no":"end"}}
-            {"name":"ten","box":"increase:a","set":{"by":10},"then":"end"}
-            {"name":"end","box":"increase:b"}
+            {"name":"ten","box":"increase:sum","set":{"by":10},"then":"end"}
+            {"name":"end","box":"increase:ends"}
+            {"name":"sum","box":"get:sum"}
+            {"name":"ends","box":"get:ends"}
+            {"name":"third","box":"divided-by","from":{"a":"ends"},"set":{"b":6}}
+            {"name":"surface","box":"surface","from":{"glow":"sum","roughness":"third"}}
             """);
-        Assert.Equal(("20", "4"), (found["a"], found["b"]));
-    }
-
-    [Fact]
-    public void AFunctionCanCallItself_AndOnlyWhatIsNeededIsWorkedOut()
-    {
-        var found = ScriptHost.Run("""
-            {"variable":"r","type":"number"}
-            {"function":"Fib","takes":[{"name":"n","type":"whole"}],"gives":[{"name":"value","type":"number"}]}
-            {"name":"go","box":"start","then":"s"}
-            {"name":"s","box":"set:r","from":{"to":"fib"}}
-            {"name":"fib","box":"call:Fib","set":{"n":15}}
-            {"in":"Fib","name":"in","box":"function"}
-            {"in":"Fib","name":"small","box":"less-than","from":{"a":"in"},"set":{"b":2}}
-            {"in":"Fib","name":"one","box":"minus","from":{"a":"in"},"set":{"b":1}}
-            {"in":"Fib","name":"two","box":"minus","from":{"a":"in"},"set":{"b":2}}
-            {"in":"Fib","name":"f1","box":"call:Fib","from":{"n":"one"}}
-            {"in":"Fib","name":"f2","box":"call:Fib","from":{"n":"two"}}
-            {"in":"Fib","name":"twice","box":"plus","from":{"a":"f1","b":"f2"}}
-            {"in":"Fib","name":"again","box":"larger-of","from":{"a":"twice","b":"f1"}}
-            {"in":"Fib","name":"which","box":"choose","from":{"is":"small","yes":"in","no":"again"}}
-            {"in":"Fib","name":"out","box":"return","from":{"value":"which"}}
-            """);
-        Assert.Equal("610", found["r"]);
+        Assert.Equal((30, 0.5), (look.Glow, look.Roughness));
     }
 
     [Fact]
     public void AFunctionThatActs_EndsWhereItReturns_AndGivesSeveralThings()
     {
-        var found = ScriptHost.Run("""
-            {"variable":"at","type":"whole"}
-            {"variable":"found","type":"truth"}
-            {"variable":"mine","type":"whole","per":"run","default":5}
-            {"variable":"tries","type":"whole"}
+        var look = _host.Look("""
             {"function":"Look","takes":[{"name":"for","type":"number"}],"gives":[{"name":"at","type":"whole"},{"name":"found","type":"truth"}]}
-            {"name":"go","box":"start","then":"look"}
-            {"name":"look","box":"call:Look","set":{"for":3},"then":"at"}
-            {"name":"at","box":"set:at","from":{"to":"look.at"},"then":"found"}
-            {"name":"found","box":"set:found","from":{"to":"look.found"},"then":"tries"}
-            {"name":"mine","box":"get:mine"}
-            {"name":"tries","box":"set:tries","from":{"to":"mine"}}
+            {"variable":"tries","type":"whole","per":"run","default":5}
+            {"name":"p","box":"point","then":"look"}
+            {"name":"look","box":"call:Look","set":{"for":3},"then":"surface"}
+            {"name":"tries","box":"get:tries"}
+            {"name":"tenth","box":"divided-by","from":{"a":"tries"},"set":{"b":10}}
+            {"name":"is","box":"choose","from":{"is":"look.found"},"set":{"yes":0.25,"no":0.75}}
+            {"name":"surface","box":"surface","from":{"glow":"look.at","roughness":"tenth","metalness":"is"}}
             {"in":"Look","name":"in","box":"function","then":"all"}
             {"in":"Look","name":"all","box":"repeat","set":{"times":10},"then":{"each":"try","after":"none"}}
-            {"in":"Look","name":"try","box":"increase:mine","then":"hit"}
+            {"in":"Look","name":"try","box":"increase:tries","then":"hit"}
             {"in":"Look","name":"same","box":"equal","from":{"a":"all.number","b":"in"}}
             {"in":"Look","name":"hit","box":"if","from":{"is":"same"},"then":{"yes":"yes"}}
             {"in":"Look","name":"yes","box":"return","from":{"at":"all.number"},"set":{"found":true}}
             {"in":"Look","name":"none","box":"return","set":{"at":0,"found":false}}
             """);
-        Assert.Equal(("3", "true", "8"), (found["at"], found["found"], found["tries"]));
+        Assert.Equal((3, 0.25), (look.Glow, look.Metalness));
+        Assert.Equal(0.8, look.Roughness, 10);
     }
 
     [Fact]
     public void AFunctionOfAnotherScript()
     {
-        using var host = new ScriptHost();
-        host.Write("scripts/maths.script", """
-            {"fluint_script":1}
+        _host.Write("materials/maths.script", """
             {"function":"Double","takes":[{"name":"a","type":"number"}],"gives":[{"name":"r","type":"number"}]}
             {"in":"Double","name":"in","box":"function"}
             {"in":"Double","name":"x","box":"times","from":{"a":"in"},"set":{"b":2}}
             {"in":"Double","name":"out","box":"return","from":{"r":"x"}}
             """);
-        host.Start("""
-            {"variable":"r","type":"number"}
-            {"name":"go","box":"start","then":"s"}
-            {"name":"s","box":"set:r","from":{"to":"d"}}
-            {"name":"d","box":"scripts/maths.script:Double","set":{"a":21}}
-            """);
-        host.Step();
-        Assert.Equal("42", host.Value("r"));
-        Assert.Contains(host.Runner.GetBoxes(), box => box is { Name: "scripts/maths.script:Double", OnlyCalculates: true });
+        Assert.Equal(42, Number("""{"name":"x","box":"materials/maths.script:Double","set":{"a":21}}"""), 10);
+        Assert.Contains(_host.Scripts.GetBoxes(), box => box is { Name: "materials/maths.script:Double", OnlyCalculates: true });
     }
 
     [Fact]
     public void ALongCalculationAndALongScriptWork()
     {
-        var lines = new List<string> { """{"variable":"r","type":"number"}""", """{"variable":"n","type":"whole"}""", """{"name":"go","box":"start","then":"i0"}""", """{"name":"p0","box":"plus","set":{"a":1,"b":0}}""" };
+        var lines = new List<string>
+        {
+            """{"variable":"n","type":"whole","per":"run"}""", """{"name":"p","box":"point","then":"i0"}""", """{"name":"p0","box":"plus","set":{"a":0.1,"b":0}}""",
+            """{"name":"n","box":"get:n"}""", """{"name":"part","box":"divided-by","from":{"a":"n"},"set":{"b":1000}}""", """{"name":"surface","box":"surface","from":{"glow":"p299","roughness":"part"}}"""
+        };
         for (var i = 1; i < 300; i++)
         {
-            lines.Add($"{{\"name\":\"p{i}\",\"box\":\"plus\",\"from\":{{\"a\":\"p{i - 1}\"}},\"set\":{{\"b\":1}}}}");
-            lines.Add($"{{\"name\":\"i{i - 1}\",\"box\":\"increase:n\",\"then\":\"{(i == 299 ? "s" : $"i{i}")}\"}}");
+            lines.Add($"{{\"name\":\"p{i}\",\"box\":\"plus\",\"from\":{{\"a\":\"p{i - 1}\"}},\"set\":{{\"b\":0.1}}}}");
+            lines.Add($"{{\"name\":\"i{i - 1}\",\"box\":\"increase:n\",\"then\":\"{(i == 299 ? "surface" : $"i{i}")}\"}}");
         }
 
-        lines.Add("""{"name":"s","box":"set:r","from":{"to":"p299"}}""");
-        var found = ScriptHost.Run(string.Join('\n', lines));
-        Assert.Equal(("300", "299"), (found["r"], found["n"]));
-    }
-
-    [Fact]
-    public void ChanceIsTheSameForTheSameBoxInTheSameRound_AndAnotherOneInTheNext()
-    {
-        var found = ScriptHost.Run("""
-            {"variable":"different","type":"whole"}
-            {"variable":"list","type":"list of number"}
-            {"variable":"other","type":"list of number"}
-            {"name":"go","box":"start","then":"many"}
-            {"name":"many","box":"repeat","set":{"times":50},"then":{"each":"a"}}
-            {"name":"dice","box":"random"}
-            {"name":"own dice","box":"test-dice"}
-            {"name":"list","box":"get:list"}
-            {"name":"more","box":"add-item","from":{"item":"dice","list":"list"}}
-            {"name":"a","box":"set:list","from":{"to":"more"},"then":"b"}
-            {"name":"other","box":"get:other"}
-            {"name":"more other","box":"add-item","from":{"item":"dice","list":"other"}}
-            {"name":"b","box":"set:other","from":{"to":"more other"}}
-            """);
-        var numbers = found["list"].Trim('[', ']').Split(',').Select(number => double.Parse(number, CultureInfo.InvariantCulture)).ToList();
-        Assert.Equal(found["list"], found["other"]);
-        Assert.Equal(50, numbers.Distinct().Count());
-        Assert.All(numbers, number => Assert.InRange(number, 0, 1));
-        Assert.InRange(numbers.Average(), 0.3, 0.7);
+        var look = _host.Look(string.Join('\n', lines));
+        Assert.Equal(30, look.Glow, 6);
+        Assert.Equal(0.299, look.Roughness, 6);
     }
 
     [Fact]
@@ -275,7 +229,7 @@ public class LanguageTests
     {
         double At(double x)
         {
-            return double.Parse(Result("number", "noise", string.Create(CultureInfo.InvariantCulture, $"\"set\":{{\"at\":[{x},0.3,-7.7],\"size\":2}}")), CultureInfo.InvariantCulture);
+            return Number("noise", string.Create(CultureInfo.InvariantCulture, $"\"set\":{{\"at\":[{x},0.3,-7.7],\"size\":2}}"), "");
         }
 
         var values = new[] { -0.02, 0, 0.02, 5, 5.02 }.Select(At).ToList();

@@ -38,7 +38,7 @@ internal sealed class SectionBatch(IGraphicsFactory factory) : IDisposable
     private readonly LineBatch _marks = new(factory);
     private ViewSection _section;
     private MapScene? _scene;
-    private (int Version, int Motions) _sceneOf = (-1, -1);
+    private int _sceneOf = -1;
     private (int Palette, int Materials, SectionStyle Style) _colors = (-1, -1, default);
     private int _marksOf = -1;
 
@@ -65,13 +65,13 @@ internal sealed class SectionBatch(IGraphicsFactory factory) : IDisposable
         if (!ReferenceEquals(scene, _scene) || section != _section)
         {
             _cut.Clear();
-            (_scene, _section, _sceneOf) = (scene, section, (-1, -1));
+            (_scene, _section, _sceneOf) = (scene, section, -1);
         }
 
-        if (_sceneOf != (scene.Version, scene.Motions))
+        if (_sceneOf != scene.Version)
         {
-            isChanged = _sceneOf.Version == scene.Version ? Follow(scene.Moving.Concat(scene.Surfaces)) : FollowAll(scene);
-            _sceneOf = (scene.Version, scene.Motions);
+            Follow(scene);
+            (isChanged, _sceneOf) = (true, scene.Version);
         }
 
         var isRecoloured = _colors != (palette.Version, scene.MaterialVersion, style);
@@ -98,7 +98,7 @@ internal sealed class SectionBatch(IGraphicsFactory factory) : IDisposable
             }
 
             var isInside = marks.Inside.Count > 0 && scene.IsIn(item, marks.Inside);
-            var isMine = marks.Mine.Count > 0 && scene.IsIn(item, marks.Mine) && item.Kind is not (LevelObjectKind.Living or LevelObjectKind.Piece);
+            var isMine = marks.Mine.Count > 0 && scene.IsIn(item, marks.Mine);
             var isMarked = isMine || (marks.Hovered.Count > 0 && scene.IsIn(item, marks.Hovered));
             foreach (var face in faces)
             {
@@ -143,7 +143,7 @@ internal sealed class SectionBatch(IGraphicsFactory factory) : IDisposable
         _marks.Dispose();
     }
 
-    private bool FollowAll(MapScene scene)
+    private void Follow(MapScene scene)
     {
         var shown = scene.Shown.Where(item => item is { HasGeometry: true, IsHidden: false }).ToHashSet();
         foreach (var gone in _cut.Keys.Where(item => !shown.Contains(item)).ToList())
@@ -151,7 +151,13 @@ internal sealed class SectionBatch(IGraphicsFactory factory) : IDisposable
             _cut.Remove(gone);
         }
 
-        Follow(shown);
+        foreach (var item in shown.Where(item => !_cut.TryGetValue(item, out var known) || known.Version != item.Version))
+        {
+            var faces = SectionCutter.Cut(item, _section);
+            Cuts += faces.Length > 0 ? 1 : 0;
+            _cut[item] = (item.Version, faces);
+        }
+
         // The same one for a material wherever the plane is. Two get the same only when there are more materials than patterns.
         _patterns.Clear();
         var taken = new HashSet<int>();
@@ -166,28 +172,6 @@ internal sealed class SectionBatch(IGraphicsFactory factory) : IDisposable
             taken.Add(pattern);
             _patterns[material] = pattern + 1;
         }
-
-        return true;
-    }
-
-    private bool Follow(IEnumerable<SceneObject> items)
-    {
-        var isChanged = false;
-        foreach (var item in items)
-        {
-            if (item.IsHidden || (_cut.TryGetValue(item, out var known) && known.Version == item.Version))
-            {
-                continue;
-            }
-
-            var before = _cut.GetValueOrDefault(item).Faces;
-            var faces = SectionCutter.Cut(item, _section);
-            Cuts += faces.Length > 0 ? 1 : 0;
-            isChanged |= faces.Length > 0 || before is { Length: > 0 };
-            _cut[item] = (item.Version, faces);
-        }
-
-        return isChanged;
     }
 
     private void Mark(CutFace face, uint color, float width, float tint)

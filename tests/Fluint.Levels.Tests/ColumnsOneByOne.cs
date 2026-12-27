@@ -15,7 +15,7 @@ namespace Fluint.Levels.Tests;
 /// </summary>
 internal static class ColumnsOneByOne
 {
-    /// <summary>As <see cref="ILevelQueries.SharedVolume" />, but not rounded.</summary>
+    /// <summary>As <see cref="SolidRelationInfo.OverlapVolume" />, but not rounded.</summary>
     public static double SharedVolume(ISolidTriangulator triangulator, Solid first, Pose firstPose, Solid second, Pose secondPose)
     {
         var (a, b) = (Triangles(triangulator, first, firstPose), Triangles(triangulator, second, secondPose));

@@ -30,7 +30,6 @@ public sealed class RepeatObjects : LevelOperation<RepeatRequest>
         var found = context.FindAll(request.Objects);
         var inside = found.SelectMany(document.AllMembersOf).ToHashSet();
         var members = found.Where(entity => !inside.Contains(entity)).ToList();
-        context.RefusePieces(members);
         foreach (var entity in members.SelectMany(entity => document.AllMembersOf(entity).Prepend(entity)))
         {
             Repeats.CheckRepeatable(document, entity, members.Contains(entity));
@@ -96,19 +95,14 @@ internal static class Repeats
             throw new LevelEditException("not_groupable", $"{name} is a layer and cannot be repeated.", "Name the objects on it.");
         }
 
-        if (kind == LevelObjectKind.Surface)
+        if (kind == LevelObjectKind.Ground)
         {
-            throw new LevelEditException("not_groupable", $"{name} is a surface over a grid of the level, and there is only one of those.", "Leave it out.");
+            throw new LevelEditException("not_groupable", $"{name} is ground and cannot be repeated.", "Leave it out.");
         }
 
         if (kind is LevelObjectKind.Guide or LevelObjectKind.Dimension && isChosen)
         {
             throw new LevelEditException("not_groupable", $"{name} is a {kind.ToString().ToLowerInvariant()} and nothing that could be repeated.", "Leave it out.");
-        }
-
-        if (kind == LevelObjectKind.Joint && isChosen)
-        {
-            throw new LevelEditException("not_groupable", $"{name} is a joint, which goes with its part.", "Repeat the parts that it joins.");
         }
     }
 

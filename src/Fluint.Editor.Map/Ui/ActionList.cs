@@ -23,7 +23,7 @@ internal sealed class ActionList(MapController map, MainMenu menus, Func<StartSc
 {
     public IReadOnlyList<PanelAction> Now()
     {
-        var all = menus.All.SelectMany(menu => menu.Entries().Select(entry => Of(entry, menu.Title))).Concat(Groups());
+        var all = menus.All.SelectMany(menu => menu.Entries().Select(entry => Of(entry, menu.Title)));
         if (start().IsOpen)
         {
             // Nothing else has a key behind it.
@@ -47,13 +47,6 @@ internal sealed class ActionList(MapController map, MainMenu menus, Func<StartSc
     private PanelAction Of(string id, string title, string binding, Action? run = null)
     {
         return new PanelAction(id, title, run) { Binding = binding.Length == 0 ? null : binding, Keys = map.Keys.WorkingOf(binding) };
-    }
-
-    // One key for several tools: the one that was used last.
-    private IEnumerable<PanelAction> Groups()
-    {
-        return map.Tools.Select(tool => tool.Group).OfType<ToolGroup>().DistinctBy(group => group.Id)
-            .Select(group => Of($"tools.{group.Id}", Text("group", "{0}: {1} again", group.Title, map.Actions.LastOf(group).Title), MapKeys.GroupAction(group.Id), () => map.Choose(map.Actions.LastOf(group))));
     }
 
     private IEnumerable<PanelAction> Others()

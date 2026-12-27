@@ -24,7 +24,7 @@ Rows show their keys: the one that does it at any time, and the letters on [the 
 **Objects** come first when their name fits well. They are found by name also inside groups and prefabs; for something in a prefab the copy is selected. When several fit, the second row
 is **Select all**, and **Shift+Enter** takes it from anywhere. **Cmd+click** adds an object to the selection and leaves the box open. In the panel Objects, Enter in the search field selects everything that it shows.
 
-**Other words** work too: *engine* finds Motor, *scale* finds Resize, *glue* finds Fixed. What is really called that comes before.
+**Other words** work too: *scale* finds Resize. What is really called that comes before.
 
 Before you type, the box has what you used last, and the panels where most work begins. What you used last also comes first when you search. That is remembered for each project on this computer, not in the level.
 

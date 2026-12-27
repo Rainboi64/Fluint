@@ -149,7 +149,7 @@ public class ToolWheelTests
         using var map = Open();
         map.Box("a", new Vector3(0, 0, 0), new Vector3(2, 2, 2));
         map.Click(LevelView.Top, new Vector3(1, 2, 1));
-        Type(map, Key.C, Key.O);
+        Type(map, Key.O);
         Assert.True(map.Map.Transform.IsRunning);
         Type(map, Key.N, Key.D1);
         Assert.Equal(1, map.Map.Follows.Round.Steps);

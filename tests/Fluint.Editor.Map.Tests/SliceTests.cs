@@ -95,7 +95,7 @@ public class SliceTests
     public void AnObjectHasTheEditsForWholeObjects()
     {
         using var map = Block();
-        Assert.Equal(["Up Move", "UpRight Turn", "Right Resize", "DownRight Copy", "Down Material", "DownLeft Cut", "UpLeft Edit"], Offered(map));
+        Assert.Equal(["Up Move", "UpRight Turn", "Right Resize", "DownRight Copy", "Down Material", "DownLeft Cut", "Left Round edges", "UpLeft Edit"], Offered(map));
         Assert.Equal("Block selected", map.Map.Wheel().Title);
         Assert.All(map.Map.Wheel().Ring, slice => Assert.Null(slice.Problem));
         Assert.Contains("alone", Slice(map, "Group").Problem);
@@ -103,8 +103,10 @@ public class SliceTests
         Run(map, "Copy");
         Assert.Equal(2, map.Document.Objects().Count());
         map.Session.Selection = LevelSelection.Of(map.Document.Objects().Select(map.Document.IdOf));
+        Assert.Equal("cut", Slice(map, "Round edges").Behind); // The place on the left is for one block.
         Run(map, "Group");
         Assert.Single(map.Session.Selection.Objects);
+        Assert.DoesNotContain("Left Round edges", Offered(map));
         Assert.Contains("group", Slice(map, "Edit").Problem);
         Assert.Null(Slice(map, "Material").Problem); // There is a block in it.
     }
@@ -153,7 +155,7 @@ public class SliceTests
     {
         using var map = Editing(kind);
         string[] all = ["Up Move", "UpRight Turn", "Right Resize"];
-        Assert.Equal(kind == ElementKind.Edges ? [.. all, "DownLeft Round"] : all, Offered(map));
+        Assert.Equal(kind == ElementKind.Edges ? [.. all, "DownLeft Round edges"] : all, Offered(map));
         Assert.All(map.Map.Wheel().Ring, slice => Assert.Null(slice.Problem));
     }
 
@@ -243,7 +245,7 @@ public class SliceTests
 
     private sealed class Bevel : IMapSlices
     {
-        public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheel wheel)
+        public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheelKind kind)
         {
             return [new WheelSlice("bevel", "Bevel", Key.B, () => { }) { Place = WheelPlace.DownRight }, new WheelSlice("mine", "Mine", Key.M, () => { }) { Place = WheelPlace.Up }];
         }
@@ -251,7 +253,7 @@ public class SliceTests
 
     private sealed class Broken : IMapSlices
     {
-        public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheel wheel)
+        public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheelKind kind)
         {
             throw new InvalidOperationException("no");
         }

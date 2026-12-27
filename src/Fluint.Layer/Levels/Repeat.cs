@@ -41,8 +41,7 @@ public enum RepeatKind
 ///         shows a group with the first in it.
 ///     </para>
 ///     <para>
-///         All of it is relative to the pose: the axis and the plane go through its position, and their direction is its own Y axis, as with
-///         joints. So turning or moving the whole changes nothing here.
+///         All of it is relative to the pose: the axis and the plane go through its position, and their direction is its own Y axis. So turning or moving the whole changes nothing here.
 ///     </para>
 /// </remarks>
 /// <param name="Kind">How they are arranged. Says which of the other numbers count.</param>

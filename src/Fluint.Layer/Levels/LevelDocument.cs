@@ -11,7 +11,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels.Geometry;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Measuring;
 
 namespace Fluint.Layer.Levels;
@@ -47,8 +46,6 @@ public sealed class LevelDocument
     public LevelDocument(ulong peerId = 0)
     {
         Registry = new Registry(peerId);
-        Growths = new LevelGrowths(this);
-        Values = new LevelValues(this);
         Repeats = new LevelRepeats(this);
 
         // The registry belongs to this document alone, so both are collected together.
@@ -107,38 +104,14 @@ public sealed class LevelDocument
         get;
     } = new();
 
-    /// <summary>What the living objects in this level have grown into. Like <see cref="Prefabs" />, it is not part of the level.</summary>
-    public LevelGrowths Growths
-    {
-        get;
-    }
-
     /// <summary>What the repeats in this level show. Like <see cref="Prefabs" />, it is not part of the level.</summary>
     public LevelRepeats Repeats
     {
         get;
     }
 
-    /// <summary>The values that scripts share in this level, and what they are now.</summary>
-    public LevelValues Values
-    {
-        get;
-    }
-
-    /// <summary>
-    ///     Goes up with every change, and also when a prefab changed that is used here or something has grown. Whoever draws compares this;
-    ///     <see cref="Revision" /> is about the level itself.
-    /// </summary>
-    public long ContentRevision => Revision + Prefabs.Version + Growths.Version;
-
-    /// <summary>
-    ///     Where everything is that moves while the level runs. Not part of the level either, and also not of <see cref="ContentRevision" />, because
-    ///     it changes all the time and only where things are.
-    /// </summary>
-    public LevelMotion Motion
-    {
-        get;
-    } = new();
+    /// <summary>Goes up with every change, and also when a prefab changed that is used here. Whoever draws compares this; <see cref="Revision" /> is about the level itself.</summary>
+    public long ContentRevision => Revision + Prefabs.Version;
 
     /// <summary>The <see cref="Revision" /> that is in the project file.</summary>
     public long SavedRevision
@@ -168,10 +141,10 @@ public sealed class LevelDocument
 
     /// <summary>
     ///     The level as it is now, once more: to try something out, or to read it on another thread while this one goes on. Nothing leads back
-    ///     from it. It has no users and is not shared, its machines are at rest, and it is not in the list of open levels.
+    ///     from it. It has no users, is not shared, and is not in the list of open levels.
     /// </summary>
     /// <remarks>
-    ///     What copies of prefabs contain and what has grown is not read or grown again, both levels show the same objects.
+    ///     What copies of prefabs contain is not read again, both levels show the same objects.
     ///     An object has the same id in both; what is made in one of them has an id that the other does not know.
     /// </remarks>
     public LevelDocument Copy()
@@ -183,7 +156,6 @@ public sealed class LevelDocument
         }
 
         copy.Registry.Load(Registry.TakeSnapshot());
-        copy.Growths.TakeOver(Growths);
         copy.Prefabs.TakeOver(Prefabs, Prefabs.SeenDocument == Revision ? copy.Revision : -1);
         return copy;
     }
@@ -229,11 +201,10 @@ public sealed class LevelDocument
         return Everything().Where(entity => !IsSetting(entity)).ToList();
     }
 
-    /// <summary>Whether this is saved with the level but no object in it: the colour of a material, a shared value with its grid and its cells, the air, or the view it opens with.</summary>
+    /// <summary>Whether this is saved with the level but no object in it: the colour of a material, or the view it opens with.</summary>
     public bool IsSetting(Entity entity)
     {
-        return Registry.Has<MaterialLook>(entity) || Registry.Has<SharedCells>(entity) || Registry.Has<SharedValue>(entity) || Registry.Has<SharedGrid>(entity) || Registry.Has<Air>(entity)
-               || Registry.Has<OpeningView>(entity);
+        return Registry.Has<MaterialLook>(entity) || Registry.Has<OpeningView>(entity);
     }
 
     /// <summary>The objects and what else is saved with the level, see <see cref="IsSetting" />.</summary>
@@ -263,46 +234,29 @@ public sealed class LevelDocument
     {
         return Registry.TryGet<ObjectName>(entity, out var name) ? name.Value
             : Registry.TryGet<MaterialLook>(entity, out var look) ? $"material {look.Material}"
-            : Registry.TryGet<SharedValue>(entity, out var value) ? $"value {value.Name}"
-            : Registry.TryGet<SharedGrid>(entity, out var grid) ? $"grid {grid.Name}"
-            : Registry.TryGet<SharedCells>(entity, out var cells) ? $"cells of {cells.Value}"
-            : Registry.Has<Air>(entity) ? "air"
             : Registry.Has<OpeningView>(entity) ? "opening view"
             : IdOf(entity).ToString();
     }
 
-    /// <summary>Whether it takes up no room in the level: a joint, a guide or a dimension. No box is drawn around it, and no game gets it.</summary>
+    /// <summary>Whether it takes up no room in the level: a guide or a dimension. No box is drawn around it, and no game gets it.</summary>
     public bool IsHelper(Entity entity)
     {
-        return Registry.Has<Joint>(entity) || Registry.Has<Guide>(entity) || Registry.Has<Dimension>(entity);
+        return Registry.Has<Guide>(entity) || Registry.Has<Dimension>(entity);
     }
 
     public LevelObjectKind KindOf(Entity entity)
     {
-        return Registry.Has<ByHand>(entity) ? LevelObjectKind.Piece
-            : Registry.Has<Grown>(entity) ? LevelObjectKind.Living
-            : Registry.Has<PrefabLink>(entity) ? LevelObjectKind.Copy
+        return Registry.Has<PrefabLink>(entity) ? LevelObjectKind.Copy
             : Registry.Has<SolidShape>(entity) ? LevelObjectKind.Solid
-            : Registry.Has<HeightSurface>(entity) ? LevelObjectKind.Surface // Also when it has a class, like a block.
+            : Registry.Has<Ground>(entity) ? LevelObjectKind.Ground // Also when it has a class, like a block.
             : Registry.Has<GroupMarker>(entity) ? Registry.Has<Repeat>(entity) ? LevelObjectKind.Repeat : LevelObjectKind.Group
             : Registry.Has<LayerMarker>(entity) ? LevelObjectKind.Layer
-            : Registry.Has<Joint>(entity) ? LevelObjectKind.Joint
             : Registry.Has<Guide>(entity) ? LevelObjectKind.Guide
             : Registry.Has<Dimension>(entity) ? LevelObjectKind.Dimension
             : Registry.Has<EntityClass>(entity) ? LevelObjectKind.Entity
             : Registry.Has<MaterialLook>(entity) ? LevelObjectKind.Material
-            : IsSetting(entity) ? LevelObjectKind.Value
             : LevelObjectKind.Other;
     }
-
-    /// <summary>The entity that says what air the level has, or null when it has none.</summary>
-    public Entity? AirEntry()
-    {
-        return NewestWith<Air>();
-    }
-
-    /// <summary>The air of the level, or null when it has none.</summary>
-    public Air? Air => AirEntry() is { } entry && Registry.TryGet<Air>(entry, out var air) ? air : null;
 
     /// <summary>The entity that says which view the level opens with, or null when nothing does.</summary>
     public Entity? OpeningViewEntry()
@@ -337,9 +291,7 @@ public sealed class LevelDocument
 
     public Pose PoseOf(Entity entity)
     {
-        return Registry.TryGet<Pose>(entity, out var pose) ? pose
-            : Registry.Has<ByHand>(entity) && Growths.TryGetPiece(entity, out var thing, out var piece) ? Growths.PlaceOf(thing, piece)
-            : Pose.Identity;
+        return Registry.TryGet<Pose>(entity, out var pose) ? pose : Pose.Identity;
     }
 
     public bool TryGetSolid(Entity entity, out Solid solid)
@@ -349,14 +301,16 @@ public sealed class LevelDocument
         return found;
     }
 
-    /// <summary>
-    ///     What is in the prefab that this object is a copy of, in its size, what a living object has grown into, or what a repeat
-    ///     shows beside the first. Null when it is none of them.
-    /// </summary>
+    /// <summary>The form of ground where it lies, or null for everything else.</summary>
+    public HeightField? GroundOf(Entity entity)
+    {
+        return Registry.TryGet<Ground>(entity, out var ground) ? new HeightField(ground.Heights, PoseOf(entity).Position) : null;
+    }
+
+    /// <summary>What is in the prefab that this object is a copy of, in its size, or what a repeat shows beside the first. Null when it is neither.</summary>
     public PrefabContent? ContentOf(Entity entity)
     {
-        return Registry.Has<Grown>(entity) || Registry.Has<ByHand>(entity) ? Growths.ContentOf(entity)
-            : Registry.TryGet<PrefabLink>(entity, out var link) ? Prefabs.ContentOf(IdOf(entity), link)
+        return Registry.TryGet<PrefabLink>(entity, out var link) ? Prefabs.ContentOf(IdOf(entity), link)
             : Registry.Has<GroupMarker>(entity) ? Repeats.Of(entity)?.Content : null;
     }
 
@@ -385,7 +339,7 @@ public sealed class LevelDocument
         return [new LevelPiece(IdOf(entity), NameOf(entity), solid, own, own) { Role = hasRole ? role : null }];
     }
 
-    /// <summary>The copies whose prefab cannot be shown, or not all of it, and the living objects that could not grow, with the reason.</summary>
+    /// <summary>The copies whose prefab cannot be shown, or not all of it, with the reason.</summary>
     public IReadOnlyList<(Entity Copy, string Problem)> PrefabProblems()
     {
         var found = new List<(Entity Copy, string Problem)>();
@@ -393,12 +347,6 @@ public sealed class LevelDocument
         {
             var (entity, id) = (row.Entity, IdOf(row.Entity));
             found.AddRange(Prefabs.ContentOf(id, row.Item1).Problems.Select(problem => (entity, problem)));
-        }
-
-        foreach (var row in Registry.View<Grown>())
-        {
-            var entity = row.Entity;
-            found.AddRange(Growths.ContentOf(entity)!.Problems.Select(problem => (entity, problem)));
         }
 
         foreach (var row in Registry.View<Repeat>())
@@ -419,14 +367,9 @@ public sealed class LevelDocument
         return Objects().Where(entity => Registry.TryGet<ObjectName>(entity, out var own) && own.Value == name).ToList();
     }
 
-    /// <summary>The group the object is in, or null. A joint is in the part it moves, whatever that is.</summary>
+    /// <summary>The group the object is in, or null.</summary>
     public Entity? GroupOf(Entity entity)
     {
-        if (Registry.TryGet<Joint>(entity, out var joint))
-        {
-            return Registry.TryGetEntity(joint.Part, out var part) && part != entity ? part : null;
-        }
-
         return Registry.TryGet<GroupMember>(entity, out var member)
                && Registry.TryGetEntity(member.Group, out var group) && group != entity
             ? group
@@ -491,17 +434,9 @@ public sealed class LevelDocument
     /// </summary>
     public LevelBounds? BoundsOf(Entity entity)
     {
-        if (Registry.Has<Grown>(entity) || Registry.Has<ByHand>(entity))
+        if (GroundOf(entity) is { } ground)
         {
-            // Around what was changed by hand too, which can be far away from the rest.
-            var own = PiecesOf(entity).Select(piece => piece.Bounds()).Aggregate((LevelBounds?)null, LevelBounds.Union);
-            var all = Registry.Has<ByHand>(entity) ? own : MembersOf(entity).Select(BoundsOf).Aggregate(own, LevelBounds.Union);
-            return all ?? (Registry.Has<Grown>(entity) ? new LevelBounds(PoseOf(entity).Position, PoseOf(entity).Position) : null);
-        }
-
-        if (Registry.Has<HeightSurface>(entity))
-        {
-            return Values.SurfaceOf(entity)?.Bounds;
+            return ground.Bounds;
         }
 
         if (!Registry.Has<PrefabLink>(entity) && TryGetSolid(entity, out var solid))
