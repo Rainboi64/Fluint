@@ -6,9 +6,11 @@
 
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
+using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Layer.Levels.Map;
@@ -66,6 +68,11 @@ public static class MapViews
             state["hidden_lines"] = "shown";
         }
 
+        if (view.Quality != PictureQuality.Automatic)
+        {
+            state["quality"] = view.Quality.ToString().ToLowerInvariant();
+        }
+
         return JsonSerializer.SerializeToElement(state);
     }
 
@@ -73,7 +80,8 @@ public static class MapViews
     public static MapViewInfo From(JsonElement? state)
     {
         return new MapViewInfo(LevelViews.TryParse(Read("direction"), out var direction) ? direction : LevelView.Perspective, Read("look"),
-            ViewSection.TryParse(Read("section"), out var section) ? section : null, Read("hidden_lines") == "shown");
+            ViewSection.TryParse(Read("section"), out var section) ? section : null, Read("hidden_lines") == "shown",
+            Enum.TryParse<PictureQuality>(Read("quality"), true, out var quality) && Enum.IsDefined(quality) ? quality : PictureQuality.Automatic);
 
         string? Read(string name)
         {

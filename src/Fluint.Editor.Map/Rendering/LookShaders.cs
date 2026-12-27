@@ -53,7 +53,7 @@ internal static class LookShaders
             vec4 u_top;
             vec4 u_forward; // and 1 in a flat view
             vec4 u_eye;     // and the time
-            vec4 u_size;    // the view in pixels, pixels per point
+            vec4 u_size;    // the view in pixels, pixels per point, the round
             vec4 u_target;  // the target in pixels, nearest and farthest depth of the level
             vec4 u_light;
             vec4 u_shade;
@@ -68,6 +68,7 @@ internal static class LookShaders
         #define frame_size u_size.xy
         #define frame_scale u_size.z
         #define frame_time u_eye.w
+        #define frame_round u_size.w
         #define frame_flat (u_forward.w > 0.5)
         #define frame_near u_target.z
         #define frame_far u_target.w
@@ -100,9 +101,15 @@ internal static class LookShaders
             return 2.0 * u_top.w / u_size.y * (frame_flat ? 1.0 : depth);
         }
 
+        // Where in its pixel everything is in this round, up in the picture being up. The same as MapRenderer.Shift.
+        vec2 shift()
+        {
+            return frame_round < 0.5 ? vec2(0.0) : fract(0.5 + frame_round * vec2(0.75487767, 0.56984029)) - 0.5;
+        }
+
         vec3 world(vec2 at, float depth)
         {
-            vec2 from_middle = (at / u_size.xy * 2.0 - 1.0) * vec2(u_right.w, u_top.w * UP) * (frame_flat ? 1.0 : depth);
+            vec2 from_middle = ((at / u_size.xy * 2.0 - 1.0) * vec2(1.0, UP) - 2.0 * shift() / u_size.xy) * vec2(u_right.w, u_top.w) * (frame_flat ? 1.0 : depth);
             return u_eye.xyz + u_forward.xyz * depth + u_right.xyz * from_middle.x + u_top.xyz * from_middle.y;
         }
 

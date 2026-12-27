@@ -31,6 +31,11 @@ public sealed class MapLook(ModulePacket packet, LevelWorkspace? workspace = nul
             Change(arguments.View, before => before with { ShowsHidden = hidden });
         }
 
+        if (arguments.Quality is { } quality)
+        {
+            Change(arguments.View, before => before with { Quality = quality });
+        }
+
         if (arguments.Look is { } wanted)
         {
             var look = looks.FirstOrDefault(look => string.Equals(look.Name, wanted, StringComparison.OrdinalIgnoreCase))
@@ -39,13 +44,13 @@ public sealed class MapLook(ModulePacket packet, LevelWorkspace? workspace = nul
         }
 
         var views = map.Views.Where(view => arguments.View == null || view.Key == FindView(arguments.View))
-            .Select(view => new { View = view.Key, Direction = LevelViews.NameOf(view.Value.Direction), Look = map.LookOf(view.Key), IsFinished = IsFinished(map.LookOf(view.Key)), view.Value.ShowsHidden }).ToList();
+            .Select(view => new { View = view.Key, Direction = LevelViews.NameOf(view.Value.Direction), Look = map.LookOf(view.Key), IsFinished = IsFinished(map.LookOf(view.Key)), view.Value.ShowsHidden, view.Value.Quality }).ToList();
         var known = looks.Select(look => new
         {
             look.Name, look.About.Title, look.About.Description, look.About.IsFinished, Problem = map.LookProblems.GetValueOrDefault(look.Name)
         }).ToList();
         return Answer(new { Views = views, Looks = known },
-            $"{string.Join(", ", views.Select(view => $"{view.View} {view.Direction}: {view.Look}{(view.ShowsHidden ? " with hidden lines" : "")}"))}.\n"
+            $"{string.Join(", ", views.Select(view => $"{view.View} {view.Direction}: {view.Look}{(view.ShowsHidden ? " with hidden lines" : "")}{(view.Quality == PictureQuality.Automatic ? "" : $", {view.Quality.ToString().ToLowerInvariant()} quality")}"))}.\n"
             + string.Join('\n', known.Select(look => $"  {look.Name} ({look.Title}{(look.IsFinished ? ", finished" : "")}): {look.Description}{(look.Problem == null ? "" : $" It does not work: {look.Problem}")}")));
 
         bool IsFinished(string name)
@@ -65,6 +70,13 @@ public sealed class MapLook(ModulePacket packet, LevelWorkspace? workspace = nul
 
         [Parameter("true: looks that can do so, such as lines, show what is behind something else, thin and dashed. false: not any more. When left out, nothing changes.")]
         public bool? Hidden
+        {
+            get;
+            init;
+        }
+
+        [Parameter("How finely a finished look is drawn: quick, balanced, best, or automatic, which finds out what the computer can do. When left out, nothing changes.")]
+        public PictureQuality? Quality
         {
             get;
             init;

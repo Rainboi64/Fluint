@@ -182,6 +182,9 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
                     Submenu = item.Id == "hidden_lines" ? null : cuts, IsChosen = item.IsChosen
                 }));
             }
+
+            var quality = Text("menu.quality", "Quality of {0}", texts.NameOf(map.State.DirectionOf(view)));
+            all.AddRange(looks.Qualities(view).Select(item => Entry(item.Id, item.Label, "", () => looks.ChooseQuality(view, item.Id)) with { Submenu = quality, IsChosen = item.IsChosen }));
         }
 
         all.Add(Entry("opening_view", Text("menu.opening_view", "The level opens with this view"), "", _opening.Toggle, _opening.IsPossible) with { IsChosen = _opening.IsThis });

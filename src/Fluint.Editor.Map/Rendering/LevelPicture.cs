@@ -59,7 +59,13 @@ public sealed class LevelPicture : ILevelPicture
 
         _scene.Update(level);
         _renderer.Update(_scene, _palette, [], [], default);
-        return _renderer.Draw(view, scale, 1, look);
+        TextureView picture;
+        do
+        {
+            picture = _renderer.Draw(view, scale, 1, look);
+        } while (_renderer.IsRefining(view.Id));
+
+        return picture;
     }
 
     public void Dispose()

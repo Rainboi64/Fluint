@@ -21,7 +21,7 @@ namespace Fluint.Editor.Map.Rendering;
 internal readonly record struct LookStep(LookPass? Pass, LookTarget? Cleared);
 
 /// <summary>A target by its name and form. The picture has no form. A smooth one has several samples for every pixel.</summary>
-internal sealed record LookTarget(string Name, Format? Format, float Part, bool IsSmooth = false) : ILookTarget
+internal sealed record LookTarget(string Name, Format? Format, float Part, bool IsSmooth = false, bool IsKept = false) : ILookTarget
 {
     public static readonly LookTarget Picture = new("", null, 1);
 
@@ -37,7 +37,8 @@ internal sealed record LookTarget(string Name, Format? Format, float Part, bool 
 
 /// <summary>Writes down what a look wants.</summary>
 /// <param name="isFinished">Whether it is a finished picture, see <see cref="ViewLookAttribute.IsFinished" />. The usual lines are then drawn as a pass of the look, because the shaders of the editor know nothing about that.</param>
-internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool isInside, float time, Palette palette, bool isFinished = false, bool showsHidden = false, bool isCrowded = false) : IViewFrame
+internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool isInside, float time, Palette palette, bool isFinished = false, bool showsHidden = false, bool isCrowded = false,
+    PictureQuality quality = PictureQuality.Balanced, int round = 0) : IViewFrame
 {
     // As in MapShaders.LinePixel.
     private const string UsualLine = "out_color = vec4(color, strength * cover(v_span.z * 2.0));";
@@ -64,6 +65,28 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
     public bool ShowsHidden => showsHidden;
 
     public bool IsCrowded => isCrowded;
+
+    public PictureQuality Quality => quality;
+
+    public int Round => round;
+
+    /// <summary>How often it is to be drawn in all.</summary>
+    public int Rounds
+    {
+        get;
+        private set;
+    } = 1;
+
+    public void Refine(int rounds)
+    {
+        Rounds = Math.Clamp(rounds, Rounds, 1024);
+    }
+
+    public ILookTarget Kept(string name, Format format = Format.R16G16B16A16Float)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        return new LookTarget(name, format, 1, IsKept: true);
+    }
 
     /// <summary>What cut faces look like: a sheet of paper in the colour of the pane, unless the look has said something else.</summary>
     public SectionStyle SectionStyle

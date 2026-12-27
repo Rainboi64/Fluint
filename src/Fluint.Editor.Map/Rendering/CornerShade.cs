@@ -61,8 +61,8 @@ internal sealed class CornerShade : IOpenness
                      vec3 to_eye = frame_flat ? -u_forward.xyz : normalize(u_eye.xyz - here.point);
                      float far = min(values[0].x / metres(here.depth), frame_size.y * 0.2);
                      ivec2 cell = ivec2(pixel) & 3;
-                     float turned = float((cell.x + cell.y * 2) & 3) * 0.25 + float(cell.y) * 0.0625;
-                     float moved = float((cell.y - cell.x) & 3) * 0.25 + 0.125;
+                     float turned = fract(float((cell.x + cell.y * 2) & 3) * 0.25 + float(cell.y) * 0.0625 + frame_round * 0.61803399);
+                     float moved = fract(float((cell.y - cell.x) & 3) * 0.25 + 0.125 + frame_round * 0.41421356);
                      float open = 0.0;
                      for (int i = 0; i < planes; i++) {
                          float angle = (float(i) + turned) * half_turn / float(planes);

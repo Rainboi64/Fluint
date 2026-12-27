@@ -424,8 +424,11 @@ internal sealed class MapRenderer : IDisposable
     /// <param name="gridSize">For the ground in the 3D view.</param>
     /// <param name="look">The name of an <see cref="IViewLook" />. One that is not there or does not work is replaced by <see cref="ViewLooks.Plain" />.</param>
     /// <param name="showsHidden">See <see cref="IViewFrame.ShowsHidden" />.</param>
-    public TextureView Draw(MapView view, Vector2 scale, float gridSize, string look = ViewLooks.Plain, bool showsHidden = false)
+    /// <param name="quality">How much a look may ask for.</param>
+    public TextureView Draw(MapView view, Vector2 scale, float gridSize, string look = ViewLooks.Plain, bool showsHidden = false, PictureQuality quality = PictureQuality.Automatic)
     {
+        var isAutomatic = quality == PictureQuality.Automatic;
+        quality = isAutomatic ? _automatic : quality;
         var width = Math.Max((int)MathF.Round(view.Size.X * scale.X), 1);
         var height = Math.Max((int)MathF.Round(view.Size.Y * scale.Y), 1);
         if (!_targets.TryGetValue(view.Id, out var target))
@@ -450,16 +453,32 @@ internal sealed class MapRenderer : IDisposable
             var isFinished = entry?.About.IsFinished == true;
             // Colours and images of materials come from files, so they can change while the level stays the same.
             // How large the grid is cannot be seen in a finished picture.
-            var shows = (view.Camera, view.Size, _sceneVersion, _highlightVersion, Palette.Version, _geometry.Uploads, _textures.Version + _lookPipelines.Version + (_cut?.Looks.Version ?? 0), isFinished ? 0 : gridSize, number, view.Section, showsHidden);
+            var shows = (view.Camera, view.Size, _sceneVersion, Palette.Version, _geometry.Uploads, _textures.Version + _lookPipelines.Version + (_cut?.Looks.Version ?? 0), isFinished ? 0 : gridSize, number, view.Section, showsHidden, quality);
             if (target.Shows == shows && !target.IsMoving)
             {
-                return target.Picture.TextureView;
+                var isRefining = target.Round + 1 < target.Rounds;
+                if (!isRefining && target.Marks == _highlightVersion)
+                {
+                    return target.Picture.TextureView;
+                }
+
+                // What is marked is not in what the look keeps, so pointing at something does not begin from the start.
+                target.Round += isRefining ? 1 : 0;
+            }
+            else
+            {
+                if (isAutomatic && isFinished)
+                {
+                    Watch(target);
+                }
+
+                target.Round = 0;
             }
 
             try
             {
-                Draw(view, target, scale.Y, gridSize, entry, showsHidden);
-                target.Shows = shows;
+                Draw(view, target, scale.Y, gridSize, entry, showsHidden, quality);
+                (target.Shows, target.Marks) = (shows, _highlightVersion);
                 return target.Picture.TextureView;
             }
             catch (Exception exception) when (entry != null)
@@ -472,25 +491,56 @@ internal sealed class MapRenderer : IDisposable
         }
     }
 
+    /// <summary>Whether a view gets better when it is drawn again, although nothing has changed.</summary>
+    public bool IsRefining(string view)
+    {
+        return _targets.TryGetValue(view, out var target) && (target.Round + 1 < target.Rounds) && !target.IsMoving;
+    }
+
+    // How long a finished picture may take while the camera moves, in milliseconds, and how many of them are looked at.
+    private const double Slow = 30;
+    private const int Watched = 24;
+
+    private PictureQuality _automatic = PictureQuality.Balanced;
+    private (double Time, int Count) _watched;
+
+    // Only the time from one picture to the next says what the graphics card needs. When it is too long again and again, the pictures get simpler.
+    private void Watch(Target target)
+    {
+        var passed = Stopwatch.GetElapsedTime(target.DrawnNew).TotalMilliseconds;
+        target.DrawnNew = Stopwatch.GetTimestamp();
+        if (passed > 250 || target.Round > 0)
+        {
+            return; // The camera has only begun to move.
+        }
+
+        _watched = (_watched.Time + passed, _watched.Count + 1);
+        if (_watched.Count == Watched)
+        {
+            _automatic = _watched.Time / Watched > Slow ? PictureQuality.Quick : _automatic;
+            _watched = default;
+        }
+    }
+
     /// <summary>Whether the last picture of a view has faces that hide what is behind it.</summary>
     public bool IsCovering(string view)
     {
         return _targets.TryGetValue(view, out var target) && target.IsCovering;
     }
 
-    private void Draw(MapView view, Target target, float scale, float gridSize, ViewLookEntry? look, bool showsHidden)
+    private void Draw(MapView view, Target target, float scale, float gridSize, ViewLookEntry? look, bool showsHidden, PictureQuality quality)
     {
         var pipelines = view.Section == null ? _lookPipelines : Cut.Looks;
         var isFinished = look?.About.IsFinished == true;
         var (width, height) = target.Size;
         var size = new Vector2(width, height);
         var time = (float)(Stopwatch.GetElapsedTime(_start).TotalSeconds % 3600);
-        var frame = new ViewFrame(view, size, scale, false, time, Palette, isFinished, showsHidden, _geometry.Pieces > Crowd);
+        var frame = new ViewFrame(view, size, scale, false, time, Palette, isFinished, showsHidden, _geometry.Pieces > Crowd, quality, target.Round);
         Ask(frame);
         ViewFrame? closer = null;
         if (_isEditing || !_inside.IsNone)
         {
-            closer = new ViewFrame(view, size, scale, true, time, Palette, isFinished, showsHidden);
+            closer = new ViewFrame(view, size, scale, true, time, Palette, isFinished, showsHidden, false, quality, target.Round);
             Ask(closer);
         }
 
@@ -509,8 +559,9 @@ internal sealed class MapRenderer : IDisposable
         }
 
         target.IsMoving = frame.IsMoving || closer?.IsMoving == true;
+        target.Rounds = frame.Rounds;
         target.IsCovering = all.Any(step => step.Pass is FacePass { Blend: LookBlend.Replace } pass && (pass.Into.Count == 0 || (isFinished && ViewFrame.IsInPicture(pass))));
-        _drawn++;
+        _drawn += target.Round == 0 || target.Marks != _highlightVersion ? 1 : 0; // Those that only refine it are the same picture.
         target.IsSmooth(_factory, frame.IsSmooth || closer?.IsSmooth == true);
         // Their pictures come first and on their own: the lists of what is seen are one for all.
         CutLight? open = null;
@@ -873,7 +924,7 @@ internal sealed class MapRenderer : IDisposable
 
         TextureView Use(LookTarget which)
         {
-            if (which.Format != null && !cleared.Contains(which))
+            if (which.Format != null && !cleared.Contains(which) && !(which.IsKept && target.Round > 0))
             {
                 Clear(which);
             }
@@ -927,9 +978,12 @@ internal sealed class MapRenderer : IDisposable
         {
             var set = pipelines.Of(pass, isFinished);
             var begin = Prepare(pass, (LookTarget?)pass.Depth ?? LookTarget.Picture);
-            var of = ConstantsOf(default);
+            // Only what the look draws is shifted in each round. The marks of the editor are not, or they would tremble.
+            var shift = Shift(target.Round);
+            var shifted = constants.Projection * Matrix.Translation(2 * shift.X / viewport.Width, 2 * shift.Y / viewport.Height, 0);
+            var of = ConstantsOf(default) with { Projection = shifted };
             MaterialScript? script = null;
-            var hand = new HandConstants { Matrices = new ModelViewProjection(Matrix.Identity, constants.View, constants.Projection), Cut = plane };
+            var hand = new HandConstants { Matrices = new ModelViewProjection(Matrix.Identity, constants.View, shifted), Cut = plane };
             if (!pass.WithImages)
             {
                 Hand(null, batch => batch.DrawAll(_commands), part.Blocks.SelectMany(blocks => (SkinBatch[])[blocks.Plain, blocks.Skins]));
@@ -974,7 +1028,7 @@ internal sealed class MapRenderer : IDisposable
                 var isSeen = hands.Count > 0;
                 if (_geometry.ImageFor(material) is (> 0 and var number, { } image))
                 {
-                    var own = ConstantsOf(texture.Tint);
+                    var own = ConstantsOf(texture.Tint) with { Projection = shifted };
                     own.First = new Vector4(0, number, image.Width, image.Height);
                     part.Things.DrawFaces(_commands, () => Things(set.Boxes, own, texture), () => Things(set.Others, own, texture), number);
                     isSeen |= part.Things.Sees(number);
@@ -1011,7 +1065,7 @@ internal sealed class MapRenderer : IDisposable
                 _commands.SetConstantBuffer(_groundConstants, 0);
                 _commands.SetStructuredBuffer(_geometry.Looks, 3);
                 Bind(image);
-                var isAny = grounds.Draw(_commands, cut, material, _groundConstants, new GroundConstants { View = constants.View, Projection = constants.Projection, Image = size, Tint = tint, Cut = plane },
+                var isAny = grounds.Draw(_commands, cut, material, _groundConstants, new GroundConstants { View = constants.View, Projection = shifted, Image = size, Tint = tint, Cut = plane },
                     _geometry.Shapes.NumberOf);
                 _commands.End();
                 return isAny;
@@ -1153,7 +1207,7 @@ internal sealed class MapRenderer : IDisposable
             var result = new FrameConstants
             {
                 Right = new Vector4(view.Right, 1 / projection.M11), Up = new Vector4(view.Up, 1 / projection.M22), Forward = new Vector4(view.Forward, view.IsFlat ? 1 : 0),
-                Eye = new Vector4(eye, frame.IsMoving || isMoving ? time : 0), Size = new Vector4(viewport.Width, viewport.Height, scale, 0),
+                Eye = new Vector4(eye, frame.IsMoving || isMoving ? time : 0), Size = new Vector4(viewport.Width, viewport.Height, scale, target.Round),
                 Target = new Vector4(width, height, view.IsFlat ? 0 : nearest, view.IsFlat ? farthest - nearest : farthest), Light = Palette.Light, Shade = Palette.Shades,
                 Pane = Color(Palette.Pane), Wire = Color(Palette.Wire), Surface = Color(Palette.Surface), Text = Color(Palette.Text), Accent = Color(Palette.Accent)
             };
@@ -1385,6 +1439,12 @@ internal sealed class MapRenderer : IDisposable
         return (Matrix.LookAtRH(eye, eye + view.Forward, view.Up), Matrix.OrthoOffCenterRH(-half.X, half.X, -half.Y, half.Y, 0, farthest - nearest), nearest, farthest);
     }
 
+    // Evenly spread over a pixel, however many rounds there are (Roberts, "The Unreasonable Effectiveness of Quasirandom Sequences"). The first is in the middle.
+    private static Vector2 Shift(int round)
+    {
+        return round == 0 ? Vector2.Zero : new Vector2((0.5f + round * 0.75487767f) % 1 - 0.5f, (0.5f + round * 0.56984029f) % 1 - 0.5f);
+    }
+
     // A sheet in the colour of the background, as large as the view and close to the end of what can be seen.
     private void DrawVeil(LineBatch veil, MapView view, float opacity)
     {
@@ -1488,7 +1548,34 @@ internal sealed class MapRenderer : IDisposable
         }
 
         /// <summary>What was drawn last time. When it is the same again there is nothing to do.</summary>
-        public (LevelCamera, Vector2, int, int, int, int, int, float, int, ViewSection?, bool) Shows
+        public (LevelCamera, Vector2, int, int, int, int, float, int, ViewSection?, bool, PictureQuality) Shows
+        {
+            get;
+            set;
+        }
+
+        /// <summary>The marks that are in it.</summary>
+        public int Marks
+        {
+            get;
+            set;
+        }
+
+        /// <summary>How often the same has been drawn before, and how often its look wants it in all.</summary>
+        public int Round
+        {
+            get;
+            set;
+        }
+
+        public int Rounds
+        {
+            get;
+            set;
+        } = 1;
+
+        /// <summary>When something else than before was last drawn.</summary>
+        public long DrawnNew
         {
             get;
             set;

@@ -50,18 +50,46 @@ public sealed class MaterialsLook : IViewLook
     public void Draw(IViewFrame frame)
     {
         var light = frame.SmoothTarget("light", Format.R16G16B16A16Float);
-        var surfaces = frame.Target("surfaces", Format.R32G32B32A32Float);
-        frame.DrawFaces(new FacePass { Name = "surfaces", Which = LookFaces.Solid, Into = [surfaces], Shader = "out_color = surface();" });
-        frame.DrawFaces(new FacePass { Into = [light], Inputs = [frame.OpennessOf(surfaces), frame.SunlitOf(surfaces)] });
+        if (frame.Quality == PictureQuality.Quick)
+        {
+            frame.DrawFaces(new FacePass { Into = [light] });
+        }
+        else
+        {
+            var surfaces = frame.Target("surfaces", Format.R32G32B32A32Float);
+            frame.DrawFaces(new FacePass { Name = "surfaces", Which = LookFaces.Solid, Into = [surfaces], Shader = "out_color = surface();" });
+            frame.DrawFaces(new FacePass { Into = [light], Inputs = [frame.OpennessOf(surfaces), frame.SunlitOf(surfaces)] });
+        }
+
+        ILookTarget whole = light, covered = light;
+        if (frame is { Quality: not PictureQuality.Quick, IsInside: false })
+        {
+            // Every round counts as much as each of those before it. How much of a pixel is covered is kept beside the light, because what is not covered shows
+            // what is behind the picture.
+            frame.Refine(frame.Quality == PictureQuality.Best ? 64 : 16);
+            (whole, covered) = (frame.Kept("light so far"), frame.Kept("covered so far"));
+            frame.DrawScreen(new ScreenPass
+            {
+                Name = "light of all rounds", Into = [whole, covered], Inputs = [light], Blend = LookBlend.Mix,
+                Shader = """
+                         vec4 all = texelFetch(input0, ivec2(pixel), 0);
+                         float part = 1.0 / (frame_round + 1.0);
+                         out_color = vec4(all.rgb, part);
+                         out_color1 = vec4(0.0, 0.0, all.a, part);
+                         """
+            });
+        }
+
         frame.DrawScreen(new ScreenPass
         {
-            Name = "from light to the screen", Inputs = [light], Blend = LookBlend.Mix,
-            Shader = """
-                     vec4 all = texelFetch(input0, ivec2(pixel), 0);
-                     if (all.a <= 0.0) {
+            Name = "from light to the screen", Inputs = [whole, covered], Blend = LookBlend.Mix,
+            Shader = $$"""
+                     vec3 all = texelFetch(input0, ivec2(pixel), 0).rgb;
+                     float cover = texelFetch(input1, ivec2(pixel), 0).{{(whole == light ? "a" : "b")}};
+                     if (cover <= 0.0) {
                          discard;
                      }
-                     out_color = vec4(with_grain(to_screen(all.rgb / all.a)), all.a);
+                     out_color = vec4(with_grain(to_screen(all / cover)), cover);
                      """
         });
         // The material itself, but darker than any light would make it, so that nobody takes a cut face for a surface.

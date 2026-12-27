@@ -202,11 +202,23 @@ internal static class Measure
             }
 
             Console.WriteLine($"  {look,-12}{Time(i => lab.Draw(View(LevelView.Perspective, i, Size), Scale)),18}{Time(i => lab.Draw(View(LevelView.Top, i, Size), Scale)),18}"
-                              + $"{Time(i => lab.Draw(View(LevelView.Front, i, Size), Scale)),18}{Time(All),18}{Time(_ => lab.Draw(View(LevelView.Perspective, 0, Size), Scale)),18}"
+                              + $"{Time(i => lab.Draw(View(LevelView.Front, i, Size), Scale)),18}{Time(All),18}{Time(_ => lab.Draw(Refined(), Scale)),18}"
                               + (isCut ? $"{Time(i => lab.Draw(View(LevelView.Perspective, 0, Size, i * 0.01f), Scale)),18}" : ""));
         }
 
         return;
+
+        // A view that stands still is drawn a few times more until it is as good as it can be. What counts is that it is over then.
+        MapView Refined()
+        {
+            var view = View(LevelView.Perspective, 0, Size);
+            do
+            {
+                lab.Draw(view, Scale);
+            } while (lab.Renderer.IsRefining(view.Id));
+
+            return view;
+        }
 
         // Every shape and every image is there.
         void UntilWhole()

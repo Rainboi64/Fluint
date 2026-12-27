@@ -224,6 +224,35 @@ public sealed class LookTests : IDisposable
     }
 
     [Fact]
+    public void AStillViewIsRefinedUntilItIsDone_AndPointingAtSomethingDoesNotBeginAgain()
+    {
+        var rounds = new List<int>();
+        Add("asking", frame =>
+        {
+            rounds.Add(frame.Round);
+            frame.Refine(4);
+            frame.DrawFaces(new FacePass { Shader = Good });
+        });
+        _map.Box("a", Vector3.Zero, Vector3.One);
+        Update();
+        for (var i = 0; i < 6; i++)
+        {
+            Assert.Equal(i == 0 ? 1 : 0, Draw("asking")); // It counts as one picture.
+            Assert.Equal(i < 3, _renderer.IsRefining(LevelView.Perspective.Id()));
+        }
+
+        Assert.Equal([0, 1, 2, 3], rounds);
+        Update(_map.Map.Scene.Objects.Single(item => item.Name == "a").Id);
+        Draw("asking");
+        Draw("asking");
+        Assert.Equal([0, 1, 2, 3, 3], rounds);
+
+        _map.Map.Session.Cameras[LevelView.Perspective.Id()] = new LevelCamera(new Vector3(9, 5, 9), Vector3.Zero, 50) { View = LevelView.Perspective };
+        Draw("asking");
+        Assert.Equal([0, 1, 2, 3, 3, 0], rounds);
+    }
+
+    [Fact]
     public void ViewsThatSeeOtherLampsDoNotTakeTheShadowsFromEachOther()
     {
         _map.Box("a", Vector3.Zero, Vector3.One);

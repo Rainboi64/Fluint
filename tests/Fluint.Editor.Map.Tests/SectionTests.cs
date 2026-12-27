@@ -494,6 +494,11 @@ public sealed class SectionWindowTests : IDisposable
         Assert.Equal(-1, Of("2")!.Value.Normal.Y);
         _lab.Panels.Press(panel, "look.hidden_lines");
         Assert.True(_lab.Map.State.Views["2"].ShowsHidden);
+        Assert.DoesNotContain(_lab.Panels.Read(panel).Controls, control => control.Id.StartsWith("look.quality", StringComparison.Ordinal)); // Sketch is always the same.
+        _lab.Panels.Press(panel, "look.materials");
+        _lab.Frame(2);
+        _lab.Panels.Press(panel, "look.quality.quick");
+        Assert.Equal(PictureQuality.Quick, _lab.Map.State.Views["2"].Quality);
         _lab.Panels.Press(panel, "look.section");
         Assert.Null(Of("2"));
         Assert.Equal(CommandStatus.Success, _lab.Ask("map-cut", new { view = "2", across = "z", at = 1 }).Status);

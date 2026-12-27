@@ -12,6 +12,7 @@ using Fluint.Editor.Map.Tools;
 using Fluint.Editor.Map.Ui;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
@@ -114,7 +115,8 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
             DrawGrid(canvas, view, step);
         }
 
-        canvas.Image(window.Renderer.Draw(view, canvas.Scale, step, map.State.LookOf(id), map.State.Views.GetValueOrDefault(id)?.ShowsHidden == true), Vector2.Zero, canvas.Size);
+        var info = map.State.Views.GetValueOrDefault(id);
+        canvas.Image(window.Renderer.Draw(view, canvas.Scale, step, map.State.LookOf(id), info?.ShowsHidden == true, info?.Quality ?? PictureQuality.Automatic), Vector2.Zero, canvas.Size);
         if (isFinished)
         {
             map.Draw(new MapPainter(canvas, view));

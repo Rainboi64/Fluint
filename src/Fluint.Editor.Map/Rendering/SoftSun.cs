@@ -98,7 +98,7 @@ internal sealed class SoftSun : ISunlit
                      vec3 at = in_sun(here.point);
                      vec2 slope = sun_slope(here.normal);
                      ivec2 cell = ivec2(pixel) & 3;
-                     float turned = (float((cell.x + cell.y * 2) & 3) * 0.25 + float(cell.y) * 0.0625) * 6.2831853;
+                     float turned = (float((cell.x + cell.y * 2) & 3) * 0.25 + float(cell.y) * 0.0625 + frame_round * 0.61803399) * 6.2831853;
                      float inside = in_near(at);
                      vec2 near = inside > 0.0 ? soft_light(u_near_map, u_near_shadows, at, slope, turned) : vec2(1.0, 0.0);
                      vec2 far = inside < 1.0 ? soft_light(u_all_map, u_all_shadows, at, slope, turned) : vec2(1.0, 0.0);

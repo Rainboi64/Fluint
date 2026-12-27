@@ -53,6 +53,24 @@ public interface IViewFrame
     /// <summary>Whether the level is made of so many pieces that drawing all of them once more takes noticeable time. A look can then do with fewer passes over the faces.</summary>
     bool IsCrowded => false;
 
+    /// <summary>How much this look may ask of the graphics card.</summary>
+    PictureQuality Quality => PictureQuality.Balanced;
+
+    /// <summary>
+    ///     How often this same picture has been drawn before, see <see cref="Refine" />. The first time it is 0. Shaders have it as <c>frame_round</c>. In each
+    ///     round everything is a different part of a pixel beside its place, so edges that are mixed with those of the rounds before become smoother.
+    /// </summary>
+    int Round => 0;
+
+    /// <summary>
+    ///     Asks to draw the picture so many times in all while nothing changes, in one frame after the other. Mix each round with those before in a target from
+    ///     <see cref="Kept" />, so that the picture gets better and does not flicker. When it is done the view costs nothing again.
+    /// </summary>
+    void Refine(int rounds);
+
+    /// <summary>A target like that of <see cref="Target" />, but it keeps from one <see cref="Round" /> to the next what is in it. In round 0 it is empty.</summary>
+    ILookTarget Kept(string name, Format format = Format.R16G16B16A16Float);
+
     /// <summary>Seconds that go on. A view whose look has asked for them is drawn all the time, so only ask when something really moves.</summary>
     float Time
     {

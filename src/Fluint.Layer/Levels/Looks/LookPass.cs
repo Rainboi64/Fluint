@@ -74,6 +74,7 @@ public enum LookFaces
 ///         <item><term><c>values[0]</c> to <c>values[7]</c></term><description>The <see cref="Values" />.</description></item>
 ///         <item><term><c>UP</c></term><description>1 where the first row of a picture is at the bottom, -1 where it is at the top. For something that moves up and down in <c>place</c> only.</description></item>
 ///         <item><term><c>frame_size, frame_scale, frame_time</c></term><description>Pixels of the view, pixels per point, seconds.</description></item>
+///         <item><term><c>frame_round</c></term><description>See <see cref="IViewFrame.Round" />.</description></item>
 ///         <item><term><c>frame_flat</c></term><description>Whether it is a flat view.</description></item>
 ///         <item><term><c>frame_near, frame_far</c></term><description>The depths between which the level is.</description></item>
 ///         <item><term><c>theme_pane, theme_wire, theme_surface, theme_text, theme_accent</c></term><description>Colours of the theme.</description></item>

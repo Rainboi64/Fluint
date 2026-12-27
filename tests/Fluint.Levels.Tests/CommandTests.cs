@@ -7,6 +7,7 @@
 using System.Text.Json;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Threading;
@@ -623,6 +624,11 @@ public sealed class CommandTests : IDisposable
         Assert.NotNull(_host.Workspace.Map.Views["3"].Section);
         Do("map-look", new { view = "front", hidden = false });
         Assert.False(_host.Workspace.Map.Views["3"].ShowsHidden);
+
+        Do("map-look", new { view = "front", quality = "best" });
+        Assert.Equal(PictureQuality.Best, _host.Workspace.Map.Views["3"].Quality);
+        Assert.Contains("best quality", Text("map-look"));
+        Assert.Equal(_host.Workspace.Map.Views["3"], MapViews.From(MapViews.StateOf(_host.Workspace.Map.Views["3"])));
     }
 
     [Fact]

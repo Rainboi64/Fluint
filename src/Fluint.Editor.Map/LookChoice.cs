@@ -142,11 +142,47 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
     /// <summary>All looks, and below them how the view is cut open, in the menu of the place that a view is in. The arrow in its corner opens it.</summary>
     internal void Show(IPanelUi ui, string view, bool open)
     {
-        if (ui.PlaceMenu("look", texts.Text("look.title", "Look"), open, () => map.Section is { } section ? [.. Items(view), .. section.Items(view)] : Items(view)) is { } chosen
-            && map.Section?.Choose(view, chosen) != true)
+        if (ui.PlaceMenu("look", texts.Text("look.title", "Look"), open, () => [.. Items(view), .. map.Section?.Items(view) ?? [], .. Qualities(view)]) is { } chosen
+            && map.Section?.Choose(view, chosen) != true && !ChooseQuality(view, chosen))
         {
             Choose(view, chosen);
         }
+    }
+
+    /// <summary>How finely a view is drawn. Only for looks that differ, which are the finished ones.</summary>
+    internal IReadOnlyList<PanelMenuItem> Qualities(string view)
+    {
+        var chosen = map.State.Views.GetValueOrDefault(view)?.Quality ?? PictureQuality.Automatic;
+        return !IsFinished(view) ? [] :
+        [
+            Item(PictureQuality.Automatic, texts.Text("quality.automatic", "Quality: automatic"), texts.Text("quality.automatic.hint", "Balanced, or quick when this computer is too slow for that.")) with { StartsGroup = true },
+            Item(PictureQuality.Quick, texts.Text("quality.quick", "Quality: quick"), texts.Text("quality.quick.hint", "No dark corners, sharp shadows, and nothing gets better while the camera stands still.")),
+            Item(PictureQuality.Balanced, texts.Text("quality.balanced", "Quality: balanced"), texts.Text("quality.balanced.hint", "Everything, and the picture gets better for a moment when the camera stands still.")),
+            Item(PictureQuality.Best, texts.Text("quality.best", "Quality: best"), texts.Text("quality.best.hint", "The same, but it gets better for a second."))
+        ];
+
+        PanelMenuItem Item(PictureQuality quality, string label, string hint)
+        {
+            return new PanelMenuItem($"quality.{quality.ToString().ToLowerInvariant()}", label) { IsChosen = quality == chosen, Hint = hint };
+        }
+    }
+
+    /// <summary>Does what a line of those says. False when it is none of them.</summary>
+    internal bool ChooseQuality(string view, string item)
+    {
+        if (!item.StartsWith("quality.", StringComparison.Ordinal) || !Enum.TryParse<PictureQuality>(item["quality.".Length..], true, out var quality))
+        {
+            return false;
+        }
+
+        if (map.State.Views.TryGetValue(view, out var before) && before.Quality != quality)
+        {
+            var now = before with { Quality = quality };
+            change?.Invoke(view, now);
+            map.State.Views[view] = now;
+        }
+
+        return true;
     }
 
     /// <summary>One line for every look, with a mark at the one that a view has.</summary>
