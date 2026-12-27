@@ -35,7 +35,7 @@ The middle says what the wheel is for. The first of these that fits is taken:
 | up | Block `B` | Move `G` | Move `G` | Move `G` |
 | up right | Room `R`; behind it Arch and Stairs | Turn `R` | Turn `R` | Turn `R` |
 | right | Cylinder `C` | Resize `S` | Resize `S` | Resize `S` |
-| down right | [Measure](measuring.md) `D`; behind it Guide | Copy `D`; behind it Mirror, [Repeat](repeat.md) and Group | | Pull out `E` |
+| down right | [Measure](measuring.md) `D`; behind it Guide | Duplicate `D`; behind it Mirror, [Repeat](repeat.md) and Group | | Pull out `E` |
 | down | Brush `P` | Material `A` | | Material `A` |
 | down left | Light `I` | Cut `C`; behind it [Combine](combine.md) and Round | Round `O` | Fit image `F` |
 | left | | Round edges `O`, for one block | | Inset `I` |
@@ -48,7 +48,8 @@ While something follows the mouse, after Move for example, the wheel has Done, P
 
 ## The view
 
-Two small plates below the ring are there in every context. They are about the view that the mouse is in, see [Views](views.md) and [Looks](view-looks.md):
+Three small plates below the ring are there in every context. View and Look are about the view that the mouse is in, see [Views](views.md) and [Looks](view-looks.md).
+Keys shows [what every key does](key-map.md):
 
 | | |
 |---|---|
@@ -56,6 +57,9 @@ Two small plates below the ring are there in every context. They are about the v
 | `Q V V` | back to the direction before. The same again goes there once more |
 | `Q L` and then | `S` Sketch, `R` Render, `N` Lines, `C` Colours, `O` Solid, `W` Wireframe, `X` X-ray, `B` Blueprint |
 | `Q L L` | back to the look before |
+| `Q /` | the keyboard with what every key does |
+
+Opened low in the window, the wheel moves up a little when it would lie over a message at the bottom.
 
 ## Other letters
 
@@ -123,6 +127,6 @@ be [replaced](module-hot-swap.md) while it is open.
 ## What can be done now
 
 There is one list of everything that can be done at this moment, what it is called and which keys do it: `IPanelHost.ActionsOf(panel)`. It has the wheel in it, the menus, and what has a key but no line in a menu.
-Keys that have another meaning just now, while somebody walks or something follows the mouse, are not in it. The search asks this list.
+Keys that have another meaning just now, while somebody walks or something follows the mouse, are not in it. The search and [the picture of the keyboard](key-map.md) ask this list.
 
 An agent reads the wheel with `panel-wheel <panel>`, with the letters that lead to each slice. It does those things with the commands for them.

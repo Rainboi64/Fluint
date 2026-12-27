@@ -136,7 +136,7 @@ public sealed class ViewSwitchTests : IDisposable
         void There()
         {
             var content = Map.Wheel();
-            Assert.Equal([("View", Key.V), ("Look", Key.L)], content.Aside.Select(slice => (slice.Title, slice.Letter)));
+            Assert.Equal([("View", Key.V), ("Look", Key.L), ("Keys", Key.Slash)], content.Aside.Select(slice => (slice.Title, slice.Letter)));
             Assert.DoesNotContain(content.Ring, slice => slice.Letter is Key.V or Key.L);
             Assert.Contains(content.Ways(), way => way.Letters is [Key.V, Key.T]);
             Assert.Contains(content.Ways(), way => way.Letters is [Key.L, Key.S]);
@@ -160,7 +160,8 @@ public sealed class ViewSwitchTests : IDisposable
     [Fact]
     public void WithTheMouseOneClicksOnItBelowTheRing_AndThenOnWhatOneWants()
     {
-        // In the middle of the window there is room for all of it.
+        // In the middle of the window there is room for all of it, once the line for somebody who has never built anything is gone. The wheel moves up for that.
+        Assert.NotNull(Map.ExecuteJson("""{"op": "create_box", "name": "a", "min": [0, 0, 0], "max": [2, 2, 2]}"""));
         Type(Key.Q, Key.V, Key.W);
         Enter();
         Type(Key.Q, Key.V, Key.W);
@@ -169,7 +170,7 @@ public sealed class ViewSwitchTests : IDisposable
         _lab.Move(middle);
         Type(Key.Q);
         _lab.Frame(20);
-        _lab.Click(middle + new Vector2(-42, 228));
+        _lab.Click(middle + new Vector2(-84, 228));
         Assert.True(_lab.Packet.GetSingleton<IWheel>().IsOpen);
         // To the lower left is the way back, straight on from there.
         _lab.Click(middle + Vector2.Normalize(new Vector2(-1, 1)) * 170);
@@ -292,11 +293,11 @@ public sealed class ViewSwitchTests : IDisposable
     {
         Enter();
         var all = _lab.Panels.ActionsOf(MapViews.PanelOf(View));
-        Assert.Equal(["Q", "V", "T"], all.Single(action => action.Title == "View: Top").OnWheel);
+        Assert.Equal(["Q", "V", "T"], all.Single(action => action.Title == "View: Top").OnWheel.Select(stroke => stroke.Name));
         // The line of the menu and the slice are the same thing.
-        Assert.Equal(["Q", "L", "R"], Assert.Single(all, action => action.Binding == ViewSwitch.ActionOf("materials")).OnWheel);
-        Assert.Equal(["Q", "V", "4"], Assert.Single(all, action => action.Binding == ViewSwitch.ResetAction).OnWheel);
-        Assert.Equal(["Q", "V", "W"], Assert.Single(all, action => action.Binding == MapKeys.Maximise).OnWheel);
+        Assert.Equal(["Q", "L", "R"], Assert.Single(all, action => action.Binding == ViewSwitch.ActionOf("materials")).OnWheel.Select(stroke => stroke.Name));
+        Assert.Equal(["Q", "V", "4"], Assert.Single(all, action => action.Binding == ViewSwitch.ResetAction).OnWheel.Select(stroke => stroke.Name));
+        Assert.Equal(["Q", "V", "W"], Assert.Single(all, action => action.Binding == MapKeys.Maximise).OnWheel.Select(stroke => stroke.Name));
     }
 
     [Fact]

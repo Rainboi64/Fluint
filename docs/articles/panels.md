@@ -97,6 +97,7 @@ place stays and says so, until the module is back or the person closes it.
 | `panel-press <panel> <control> [action]` | Write | presses a button, clicks a row or chooses a menu item |
 | `panel-drop <panel> <control> <to-control> [to-panel] [x] [y]` | Write | drags what one control offers to another one |
 | `panel-wheel <panel>` | Read | what the [wheel](wheel.md) offers the person there now, and the letters for it |
+| `panel-keys <panel>` | Read | what every key does there now, as the [picture of the keyboard](key-map.md) shows it |
 
 These commands draw the panel once into a list instead of onto the screen, so they work the same for a panel that is not
 visible, and never disturb what a person is typing. An agent's value goes to its control in the middle of that, where a
@@ -366,6 +367,7 @@ is none: then the place that the workspace has for the panel counts, and without
 
 There is one line above the panels: the menu, the level, the tool in use when it is not Select, a question that waits, what is selected
 and who else is here. There is no tool bar. Tools and settings have keys, and are in the menu and in the Commander.
+The small keyboard beside the menu shows [what every key does](key-map.md).
 
 What there is to say comes up at the bottom and goes again: messages with their Undo, what the tool in use can do, sizes. It is the
 panel `map.line`, so agents read it and press its Undo like everything else. An overlay of a module (`IPanelOverlay`) at the same edge

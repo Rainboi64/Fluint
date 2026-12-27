@@ -117,4 +117,17 @@ public class WheelShapeTests
         Assert.Equal(["view"], content.Aside.Select(slice => slice.Id));
         Assert.Equal(["V T", "B"], content.Ways().Select(way => string.Join(' ', way.Letters)));
     }
+
+    [Fact]
+    public void AMessageBelowStaysReadable_WhenThereIsRoomAbove()
+    {
+        var (window, line) = (new Vector2(1600, 900), (new Vector2(600, 840), new Vector2(1000, 870)));
+        Assert.Equal(840 - WheelShape.AsideAt - WheelShape.AsideHeight / 2 - 4, WheelShape.Fit(new Vector2(800, 880), Vector2.Zero, window, WheelShape.FanOuter, true, line).Y);
+        // Beside it and above it nothing changes.
+        Assert.Equal(WheelShape.Fit(new Vector2(300, 880), Vector2.Zero, window, WheelShape.FanOuter, true), WheelShape.Fit(new Vector2(300, 880), Vector2.Zero, window, WheelShape.FanOuter, true, line));
+        Assert.Equal(new Vector2(800, 400), WheelShape.Fit(new Vector2(800, 400), Vector2.Zero, window, WheelShape.FanOuter, true, line));
+        var low = new Vector2(1600, 480);
+        Assert.Equal(WheelShape.Fit(new Vector2(800, 400), Vector2.Zero, low, WheelShape.FanOuter, true),
+            WheelShape.Fit(new Vector2(800, 400), Vector2.Zero, low, WheelShape.FanOuter, true, (new Vector2(600, 420), new Vector2(1000, 450))));
+    }
 }

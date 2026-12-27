@@ -82,7 +82,7 @@ public sealed class PanelSource(IPanelHost? host = null, IPanelLayout? layout = 
     private List<Line> All()
     {
         // The window opens them with keys, and says which.
-        var keys = (host?.WindowActions?.Invoke() ?? []).Where(action => action.Keys.Count > 0).DistinctBy(action => action.Id).ToDictionary(action => action.Id, action => action.Keys[0].Name);
+        var keys = (host?.WindowActions?.Invoke(false) ?? []).Where(action => action.Keys.Count > 0).DistinctBy(action => action.Id).ToDictionary(action => action.Id, action => action.Keys[0].Name);
         return
         [
             .. (host?.Panels ?? []).Where(panel => !panel.IsOverlay).SelectMany(panel => panel.Variants.Count == 0 ? [new Line(panel.Id, panel.Title, keys.GetValueOrDefault($"panel.{panel.Id}"))]

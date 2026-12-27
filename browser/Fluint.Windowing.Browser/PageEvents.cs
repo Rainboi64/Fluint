@@ -25,6 +25,7 @@ public sealed class PageEvents
     private readonly HashSet<int> _changed = [];
     private readonly HashSet<int> _down = [];
     private readonly HashSet<int> _before = [];
+    private readonly Dictionary<Key, string> _labels = [];
     private readonly Queue<(PageEvent What, double A, double B, double C, double D)> _waiting = [];
 
     /// <summary>Where the pointer is, in points.</summary>
@@ -139,6 +140,10 @@ public sealed class PageEvents
             case PageEvent.Text:
                 Text += char.ConvertFromUtf32((int)a);
                 break;
+            case PageEvent.Label:
+                _labels[(Key)(int)a] = char.ConvertFromUtf32((int)b);
+                KeyNames.Learn(_labels.GetValueOrDefault);
+                break;
             case PageEvent.Kind:
                 IsTouch = a != 0;
                 break;
@@ -217,5 +222,8 @@ public enum PageEvent
     Kind = 10,
 
     /// <summary>A letter was typed: its number in Unicode.</summary>
-    Text = 11
+    Text = 11,
+
+    /// <summary>What the person's keyboard prints on a key: the number of the <see cref="Key" />, and the letter's number in Unicode.</summary>
+    Label = 12
 }

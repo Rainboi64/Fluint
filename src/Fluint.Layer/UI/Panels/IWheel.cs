@@ -68,6 +68,13 @@ public sealed record WheelFrame(Vector2 Position, Vector2 Size, Vector2 Pointer)
         init;
     }
 
+    /// <summary>What has to stay readable when it opens, such as <see cref="IPanelOverlays.Lines" />, or null.</summary>
+    public (Vector2 Position, Vector2 Size)? Uncovered
+    {
+        get;
+        init;
+    }
+
     /// <summary>Whether its key went down in this frame, and nobody else needs that key, such as a text field.</summary>
     public bool IsPressed
     {

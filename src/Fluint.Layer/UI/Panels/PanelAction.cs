@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Fluint.Layer.Input;
 
 namespace Fluint.Layer.UI.Panels;
@@ -22,6 +23,13 @@ namespace Fluint.Layer.UI.Panels;
 /// <param name="Run">Does it. Null for what only a hand on the keyboard can do, such as holding a key to move on.</param>
 public sealed record PanelAction(string Id, string Title, Action? Run)
 {
+    /// <summary>One or two words for where there is little room, such as on a key, or null when the <see cref="Title" /> is that short.</summary>
+    public string? Short
+    {
+        get;
+        init;
+    }
+
     /// <summary>The name of its key binding, such as <c>map.move</c>, or null. A slice of the wheel with the same <see cref="WheelSlice.Action" /> is the same thing.</summary>
     public string? Binding
     {
@@ -36,8 +44,8 @@ public sealed record PanelAction(string Id, string Title, Action? Run)
         init;
     } = [];
 
-    /// <summary>The keys that lead to it on the wheel, one after the other, as a person reads them. Empty when it is not there now.</summary>
-    public IReadOnlyList<string> OnWheel
+    /// <summary>The keys that lead to it on the wheel, one after the other. Empty when it is not there now.</summary>
+    public IReadOnlyList<KeyStroke> OnWheel
     {
         get;
         init;
@@ -85,10 +93,32 @@ public sealed record PanelAction(string Id, string Title, Action? Run)
     }
 
     /// <summary>What to show beside it: the key that does it at once, or else the way over the wheel. Each text is one press.</summary>
-    public IReadOnlyList<string> Way => Keys.Count > 0 ? [Keys[0].Name] : OnWheel;
+    public IReadOnlyList<string> Way => Keys.Count > 0 ? [Keys[0].Name] : [.. OnWheel.Select(stroke => stroke.Name)];
 }
 
 /// <summary>Keys that are pressed together.</summary>
 /// <param name="Name">As a person reads them: <c>Cmd+Z</c>.</param>
 /// <param name="Keys">Where they are on the keyboard. Left and right are the same, and so are Ctrl and Cmd.</param>
-public sealed record KeyStroke(string Name, IReadOnlyList<Key> Keys);
+public sealed record KeyStroke(string Name, IReadOnlyList<Key> Keys)
+{
+    /// <summary>Some keys with the name that the person knows them by.</summary>
+    public static KeyStroke Of(params IReadOnlyList<Key> keys)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        // Most are one key, and the texts of the window ask for them on every frame.
+        if (keys is [var one] && KeyMapContent.ModifierOf(one) == KeyModifiers.None)
+        {
+            return new KeyStroke(KeyNames.OnKeyboard(one), keys);
+        }
+
+        var held = keys.Aggregate(KeyModifiers.None, (all, key) => all | KeyMapContent.ModifierOf(key));
+        return new KeyStroke(string.Join("+", NamesOf(held).Concat(keys.Where(key => KeyMapContent.ModifierOf(key) == KeyModifiers.None).Select(KeyNames.OnKeyboard))), keys);
+    }
+
+    /// <summary>What is written on the keys that are held, in the order in which a person reads them.</summary>
+    public static IEnumerable<string> NamesOf(KeyModifiers modifiers)
+    {
+        (KeyModifiers Which, string Name)[] all = [(KeyModifiers.Command, CommandKey.Name), (KeyModifiers.Alt, "Alt"), (KeyModifiers.Shift, "Shift")];
+        return all.Where(one => modifiers.HasFlag(one.Which)).Select(one => one.Name);
+    }
+}

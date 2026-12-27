@@ -200,7 +200,7 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
     }
 
     // Two columns, what is the person's at the left and the samples at the right.
-    private void Move(int x, int y)
+    internal void Move(int x, int y)
     {
         var across = Across;
         List<string> left = [New, Choose, .. Last.Select(entry => entry.Id)];

@@ -216,6 +216,7 @@ public class WindowProvider : GameWindow, IWindowProvider
 
         _logger.Debug("[{0}] Loaded", "OpenTK Window");
 
+        LearnKeyboard();
         _jobManager.Invoke(JobSchedule.WindowReady, new JobArgs(Client));
 
         Client.OnLoad();
@@ -294,8 +295,29 @@ public class WindowProvider : GameWindow, IWindowProvider
         base.OnMouseDown(e);
     }
 
+    // Nobody tells when the person changes to another keyboard, and it only matters to somebody who presses keys or comes back to the window.
+    private static void LearnKeyboard()
+    {
+        KeyNames.Learn(key => GLFW.GetKeyName((Keys)key, 0));
+    }
+
+    protected override void OnFocusedChanged(FocusedChangedEventArgs e)
+    {
+        if (e.IsFocused)
+        {
+            LearnKeyboard();
+        }
+
+        base.OnFocusedChanged(e);
+    }
+
     protected override void OnKeyDown(KeyboardKeyEventArgs e)
     {
+        if (!e.IsRepeat)
+        {
+            LearnKeyboard();
+        }
+
         _inputScript.TryRelease();
         base.OnKeyDown(e);
     }

@@ -27,6 +27,18 @@ public interface IPanelOverlays : IModule
         get;
     }
 
+    /// <summary>Whether one that is a box over the others has the keyboard: not one that fills the window, over which such a box and the picture of the keys can still be opened.</summary>
+    bool HasBox
+    {
+        get;
+    }
+
+    /// <summary>Where the overlays without the keyboard are now at the lower edge, such as a message, or null. Who opens something for a moment does not cover them.</summary>
+    (Vector2 Position, Vector2 Size)? Lines
+    {
+        get;
+    }
+
     /// <summary>Whether a loaded module has this overlay.</summary>
     bool Has(string overlay);
 

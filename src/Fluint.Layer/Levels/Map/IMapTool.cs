@@ -127,6 +127,13 @@ public interface IMapTool : IModule
     /// <remarks>Called often while the wheel is open, so it is quick and changes nothing. The tool gets no input until the wheel has closed.</remarks>
     IReadOnlyList<WheelSlice> WheelOf(IMapContext context) => [];
 
+    /// <summary>
+    ///     What its keys do right now, besides those that the editor has for everybody: the digits of a length, an axis, one point back. Empty when it only waits for the
+    ///     mouse. They are in front of the editor's own, which do not work with a key that is in here.
+    /// </summary>
+    /// <remarks>The search, the picture of the keyboard and agents know them only from here. Called often, so it is quick and changes nothing.</remarks>
+    IReadOnlyList<PanelAction> ActionsOf(IMapContext context) => [];
+
     /// <summary>What else somebody might call it, for the search: a few words with spaces between, in the language of the person.</summary>
     string? OtherWords => null;
 }
