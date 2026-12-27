@@ -368,6 +368,23 @@ public sealed class BuildTests : IDisposable
     }
 
     [Fact]
+    public void WhatIsNotSavedIsAskedAboutFirst_AndNothingBeginsByItselfLater()
+    {
+        _lab.Frame(3);
+        Edit("""{"op":"create_box","name":"mine","min":[0,0,0],"max":[1,1,1]}""");
+        var mine = Level;
+        Player.Play(Player.All.Single(showing => showing.Id == "build.house"));
+        _lab.Frame(5);
+        Assert.True(_lab.Lab.Window.IsAsking);
+        Assert.Equal((mine, null), (Level, Player.Now));
+
+        // They go on with their own instead.
+        Edit("""{"op":"create_box","name":"more","min":[2,0,0],"max":[3,1,1]}""");
+        Assert.Equal((mine, null), (Level, Player.Now));
+        Assert.Single(mine.FindByName("mine"));
+    }
+
+    [Fact]
     public void ThePlateSaysOnlyWhatComesNext()
     {
         Begin();
