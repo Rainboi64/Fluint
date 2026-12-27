@@ -155,7 +155,8 @@ internal static class SolidShaders
                     vec4 a = solid_at(at);
                     if (kind != 2 || a.w >= 0.0) {
                         vec4 e = solid_at(at + 1);
-                        vec3 f = solid_at(at + 2).xyz;
+                        vec4 last = solid_at(at + 2);
+                        vec3 f = last.xyz;
                         vec3 h = cross(way, f);
                         float det = dot(e.xyz, h);
                         if (abs(det) > 1e-12) {
@@ -164,7 +165,7 @@ internal static class SolidShaders
                             vec3 q = cross(s, e.xyz);
                             float v = dot(way, q) / det;
                             float met = dot(f, q) / det;
-                            if (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && met > 0.0 && met < best) {
+                            if (u >= 0.0 && v >= 0.0 && (last.w > 0.5 ? max(u, v) : u + v) <= 1.0 && met > 0.0 && met < best) {
                                 best = met;
                                 local = normalize(cross(e.xyz, f));
                                 hit.is_behind = det < 0.0;
@@ -252,63 +253,128 @@ internal static class SolidShaders
             return texelFetch(u_face_light, ivec2(number & 1023, number >> 10), 0);
         }
 
-        vec4 light_on(int thing, int face, vec3 point, vec3 looks)
+        // The net of places on a face, and where a point is on it.
+        struct Net {
+            vec4 x; // how to get from the level into the form
+            vec4 y;
+            vec4 z;
+            vec3 up;
+            int first;  // where the light of its places begins
+            int places; // and where they are
+            ivec2 last; // -1 when many small things share it, -2 when it is a small face that has four places from anywhere
+            ivec4 four;
+            ivec2 cell;
+            vec2 part;
+            vec3 start;
+        };
+
+        Net net_at(int thing, int face, vec3 point)
         {
-            vec4 x = solid_at(thing);
-            vec4 y = solid_at(thing + 1);
-            vec4 z = solid_at(thing + 2);
+            Net net;
+            net.x = solid_at(thing);
+            net.y = solid_at(thing + 1);
+            net.z = solid_at(thing + 2);
             vec4 root = solid_at(thing + 3);
             int form = int(root.z);
-            int first = int(root.w);
             vec4 begin = solid_at(form);
             int record = form + int(begin.y) + face * 4;
-            int places = form + int(begin.z);
             vec4 origin = solid_at(record);
             vec4 u = solid_at(record + 1);
             vec4 v = solid_at(record + 2);
             vec4 up = solid_at(record + 3);
-            vec3 at = vec3(dot(x.xyz, point) + x.w, dot(y.xyz, point) + y.w, dot(z.xyz, point) + z.w);
-            if (u.w < 0.0) {
-                // Many small things together: one light for each direction.
-                vec3 n = vec3(dot(x.xyz, looks), dot(y.xyz, looks), dot(z.xyz, looks));
-                vec3 share = n * n;
-                vec4 sum = vec4(0.0);
-                for (int i = 0; i < 3; i++) {
-                    vec4 light = light_of(first + int(origin.w) + i * 2 + (n[i] < 0.0 ? 1 : 0));
-                    sum += light.a > 0.0 ? vec4(light.rgb, 1.0) * share[i] : vec4(0.0);
-                }
-                return sum.a > 0.001 ? vec4(sum.rgb / sum.a, 1.0) : vec4(0.0);
+            net.first = int(root.w) + int(origin.w);
+            net.places = form + int(begin.z) + int(origin.w);
+            net.last = ivec2(int(u.w), int(v.w));
+            float lift = up.w;
+            net.four = ivec4(0);
+            if (u.w < -1.5) {
+                net.four = ivec4(root.w) + ivec4(int(origin.w), int(-2.0 - u.w), int(v.w), int(up.w));
+                net.last = ivec2(-2);
+                u.w = 1.0;
+                v.w = 1.0;
+                lift = 0.004;
             }
-            vec2 count = vec2(u.w, v.w);
-            vec2 on = clamp(vec2(dot(at - origin.xyz, u.xyz), dot(at - origin.xyz, v.xyz)), vec2(0.0), max(count - 0.0001, vec2(0.0)));
-            ivec2 cell = ivec2(on);
-            vec2 part = on - vec2(cell);
-            vec3 normal = x.xyz * up.x + y.xyz * up.y + z.xyz * up.z;
-            vec3 start = point + normal * up.w;
+            net.up = (net.x.xyz * up.x + net.y.xyz * up.y + net.z.xyz * up.z) * lift;
+            net.start = point + net.up;
+            vec3 at = vec3(dot(net.x.xyz, point) + net.x.w, dot(net.y.xyz, point) + net.y.w, dot(net.z.xyz, point) + net.z.w) - origin.xyz;
+            vec2 on = clamp(vec2(dot(at, u.xyz), dot(at, v.xyz)), vec2(0.0), max(vec2(u.w, v.w) - 0.0001, vec2(0.0)));
+            net.cell = ivec2(on);
+            net.part = on - vec2(net.cell);
+            return net;
+        }
+
+        // The light at a place of it when that is known and nothing is between, and 0 otherwise.
+        vec4 light_at(Net net, ivec2 which)
+        {
+            if (which.x < 0 || which.y < 0 || which.x > net.last.x || which.y > net.last.y) {
+                return vec4(0.0);
+            }
+            int number = which.x + which.y * (net.last.x + 1);
+            vec4 light = light_of(net.first + number);
+            if (light.a <= 0.0) {
+                return vec4(0.0);
+            }
+            vec3 there = solid_at(net.places + number).xyz - vec3(net.x.w, net.y.w, net.z.w);
+            there = net.x.xyz * there.x + net.y.xyz * there.y + net.z.xyz * there.z + net.up;
+            return sees(net.start, there) ? vec4(light.rgb / light.a, 1.0) : vec4(0.0);
+        }
+
+        // Many small things together have one light for each direction.
+        vec4 light_of_many(Net net, vec3 looks)
+        {
+            vec3 n = vec3(dot(net.x.xyz, looks), dot(net.y.xyz, looks), dot(net.z.xyz, looks));
+            vec4 sum = vec4(0.0);
+            for (int i = 0; i < 3; i++) {
+                vec4 light = light_of(net.first + i * 2 + (n[i] < 0.0 ? 1 : 0));
+                sum += light.a > 0.0 ? vec4(light.rgb / light.a, 1.0) * n[i] * n[i] : vec4(0.0);
+            }
+            return sum.a > 0.001 ? vec4(sum.rgb / sum.a, 1.0) : vec4(0.0);
+        }
+
+        // The places of a small face are at its corners or beside it, so nothing is between.
+        vec4 light_of_small(Net net)
+        {
+            vec4 sum = vec4(0.0);
+            for (int i = 0; i < 4; i++) {
+                vec4 light = light_of(net.four[i]);
+                vec2 near = mix(1.0 - net.part, net.part, vec2(i & 1, i >> 1));
+                sum += light.a > 0.0 ? vec4(light.rgb / light.a, 1.0) * max(near.x * near.y, 0.0005) : vec4(0.0);
+            }
+            return sum.a > 0.0 ? vec4(sum.rgb / sum.a, 1.0) : vec4(0.0);
+        }
+
+        // From the four places around it. When none of them can be reached, from the twelve around those.
+        vec4 light_on(int thing, int face, vec3 point, vec3 looks)
+        {
+            Net net = net_at(thing, face, point);
+            if (net.last.x < 0) {
+                return net.last.x == -1 ? light_of_many(net, looks) : light_of_small(net);
+            }
             vec4 all = vec4(0.0);
-            // The four around it, and when none of them can be reached, the twelve around those.
-            for (int i = 0; i < 20; i++) {
-                if (i == 4 && all.a > 0.0) {
-                    break;
-                }
-                ivec2 which = cell + (i < 4 ? ivec2(i & 1, i >> 1) : ivec2((i - 4) & 3, (i - 4) >> 2) - 1);
-                if (which.x < 0 || which.y < 0 || which.x > int(u.w) || which.y > int(v.w)) {
-                    continue;
-                }
-                int number = int(origin.w) + which.x + which.y * (int(u.w) + 1);
-                vec4 light = light_of(first + number);
-                if (light.a <= 0.0) {
-                    continue;
-                }
-                vec3 there = solid_at(places + number).xyz - vec3(x.w, y.w, z.w);
-                there = x.xyz * there.x + y.xyz * there.y + z.xyz * there.z + normal * up.w;
-                if (!sees(start, there)) {
-                    continue;
-                }
-                vec2 near = i < 4 ? mix(1.0 - part, part, vec2(which - cell)) : vec2(1.0) / (1.0 + abs(on - vec2(which)) * 4.0);
-                all += vec4(light.rgb, 1.0) * max(near.x * near.y, 0.0005);
+            for (int i = 0; i < 4; i++) {
+                ivec2 away = ivec2(i & 1, i >> 1);
+                vec2 near = mix(1.0 - net.part, net.part, vec2(away));
+                all += light_at(net, net.cell + away) * max(near.x * near.y, 0.0005);
+            }
+            for (int i = 0; i < 16 && all.a <= 0.0; i++) {
+                all = light_at(net, net.cell + ivec2(i & 3, i >> 2) - 1);
             }
             return all.a > 0.0 ? vec4(all.rgb / all.a, 1.0) : vec4(0.0);
+        }
+
+        // For a ray among many: only one of the four, the nearer ones more often. The dice are two numbers from 0 to 1.
+        vec4 light_beside(int thing, int face, vec3 point, vec3 looks, vec2 dice)
+        {
+            Net net = net_at(thing, face, point);
+            if (net.last.x < 0) {
+                return net.last.x == -1 ? light_of_many(net, looks) : light_of_small(net);
+            }
+            ivec2 first = ivec2(dice.x < net.part.x ? 1 : 0, dice.y < net.part.y ? 1 : 0);
+            vec4 light = light_at(net, net.cell + first);
+            for (int i = 1; i < 4 && light.a <= 0.0; i++) {
+                light = light_at(net, net.cell + ((first + ivec2(i & 1, i >> 1)) & 1));
+            }
+            return light;
         }
 
         """;

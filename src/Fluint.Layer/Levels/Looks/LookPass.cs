@@ -275,4 +275,17 @@ public readonly record struct LineFading(float Gone, float Whole)
 }
 
 /// <summary>Calculates every pixel of a target, from what other passes have drawn.</summary>
-public sealed record ScreenPass : LookPass;
+public sealed record ScreenPass : LookPass
+{
+    /// <summary>
+    ///     Whether the shader follows rays through the level. With <see cref="LookPass.WithLight" /> it can then use <c>Hit meet(vec3 from, vec3 way, float far)</c>, the first
+    ///     thing on a way with <c>far</c> (below 0 when there is none), <c>normal</c>, <c>color</c> as light, and <c>is_behind</c> when the ray came out of it, and
+    ///     <c>bool sees(vec3 from, vec3 to)</c>, whether nothing is in between. <c>vec4 light_on(hit.thing, hit.face, vec3 point, vec3 normal)</c> is the light that comes to a
+    ///     point there from all around, and 1 when it is known. A ray costs far more than reading a target: ask few of them, best in a target smaller than the view.
+    /// </summary>
+    public bool WithSolids
+    {
+        get;
+        init;
+    }
+}

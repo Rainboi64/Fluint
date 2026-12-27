@@ -1,0 +1,176 @@
+//
+// FaceLightShaders.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+namespace Fluint.Editor.Map.Rendering;
+
+/// <summary>The shaders of <see cref="FaceLight" />.</summary>
+internal static class FaceLightShaders
+{
+    private const string Constants =
+        """
+        UNIFORM_BLOCK(0, FaceConstants) {
+            vec4 u_work;       // the target in pixels, how many rays, how much or how many rounds before
+            vec4 u_round;      // its number
+            vec4 u_spans[240]; // first pixel, row, last pixel; where the thing is, the number of the first place, where that is in the part
+        };
+
+        """;
+
+    /// <summary>A rectangle for each piece of a row.</summary>
+    public const string SpanVertex =
+        """
+        #ifdef VULKAN
+        #define UP -1.0
+        #else
+        #define UP 1.0
+        #endif
+
+        """ + Constants +
+        """
+        VARYING(0) flat out vec4 v_what;
+
+        void main()
+        {
+            int number = VERTEX_ID / 6;
+            int corner = VERTEX_ID % 6;
+            vec4 span = u_spans[number * 2];
+            vec4 what = u_spans[number * 2 + 1];
+            float x = corner == 0 || corner == 2 || corner == 5 ? span.x : span.z;
+            float y = span.y + (corner == 0 || corner == 1 || corner == 3 ? 0.0 : 1.0);
+            v_what = vec4(what.xyz, span.x);
+            gl_Position = vec4(x / u_work.x * 2.0 - 1.0, (y / u_work.y * 2.0 - 1.0) * UP, 0.0, 1.0);
+        }
+        """;
+
+    private const string In = Constants + "VARYING(0) flat in vec4 v_what;\nlayout(location = 0) out vec4 out_color;\n";
+
+    private const string From = "TEXTURE_2D(5, u_from);\n";
+
+    public const string Nothing = In + "void main()\n{\nout_color = vec4(0.0);\n}\n";
+
+    /// <summary>From the part to the place. What has not arrived there is 0 and changes nothing.</summary>
+    public const string Keep = In + From +
+        """
+        void main()
+        {
+            int number = int(v_what.z) + int(gl_FragCoord.x) - int(v_what.w);
+            vec4 light = texelFetch(u_from, ivec2(number & 1023, number >> 10), 0);
+            if (!(light.a > 0.5 && light.r >= 0.0 && light.g >= 0.0 && light.b >= 0.0 && light.r + light.g + light.b < 1e4)) {
+                discard;
+            }
+            out_color = light;
+        }
+        """;
+
+    public const string Copy = "layout(location = 0) out vec4 out_color;\n" + From +
+        """
+        void main()
+        {
+            ivec2 at = ivec2(gl_FragCoord.xy);
+            out_color = at.y < textureSize(u_from, 0).y ? texelFetch(u_from, at, 0) : vec4(0.0);
+        }
+        """;
+
+    /// <summary>A step from what is shown to what was found.</summary>
+    public const string Follow = Constants + "layout(location = 0) out vec4 out_color;\n" + From +
+        """
+        void main()
+        {
+            vec4 found = texelFetch(u_from, ivec2(gl_FragCoord.xy), 0);
+            // 1 and how much of what it sees are the backs of faces. A place that sees mostly those is inside of something, or right under it. Nobody sees it, and it must not say to
+            // others that it is dark there.
+            if (found.a <= 0.0 || found.a > 1.4) {
+                discard;
+            }
+            out_color = vec4(found.rgb, 1.0) * u_work.w;
+        }
+        """;
+
+    /// <summary>A number, when the last place of a part has its light, or always when there is no part.</summary>
+    public const string Sign = Constants + "layout(location = 0) out vec4 out_color;\n" + From +
+        """
+        void main()
+        {
+            int number = int(u_work.z);
+            vec4 light = number < 0 ? vec4(1.0) : texelFetch(u_from, ivec2(number & 1023, number >> 10), 0);
+            out_color = vec4(light.a > 0.5 ? u_work.w : 0.0);
+        }
+        """;
+
+    /// <summary>The rays of a place.</summary>
+    public static readonly string Gather = LookShaders.Lit + SolidShaders.Rays + SolidShaders.Light + In + From +
+        """
+        // Of the sun and the lamps, with exact shadows.
+        vec3 straight_light(vec3 point, vec3 normal)
+        {
+            vec3 from = point + normal * 0.004;
+            vec3 all = vec3(0.0);
+            float towards = dot(normal, to_sun);
+            if (towards > 0.0 && dot(sun_color, vec3(1.0)) > 0.0 && sees(from, from + to_sun * 4000.0)) {
+                all += sun_color * towards;
+            }
+            int count = int(u_sun_color.w);
+            for (int i = 0; i < count; i++) {
+                vec3 way = u_lamps[i * 2].xyz - point;
+                float squared = max(dot(way, way), 0.01);
+                float reach = u_lamps[i * 2 + 1].w;
+                float far = squared / (reach * reach);
+                float slant = dot(normal, way) / sqrt(squared);
+                if (far < 1.0 && slant > 0.0 && sees_lamp(from, i)) {
+                    all += u_lamps[i * 2 + 1].rgb / squared * (1.0 - far * far) * (1.0 - far * far) * slant;
+                }
+            }
+            return all;
+        }
+
+        void main()
+        {
+            int thing = int(v_what.x);
+            int number = int(v_what.y) + int(gl_FragCoord.x) - int(v_what.w);
+            vec4 x = solid_at(thing);
+            vec4 y = solid_at(thing + 1);
+            vec4 z = solid_at(thing + 2);
+            vec4 root = solid_at(thing + 3);
+            int form = int(root.z);
+            vec4 begin = solid_at(form);
+            vec4 place = solid_at(form + int(begin.z) + number);
+            vec3 looks = unpack_normal(place.w);
+            vec3 normal = x.xyz * looks.x + y.xyz * looks.y + z.xyz * looks.z;
+            vec3 there = place.xyz - vec3(x.w, y.w, z.w);
+            vec3 start = x.xyz * there.x + y.xyz * there.y + z.xyz * there.z + normal * begin.w;
+            vec3 side = normalize(abs(normal.y) < 0.9 ? cross(normal, vec3(0.0, 1.0, 0.0)) : cross(normal, vec3(1.0, 0.0, 0.0)));
+            vec3 other = cross(normal, side);
+            int count = int(u_work.z);
+            vec3 all = vec3(0.0);
+            int inside = 0;
+            for (int i = 0; i < count; i++) {
+                // Evenly over the half of all directions that the face sees, more of them straight away from it, because from there more light arrives.
+                float part = (float(i) + fract(0.5 + u_round.x * 0.61803399)) / float(count);
+                float angle = float(i) * 2.39996323 + fract(u_round.x * 0.75487767) * 6.2831853;
+                vec3 way = (side * cos(angle) + other * sin(angle)) * sqrt(part) + normal * sqrt(1.0 - part);
+                Hit hit = meet(start, way, 1e6);
+                if (hit.far < 0.0) {
+                    all += has_sky ? sky(way, 0.25) : vec3(0.0);
+                    continue;
+                }
+                // Right under something that lies on the face it is the same as inside of it.
+                if (hit.is_behind || (hit.far * dot(way, normal) < 0.03 && dot(hit.normal, normal) < -0.5)) {
+                    inside++;
+                    continue;
+                }
+                vec3 on = start + way * hit.far;
+                vec4 around = light_beside(hit.thing, hit.face, on, hit.normal, fract(vec2(float(i) * 0.75487767, float(i) * 0.56984029) + 0.5));
+                all += min(hit.color, vec3(0.9)) * (straight_light(on, hit.normal) + around.rgb);
+            }
+            vec4 light = vec4(all, float(count + inside)) / float(count);
+            if (u_work.w > 0.5) {
+                int home = int(root.w) + number;
+                light = mix(texelFetch(u_from, ivec2(home & 1023, home >> 10), 0), light, 1.0 / (u_work.w + 1.0));
+            }
+            out_color = light;
+        }
+        """;
+}

@@ -66,6 +66,11 @@ internal sealed class LevelLight : IDisposable
     private readonly SkyPictures _sky;
     private readonly List<IDisposable> _owned = [];
     private (LevelDocument? Document, int Version) _of;
+    private MapScene? _scene;
+    private Palette? _palette;
+    private FaceLight? _faces;
+    private int _turn;
+    private (int Turn, string View) _worked;
 
     public LevelLight(IGraphicsFactory factory, LevelGeometry geometry, LookPipelines pipelines, ILevelLights? lights)
     {
@@ -91,6 +96,12 @@ internal sealed class LevelLight : IDisposable
     /// <summary>How often a sky was calculated. For tests.</summary>
     public int Skies => _sky.Calculated;
 
+    /// <summary>Whether the light that goes from wall to wall is still being found.</summary>
+    public bool IsWorking => _faces?.IsWorking == true;
+
+    /// <summary>The solids and the light on their faces, as far as somebody has asked for them. For measuring and tests.</summary>
+    public (SolidTree? Solids, FaceLight? Faces) FromWalls => (_scene == null || _palette == null || _faces == null ? null : _geometry.SolidsOf(_scene, _palette).Tree, _faces);
+
     /// <summary>How many pictures of shadows were drawn. For measuring and tests.</summary>
     public int Drawn
     {
@@ -99,8 +110,10 @@ internal sealed class LevelLight : IDisposable
     }
 
     /// <summary>Follows the lights of the level, once per frame.</summary>
-    public void Update(MapScene scene)
+    public void Update(MapScene scene, Palette palette)
     {
+        (_scene, _palette) = (scene, palette);
+        _turn++;
         if (_lights == null || scene.Document is not { } document)
         {
             return;
@@ -120,8 +133,36 @@ internal sealed class LevelLight : IDisposable
     /// <param name="near">The finer picture of this view.</param>
     /// <param name="view">The view.</param>
     /// <param name="open">When the view is cut: what it takes to draw the level without what is cut away, so that a roof that is gone keeps no light out.</param>
+    /// <param name="withFaces">Whether the view also shows the light that goes from wall to wall.</param>
     /// <returns>All that its shaders need.</returns>
-    public LightInView DrawShadows(ICommandList commands, ShadowPicture near, MapView view, CutLight? open = null)
+    public LightInView DrawShadows(ICommandList commands, ShadowPicture near, MapView view, CutLight? open = null, bool withFaces = false)
+    {
+        var light = Shadows(commands, near, view, open);
+        if (!withFaces || open != null || _scene == null || _palette == null || _geometry.SolidBounds == null)
+        {
+            return light;
+        }
+
+        var (tree, changed) = _geometry.SolidsOf(_scene, _palette);
+        if (tree.IsTooMuch)
+        {
+            return light;
+        }
+
+        _faces ??= new FaceLight(_factory);
+        // Once in a frame, or as often as one view is drawn in it.
+        if (changed.Count > 0 || _worked.Turn != _turn || _worked.View == view.Id)
+        {
+            var waits = _worked == (_turn, view.Id);
+            _worked = (_turn, view.Id);
+            _faces.Work(commands, tree, changed, light, _lighting, view.IsFlat ? view.Camera.Target : view.Camera.Position, waits);
+        }
+
+        light.Constants.Sky.Y = _faces.Strength;
+        return light with { Solids = tree.View, Faces = _faces.View };
+    }
+
+    private LightInView Shadows(ICommandList commands, ShadowPicture near, MapView view, CutLight? open)
     {
         var pictures = open?.Pictures ?? _shared;
         var sun = _lighting.Sun;
@@ -221,6 +262,7 @@ internal sealed class LevelLight : IDisposable
     public void Dispose()
     {
         _shared.Dispose();
+        _faces?.Dispose();
         _nothing.Dispose();
         _sky.Dispose();
         foreach (var item in Enumerable.Reverse(_owned))
@@ -646,10 +688,34 @@ internal sealed class LampPictures : IDisposable
 internal readonly record struct CutLight(ViewSection Section, LightPictures Pictures, LookPipelines Pipelines, SectionBatch Batch, IPipeline Faces, IConstantBuffer Constants);
 
 /// <summary>What the shaders of a view need for <see cref="LookPass.WithLight" />.</summary>
-internal readonly record struct LightInView(IConstantBuffer Buffer, LightConstants Constants, TextureView Lamps, TextureView All, TextureView Near, TextureView Sky, TextureView SkyShadows)
+internal record struct LightInView(IConstantBuffer Buffer, LightConstants Constants, TextureView Lamps, TextureView All, TextureView Near, TextureView Sky, TextureView SkyShadows)
 {
+    public LightConstants Constants = Constants;
+
+    /// <summary>See <see cref="SolidTree" /> and <see cref="FaceLight" />. Null when nothing is there.</summary>
+    public TextureView? Solids
+    {
+        readonly get;
+        init;
+    }
+
+    public TextureView? Faces
+    {
+        readonly get;
+        init;
+    }
+
+    /// <summary>For a pass with <see cref="ScreenPass.WithSolids" />.</summary>
+    public readonly void BindSolids(ICommandList commands, ISampler sampler)
+    {
+        commands.SetSampler(sampler, SolidShaders.Solids);
+        commands.SetTexture(Solids ?? Lamps, SolidShaders.Solids);
+        commands.SetSampler(sampler, SolidShaders.FaceLight);
+        commands.SetTexture(Faces ?? Lamps, SolidShaders.FaceLight);
+    }
+
     /// <summary>For the pipeline that was just begun.</summary>
-    public void Bind(ICommandList commands, ISampler sampler)
+    public readonly void Bind(ICommandList commands, ISampler sampler)
     {
         commands.SetConstantBuffer(Buffer, 2);
         commands.UpdateConstantBuffer(Buffer, Constants);

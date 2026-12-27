@@ -135,6 +135,32 @@ public sealed class SolidTreeTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
+    public void AVeryLargeLevelHasPlacesFurtherApartAndIsStillWhole()
+    {
+        _map.Do("""{"op":"create_ground","name":"land","size":[400,400]}""");
+        for (var i = 0; i < 20; i++)
+        {
+            _map.Box($"tower{i}", new Vector3(i % 5 * 40 - 100, 0, i / 5 * 40 - 80), new Vector3(i % 5 * 40 - 80, 60, i / 5 * 40 - 60));
+        }
+
+        Compare(100);
+        Assert.InRange(_tree.Spacing, 0.75f, 8);
+        Assert.InRange(_tree.Things.Sum(thing => thing.Places), 1000, SolidTree.MostPlaces);
+        Assert.False(_tree.IsTooMuch);
+        var far = _tree.Spacing;
+        _map.Do($$"""{"op":"delete","objects":[{{string.Join(',', Enumerable.Range(0, 20).Select(i => $"\"tower{i}\""))}},"land"]}""");
+        _map.Box("alone", Vector3.Zero, Vector3.One);
+        for (var i = 0; i < 12; i++)
+        {
+            _map.Do("""{"op":"translate","objects":["alone"],"by":[1,0,0]}""");
+            Compare(20);
+        }
+
+        Assert.Equal(0.5f, _tree.Spacing);
+        Assert.True(far > 0.5f);
+    }
+
+    [Fact]
     public void WhatIsGivenBackIsGivenAwayAgain()
     {
         var rooms = new Rooms();
@@ -320,7 +346,7 @@ public sealed class SolidTreeTests(ITestOutputHelper output) : IDisposable
         }
     }
 
-    private static float? Meets(Vector3 from, Vector3 way, Vector3 a, Vector3 b, Vector3 c)
+    private static float? Meets(Vector3 from, Vector3 way, Vector3 a, Vector3 b, Vector3 c, bool isDouble = false)
     {
         var (e, f) = (b - a, c - a);
         var h = Vector3.Cross(way, f);
@@ -335,7 +361,7 @@ public sealed class SolidTreeTests(ITestOutputHelper output) : IDisposable
         var q = Vector3.Cross(s, e);
         var v = Vector3.Dot(way, q) / det;
         var far = Vector3.Dot(f, q) / det;
-        return u >= 0 && v >= 0 && u + v <= 1 && far > 0 ? far : null;
+        return u >= 0 && v >= 0 && (isDouble ? MathF.Max(u, v) : u + v) <= 1 && far > 0 ? far : null;
     }
 
     // Reads the numbers as SolidShaders.Rays does, but without leaving anything out on the way that is further than what is known. It counts how much a shader would have to remember.
@@ -390,7 +416,7 @@ public sealed class SolidTreeTests(ITestOutputHelper output) : IDisposable
 
                     break;
                 case SolidForm.Triangle:
-                    if (Meets(from, way, Of(n[at]), Of(n[at]) + Of(n[at + 1]), Of(n[at]) + Of(n[at + 2])) is { } there && there < best)
+                    if (Meets(from, way, Of(n[at]), Of(n[at]) + Of(n[at + 1]), Of(n[at]) + Of(n[at + 2]), n[at + 2].W > 0.5f) is { } there && there < best)
                     {
                         (best, look) = (there, n[at].W);
                     }

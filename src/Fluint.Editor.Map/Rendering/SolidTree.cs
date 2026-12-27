@@ -30,6 +30,15 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
     /// <summary>So many numbers, four each, are in a row of the texture.</summary>
     public const int Wide = 1024;
 
+    /// <summary>So many places can get their light within a few seconds, and so many bytes all of it together may need.</summary>
+    public const int MostPlaces = 160_000, MostBytes = 40_000_000;
+
+    // What a place needs in the two pictures of FaceLight, which are a quarter larger than they have to be.
+    private const int BytesOfPlace = 20;
+
+    // How far places are apart, from a level with little in it to one with very much.
+    private static readonly float[] Spacings = [0.5f, 0.75f, 1, 1.5f, 2, 3, 4, 6, 8];
+
     // Building all of it at once is quicker than changing this part of it one by one, and a better tree.
     private const float Much = 0.2f;
 
@@ -42,7 +51,7 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
     private Vector4[] _numbers = [];
     private BoxTree _tree = new(Levels);
     private (int At, int Length) _nodes;
-    private int _clock;
+    private int _clock, _spacing;
     private ITexture? _texture;
     private int _high;
 
@@ -52,11 +61,10 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
     /// <summary>How many places know their light, at most, and how far apart they are.</summary>
     public int Places => _places.End;
 
-    public float Spacing
-    {
-        get;
-        private set;
-    } = 0.5f;
+    public float Spacing => Spacings[_spacing];
+
+    /// <summary>Whether so much is in the level that it is not worth it, even with places far apart.</summary>
+    public bool IsTooMuch => _spacing == Spacings.Length - 1 && Excess > 1;
 
     /// <summary>Everything that has a form now.</summary>
     public IReadOnlyCollection<SolidThing> Things => _things.Values;
@@ -67,6 +75,9 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
         get;
         private set;
     }
+
+    // How much more there is than there may be, below 1 when it fits.
+    private float Excess => Math.Max((float)_places.Used / MostPlaces, (((float)_rooms.Used * 16) + ((float)_places.Used * BytesOfPlace)) / MostBytes);
 
     /// <summary>What it needs on the graphics card, in bytes.</summary>
     public long Bytes => (long)_numbers.Length * 16;
@@ -87,6 +98,54 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
     /// <param name="isRecoloured">Whether that says something else than before.</param>
     /// <returns>What has changed: around where it was and where it is now.</returns>
     public IReadOnlyList<TreeBox> Update(IEnumerable<SceneObject> shown, Func<string, SolidLook> lookOf, bool isRecoloured)
+    {
+        var changed = Follow(shown, lookOf, isRecoloured);
+        while (changed.Count > 0 && Next() is var next && next != _spacing)
+        {
+            // Everything gets other places, so it is begun anew.
+            var before = _spacing;
+            _spacing = next;
+            Forget();
+            Follow(shown, lookOf, false);
+            if (next < before)
+            {
+                break;
+            }
+        }
+
+        if (changed.Count > 0)
+        {
+            Upload();
+        }
+
+        return changed;
+    }
+
+    private void Forget()
+    {
+        _forms.Clear();
+        _things.Clear();
+        _byLeaf.Clear();
+        _rows.Clear();
+        (_rooms, _places, _numbers, _tree, _nodes) = (new Rooms(1), new Rooms(), [], new BoxTree(Levels), default);
+    }
+
+    // Nearer to each other again only when there is a lot of room, so that it does not go back and forth.
+    private int Next()
+    {
+        var excess = Excess;
+        if (excess > 1)
+        {
+            // Between a net, where twice as far apart is a quarter, and what is as much as before however far apart.
+            var wanted = Spacing * MathF.Pow(excess, 0.5f);
+            var next = Array.FindIndex(Spacings, spacing => spacing >= wanted);
+            return next < 0 ? Spacings.Length - 1 : Math.Max(next, Math.Min(_spacing + 1, Spacings.Length - 1));
+        }
+
+        return _spacing > 0 && excess * MathF.Pow(Spacing / Spacings[_spacing - 1], 2) < 0.6f ? _spacing - 1 : _spacing;
+    }
+
+    private IReadOnlyList<TreeBox> Follow(IEnumerable<SceneObject> shown, Func<string, SolidLook> lookOf, bool isRecoloured)
     {
         _clock++;
         var changed = new List<TreeBox>();
@@ -198,7 +257,6 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
         }
 
         WriteNodes(isAnew);
-        Upload();
         return changed;
     }
 
@@ -267,6 +325,15 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
         if (!_forms.TryGetValue(key, out var known) || known.Version != version)
         {
             var form = SolidForm.Of(item, lookOf, Spacing);
+            if (known != null && known.Form.Numbers.Length == form.Numbers.Length)
+            {
+                // With other colours, or where it was before, it stays in its room.
+                (known.Form, known.Version) = (form, version);
+                Write(known.First, form.Numbers);
+                known.Users++;
+                return known;
+            }
+
             known = _forms[key] = new Known(key, form, _rooms.Take(form.Numbers.Length)) { Version = version };
             Write(known.First, form.Numbers);
         }
@@ -354,7 +421,11 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
     {
         public object Key => key;
 
-        public SolidForm Form => form;
+        public SolidForm Form
+        {
+            get;
+            set;
+        } = form;
 
         public int First => first;
 

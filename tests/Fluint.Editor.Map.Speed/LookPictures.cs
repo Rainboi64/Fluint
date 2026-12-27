@@ -20,6 +20,9 @@ namespace Fluint.Editor.Map.Speed;
 /// <summary>One picture of every look from every side.</summary>
 internal static class LookPictures
 {
+    /// <summary>How long a picture may get better, in seconds.</summary>
+    public static double Longest { get; set; } = 60;
+
     private static readonly Vector2 Size = new(900, 600);
 
     public static void Take(Lab lab, string folder, string? level, string? only, string? views, int pieces, string? cut = null, bool showsHidden = false, string? selected = null, string? from = null)
@@ -54,11 +57,31 @@ internal static class LookPictures
                 for (var (i, images) = (0, -1); i < 40; i++)
                 {
                     picture = lab.Draw(view, 2, selected == null ? null : [lab.Id(selected)]);
+                    lab.Finish();
                     Thread.Sleep(3);
                     if (images != lab.Renderer.Textures.Version || lab.Scene.IsWaiting)
                     {
                         (i, images) = (0, lab.Renderer.Textures.Version); // Images and large shapes come one after the other, later when the computer is busy.
                     }
+                }
+
+                // Light from wall to wall is found little by little.
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var (rounds, gpu) = (0, lab.GpuMilliseconds);
+                for (; lab.Renderer.IsRefining(view.Id) && clock.Elapsed.TotalSeconds < Longest; rounds++)
+                {
+                    picture = lab.Draw(view, 2, selected == null ? null : [lab.Id(selected)]);
+                    lab.Finish();
+                }
+
+                if (lab.Renderer.Light.FromWalls is ({ } solids, { } faces))
+                {
+                    Console.WriteLine($"  {solids.Things.Count} solids in {solids.Bytes / 1e6:0.0} MB, {solids.Spacing} m apart, {solids.Things.Sum(thing => thing.Places)} places in {faces.Bytes / 1e6:0.0} MB, {faces.Lost} parts done again");
+                }
+
+                if (rounds > 0)
+                {
+                    Console.WriteLine($"  {look} {kind}: whole after {rounds} more pictures, {clock.Elapsed.TotalMilliseconds:0} ms, graphics card {(lab.GpuMilliseconds - gpu) / rounds:0.0} ms for each");
                 }
 
                 Save(lab, picture, Path.Combine(folder, $"{look}-{kind}.png"));

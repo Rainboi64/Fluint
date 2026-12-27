@@ -124,6 +124,13 @@ public interface IViewFrame
     ILookTarget SunlitOf(ILookTarget surfaces);
 
     /// <summary>
+    ///     The light that comes to each place from all around, from wall to wall: that of the sky through windows, and that of sun and lamps by way of other faces. It
+    ///     is found little by little while the view stands still. Give it to a <see cref="FacePass" /> without a shader as its third input.
+    /// </summary>
+    /// <param name="surfaces">See <see cref="OpennessOf" />.</param>
+    ILookTarget LightAroundOf(ILookTarget surfaces);
+
+    /// <summary>
     ///     How much of the mist between the viewer and each place is in the sun, from 0 to 1. It is what makes rays. Give it to a <see cref="FacePass" /> without a
     ///     shader as its third input, or read it in a shader of your own with <c>on_surface(input0, depth).xy</c> for <c>through_mist</c>. Only ask when the level has mist.
     /// </summary>

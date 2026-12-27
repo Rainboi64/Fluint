@@ -116,6 +116,8 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
 
     private static readonly ISunlit Sunlit = new SoftSun();
 
+    private static readonly ILightAround LightAround = new LightAround();
+
     private static readonly ILitMist LitMist = new SunRays();
 
     public Vector4 ColorOf(ThemeColor color)
@@ -168,6 +170,11 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
         return LitMist.Draw(this, surfaces);
     }
 
+    public ILookTarget LightAroundOf(ILookTarget surfaces)
+    {
+        return LightAround.Draw(this, surfaces);
+    }
+
     public ILookTarget SunlitOf(ILookTarget surfaces)
     {
         return Sunlit.Draw(this, surfaces);
@@ -187,10 +194,10 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
         }
 
         var isLight = pass.Into is [LookTarget { Format: Format.R16G16B16A16Float or Format.R32G32B32A32Float }];
-        foreach (var part in !isLight ? MaterialsLook.Faces : pass.Inputs.Count == 0 ? MaterialsLook.Lit : pass.Inputs.Count == 2 ? MaterialsLook.LitAsFound : MaterialsLook.LitInMist)
+        foreach (var part in !isLight ? MaterialsLook.Faces : pass.Inputs.Count == 0 ? MaterialsLook.Lit : pass.Inputs.Count == 2 ? MaterialsLook.LitAsFound : pass.Inputs[2].Name == Rendering.LightAround.Found ? MaterialsLook.LitFromWalls : MaterialsLook.LitInMist)
         {
             // Glass is not among what that was found with. Only of the mist it takes what is behind it.
-            Add(part with { Into = pass.Into, Inputs = isLight && (part.Which == LookFaces.Solid || pass.Inputs.Count > 2) ? pass.Inputs : [] });
+            Add(part with { Into = pass.Into, Inputs = isLight && (part.Which == LookFaces.Solid || (pass.Inputs.Count > 2 && pass.Inputs[2].Name != Rendering.LightAround.Found)) ? pass.Inputs : [] });
         }
     }
 

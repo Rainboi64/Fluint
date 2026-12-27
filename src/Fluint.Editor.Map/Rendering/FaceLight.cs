@@ -1,0 +1,517 @@
+//
+// FaceLight.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Graphics.Common;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Editor.Map.Rendering;
+
+/// <summary>The light that comes to every place on the faces of a level from all around: from the sky, and from the sun and lamps by way of other faces.</summary>
+/// <remarks>
+///     Each place sends rays into all directions, and asks the faces that they meet how much light those get, from sun and lamps and from their own places. So
+///     with every round the light has gone from wall to wall once more. It is found a few places at a time, in many frames, nearest first.
+///     <para>
+///         There are two pictures with a pixel for each place: what was found last, and what is shown. The second follows the first within a moment, so nothing
+///         jumps. A pixel of what is shown is the light times how much of it is there already, and that in its alpha, so the first that comes counts at once.
+///     </para>
+/// </remarks>
+internal sealed class FaceLight : IDisposable
+{
+    // Rays from every place in one round. A card works on many places at the same time, but on the rays of one place one after the other, so they are few.
+    private const int Rays = 16;
+
+    // With how much weight, in rounds, the light from before is averaged with that of the next round. Where nothing is there yet it begins with none. When something
+    // has changed, the light from before still counts at first, so that it goes over into the new one without a flicker.
+    private static readonly int[] First = [0, 1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17], Again = [3, 3, 3, 3, 3, 3, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+
+    // How many rays all places together send in one go at first, and how many at least and at most. A card that was given too much at once drops it without
+    // a word, so this begins small.
+    private const double FirstRays = 1024, FewestRays = 4096, MostRays = 60_000;
+
+    // How long a whole frame should take, and how long the rays in it may take in any case, in milliseconds. While the camera or something in the level moves, and
+    // so long after it in seconds, everything has to stay quick, and when there is no time left the light waits. Every so many frames has no rays, to see what the rest takes.
+    private const double Aim = 24, Least = 7, AimMoving = 12, LeastMoving = 1.5, Rest = 0.2;
+    private const int Pause = 16;
+
+    // How many of them the card may have at the same time.
+    private const int MostSent = 3;
+
+    // How long it takes until what is shown is nearly what was found, and until the first light of a level is there, in seconds.
+    private const double Follows = 0.1, Comes = 0.4;
+
+    private const int Wide = SolidTree.Wide, PartHigh = 16, MostSpans = 120;
+
+    private readonly IGraphicsFactory _factory;
+    private readonly IConstantBuffer _constants;
+    private readonly IConstantBuffer _frame;
+    private readonly List<IDisposable> _owned = [];
+    private readonly ITexture _part;
+    private readonly ISampler _sampler;
+    private readonly IPipeline _gather, _keep, _follow, _copy, _forget, _sign;
+    private readonly Queue<Portion> _sent = [];
+    private readonly Stack<(ITexture Picture, IReadback Back)> _signs = [];
+    private (ITexture Shown, ITexture Found)? _pictures;
+    private int _high;
+    private (int, object) _of;
+    private List<SolidThing> _order = [];
+    private int _round, _thing, _place;
+    private long _last, _arrived;
+    private double _rate, _rest = -1;
+    private int _most = (int)FirstRays;
+    private long _moved;
+    private Vector3 _eye;
+    private double _fewest = FewestRays;
+    private bool _isKnown;
+    private int[] _rounds = First;
+    private int _since;
+    private int _number;
+    private bool _isPrepared;
+    private double _left;
+
+    public FaceLight(IGraphicsFactory factory)
+    {
+        _factory = factory;
+        _constants = Own(factory.CreateConstantBuffer(new FaceConstants()));
+        _frame = Own(factory.CreateConstantBuffer(new FrameConstants()));
+        using var textures = factory.CreateTextureFactory();
+        _sampler = Own(factory.CreateSampler(TextureAddressMode.Clamp, TextureAddressMode.Clamp, Filter.Nearest, ComparisonFunction.Never));
+        _part = Own(textures.CreateRenderTarget(Wide, PartHigh, Format.R16G16B16A16Float));
+        var replace = Own(factory.CreateBlendState(false, Blend.One, Blend.Zero, BlendOperation.Add, Blend.One, Blend.Zero, BlendOperation.Add));
+        var over = Own(factory.CreateBlendState(true, Blend.One, Blend.InverseSourceAlpha, BlendOperation.Add, Blend.One, Blend.InverseSourceAlpha, BlendOperation.Add));
+        var depth = Own(factory.CreateDepthStencilState(false, false, ComparisonFunction.Always));
+        var raster = Own(factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, false, true, false));
+        var spans = Own(factory.CreateShader(ShaderStage.Vertex, FaceLightShaders.SpanVertex, VertexType.Unknown, []));
+        var screen = Own(factory.CreateShader(ShaderStage.Vertex, LookShaders.ScreenVertex, VertexType.Unknown, []));
+        _gather = Pipeline(spans, FaceLightShaders.Gather, replace);
+        _keep = Pipeline(spans, FaceLightShaders.Keep, replace);
+        _forget = Pipeline(spans, FaceLightShaders.Nothing, replace);
+        _follow = Pipeline(screen, FaceLightShaders.Follow, over);
+        _copy = Pipeline(screen, FaceLightShaders.Copy, replace);
+        _sign = Pipeline(screen, FaceLightShaders.Sign, replace);
+        for (var i = 0; i < MostSent; i++)
+        {
+            _signs.Push((Own(textures.CreateRenderTarget(1, 1, Format.R8G8B8A8UNorm)), Own(factory.CreateReadback())));
+        }
+
+        IPipeline Pipeline(Shader vertex, string pixel, IBlendState blend)
+        {
+            return Own(factory.CreatePipeline(vertex, Own(factory.CreateShader(ShaderStage.Pixel, pixel, VertexType.Unknown, [])), vertex.InputLayout, blend, depth, raster, new Viewport(0, 0, 1, 1),
+                PrimitiveTopology.TriangleList));
+        }
+    }
+
+    /// <summary>What is shown, or null when nothing has a place.</summary>
+    public TextureView? View => _pictures?.Shown.View;
+
+    /// <summary>How much of it counts: 0 until every place of a new level has some light, and soon after that 1.</summary>
+    public float Strength
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>Whether there is more to find, or what is shown is not yet what was found.</summary>
+    public bool IsWorking
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>What both pictures need on the graphics card, in bytes.</summary>
+    public long Bytes => (long)_high * Wide * 16;
+
+    /// <summary>How many parts of the work the card has dropped, so that they were done again. For measuring and tests.</summary>
+    public int Lost
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>Does a part of the work.</summary>
+    /// <param name="commands">For recordings of its own.</param>
+    /// <param name="tree">The solids.</param>
+    /// <param name="changed">Where they have changed.</param>
+    /// <param name="light">Sun, lamps and sky.</param>
+    /// <param name="lighting">Another object when those are others.</param>
+    /// <param name="eye">What is near it comes first.</param>
+    /// <param name="waits">Whether to wait for the card, for pictures that are made in one go.</param>
+    public void Work(ICommandList commands, SolidTree tree, IReadOnlyList<TreeBox> changed, LightInView light, object lighting, Vector3 eye, bool waits)
+    {
+        if (tree.Things.Count == 0 || tree.View == null)
+        {
+            (IsWorking, Strength) = (false, 0);
+            return;
+        }
+
+        if (_eye != eye || _of != (tree.Version, lighting))
+        {
+            // A new level is no movement.
+            (_eye, _moved) = (eye, Strength > 0 ? Stopwatch.GetTimestamp() : 0);
+        }
+
+        Arrive(waits);
+        commands.Clear();
+        var isFirst = _pictures == null;
+        var isPrepared = Fit(commands, tree.Places);
+        var fresh = tree.Things.Where(thing => thing.IsNew).ToList();
+        if (fresh.Count > 0 && !isFirst)
+        {
+            isPrepared = true;
+            // Somebody else may have had the same places before.
+            var old = fresh.Select(thing => (thing.FirstPlace, thing.Places, thing)).ToList();
+            Spans(commands, _forget, _pictures!.Value.Found.View, _high, old.SelectMany(range => Cut(range.FirstPlace, range.Places, range.thing.At, 0, 0)), light, null);
+            Spans(commands, _forget, _pictures!.Value.Shown.View, _high, old.SelectMany(range => Cut(range.FirstPlace, range.Places, range.thing.At, 0, 0)), light, null);
+        }
+
+        foreach (var thing in fresh)
+        {
+            thing.IsNew = false;
+        }
+
+        if (_of != (tree.Version, lighting))
+        {
+            _of = (tree.Version, lighting);
+            foreach (var portion in _sent)
+            {
+                portion.IsOld = true;
+            }
+
+            (_rounds, _round, _thing, _place) = (Strength > 0 ? Again : First, 0, 0, 0);
+            _order = [.. tree.Things.OrderBy(thing => Priority(thing.Around))];
+            IsWorking = true;
+            _left = Follows * 6;
+        }
+
+        Portion? sent = null;
+        if (IsWorking)
+        {
+            // Without room for a part of the work, what was prepared is noticed with the next one.
+            _isPrepared |= isPrepared;
+            sent = Gather(commands, light, tree.View);
+            var now = Stopwatch.GetTimestamp();
+            var passed = _last == 0 ? 0 : Math.Min(Stopwatch.GetElapsedTime(_last, now).TotalSeconds, 0.05);
+            _last = now;
+            var isDone = _round == _rounds.Length && _sent.Count == 0 && sent == null;
+            Strength = _round == 0 && _rounds == First ? 0 : (float)Math.Min(Strength + passed / Comes, 1);
+            _left -= isDone ? passed : 0;
+            IsWorking = !isDone || _left > 0 || Strength < 1;
+            // The last step goes all the way.
+            Screen(commands, _follow, _pictures!.Value.Shown.View, _pictures.Value.Found.View, IsWorking ? (float)(1 - Math.Exp(-passed / Follows)) : 1);
+        }
+
+        if (!IsWorking)
+        {
+            (_last, _arrived) = (0, 0);
+        }
+
+        commands.Begin("Map: back to the window", null);
+        commands.SetRenderTarget(null, null);
+        commands.End();
+        commands.Submit();
+        if (sent != null)
+        {
+            sent.Back.Ask(sent.Picture.View);
+            _sent.Enqueue(sent);
+        }
+
+        // First where something has changed, then what is near.
+        float Priority(TreeBox box)
+        {
+            var near = Away(box, new TreeBox(eye, eye));
+            foreach (var place in changed.Count is > 0 and < 32 ? changed : [])
+            {
+                near = Math.Min(near, Away(box, place) * 0.01f);
+            }
+
+            return near;
+        }
+
+        static float Away(TreeBox a, TreeBox b)
+        {
+            return Vector3.Max(Vector3.Max(a.Min - b.Max, b.Min - a.Max), Vector3.Zero).LengthSquared();
+        }
+    }
+
+    // Looks which parts of the work are done, and how long they took. What was dropped is done again, and less of it at once.
+    private void Arrive(bool waits)
+    {
+        while (_sent.TryPeek(out var portion) && portion.Back.Take(waits) is { } pixels)
+        {
+            _sent.Dequeue();
+            _signs.Push((portion.Picture, portion.Back));
+            var now = Stopwatch.GetTimestamp();
+            // Where the card does not say how long it has worked, the time between two frames has to do.
+            var took = portion.Back.Milliseconds > 0 ? portion.Back.Milliseconds : _arrived == 0 ? 0 : Stopwatch.GetElapsedTime(_arrived, now).TotalMilliseconds;
+            _arrived = now;
+            if (pixels[0] != portion.Number)
+            {
+                Lost++;
+                _most = Math.Max(Math.Min(_most, portion.Rays / 4), Rays);
+                _fewest = Math.Min(_fewest, _most);
+                if (portion.IsPrepared)
+                {
+                    // Nobody knows what is in the pictures now.
+                    Drop();
+                    (_of, Strength) = (default, 0);
+                    return;
+                }
+
+                if (!portion.IsOld)
+                {
+                    (_round, _thing, _place) = portion.From;
+                    foreach (var later in _sent)
+                    {
+                        later.IsOld = true;
+                    }
+                }
+
+                continue;
+            }
+
+            if (took < 1)
+            {
+                continue;
+            }
+
+            if (portion.Rays == 0)
+            {
+                // The first frame after a while is a slow one.
+                _rest = _rest < 0 ? took : Math.Min(took, _rest * 1.2);
+                continue;
+            }
+
+            // How many it does in a millisecond, a little of what it was before. Only a whole part says something about that.
+            if (portion.IsWhole)
+            {
+                var rate = portion.Rays / Math.Max(took - _rest, 0.5);
+                _rate = _rate <= 0 ? rate : Math.Clamp((_rate + rate) / 2, _rate / 2, _rate * 2);
+                _most = Math.Max(_most, (int)Math.Min(portion.Rays * 2, MostRays));
+            }
+        }
+    }
+
+    private Portion? Gather(ICommandList commands, LightInView light, TextureView solids)
+    {
+        if (_round == _rounds.Length || _signs.Count == 0)
+        {
+            return null;
+        }
+
+        var begin = (_round, _thing, _place);
+        if (_rest < 0 || ++_since > (_isKnown ? Pause : 2))
+        {
+            // Until the first of them is back nothing is known about the card.
+            _isKnown = _rest >= 0;
+            _since = 0;
+            return _sent.Count > 0 && _rest < 0 ? null : Signed(0, true, 0);
+        }
+
+        var isMoving = Stopwatch.GetElapsedTime(_moved).TotalSeconds < Rest;
+        var time = isMoving ? AimMoving - _rest : Math.Max(Aim - _rest, Least);
+        if (isMoving && time < LeastMoving)
+        {
+            return null;
+        }
+
+        // Never more than twice as many as have gone well before.
+        var (room, used) = (Math.Clamp((int)(Math.Min(Math.Max(_rate * time, isMoving ? Rays : _fewest), _most) / Rays), 1, Wide * PartHigh), 0);
+        var (into, from) = (new List<Span>(), new List<Span>());
+        while (used < room && _thing < _order.Count)
+        {
+            var thing = _order[_thing];
+            var count = Math.Min(thing.Places - _place, room - used);
+            into.AddRange(Cut(used, count, thing.At, _place, 0));
+            from.AddRange(Cut(thing.FirstPlace + _place, count, thing.At, _place, used));
+            used += count;
+            _place += count;
+            if (_place == thing.Places)
+            {
+                (_thing, _place) = (_thing + 1, 0);
+            }
+        }
+
+        commands.Begin("Map: clear a part of the light", null);
+        commands.SetRenderTarget(_part.View, null);
+        commands.ClearRenderTarget(_part.View, new Color4(0, 0, 0, 0));
+        commands.End();
+        Spans(commands, _gather, _part.View, PartHigh, into, light, solids);
+        Spans(commands, _keep, _pictures!.Value.Found.View, _high, from, light, null);
+        if (_thing == _order.Count)
+        {
+            (_round, _thing) = (_round + 1, 0);
+        }
+
+        return Signed(used * Rays, used == room, used - 1);
+
+        // Last of all a number, but only when the last place has its light.
+        Portion Signed(int sent, bool isWhole, int last)
+        {
+            _number = _number % 255 + 1;
+            var (picture, back) = _signs.Pop();
+            Screen(commands, _sign, picture.View, _part.View, _number / 255f, sent == 0 ? -1 : last);
+            var isPrepared = _isPrepared;
+            _isPrepared = false;
+            return new Portion(picture, back, _number, begin, sent, isWhole, isPrepared);
+        }
+    }
+
+    private void Drop()
+    {
+        _pictures?.Shown.Dispose();
+        _pictures?.Found.Dispose();
+        _pictures = null;
+    }
+
+    // Both pictures are as high as all places need, and a little higher, so that they do not grow with every block.
+    private bool Fit(ICommandList commands, int places)
+    {
+        var needed = (places + Wide - 1) / Wide;
+        if (_pictures != null && _high >= needed && _high <= needed * 2 + 8)
+        {
+            return false;
+        }
+
+        var high = needed + needed / 4 + 1;
+        using var textures = _factory.CreateTextureFactory();
+        var made = (Shown: textures.CreateRenderTarget(Wide, high, Format.R16G16B16A16Float), Found: textures.CreateRenderTarget(Wide, high, Format.R16G16B16A16Float));
+        foreach (var picture in (ITexture[])[made.Shown, made.Found])
+        {
+            commands.Begin("Map: clear the light", null);
+            commands.SetRenderTarget(picture.View, null);
+            commands.ClearRenderTarget(picture.View, new Color4(0, 0, 0, 0));
+            commands.End();
+        }
+
+        if (_pictures is { } old)
+        {
+            Screen(commands, _copy, made.Shown.View, old.Shown.View, 1);
+            Screen(commands, _copy, made.Found.View, old.Found.View, 1);
+            commands.Begin("Map: back to the window", null);
+            commands.SetRenderTarget(null, null);
+            commands.End();
+            commands.Submit();
+            commands.Clear();
+            old.Shown.Dispose();
+            old.Found.Dispose();
+        }
+
+        (_pictures, _high) = (made, high);
+        return true;
+    }
+
+    private void Screen(ICommandList commands, IPipeline pipeline, TextureView into, TextureView from, float part, int place = 0)
+    {
+        commands.Begin("Map: light on faces", pipeline);
+        commands.SetRenderTarget(into, null);
+        commands.SetViewport(new Viewport(0, 0, into.Width, into.Height));
+        commands.SetConstantBuffer(_constants, 0);
+        commands.UpdateConstantBuffer(_constants, new FaceConstants { Work = new Vector4(into.Width, into.Height, place, part) });
+        commands.SetSampler(_sampler, LookShaders.FirstInput);
+        commands.SetTexture(from, LookShaders.FirstInput);
+        commands.Draw(3);
+        commands.End();
+    }
+
+    private void Spans(ICommandList commands, IPipeline pipeline, TextureView into, int high, IEnumerable<Span> spans, LightInView light, TextureView? solids)
+    {
+        foreach (var some in spans.Chunk(MostSpans))
+        {
+            var numbers = new FaceConstants { Work = new Vector4(Wide, high, Rays, solids == null ? 0 : _rounds[_round]), Round = new Vector4(_round, 0, 0, 0) };
+            for (var i = 0; i < some.Length; i++)
+            {
+                numbers.Spans[i * 2] = new Vector4(some[i].From, some[i].Row, some[i].To, 0);
+                numbers.Spans[i * 2 + 1] = new Vector4(some[i].Thing, some[i].Place, some[i].Part, 0);
+            }
+
+            commands.Begin("Map: light on some faces", pipeline);
+            commands.SetRenderTarget(into, null);
+            commands.SetViewport(new Viewport(0, 0, Wide, high));
+            commands.SetConstantBuffer(_constants, 0);
+            commands.UpdateConstantBuffer(_constants, in numbers);
+            if (solids != null)
+            {
+                commands.SetConstantBuffer(_frame, 1);
+                commands.UpdateConstantBuffer(_frame, new FrameConstants());
+                light.Bind(commands, _sampler);
+                commands.SetSampler(_sampler, SolidShaders.Solids);
+                commands.SetSampler(_sampler, SolidShaders.FaceLight);
+                commands.SetTexture(solids, SolidShaders.Solids);
+                commands.SetTexture(View!, SolidShaders.FaceLight);
+                commands.SetSampler(_sampler, LookShaders.FirstInput);
+                commands.SetTexture(_pictures!.Value.Found.View, LookShaders.FirstInput);
+            }
+            else if (pipeline == _keep)
+            {
+                commands.SetSampler(_sampler, LookShaders.FirstInput);
+                commands.SetTexture(_part.View, LookShaders.FirstInput);
+            }
+
+            commands.Draw(some.Length * 6);
+            commands.End();
+        }
+    }
+
+    // A range of pixels that go on from one row to the next, as pieces of rows.
+    private static IEnumerable<Span> Cut(int first, int count, int thing, int place, int part)
+    {
+        for (var done = 0; done < count;)
+        {
+            var (row, from) = Math.DivRem(first + done, Wide);
+            var length = Math.Min(Wide - from, count - done);
+            yield return new Span(from, row, from + length, thing, place + done, part + done);
+            done += length;
+        }
+    }
+
+    public void Dispose()
+    {
+        Drop();
+        foreach (var item in Enumerable.Reverse(_owned))
+        {
+            item.Dispose();
+        }
+    }
+
+    private T Own<T>(T made) where T : IDisposable
+    {
+        _owned.Add(made);
+        return made;
+    }
+
+    // A part of the work that the card has: where it began, so that it can be done again. Old when it is about something that has changed since.
+    private sealed record Portion(ITexture Picture, IReadback Back, int Number, (int Round, int Thing, int Place) From, int Rays, bool IsWhole, bool IsPrepared)
+    {
+        public bool IsOld
+        {
+            get;
+            set;
+        }
+    }
+
+    // Pixels in a row: which thing they belong to, the number of the first among its places, and where that is in the part that was found in one go.
+    private readonly record struct Span(int From, int Row, int To, int Thing, int Place, int Part);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FaceConstants
+    {
+        public Vector4 Work;
+        public Vector4 Round;
+        public SpanNumbers Spans;
+    }
+
+    [InlineArray(MostSpans * 2)]
+    private struct SpanNumbers
+    {
+        private Vector4 _first;
+    }
+}

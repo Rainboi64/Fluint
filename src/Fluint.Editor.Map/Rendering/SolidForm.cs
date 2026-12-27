@@ -34,10 +34,12 @@ internal readonly record struct SolidLook(Vector3 Color, bool IsGlowing = false,
 
 /// <summary>One solid, or all that is in a prefab, so that a ray can meet it and so that its faces have places that know their light. Copies share it.</summary>
 /// <remarks>
-///     It is a row of numbers, four and four, that <see cref="SolidShaders" /> reads. First how many places there are and where faces and places begin. Then
+///     It is a row of numbers, four and four, that <see cref="SolidShaders" /> reads. First how many places there are, where faces and places begin, and how far above them rays begin. Then
 ///     the boxes and triangles, and over them a <see cref="BoxTree" />. After that the faces, each with a net of places, and the places themselves.
 ///     <para>
 ///         A net lies along the longest side of its face and ends at its borders. What would be outside of the face is moved to the nearest point on it.
+///         Faces that are smaller than the distance between places have no net. They share places with others beside them that look into nearly the same
+///         direction, so something round has few of them, and its light goes on from one face to the next.
 ///     </para>
 /// </remarks>
 internal sealed class SolidForm
@@ -57,6 +59,9 @@ internal sealed class SolidForm
     // Of small boxes that are so many it does not matter which light reaches which, as with leaves. All that are in a cell of such a size share it, one light for each direction.
     private const int Many = 48;
     private const float SmallThing = 0.4f, Crowd = 1.5f;
+
+    // Two places are one when they are nearer than this part of the distance between places, at nearly the same height above their faces, and look into nearly the same direction.
+    private const float Together = 0.05f, SameHeight = 0.4f, SameWay = 0.8f;
 
     private readonly List<Vector4> _numbers = [default];
     private readonly List<Flat> _faces = [];
@@ -90,14 +95,6 @@ internal sealed class SolidForm
     {
         get;
         private set;
-    }
-
-    /// <summary>How many places something has when they are so far apart.</summary>
-    public static int PlacesOf(SceneObject item, Func<string, SolidLook> lookOf, float spacing)
-    {
-        var form = new SolidForm();
-        form.Collect(item, lookOf);
-        return form._faces.Sum(face => face.Count(spacing));
     }
 
     /// <param name="item">A block, ground or a copy. For a copy its own place does not count, for anything else it is in the numbers.</param>
@@ -175,6 +172,16 @@ internal sealed class SolidForm
 
         void AddFaces(SceneFace[] faces, Vector3[] points)
         {
+            if (BoxOf(faces, points, lookOf) is var (middle, x, y, z))
+            {
+                if (!lookOf(faces[0].Material).IsSeeThrough)
+                {
+                    AddBoxOf(middle, x, y, z, lookOf(faces[0].Material), -1);
+                }
+
+                return;
+            }
+
             foreach (var face in faces)
             {
                 if (face.IsMarker || lookOf(face.Material) is var look && look.IsSeeThrough)
@@ -183,7 +190,12 @@ internal sealed class SolidForm
                 }
 
                 var corners = Array.ConvertAll(face.Corners, corner => points[corner]);
-                for (var i = 0; i < face.Triangles.Length; i += 3)
+                if (corners.Length == 4 && IsParallel(corners))
+                {
+                    AddTriangle(corners[0], corners[1], corners[3], face.Normal, lookOf(face.Material), true);
+                }
+
+                for (var i = 0; i < face.Triangles.Length && !(corners.Length == 4 && IsParallel(corners)); i += 3)
                 {
                     AddTriangle(corners[face.Triangles[i]], corners[face.Triangles[i + 1]], corners[face.Triangles[i + 2]], face.Normal, lookOf(face.Material));
                 }
@@ -192,7 +204,8 @@ internal sealed class SolidForm
             }
         }
 
-        void AddTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, SolidLook look)
+        // Or all of the parallelogram that has these three corners.
+        void AddTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, SolidLook look, bool isDouble = false)
         {
             var cross = Vector3.Cross(b - a, c - a);
             if (cross.LengthSquared() < 1e-14f)
@@ -202,13 +215,19 @@ internal sealed class SolidForm
 
             // The side that a ray meets follows from the order of the corners.
             (b, c) = Vector3.Dot(cross, normal) < 0 ? (c, b) : (b, c);
-            found.Add((new TreeBox(Vector3.Min(a, Vector3.Min(b, c)), Vector3.Max(a, Vector3.Max(b, c))), _numbers.Count, Triangle));
-            _numbers.AddRange([new Vector4(a, look.Packed), new Vector4(b - a, _faces.Count), new Vector4(c - a, 0)]);
+            var last = isDouble ? b + c - a : a;
+            found.Add((new TreeBox(Vector3.Min(Vector3.Min(a, last), Vector3.Min(b, c)), Vector3.Max(Vector3.Max(a, last), Vector3.Max(b, c))), _numbers.Count, Triangle));
+            _numbers.AddRange([new Vector4(a, look.Packed), new Vector4(b - a, _faces.Count), new Vector4(c - a, isDouble ? 1 : 0)]);
         }
 
         void AddBox(in SceneBox box, SolidLook look, int crowd)
         {
             box.At(Pose.Identity, out var middle, out var x, out var y, out var z);
+            AddBoxOf(middle, x, y, z, look, crowd);
+        }
+
+        void AddBoxOf(Vector3 middle, Vector3 x, Vector3 y, Vector3 z, SolidLook look, int crowd)
+        {
             var reach = Vector3.Abs(x) + Vector3.Abs(y) + Vector3.Abs(z);
             found.Add((new TreeBox(middle - reach, middle + reach), _numbers.Count, Box));
             _numbers.AddRange([new Vector4(middle, look.Packed), new Vector4(Vector3.Normalize(x), x.Length()), new Vector4(Vector3.Normalize(y), y.Length()), new Vector4(Vector3.Normalize(z), z.Length()), new Vector4(crowd >= 0 ? -1 - crowd : _faces.Count, 0, 0, 0)]);
@@ -282,6 +301,54 @@ internal sealed class SolidForm
         }
     }
 
+    private static bool IsParallel(Vector3[] four)
+    {
+        return Vector3.DistanceSquared(four[0] + four[2], four[1] + four[3]) < 1e-9f;
+    }
+
+    // Its middle and half of its sides, when faces are those of a plain box that has one look.
+    private static (Vector3 Middle, Vector3 X, Vector3 Y, Vector3 Z)? BoxOf(SceneFace[] faces, Vector3[] points, Func<string, SolidLook> lookOf)
+    {
+        if (faces.Length != 6 || points.Length != 8 || faces.Any(face => face.IsMarker || face.Normals != null || face.Corners.Length != 4) || faces.Any(face => face.Material != faces[0].Material && lookOf(face.Material) != lookOf(faces[0].Material)))
+        {
+            return null;
+        }
+
+        var middle = points.Aggregate((sum, point) => sum + point) / 8;
+        var ways = new List<Vector3>();
+        foreach (var face in faces)
+        {
+            if (ways.TrueForAll(way => Math.Abs(Vector3.Dot(way, face.Normal)) < 1e-3f))
+            {
+                ways.Add(face.Normal);
+            }
+        }
+
+        if (ways.Count != 3)
+        {
+            return null;
+        }
+
+        var half = new Vector3(Reach(0), Reach(1), Reach(2));
+        foreach (var point in points)
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                if (Math.Abs(Math.Abs(Vector3.Dot(point - middle, ways[i])) - half[i]) > 2e-4f)
+                {
+                    return null;
+                }
+            }
+        }
+
+        return half.X > 1e-5f && half.Y > 1e-5f && half.Z > 1e-5f ? (middle, ways[0] * half.X, ways[1] * half.Y, ways[2] * half.Z) : null;
+
+        float Reach(int axis)
+        {
+            return points.Max(point => Vector3.Dot(point - middle, ways[axis]));
+        }
+    }
+
     // Which crowd a box belongs to, or -1. Each gets a face of its own kind: no face at all, but a light for every direction.
     private int[]? Crowds(SceneBox[] boxes)
     {
@@ -320,15 +387,68 @@ internal sealed class SolidForm
     private void Lay(float spacing)
     {
         var (faces, places) = (new List<Vector4>(), new List<Vector4>());
+        var near = new Neighbours(places, spacing * Together);
         foreach (var face in _faces)
         {
-            face.Lay(spacing, faces, places);
+            face.Lay(spacing, faces, places, near);
         }
 
+        near.Settle();
         Places = places.Count;
-        _numbers[0] = new Vector4(places.Count, _numbers.Count, _numbers.Count + faces.Count, 0);
+        _numbers[0] = new Vector4(places.Count, _numbers.Count, _numbers.Count + faces.Count, Lift + _faces.Select(face => face.Off).DefaultIfEmpty().Max());
         _numbers.AddRange(faces);
         _numbers.AddRange(places);
+    }
+
+    // Finds places that are so near to each other that one of them is enough.
+    private sealed class Neighbours(List<Vector4> places, float reach)
+    {
+        private readonly Dictionary<(int, int, int), List<Shared>> _cells = [];
+
+        /// <summary>The number of a place there, which may be new.</summary>
+        public int At(Vector3 on, Vector3 looks)
+        {
+            var (x, y, z) = ((int)MathF.Floor(on.X / reach), (int)MathF.Floor(on.Y / reach), (int)MathF.Floor(on.Z / reach));
+            var (best, nearest) = ((Shared?)null, reach * reach);
+            for (var i = 0; i < 27; i++)
+            {
+                foreach (var shared in _cells.GetValueOrDefault((x + (i % 3) - 1, y + (i / 3 % 3) - 1, z + (i / 9) - 1)) ?? [])
+                {
+                    var away = shared.All[0].On - on;
+                    if (away.LengthSquared() < nearest && Vector3.Dot(shared.All[0].Looks, looks) > SameWay && Math.Abs(Vector3.Dot(away, looks)) < reach * SameHeight)
+                    {
+                        (best, nearest) = (shared, away.LengthSquared());
+                    }
+                }
+            }
+
+            if (best == null)
+            {
+                if (!_cells.TryGetValue((x, y, z), out var cell))
+                {
+                    _cells.Add((x, y, z), cell = []);
+                }
+
+                cell.Add(best = new Shared(places.Count, []));
+                places.Add(default);
+            }
+
+            best.All.Add((on, looks));
+            return best.Number;
+        }
+
+        /// <summary>Puts each into the middle of all that share it. The first of them may be in a corner, and then it would be dark for the others as well.</summary>
+        public void Settle()
+        {
+            foreach (var (number, all) in _cells.Values.SelectMany(cell => cell))
+            {
+                var middle = all.Aggregate(Vector3.Zero, (sum, one) => sum + one.On) / all.Count;
+                var on = all.MinBy(one => Vector3.DistanceSquared(one.On, middle)).On;
+                places[number] = new Vector4(on, PackedNormal.Of(Vector3.Normalize(all.Aggregate(Vector3.Zero, (sum, one) => sum + one.Looks))));
+            }
+        }
+
+        private sealed record Shared(int Number, List<(Vector3 On, Vector3 Looks)> All);
     }
 
     /// <summary>A flat face: its corners in the order around it, for something round where it looks at each of them, and triangles of those corners.</summary>
@@ -360,17 +480,6 @@ internal sealed class SolidForm
         {
             get;
             init;
-        }
-
-        public int Count(float spacing)
-        {
-            if (IsCrowd)
-            {
-                return 6;
-            }
-
-            var (across, along) = Cells(spacing);
-            return (across + 1) * (along + 1);
         }
 
         private (int Across, int Along) Cells(float spacing)
@@ -427,7 +536,7 @@ internal sealed class SolidForm
         }
 
         /// <summary>Adds four numbers for the face and one for each of its places.</summary>
-        public void Lay(float spacing, List<Vector4> faces, List<Vector4> places)
+        public void Lay(float spacing, List<Vector4> faces, List<Vector4> places, Neighbours near)
         {
             if (IsCrowd)
             {
@@ -443,17 +552,37 @@ internal sealed class SolidForm
             }
 
             var (across, along) = Cells(spacing);
+            var isShared = across <= 1 && along <= 1 && Ground == null;
             var step = new Vector2(_size.X / Math.Max(across, 1), _size.Y / Math.Max(along, 1));
+            if (isShared)
+            {
+                // The numbers of all four are in it, because they are anywhere.
+                Span<int> four = stackalloc int[4];
+                for (var i = 0; i < 4; i++)
+                {
+                    var (on, looks) = PlaceAt(i & 1, i >> 1);
+                    four[i] = near.At(on, looks);
+                }
+
+                faces.AddRange([new Vector4(_origin, four[0]), new Vector4(_u / _size.X, -2 - four[1]), new Vector4(_v / _size.Y, four[2]), new Vector4(normal, four[3])]);
+                return;
+            }
+
             faces.AddRange([new Vector4(_origin, places.Count), new Vector4(_u / step.X, across), new Vector4(_v / step.Y, along), new Vector4(Ground != null ? Vector3.UnitY : normal, Lift + Off)]);
-            var inset = Math.Min(Inset, Math.Min(_size.X, _size.Y) * 0.1f);
             for (var j = 0; j <= along; j++)
             {
                 for (var i = 0; i <= across; i++)
                 {
-                    var (x, y) = (across == 0 ? _size.X * 0.5f : Math.Clamp(i * step.X, inset, _size.X - inset), along == 0 ? _size.Y * 0.5f : Math.Clamp(j * step.Y, inset, _size.Y - inset));
-                    var (on, looks) = Ground != null ? OnGround(Ground, _origin.X + x, _origin.Z + y) : _isWhole ? (_origin + _u * x + _v * y, normal) : Nearest(_origin + _u * x + _v * y, inset);
+                    var (on, looks) = PlaceAt(i, j);
                     places.Add(new Vector4(on, PackedNormal.Of(looks)));
                 }
+            }
+
+            (Vector3, Vector3) PlaceAt(int i, int j)
+            {
+                var inset = Math.Min(Inset, Math.Min(_size.X, _size.Y) * 0.1f);
+                var (x, y) = (across == 0 ? _size.X * 0.5f : Math.Clamp(i * step.X, inset, _size.X - inset), along == 0 ? _size.Y * 0.5f : Math.Clamp(j * step.Y, inset, _size.Y - inset));
+                return Ground != null ? OnGround(Ground, _origin.X + x, _origin.Z + y) : _isWhole ? (_origin + (_u * x) + (_v * y), normal) : Nearest(_origin + (_u * x) + (_v * y), inset);
             }
         }
 

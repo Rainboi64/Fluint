@@ -33,6 +33,7 @@ internal static class Program
             using var lab = new Lab(backend, Text("--project"));
             lab.Quality = Enum.TryParse<PictureQuality>(Text("--quality"), true, out var quality) ? quality : lab.Quality;
             lab.Air = Text("--air") ?? "";
+            LookPictures.Longest = Number("--longest", 60);
             LookPictures.Take(lab, looks, Text("--level"), Text("--look"), Text("--view"), Number("--pieces", 100_000), Text("--cut"), args.Contains("--hidden"), Text("--select"), Text("--from"));
             return 0;
         }
