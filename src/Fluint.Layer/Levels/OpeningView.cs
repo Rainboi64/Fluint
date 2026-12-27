@@ -7,6 +7,7 @@
 #nullable enable
 
 using System;
+using System.Text.Json.Serialization;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Mathematics;
 
@@ -24,6 +25,7 @@ public readonly record struct OpeningView(Vector3 Position, Vector3 Target, floa
     /// <summary>Of a camera that nobody has zoomed.</summary>
     public const float UsualAngle = 60;
 
+    [JsonIgnore]
     public LevelCamera Camera => new(Position, Target, Angle) { View = LevelView.Perspective };
 
     // Vector3.Equals accepts a small difference; undo needs "exactly the value I left".

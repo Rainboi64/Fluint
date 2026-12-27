@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Text;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
 using Xunit;
@@ -42,10 +43,15 @@ public class OpeningViewTests
     [Fact]
     public void ItIsSavedWithTheLevel()
     {
-        using var level = new Level();
+        var folder = Directory.CreateTempSubdirectory("fluint-view-").FullName;
+        using var level = new Level(new TestHost(workspace: new LevelWorkspace(folder)));
         level.Do(Set + ""","look": "materials", "angle": 35}""");
         level.Host.Documents.Save(level.Document, "levels/seen.level");
+        Assert.Contains("""
+            "fluint.opening_view":{"position":[8,5,8],"target":[0,1,0],"angle":35,"look":"materials"}
+            """, Encoding.UTF8.GetString(level.Host.Documents.ToBytes(level.Document)));
         Assert.Equal(new OpeningView(new Vector3(8, 5, 8), new Vector3(0, 1, 0), 35, "materials"), level.Host.Documents.Open("levels/seen.level").OpeningView);
+        Directory.Delete(folder, true);
     }
 
     [Theory]
