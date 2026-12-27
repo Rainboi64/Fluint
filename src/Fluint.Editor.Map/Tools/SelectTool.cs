@@ -88,6 +88,11 @@ public sealed class SelectTool : IMapTool
 
     public string Id => ToolId;
 
+    public bool LeavesNotes(IMapContext context)
+    {
+        return true;
+    }
+
     public string Title => "Select";
 
     public PanelIcon Icon => Icons.Select;

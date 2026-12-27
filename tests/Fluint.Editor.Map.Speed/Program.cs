@@ -114,6 +114,12 @@ internal static class Program
             return 0;
         }
 
+        if (args.Contains("--notes"))
+        {
+            NoteTimes.Run(backend, Number("--pieces", 20_000), Text("--project"), Text("--level"));
+            return 0;
+        }
+
         if (args.Contains("--solids"))
         {
             SolidTimes.Run(backend, Number("--times-each", 30));

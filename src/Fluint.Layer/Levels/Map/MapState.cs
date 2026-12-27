@@ -234,6 +234,13 @@ public sealed class MapState
         set;
     } = true;
 
+    /// <summary>Whether a small note says at an object what is wrong with it. See <see cref="ILevelRule.IsForNotes" />.</summary>
+    public bool ShowsProblems
+    {
+        get;
+        set;
+    } = true;
+
     /// <summary>In metres per second, for flying through the 3D view.</summary>
     public float FlySpeed
     {

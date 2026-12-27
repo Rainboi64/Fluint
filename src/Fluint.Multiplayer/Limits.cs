@@ -36,6 +36,9 @@ internal static class Limits
     public const int SilentSeconds = 15;
     public const int PingSeconds = 3;
 
+    /// <summary>On one object.</summary>
+    public const int AcceptedProblems = 1000;
+
     /// <summary>How many requests a guest sends before it waits for answers.</summary>
     public const int Unanswered = 64;
 

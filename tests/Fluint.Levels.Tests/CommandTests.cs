@@ -170,8 +170,8 @@ public sealed class CommandTests : IDisposable
     public void AgentsAreOfferedAllLevelCommandsWithASchema()
     {
         var offered = _gateway.List(Ann).Where(command => command.Descriptor.Name.StartsWith("level", StringComparison.Ordinal)).ToList();
-        Assert.Equal(["level", "level-check", "level-close", "level-compare", "level-describe", "level-edit", "level-export", "level-grid", "level-history",
-            "level-in-box", "level-new", "level-open", "level-operations", "level-picture", "level-point", "level-raycast", "level-run", "level-save"],
+        Assert.Equal(["level", "level-accept", "level-check", "level-close", "level-compare", "level-describe", "level-edit", "level-export", "level-grid", "level-history",
+            "level-in-box", "level-new", "level-open", "level-operations", "level-picture", "level-point", "level-raycast", "level-repair", "level-run", "level-save"],
             offered.Select(command => command.Descriptor.Name));
         Assert.All(offered, command =>
         {
@@ -197,6 +197,37 @@ public sealed class CommandTests : IDisposable
         Assert.Equal(1, Do("level-check", new { set = new[] { "overlap.volume=0.6" } }).GetProperty("count").GetInt32());
         Assert.Contains("name=value", Fail("level-check", new { set = new[] { "overlap.volume" } }));
         Assert.Contains("door.min_width", Do("level-check", new { explain = true }).GetRawText());
+    }
+
+    [Fact]
+    public void ProblemsAreRepairedOrAcceptedWithCommands()
+    {
+        Do("level-new");
+        Do("level-edit", new
+        {
+            operations = """[{"op": "create_box", "name": "wall", "min": [0,0,0], "max": [9,3,0.2]}, {"op": "create_box", "name": "beam-1", "min": [1,2,0.1], "max": [1.2,2.2,3]}, {"op": "create_box", "name": "beam-2", "min": [3,2,0.1], "max": [3.2,2.2,3]}, {"op": "create_box", "name": "crate", "min": [5,0,2], "max": [6,1,3]}, {"op": "duplicate", "objects": ["crate"]}]"""
+        });
+        var found = Do("level-check", new { rules = new[] { "duplicate" } }).GetProperty("findings")[0];
+        Assert.Equal("duplicate", found.GetProperty("code").GetString());
+        Assert.Equal("remove_one", found.GetProperty("repairs")[0].GetProperty("id").GetString());
+
+        Assert.Contains("overlap", Fail("level-repair", new { problem = "nothing" }));
+        Assert.Contains("beam-2", Fail("level-repair", new { problem = "overlap" })); // There are two.
+        Assert.Contains("level-accept", Fail("level-repair", new { problem = "overlap", objects = new[] { "beam-1" } }));
+        Assert.Contains("remove_one", Fail("level-repair", new { problem = "duplicate", repair = "other" }));
+        Do("level-repair", new { problem = "duplicate" });
+        Assert.Contains("There are: overlap", Fail("level-repair", new { problem = "duplicate" }));
+
+        Fail("level-accept", new { problem = "overlap" }); // It has to be said which.
+        Assert.Equal(1, Do("level-accept", new { problem = "overlap", objects = new[] { "wall", "beam-1" } }).GetProperty("count").GetInt32());
+        Assert.Equal(1, Do("level-accept", new { problem = "overlap", all = true }).GetProperty("count").GetInt32());
+        var after = Do("level-check", new { rules = new[] { "overlap" } });
+        Assert.Equal((0, 2), (after.GetProperty("count").GetInt32(), after.GetProperty("accepted").GetInt32()));
+        Assert.Equal(2, Do("level-check", new { accepted = true }).GetProperty("count").GetInt32());
+        Assert.Equal(1, Do("level-accept", new { problem = "overlap", objects = new[] { "beam-1" }, undo = true }).GetProperty("count").GetInt32());
+        Do("level-history", new { @do = "undo" });
+        Do("level-history", new { @do = "undo" });
+        Assert.Equal(1, Do("level-check", new { rules = new[] { "overlap" } }).GetProperty("count").GetInt32());
     }
 
     [Fact]

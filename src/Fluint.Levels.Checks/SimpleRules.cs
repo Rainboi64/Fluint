@@ -11,6 +11,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
 
@@ -18,33 +19,78 @@ namespace Fluint.Levels.Checks;
 
 public sealed class OverlapRule(ILevelQueries queries) : ILevelRule
 {
+    // Triangles that are kept at one time. Each is some 250 bytes.
+    private const int MostKept = 100_000;
+
     public string Name => "overlap";
 
     public string Description =>
         "Solids that share space, by exact volume, largest first. Touching is fine. Not noticed: solids with an open surface, because they have no inside, and a solid that overlaps itself.";
 
+    public bool IsForNotes => true;
+
     public IReadOnlyList<LevelRuleSetting> Settings => [new("volume", 0.0001, "Ignore less than this, in cubic metres (0.0001 is a cube of 5 cm).")];
 
-    public IEnumerable<LevelFinding> Check(LevelRuleContext context)
+    public IEnumerable<LevelFinding?> Check(LevelRuleContext context)
     {
         var least = context.Get("volume");
         var found = new List<(double Volume, LevelFinding Finding)>();
-        foreach (var (a, b) in context.Neighbours(0))
+        // A wall is compared with everything in it, so it is prepared once and not for each.
+        var (placed, kept) = (new Dictionary<LevelRuleSolid, PlacedSolid>(ReferenceEqualityComparer.Instance), 0);
+        foreach (var pair in context.Neighbours(0))
         {
+            if (pair is not var (a, b))
+            {
+                yield return null;
+                continue;
+            }
+
             if (!a.Bounds.Overlaps(b.Bounds) || DuplicateRule.AreSame(a, b, 0.001))
             {
                 continue;
             }
 
-            var relation = queries.Compare(a.Solid, a.Pose, b.Solid, b.Pose);
-            if (relation is { Relation: SolidRelation.Overlapping, OverlapVolume: { } volume, OverlapBounds: { } place } && volume >= least)
+            if (kept > MostKept)
+            {
+                placed.Clear();
+                kept = 0;
+            }
+
+            foreach (var solid in (LevelRuleSolid[])[a, b])
+            {
+                if (!placed.ContainsKey(solid))
+                {
+                    placed[solid] = queries.Place(solid.Solid, solid.Pose);
+                    kept += placed[solid].Weight;
+                    yield return null;
+                }
+            }
+
+            if (queries.SharedVolume(placed[a], placed[b]) is { } volume && volume >= least && a.Bounds.Intersection(b.Bounds) is { } place)
             {
                 found.Add((volume, new LevelFinding(RuleHelpers.Text($"{a.Name} and {b.Name} share {volume:0.####} m³."), [a.Name, b.Name],
-                    RuleHelpers.Rounded(place.Center))));
+                    RuleHelpers.Rounded(place.Center))
+                {
+                    Code = "overlap", IsOftenMeant = true, About = RuleHelpers.About(a.Id, b.Id),
+                    // A zone that means something to the game is meant to have things in it.
+                    Short = a.Role != null || b.Role != null ? null
+                        : a.Id == b.Id ? new LocalText("problem.overlaps_itself", "The parts of {0} overlap.", Called(context, a.Entity))
+                        : new LocalText("problem.overlap", "{0} and {1} overlap.", Called(context, a.Entity), Called(context, b.Entity))
+                }));
             }
+
+            yield return null;
         }
 
-        return found.OrderByDescending(item => item.Volume).Select(item => item.Finding);
+        foreach (var (_, finding) in found.OrderByDescending(item => item.Volume))
+        {
+            yield return finding;
+        }
+    }
+
+    private static string Called(LevelRuleContext context, Entity entity)
+    {
+        return LocalText.Called(context.Document.NameOf(entity));
     }
 }
 
@@ -55,15 +101,23 @@ public sealed class DuplicateRule : ILevelRule
     public string Description =>
         "Two solids with the same box and volume, or two entities of the same class, in the same place. Not noticed: a copy that was moved, turned or changed a little; overlap reports those.";
 
+    public bool IsForNotes => true;
+
     public IReadOnlyList<LevelRuleSetting> Settings => [new("distance", 0.001, "How far apart they may be and still count as the same place, in metres.")];
 
-    public IEnumerable<LevelFinding> Check(LevelRuleContext context)
+    public IEnumerable<LevelFinding?> Check(LevelRuleContext context)
     {
         var distance = context.Get("distance");
         var document = context.Document;
         var sameCopies = new HashSet<(Entity, Entity)>();
-        foreach (var (a, b) in context.Neighbours((float)distance))
+        foreach (var pair in context.Neighbours((float)distance))
         {
+            if (pair is not var (a, b))
+            {
+                yield return null;
+                continue;
+            }
+
             if (AreSame(a, b, distance))
             {
                 if (a.Prefab != null && a.Prefab == b.Prefab && document.PoseOf(a.Entity) == document.PoseOf(b.Entity))
@@ -72,24 +126,40 @@ public sealed class DuplicateRule : ILevelRule
                     if (sameCopies.Add((a.Entity, b.Entity)) && sameCopies.Add((b.Entity, a.Entity)))
                     {
                         var (first, second) = (document.NameOf(a.Entity), document.NameOf(b.Entity));
-                        yield return new LevelFinding($"{first} and {second} are copies of \"{a.Prefab}\" in the same place.", [first, second], RuleHelpers.Rounded(document.PoseOf(a.Entity).Position));
+                        yield return new LevelFinding($"{first} and {second} are copies of \"{a.Prefab}\" in the same place.", [first, second], RuleHelpers.Rounded(document.PoseOf(a.Entity).Position)) { Code = "duplicate", About = [a.Id, b.Id], Short = Twice(a.Entity, b.Entity) };
                     }
 
                     continue;
                 }
 
-                yield return new LevelFinding($"{a.Name} and {b.Name} are the same solid in the same place.", [a.Name, b.Name], RuleHelpers.Rounded(a.Bounds.Center));
+                yield return new LevelFinding($"{a.Name} and {b.Name} are the same solid in the same place.", [a.Name, b.Name], RuleHelpers.Rounded(a.Bounds.Center)) { Code = "duplicate", About = RuleHelpers.About(a.Id, b.Id), Short = Twice(a.Entity, b.Entity) };
             }
         }
 
-        var entities = context.Points;
-        for (var i = 0; i < entities.Count; i++)
+        // Sorted, one needs to look only at those that are not further along than the distance.
+        foreach (var kind in context.Points.GroupBy(point => point.Class).Where(kind => kind.Any(point => context.IsToCheck(point.Id))))
         {
-            foreach (var other in entities.Skip(i + 1).Where(other => other.Class == entities[i].Class && !sameCopies.Contains((entities[i].Entity, other.Entity)) && (other.Position - entities[i].Position).Length() <= distance))
+            var points = kind.OrderBy(point => point.Position.X).ToArray();
+            for (var i = 0; i < points.Length; i++)
             {
-                yield return new LevelFinding($"{entities[i].Name} and {other.Name} are both a {other.Class} in the same place.", [entities[i].Name, other.Name],
-                    RuleHelpers.Rounded(other.Position));
+                for (var j = i + 1; j < points.Length && points[j].Position.X - points[i].Position.X <= distance; j++)
+                {
+                    var (first, second) = points[i].Id.CompareTo(points[j].Id) <= 0 ? (points[i], points[j]) : (points[j], points[i]);
+                    if ((context.IsToCheck(first.Id) || context.IsToCheck(second.Id)) && (second.Position - first.Position).Length() <= distance && !sameCopies.Contains((first.Entity, second.Entity)))
+                    {
+                        yield return new LevelFinding($"{first.Name} and {second.Name} are both a {kind.Key} in the same place.", [first.Name, second.Name], RuleHelpers.Rounded(second.Position))
+                        {
+                            Code = "duplicate", About = RuleHelpers.About(first.Id, second.Id), Short = Twice(first.Entity, second.Entity)
+                        };
+                    }
+                }
             }
+        }
+
+        LocalText Twice(Entity first, Entity second)
+        {
+            return first == second ? new LocalText("problem.same_parts", "Parts of {0} are in the same place.", LocalText.Called(document.NameOf(first)))
+                : new LocalText("problem.duplicate", "{0} and {1} are the same, in the same place.", LocalText.Called(document.NameOf(first)), LocalText.Called(document.NameOf(second)));
         }
     }
 
@@ -130,7 +200,7 @@ public sealed class FloatingRule(ILevelQueries queries) : ILevelRule
         var gap = context.Get("gap");
         // Everything in a copy of a prefab holds together: that lamp hangs from its cord.
         var parent = context.Solids.Select(solid => solid.Entity).Distinct().ToDictionary(entity => entity);
-        foreach (var (a, b) in context.Neighbours((float)gap))
+        foreach (var (a, b) in context.Neighbours((float)gap).OfType<(LevelRuleSolid, LevelRuleSolid)>())
         {
             var (first, second) = (Root(a.Entity), Root(b.Entity));
             if (first != second && queries.Compare(a.Solid, a.Pose, b.Solid, b.Pose).Gap <= gap)
@@ -197,13 +267,71 @@ public sealed class GeometryRule(ILevelQueries queries) : ILevelRule
 
     public IReadOnlyList<LevelRuleSetting> Settings => [];
 
-    public IEnumerable<LevelFinding> Check(LevelRuleContext context)
+    public bool IsForNotes => true;
+
+    public IEnumerable<LevelFinding?> Check(LevelRuleContext context)
     {
         // All copies of a prefab share one shape, so what is wrong with it is said once.
         var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        return context.Solids.Where(solid => solid.Prefab == null || seen.Add(solid.Solid)).SelectMany(solid => queries.Validate(solid.Solid).Problems.Select(problem =>
-            new LevelFinding($"{solid.Name}: {problem.Message}{(solid.Prefab == null ? "" : $" This is in \"{solid.Prefab}\", so other copies have it too.")}",
-                [solid.Name], RuleHelpers.Rounded(solid.Bounds.Center))));
+        // Each post of a fence is the same solid.
+        var reports = new Dictionary<Solid, SolidReport>(ReferenceEqualityComparer.Instance);
+        foreach (var solid in context.ToCheck.Where(solid => solid.Prefab == null || seen.Add(solid.Solid)))
+        {
+            if (!reports.TryGetValue(solid.Solid, out var report))
+            {
+                reports[solid.Solid] = report = queries.Validate(solid.Solid);
+            }
+
+            foreach (var problem in report.Problems)
+            {
+                yield return new LevelFinding($"{solid.Name}: {problem.Message}{(solid.Prefab == null ? "" : $" This is in \"{solid.Prefab}\", so other copies have it too.")}",
+                    [solid.Name], RuleHelpers.Rounded(solid.Bounds.Center)) { Code = CodeOf(problem.Kind), About = [solid.Id], Short = ShortOf(context.Document, solid, problem.Kind) };
+            }
+
+            yield return null;
+        }
+    }
+
+    private static string CodeOf(SolidProblemKind kind)
+    {
+        return kind switch
+        {
+            SolidProblemKind.Open => "open",
+            SolidProblemKind.InsideOut or SolidProblemKind.InconsistentWinding => "inside_out",
+            SolidProblemKind.NonManifold => "crowded_edge",
+            SolidProblemKind.Degenerate => "no_area",
+            SolidProblemKind.SelfCrossing => "crosses_itself",
+            _ => ""
+        };
+    }
+
+    // It is said where it can be repaired: in the prefab, or at the first of a repeat.
+    private static LocalText? ShortOf(LevelDocument document, LevelRuleSolid solid, SolidProblemKind kind)
+    {
+        if (document.KindOf(solid.Entity) != LevelObjectKind.Solid)
+        {
+            return null;
+        }
+
+        var name = LocalText.Called(solid.Name);
+        return kind switch
+        {
+            // A flag or a leaf is one thin side, and nothing is missing.
+            SolidProblemKind.Open => IsSheet(solid.Solid) ? null : new LocalText("problem.open", "{0} is open: a side is missing.", name),
+            SolidProblemKind.InsideOut => new LocalText("problem.inside_out", "{0} is inside out.", name),
+            SolidProblemKind.InconsistentWinding => new LocalText("problem.partly_inside_out", "Some sides of {0} are inside out.", name),
+            SolidProblemKind.NonManifold => new LocalText("problem.crowded_edge", "More than two sides of {0} meet at one edge.", name),
+            SolidProblemKind.Degenerate => new LocalText("problem.no_area", "A side of {0} has no area.", name),
+            SolidProblemKind.SelfCrossing => new LocalText("problem.crosses_itself", "A side of {0} crosses itself.", name),
+            _ => null
+        };
+    }
+
+    private static bool IsSheet(Solid solid)
+    {
+        var largest = solid.Faces.Select(solid.Corners).MaxBy(corners => PolygonMath.AreaVector(corners).LengthSquared)!;
+        var plane = SolidPlane.FromPointNormal(largest[0], PolygonMath.AreaVector(largest).Normalized());
+        return solid.Vertices.All(vertex => Math.Abs(plane.DistanceTo(vertex.Position)) < Solid.Tolerance * 10);
     }
 }
 

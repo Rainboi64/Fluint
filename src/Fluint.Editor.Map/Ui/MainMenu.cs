@@ -195,6 +195,10 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
             ]);
         }
 
+        all.Add(Entry("problems", Text("menu.problems", "Notes on problems"), MapKeys.Problems, map.Actions.ToggleProblems, startsGroup: !map.Actions.HasGuides) with
+        {
+            IsChosen = map.State.ShowsProblems, OtherWords = Text("menu.problems.words", "check errors warnings repair")
+        });
         all.AddRange(panels.Panels.Where(panel => panel is { IsOverlay: false, IsView: false }).Select((panel, index) =>
         {
             return Entry($"{Panel}{panel.Id}", panel.Title, PanelKeys.ActionOf(panel.Id), () => keys.Toggle(panel), startsGroup: index == 0) with

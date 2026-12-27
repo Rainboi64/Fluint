@@ -91,6 +91,13 @@ What a call costs while an agent [still writes it](../../docs/articles/chat.md),
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --writing --pieces 5000 --operations 25
 ```
 
+What the [notes on problems](../../docs/articles/problems.md) cost: all rules on a whole level, reading it in pictures, and a change of one object. It waits like a person does, so it takes about a minute:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --notes --pieces 20000
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --notes --project <a copy of samples/start/sponza> --level levels/sponza.level
+```
+
 A film of an agent that builds a house, with a stand-in that plays an answer at the pace of a real one. It needs `ffmpeg`. What is drawn over the
 view, cursors for example, is in `film.json`, one line per picture:
 

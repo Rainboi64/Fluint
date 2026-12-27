@@ -32,6 +32,8 @@
         <!-- The real reader of pictures, without the graphics backends that come with its module. -->
         <Compile Include="..\..\src\Fluint.Graphics.API.Common\ImageReader.cs" Link="ImageReader.cs"/>
         <Content Include="..\..\samples\levels\*.json" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="..\..\samples\start\**\*" LinkBase="samples\start" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="..\..\samples\world\**\*" LinkBase="samples\world" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
     <Target Name="CopyModules" AfterTargets="Build">
         <Copy SourceFiles="@(LevelModule)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>

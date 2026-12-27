@@ -25,7 +25,8 @@ namespace Fluint.Windowing.Browser;
 public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
 {
     // A frame of a usual screen takes 16.7 ms. What the picture leaves of this is for work beside it, and a little in any case.
-    private static readonly TimeSpan Frames = TimeSpan.FromMilliseconds(13), Least = TimeSpan.FromMilliseconds(3);
+    // While the person does nothing it gets more: half as many pictures are enough then, and what they wait for is there sooner.
+    private static readonly TimeSpan Frames = TimeSpan.FromMilliseconds(13), Least = TimeSpan.FromMilliseconds(3), Quiet = TimeSpan.FromMilliseconds(20);
 
     // As much as on a Mac outside of a browser.
     private const float NotchesPerPoint = 0.1f;
@@ -151,7 +152,7 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
         _jobs.Invoke(JobSchedule.WindowReady, new JobArgs(Client));
         Client.OnLoad();
         TellSize();
-        Page.Start(Frame);
+        Page.Start(TryFrame);
     }
 
     public void Close()
@@ -168,6 +169,20 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
 
     void IWindowSurface.Present()
     {
+    }
+
+    // The browser only knows that something went wrong, and not where.
+    private void TryFrame(double milliseconds)
+    {
+        try
+        {
+            Frame(milliseconds);
+        }
+        catch (Exception exception)
+        {
+            _logger.Error(exception, "[{0}] Fluint stops here", "Page");
+            throw;
+        }
     }
 
     private void Frame(double milliseconds)
@@ -211,7 +226,8 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
         Client.OnRender(time);
         _device.EndFrame();
         var left = Frames - Stopwatch.GetElapsedTime(began);
-        _slices?.Run(left > Least ? left : Least);
+        var least = Events.IsQuiet ? Quiet : Least;
+        _slices?.Run(left > least ? left : least);
     }
 
     // A window knows its scale only from here, so it has to hear it once also when nothing changes.

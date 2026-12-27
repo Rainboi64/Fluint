@@ -10,7 +10,7 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Commands;
 
-[Command("map-snap", "Says whether the tools of the person at the screen snap to corners, edges, middles and centres of what is there, and switches it on or off. The grid is another matter: level-grid is about your own.",
+[Command("map-snap", "Says whether the tools of the person at the screen snap to corners, edges, middles and centres of what is there, and switches it on or off. Also what else is shown over the level: guides, dimensions and notes on problems. The grid is another matter: level-grid is about your own.",
     Access = CommandAccess.Write)]
 public sealed class MapSnap(LevelWorkspace? workspace = null) : MapCommand<MapSnap.Arguments>(workspace)
 {
@@ -26,8 +26,9 @@ public sealed class MapSnap(LevelWorkspace? workspace = null) : MapCommand<MapSn
         Map.CatchesObjects = arguments.Objects == Switch.Unchanged ? Map.CatchesObjects : arguments.Objects == Switch.On;
         Map.ShowsGuides = arguments.Guides == Switch.Unchanged ? Map.ShowsGuides : arguments.Guides == Switch.On;
         Map.ShowsDimensions = arguments.Dimensions == Switch.Unchanged ? Map.ShowsDimensions : arguments.Dimensions == Switch.On;
-        return Answer(new { Objects = Map.CatchesObjects, Guides = Map.ShowsGuides, Dimensions = Map.ShowsDimensions, Person.Grid },
-            $"Snapping to objects is {Word(Map.CatchesObjects)}, to the grid {Word(Person.Grid.Snap)}. Guides are {(Map.ShowsGuides ? "shown" : "hidden")}, dimensions {(Map.ShowsDimensions ? "shown" : "hidden")}.");
+        Map.ShowsProblems = arguments.Problems == Switch.Unchanged ? Map.ShowsProblems : arguments.Problems == Switch.On;
+        return Answer(new { Objects = Map.CatchesObjects, Guides = Map.ShowsGuides, Dimensions = Map.ShowsDimensions, Problems = Map.ShowsProblems, Person.Grid },
+            $"Snapping to objects is {Word(Map.CatchesObjects)}, to the grid {Word(Person.Grid.Snap)}. Guides are {(Map.ShowsGuides ? "shown" : "hidden")}, dimensions {(Map.ShowsDimensions ? "shown" : "hidden")}, notes on problems {(Map.ShowsProblems ? "shown" : "hidden")}.");
 
         static string Word(bool isOn)
         {
@@ -46,6 +47,13 @@ public sealed class MapSnap(LevelWorkspace? workspace = null) : MapCommand<MapSn
 
         [Parameter("Whether guides are shown and snapped to.")]
         public Switch Guides
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Whether small notes say at objects what is wrong with them.")]
+        public Switch Problems
         {
             get;
             init;

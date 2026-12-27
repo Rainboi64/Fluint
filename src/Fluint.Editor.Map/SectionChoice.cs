@@ -53,15 +53,20 @@ public sealed class SectionChoice(MapController map, Action<string, MapViewInfo>
         return map.State.Views.GetValueOrDefault(view)?.Section;
     }
 
-    /// <summary>On, where it was the last time or else through the middle, and off again.</summary>
+    /// <summary>On, where it was the last time or else through the middle, and off again. A view that is not shown stays as it is.</summary>
     public void Toggle(string view)
     {
+        if (map.ViewOf(view) == null)
+        {
+            return; // Another panel fills the window. Nobody would see what the key has done.
+        }
+
         if (Of(view) is { } now)
         {
             _last[view] = now;
             Set(view, null);
         }
-        else if (map.State.Views.ContainsKey(view))
+        else
         {
             Set(view, _last.TryGetValue(view, out var last) ? last : Usual(view));
         }

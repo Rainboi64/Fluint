@@ -67,8 +67,8 @@ internal static class SolidValidator
             {
                 problems.Add(new SolidProblem(SolidProblemKind.InsideOut,
                     solid.Orientation == SolidOrientation.Outward
-                        ? "The faces look inwards, but the solid is meant to be seen from outside. Use flip twice or rebuild it."
-                        : "The faces look outwards, but the solid is meant to be seen from inside."));
+                        ? "The faces look inwards, but the solid is meant to be seen from outside. The operation turn_out turns them."
+                        : "The faces look outwards, but the solid is meant to be seen from inside. The operation turn_out turns them."));
             }
         }
 
@@ -182,17 +182,26 @@ internal static class SolidValidator
     /// <summary>Whether the outline crosses itself.</summary>
     private static bool CrossesItself(ReadOnlySpan<Double2> polygon)
     {
+        // Sorted from left to right, an edge can only cross those that begin before it ends. A wall with many windows has hundreds.
+        var edges = new (double From, double To, int Index)[polygon.Length];
         for (var i = 0; i < polygon.Length; i++)
         {
-            var (a, b) = (polygon[i], polygon[(i + 1) % polygon.Length]);
-            for (var j = i + 2; j < polygon.Length; j++)
+            var (x, next) = (polygon[i].X, polygon[(i + 1) % polygon.Length].X);
+            edges[i] = (Math.Min(x, next), Math.Max(x, next), i);
+        }
+
+        Array.Sort(edges);
+        for (var at = 0; at < edges.Length; at++)
+        {
+            for (var other = at + 1; other < edges.Length && edges[other].From <= edges[at].To; other++)
             {
-                if (i == 0 && j == polygon.Length - 1)
+                var (i, j) = (Math.Min(edges[at].Index, edges[other].Index), Math.Max(edges[at].Index, edges[other].Index));
+                if (j == i + 1 || (i == 0 && j == polygon.Length - 1))
                 {
                     continue; // These two edges are neighbours.
                 }
 
-                var (c, d) = (polygon[j], polygon[(j + 1) % polygon.Length]);
+                var (a, b, c, d) = (polygon[i], polygon[i + 1], polygon[j], polygon[(j + 1) % polygon.Length]);
                 if (Opposite(Double2.Turn(a, b, c), Double2.Turn(a, b, d))
                     && Opposite(Double2.Turn(c, d, a), Double2.Turn(c, d, b)))
                 {

@@ -94,7 +94,7 @@ public interface ISolidTriangulator : IModule
 {
     /// <summary>
     ///     Triangulates a face. Returns positions in <see cref="SolidFace.Vertices" />, three per triangle, with
-    ///     the same winding as the face.
+    ///     the same winding as the face. The array may be shared, so do not change it.
     /// </summary>
     int[] Triangulate(Solid solid, SolidFace face);
 

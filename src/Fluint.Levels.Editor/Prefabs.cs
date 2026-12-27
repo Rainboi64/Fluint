@@ -5,10 +5,12 @@
 //
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Fluint.Layer.Levels;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -27,6 +29,12 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
     private const long LargestFile = 20_000_000;
     private const long MostInPrefab = 20_000;
     private const long MostInLevel = 1_000_000;
+
+    // Two writes within one tick of the disk's clock look the same from outside.
+    private static readonly TimeSpan CoarsestClock = TimeSpan.FromSeconds(2);
+
+    // How each file was when it was read. For each level, because one of another project can have the same names.
+    private readonly ConditionalWeakTable<LevelDocument, ConcurrentDictionary<string, SeenFile>> _seen = [];
 
     public bool Update(LevelDocument document)
     {
@@ -69,7 +77,7 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
         ArgumentNullException.ThrowIfNull(document);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var links = LinksIn(document);
-        var files = ReadAll(links, null, document.Prefabs.Contents, false);
+        var files = ReadAll(document, links, null, document.Prefabs.Contents, false);
         files[path] = new PrefabFile(path, "", document, [.. links], null);
         if (Resolve(files, ImmutableDictionary<string, PrefabContent>.Empty)[path].Problem is { } problem)
         {
@@ -102,7 +110,7 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
         // Those that nobody uses any more stay until something new is read, unless there are too many: then it matters which.
         else if (isNewProject || contents.Count > MostFiles || links.Exists(path => !contents.ContainsKey(path)))
         {
-            contents = Resolve(ReadAll(links, isNewProject ? null : contents, contents, document.Sharing is { Me: not LevelSharing.HostNumber }), contents);
+            contents = Resolve(ReadAll(document, links, isNewProject ? null : contents, contents, document.Sharing is { Me: not LevelSharing.HostNumber }), contents);
         }
 
         (state.SeenProject, state.SeenDocument) = (revision, document.Revision);
@@ -128,14 +136,16 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
     // ---------------------------------------------------------------------------------------------------------
 
     /// <summary>These prefabs and all inside of them, each once.</summary>
+    /// <param name="document">The level that wants them.</param>
     /// <param name="paths">Where to start.</param>
     /// <param name="current">What is known to be up to date and is not read again.</param>
     /// <param name="former">What was read before. A file that is still the same is not taken apart again.</param>
     /// <param name="isGuest">Whether the level is somebody else's, whose project has files that this one may not have.</param>
-    private Dictionary<string, PrefabFile> ReadAll(IEnumerable<string> paths, IReadOnlyDictionary<string, PrefabContent>? current,
+    private Dictionary<string, PrefabFile> ReadAll(LevelDocument document, IEnumerable<string> paths, IReadOnlyDictionary<string, PrefabContent>? current,
         IReadOnlyDictionary<string, PrefabContent> former, bool isGuest)
     {
         var files = new Dictionary<string, PrefabFile>();
+        var seen = _seen.GetOrCreateValue(document);
         var waiting = new Queue<string>(paths);
         while (waiting.TryDequeue(out var path))
         {
@@ -148,7 +158,7 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
                 ? new PrefabFile(path, "", null, [], $"\"{Shorten(path)}\" is not read, because the level uses more than {MostFiles} different prefabs.")
                 : current?.GetValueOrDefault(path) is { } known && (known.Source != null || known.Problem == Missing(path, isGuest))
                     ? new PrefabFile(path, known.Fingerprint, known.Source, known.Links, known.Problem)
-                    : Read(path, former.GetValueOrDefault(path), isGuest);
+                    : Read(path, former.GetValueOrDefault(path), seen, isGuest);
             files.Add(path, file);
             foreach (var link in file.Links)
             {
@@ -159,7 +169,7 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
         return files;
     }
 
-    private PrefabFile Read(string path, PrefabContent? former, bool isGuest)
+    private PrefabFile Read(string path, PrefabContent? former, ConcurrentDictionary<string, SeenFile> seen, bool isGuest)
     {
         var fingerprint = "";
         try
@@ -184,8 +194,17 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
                 return Refused($"\"{path}\" is larger than {LargestFile / 1_000_000} MB.");
             }
 
+            // This is asked again after every change of any file, so what is as it was is not even opened.
+            if (former?.Source is { } before && seen.TryGetValue(path, out var last) && last.File == entry && last.Fingerprint == former.Fingerprint
+                && last.At - entry.Changed > CoarsestClock)
+            {
+                return new PrefabFile(path, former.Fingerprint, before, former.Links, null);
+            }
+
+            var now = DateTime.UtcNow;
             var bytes = project.Read(path);
             fingerprint = LevelReader.FingerprintOf(bytes);
+            seen[path] = new SeenFile(entry, now, fingerprint);
             if (former?.Source is { } same && former.Fingerprint == fingerprint)
             {
                 return new PrefabFile(path, fingerprint, same, former.Links, null);
@@ -463,6 +482,11 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
         var names = project == null ? [] : LevelFiles.Everywhere(project).Select(file => file.Path).Where(LevelFiles.IsPrefab).Take(20).ToList();
         return names.Count > 0 ? $"There are: {string.Join(", ", names)}." : "The project has no prefabs yet. make_prefab makes one from objects.";
     }
+
+    /// <param name="File">What it was then.</param>
+    /// <param name="At">When that was.</param>
+    /// <param name="Fingerprint">What was in it.</param>
+    private sealed record SeenFile(FileEntry File, DateTime At, string Fingerprint);
 
     private sealed record PrefabFile(string Path, string Fingerprint, LevelDocument? Source, ImmutableArray<string> Links, string? Problem);
 }

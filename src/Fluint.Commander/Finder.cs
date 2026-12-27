@@ -40,6 +40,7 @@ public sealed class Finder : IFinder, IModuleUser, IDisposable
 
     private static readonly TimeSpan Slow = TimeSpan.FromSeconds(2);
 
+    private readonly IBackground _background;
     private readonly List<Task> _choosing = [];
     private readonly ILogger? _logger;
     private readonly Recents _recents;
@@ -54,12 +55,14 @@ public sealed class Finder : IFinder, IModuleUser, IDisposable
     private long _typedAt;
     private string? _words;
 
-    public Finder(ModulePacket packet, LevelWorkspace workspace, ILogger? logger = null, ILocalizationManager? texts = null, IApplicationStorage? storage = null)
+    public Finder(ModulePacket packet, LevelWorkspace workspace, IBackground background, ILogger? logger = null, ILocalizationManager? texts = null, IApplicationStorage? storage = null)
     {
-        (_workspace, _logger, _texts) = (workspace, logger, texts);
+        (_workspace, _background, _logger, _texts) = (workspace, background, logger, texts);
         _recents = new Recents(storage, logger);
         _sources = packet.ViewInstances<IReadOnlyList<IFindSource>>(modules => [.. modules.OfType<IFindSource>()]);
     }
+
+    private IEnumerable<Looking> Running => _searches.Values.Select(search => search.Running).OfType<Looking>();
 
     private IReadOnlyList<Recents.Entry> Recent => _recents.Of(_workspace.ProjectFolder);
 
@@ -122,9 +125,13 @@ public sealed class Finder : IFinder, IModuleUser, IDisposable
                 HasEnded(preparing, TimeSpan.FromMilliseconds(50));
                 _lookedAt = 0;
             }
-            else if (!results.IsDone || _searches.Values.Any(search => search.Running != null))
+            else if (Running.FirstOrDefault() is { } running)
             {
-                Task.WaitAny([.. _searches.Values.Select(search => (Task?)search.Running).OfType<Task>().Append(Task.Delay(50))]);
+                running.Work.Wait(TimeSpan.FromMilliseconds(50));
+            }
+            else if (!results.IsDone)
+            {
+                _lookedAt = 0;
             }
             else
             {
@@ -190,10 +197,9 @@ public sealed class Finder : IFinder, IModuleUser, IDisposable
         _holds++;
         _stop.Cancel();
         var hold = new Hold(this);
-        var running = _searches.Values.Select(search => (Task?)search.Running).OfType<Task>().Concat(_choosing).ToArray();
         try
         {
-            if (!_sources.Value.All(source => PreparingOf(source) is not { } work || HasEnded(work, patience)) || !Task.WaitAll(running, patience))
+            if (!_sources.Value.All(source => PreparingOf(source) is not { } work || HasEnded(work, patience)) || !HaveEnded(patience) || !Task.WaitAll([.. _choosing], patience))
             {
                 hold.Dispose();
                 throw new ModuleException("Something that was chosen or searched for in the Commander is still running and does not stop.");
@@ -214,31 +220,36 @@ public sealed class Finder : IFinder, IModuleUser, IDisposable
     {
         _holds++;
         _stop.Cancel();
-        try
-        {
-            // This runs code of this module, which can only be unloaded once it has ended.
-            Task.WaitAll([.. _searches.Values.Select(search => (Task?)search.Running).OfType<Task>()], TimeSpan.FromSeconds(2));
-        }
-        catch (AggregateException)
-        {
-        }
 
+        // This runs code of this module, which can only be unloaded once it has ended.
+        HaveEnded(TimeSpan.FromSeconds(2));
         _searches.Clear();
+    }
+
+    /// <summary>Waits for all searches together.</summary>
+    private bool HaveEnded(TimeSpan patience)
+    {
+        var began = Stopwatch.GetTimestamp();
+        return Running.All(running =>
+        {
+            var left = patience - Stopwatch.GetElapsedTime(began);
+            return running.Work.Wait(left > TimeSpan.Zero ? left : TimeSpan.Zero);
+        });
     }
 
     // Takes what is done, and begins what is needed. True when there is something new to show.
     private bool Follow(IFindSource source, Search search, bool looks, long now)
     {
         var hasChanged = false;
-        if (search.Running is { IsCompleted: true } done)
+        if (search.Running is { Work.HasEnded: true } done)
         {
             hasChanged = true;
             search.Running = null;
-            if (done.IsCompletedSuccessfully)
+            if (done.Found != null)
             {
-                (search.Found, search.Of, search.With, search.Problem) = (done.Result, search.RunningFor, search.RunningWith, null);
+                (search.Found, search.Of, search.With, search.Problem) = (done.Found, search.RunningFor, search.RunningWith, null);
             }
-            else if (done.Exception?.InnerException is { } exception)
+            else if (done.Exception is { } exception)
             {
                 Fail(search, search.RunningFor, search.RunningWith, exception);
             }
@@ -283,7 +294,7 @@ public sealed class Finder : IFinder, IModuleUser, IDisposable
         var request = new FindRequest(new FindWords(_words!), _words!.Length == 0 ? MostRecent : MostOfASource,
             [.. Recent.Where(entry => entry.Source == search.Id).Select(entry => entry.Id)], _stop.Token);
         (search.RunningFor, search.RunningWith, search.Since) = (_words!, look, now);
-        search.Running = Task.Run(() => look(request), _stop.Token);
+        search.Running = new Looking(_background, look, request);
         return hasChanged;
     }
 
@@ -446,7 +457,7 @@ public sealed class Finder : IFinder, IModuleUser, IDisposable
         public Func<FindRequest, IReadOnlyList<Found>>? With;
         public string? Problem;
 
-        public Task<IReadOnlyList<Found>>? Running;
+        public Looking? Running;
         public string RunningFor = "";
         public Func<FindRequest, IReadOnlyList<Found>>? RunningWith;
         public long Since;
@@ -456,6 +467,39 @@ public sealed class Finder : IFinder, IModuleUser, IDisposable
         {
             (Found, Of, With) = ([], null, null);
         }
+    }
+
+    /// <summary>One search beside the picture.</summary>
+    private sealed class Looking
+    {
+        public Looking(IBackground background, Func<FindRequest, IReadOnlyList<Found>> look, FindRequest request)
+        {
+            Work = background.Start("Search", () =>
+            {
+                try
+                {
+                    request.Stop.ThrowIfCancellationRequested();
+                    Found = look(request);
+                }
+                catch (OperationCanceledException) when (request.Stop.IsCancellationRequested)
+                {
+                    // Nobody wants it any more.
+                }
+                catch (Exception exception)
+                {
+                    Exception = exception;
+                }
+
+                return false;
+            });
+        }
+
+        public IBackgroundWork Work { get; }
+
+        /// <summary>What was found. Read it when <see cref="Work" /> has ended.</summary>
+        public IReadOnlyList<Found>? Found { get; private set; }
+
+        public Exception? Exception { get; private set; }
     }
 
     private sealed class Hold(Finder finder) : IDisposable

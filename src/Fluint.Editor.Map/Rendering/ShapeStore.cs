@@ -41,15 +41,26 @@ internal sealed class ShapeStore(IGraphicsFactory factory) : IDisposable
         if (!_shapes.TryGetValue(shape, out var stored))
         {
             var materials = Array.ConvertAll(shape.Materials, NumberOf);
-            var boxes = Boxes.Add(shape.Boxes, (Span<Vector4> item) => item[0].W = Look(item[0].W));
-            _shapes.Add(shape, stored = new StoredShape(shape, boxes, shape.BoxLines == shape.Boxes ? boxes : Boxes.Add(shape.BoxLines, null),
-                Triangles.Add(shape.Triangles, (Span<Vector4> item) => item[0].W = Look(item[0].W)),
-                Edges.Add(shape.Edges, null), materials));
+            var boxes = Boxes.Add(shape.Boxes, Look);
+            _shapes.Add(shape, stored = new StoredShape(shape, boxes, shape.BoxLines == shape.Boxes ? boxes : Boxes.Add(shape.BoxLines),
+                Triangles.Add(shape.Triangles, Look),
+                Edges.Add(shape.Edges), materials));
 
-            float Look(float own)
+            // Neighbours mostly have the same material, so it is seldom calculated.
+            void Look(Span<Vector4> block, int entries)
             {
-                var place = (int)MathF.Floor(own / SceneBox.Flags);
-                return place < 0 ? 0 : own + (materials[place] - place) * SceneBox.Flags;
+                var (before, after) = (float.NaN, 0f);
+                for (var i = 0; i < block.Length; i += entries)
+                {
+                    ref var look = ref block[i].W;
+                    if (look != before)
+                    {
+                        var place = (int)MathF.Floor(look / SceneBox.Flags);
+                        (before, after) = (look, place < 0 ? 0 : look + (materials[place] - place) * SceneBox.Flags);
+                    }
+
+                    look = after;
+                }
             }
         }
 
@@ -116,7 +127,8 @@ internal sealed record StoredShape(SceneShape Shape, int[] Boxes, int[] BoxLines
 /// <param name="entries">Entries of four numbers for one thing.</param>
 internal sealed class PageSet(IGraphicsFactory factory, int length, int entries) : IDisposable
 {
-    public delegate void Change(Span<Vector4> item);
+    /// <summary>Changes the things of one block after they were copied into it.</summary>
+    public delegate void Change(Span<Vector4> block, int entries);
 
     // OpenGL promises only that many entries in a buffer.
     private const int MostEntries = 65536;
@@ -142,7 +154,7 @@ internal sealed class PageSet(IGraphicsFactory factory, int length, int entries)
 
     /// <summary>Puts a list into blocks. The last one can have room left.</summary>
     /// <returns>Their places.</returns>
-    public int[] Add<T>(T[] items, Change? change) where T : unmanaged
+    public int[] Add<T>(T[] items, Change? change = null) where T : unmanaged
     {
         var places = new int[(items.Length + length - 1) / length];
         for (var i = 0; i < places.Length; i++)
@@ -160,10 +172,7 @@ internal sealed class PageSet(IGraphicsFactory factory, int length, int entries)
             var from = MemoryMarshal.Cast<T, Vector4>(items.AsSpan(i * length, Math.Min(length, items.Length - i * length)));
             var to = page.Entries.AsSpan(place % BlocksInPage * length * entries, from.Length);
             from.CopyTo(to);
-            for (var item = 0; change != null && item < to.Length; item += entries)
-            {
-                change(to.Slice(item, entries));
-            }
+            change?.Invoke(to, entries);
         }
 
         return places;

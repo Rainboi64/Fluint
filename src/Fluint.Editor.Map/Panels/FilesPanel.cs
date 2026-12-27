@@ -60,7 +60,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
         _openers = packet.ViewInstances<IReadOnlyList<IFileOpener>>(modules => [.. modules.OfType<IFileOpener>()]);
         _files = project == null ? null : new FilesLookup(project, background);
         _thumbnails = new Thumbnails(images, background);
-        _levels = documents == null || triangulator == null ? null : new LevelPictures(documents, prefabs, triangulator);
+        _levels = documents == null || triangulator == null ? null : new LevelPictures(documents, prefabs, triangulator, background);
         _scripts = project == null || scripts == null ? null : new ScriptPictures(scripts, project);
         _colors = new MaterialColors(palette);
     }

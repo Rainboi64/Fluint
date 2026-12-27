@@ -10,6 +10,7 @@ using System.Diagnostics;
 using System.Linq;
 using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Threading;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -20,7 +21,7 @@ namespace Fluint.Editor.Map.Panels;
 ///     For the main thread, to which levels belong. A file is only read when a frame shows it, and a large one never: that would stop the
 ///     frame it is read in.
 /// </remarks>
-internal sealed class LevelPictures(ILevelDocuments documents, IPrefabs? prefabs, ISolidTriangulator triangulator)
+internal sealed class LevelPictures(ILevelDocuments documents, IPrefabs? prefabs, ISolidTriangulator triangulator, IBackground background)
 {
     // Many times the size of a level that a person has built by hand. Takes a few hundredths of a second.
     private const long LargestFile = 1_000_000;
@@ -82,7 +83,7 @@ internal sealed class LevelPictures(ILevelDocuments documents, IPrefabs? prefabs
     {
         try
         {
-            _open = (path, documents.Open(path), new MapScene(triangulator), Stopwatch.GetTimestamp());
+            _open = (path, documents.Open(path), new MapScene(triangulator, background), Stopwatch.GetTimestamp());
         }
         catch (LevelEditException)
         {
