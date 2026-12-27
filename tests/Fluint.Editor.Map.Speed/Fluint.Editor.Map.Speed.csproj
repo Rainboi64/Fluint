@@ -32,6 +32,7 @@
         <Compile Include="..\Fluint.Scripts.Tests\SurfaceCases.cs" Link="SurfaceCases.cs"/>
         <Compile Include="..\Fluint.Implementation.Geometry.Tests\Support\ScriptedInput.cs" Link="ScriptedInput.cs"/>
         <Content Include="levels\edges.json" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="levels\light-walls\*.*" CopyToOutputDirectory="PreserveNewest"/>
         <Content Include="levels\house-calls.json" CopyToOutputDirectory="PreserveNewest"/>
         <Content Include="..\..\samples\**\*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>

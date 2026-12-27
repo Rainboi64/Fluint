@@ -494,6 +494,12 @@ internal sealed class MapRenderer : IDisposable
         }
     }
 
+    /// <summary>Somebody moves the pointer, types or presses something, wherever in the window. What the views do beside being drawn then leaves the graphics card to them for a moment.</summary>
+    public void Attend()
+    {
+        _light.Attend();
+    }
+
     /// <summary>Whether a view gets better when it is drawn again, although nothing has changed.</summary>
     public bool IsRefining(string view)
     {

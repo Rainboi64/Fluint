@@ -16,6 +16,11 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map.Rendering;
 
+/// <summary>For tests: a graphics card that is worse than the one in this computer.</summary>
+/// <param name="DropsEvery">Every so many turns it drops everything that it was given, without a word. 0 when it does what it is told.</param>
+/// <param name="Slower">So many times it does the work of each ray.</param>
+internal readonly record struct CardTrial(int DropsEvery, int Slower);
+
 /// <summary>The light that comes to every place on the faces of a level from all around: from the sky, and from the sun and lamps by way of other faces.</summary>
 /// <remarks>
 ///     Each place sends rays into all directions, and asks the faces that they meet how much light those get, from sun and lamps and from their own places. So
@@ -37,9 +42,9 @@ internal sealed class FaceLight : IDisposable
     // a word, so this begins small.
     private const double FirstRays = 1024, FewestRays = 4096, MostRays = 60_000;
 
-    // How long a whole frame should take, and how long the rays in it may take in any case, in milliseconds. While the camera or something in the level moves, and
+    // How long a whole frame should take, and how long the rays in it may take in any case, in milliseconds. While the camera or something in the level moves or somebody does anything else, and
     // so long after it in seconds, everything has to stay quick, and when there is no time left the light waits. Every so many frames has no rays, to see what the rest takes.
-    private const double Aim = 24, Least = 7, AimMoving = 12, LeastMoving = 1.5, Rest = 0.2;
+    private const double Aim = 24, Least = 7, AimMoving = 11, LeastMoving = 1.5, Rest = 0.2;
     private const int Pause = 16;
 
     // How many of them the card may have at the same time.
@@ -48,15 +53,16 @@ internal sealed class FaceLight : IDisposable
     // How long it takes until what is shown is nearly what was found, and until the first light of a level is there, in seconds.
     private const double Follows = 0.1, Comes = 0.4;
 
-    private const int Wide = SolidTree.Wide, PartHigh = 16, MostSpans = 120;
+    private const int Wide = SolidTree.Wide, PartHigh = 16, AtOnce = Wide * PartHigh, MostSpans = 120;
 
     private readonly IGraphicsFactory _factory;
+    private readonly CardTrial _trial;
     private readonly IConstantBuffer _constants;
     private readonly IConstantBuffer _frame;
     private readonly List<IDisposable> _owned = [];
     private readonly ITexture _part;
     private readonly ISampler _sampler;
-    private readonly IPipeline _gather, _keep, _follow, _copy, _forget, _sign;
+    private readonly IPipeline _gather, _keep, _follow, _copy, _forget, _sign, _fetch, _lay;
     private readonly Queue<Portion> _sent = [];
     private readonly Stack<(ITexture Picture, IReadback Back)> _signs = [];
     private (ITexture Shown, ITexture Found)? _pictures;
@@ -73,14 +79,16 @@ internal sealed class FaceLight : IDisposable
     private bool _isKnown;
     private int _rounds;
     private bool _isFirst = true;
-    private int _since, _waited;
+    private int _since, _waited, _turns, _dark;
+    private ITexture? _old;
+    private int _oldHigh;
     private int _number;
     private bool _isPrepared;
     private double _left;
 
-    public FaceLight(IGraphicsFactory factory)
+    public FaceLight(IGraphicsFactory factory, CardTrial trial = default)
     {
-        _factory = factory;
+        (_factory, _trial) = (factory, trial);
         _constants = Own(factory.CreateConstantBuffer(new FaceConstants()));
         _frame = Own(factory.CreateConstantBuffer(new FrameConstants()));
         using var textures = factory.CreateTextureFactory();
@@ -92,9 +100,11 @@ internal sealed class FaceLight : IDisposable
         var raster = Own(factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, false, true, false));
         var spans = Own(factory.CreateShader(ShaderStage.Vertex, FaceLightShaders.SpanVertex, VertexType.Unknown, []));
         var screen = Own(factory.CreateShader(ShaderStage.Vertex, LookShaders.ScreenVertex, VertexType.Unknown, []));
-        _gather = Pipeline(spans, FaceLightShaders.Gather, replace);
+        _gather = Pipeline(spans, FaceLightShaders.Gather(_trial.Slower), replace);
         _keep = Pipeline(spans, FaceLightShaders.Keep, replace);
         _forget = Pipeline(spans, FaceLightShaders.Nothing, replace);
+        _fetch = Pipeline(spans, FaceLightShaders.Fetch, replace);
+        _lay = Pipeline(spans, FaceLightShaders.Lay, replace);
         _follow = Pipeline(screen, FaceLightShaders.Follow, over);
         _copy = Pipeline(screen, FaceLightShaders.Copy, replace);
         _sign = Pipeline(screen, FaceLightShaders.Sign, replace);
@@ -144,6 +154,12 @@ internal sealed class FaceLight : IDisposable
         private set;
     }
 
+    /// <summary>Somebody moves the pointer, types or presses something. For a moment there are no more rays than there is time for.</summary>
+    public void Attend()
+    {
+        _moved = Stopwatch.GetTimestamp();
+    }
+
     /// <summary>Does a part of the work.</summary>
     /// <param name="commands">For recordings of its own.</param>
     /// <param name="tree">The solids.</param>
@@ -163,26 +179,40 @@ internal sealed class FaceLight : IDisposable
         if (_eye != eye || _of != (tree.Version, lighting))
         {
             // A new level is no movement.
-            (_eye, _moved) = (eye, Strength > 0 ? Stopwatch.GetTimestamp() : 0);
+            (_eye, _moved) = (eye, Strength > 0 ? Stopwatch.GetTimestamp() : _moved);
         }
 
         Arrive(waits);
         commands.Clear();
         var isFirst = _pictures == null;
-        var isPrepared = Fit(commands, tree.Places);
         var fresh = tree.Things.Where(thing => thing.IsNew).ToList();
+        // What is in the level already, but has other places now.
+        var known = isFirst ? [] : fresh.Where(thing => thing.Old != null).ToList();
+        var source = _pictures;
+        var isPrepared = Fit(commands, tree.Places, known.Sum(thing => thing.Places) > AtOnce);
         if (fresh.Count > 0 && !isFirst)
         {
             isPrepared = true;
-            // Somebody else may have had the same places before.
-            var old = fresh.Select(thing => (thing.FirstPlace, thing.Places, thing)).ToList();
-            Spans(commands, _forget, _pictures!.Value.Found.View, _high, old.SelectMany(range => Cut(range.FirstPlace, range.Places, range.thing.At, 0, 0)), light, null);
-            Spans(commands, _forget, _pictures!.Value.Shown.View, _high, old.SelectMany(range => Cut(range.FirstPlace, range.Places, range.thing.At, 0, 0)), light, null);
+            var old = known.Count > 0 ? Remembered(known) : null;
+            Carry(commands, source!.Value.Found.View, _pictures!.Value.Found.View, fresh, known, old, light);
+            Carry(commands, source.Value.Shown.View, _pictures.Value.Shown.View, fresh, known, old, light);
         }
 
+        if (source is { } gone && gone != _pictures)
+        {
+            commands.Begin("Map: back to the window", null);
+            commands.SetRenderTarget(null, null);
+            commands.End();
+            commands.Submit();
+            commands.Clear();
+            gone.Shown.Dispose();
+            gone.Found.Dispose();
+        }
+
+        var dark = isFirst ? [] : fresh.Where(thing => thing.Old == null).ToHashSet();
         foreach (var thing in fresh)
         {
-            thing.IsNew = false;
+            (thing.IsNew, thing.Old) = (false, null);
         }
 
         if (_of != (tree.Version, lighting))
@@ -193,9 +223,12 @@ internal sealed class FaceLight : IDisposable
                 portion.IsOld = true;
             }
 
+            _turns += _round + 1;
             (_isFirst, _round, _thing, _place) = (Strength <= 0, 0, 0, 0);
             _rounds = Math.Clamp(RaysInAll / Rays / Math.Max(tree.Things.Sum(thing => thing.Places), 1), FewestRounds, MostRounds);
-            _order = [.. tree.Things.OrderBy(thing => Priority(thing.Around))];
+            // What has only just come and has no light yet is the first, and does not wait until there is time.
+            _order = [.. tree.Things.OrderBy(thing => dark.Contains(thing) ? 0 : 1).ThenBy(thing => Priority(thing.Around))];
+            _dark = dark.Count;
             IsWorking = true;
             _left = Follows * 6;
         }
@@ -208,6 +241,8 @@ internal sealed class FaceLight : IDisposable
             sent = Gather(commands, light, tree.View);
             var now = Stopwatch.GetTimestamp();
             var passed = _last == 0 ? 0 : Math.Min(Stopwatch.GetElapsedTime(_last, now).TotalSeconds, 0.05);
+            // Even the least of it is enough for a place that had no light.
+            passed = Math.Max(passed, 0.002);
             _last = now;
             var isDone = _round == _rounds && _sent.Count == 0 && sent == null;
             Strength = _round == 0 && _isFirst ? 0 : (float)Math.Min(Strength + passed / Comes, 1);
@@ -220,6 +255,11 @@ internal sealed class FaceLight : IDisposable
         if (!IsWorking)
         {
             (_last, _arrived) = (0, 0);
+        }
+
+        if (_trial.DropsEvery > 0 && sent != null && _number % _trial.DropsEvery == 0)
+        {
+            commands.Clear();
         }
 
         commands.Begin("Map: back to the window", null);
@@ -289,6 +329,13 @@ internal sealed class FaceLight : IDisposable
                 continue;
             }
 
+            // What went well can be more the next time, also when it was too little to say how long it took.
+            if (portion.IsWhole && portion.Rays > 0)
+            {
+                _most = Math.Max(_most, (int)Math.Min(portion.Rays * 2, MostRays));
+                _fewest = Math.Min(FewestRays, _most);
+            }
+
             if (took < 1)
             {
                 continue;
@@ -306,7 +353,6 @@ internal sealed class FaceLight : IDisposable
             {
                 var rate = portion.Rays / Math.Max(took - _rest, 0.5);
                 _rate = _rate <= 0 ? rate : Math.Clamp((_rate + rate) / 2, _rate / 2, _rate * 2);
-                _most = Math.Max(_most, (int)Math.Min(portion.Rays * 2, MostRays));
             }
         }
     }
@@ -319,7 +365,8 @@ internal sealed class FaceLight : IDisposable
         }
 
         var begin = (_round, _thing, _place);
-        if (_rest < 0 || ++_since > (_isKnown ? Pause : 2))
+        var isDark = _round == 0 && _thing < _dark;
+        if (_rest < 0 || (++_since > (_isKnown ? Pause : 2) && !isDark))
         {
             // Until the first of them is back nothing is known about the card.
             _isKnown = _rest >= 0;
@@ -329,13 +376,13 @@ internal sealed class FaceLight : IDisposable
 
         var isMoving = Stopwatch.GetElapsedTime(_moved).TotalSeconds < Rest;
         var time = isMoving ? AimMoving - _rest : Math.Max(Aim - _rest, Least);
-        if (isMoving && time < LeastMoving)
+        if (isMoving && time < LeastMoving && !isDark)
         {
             return null;
         }
 
         // Never more than twice as many as have gone well before.
-        var (room, used) = (Math.Clamp((int)(Math.Min(Math.Max(_rate * time, isMoving ? Rays : _fewest), _most) / Rays), 1, Wide * PartHigh), 0);
+        var (room, used) = (Math.Clamp((int)(Math.Min(Math.Max(_rate * time, isMoving && !isDark ? Rays : _fewest), _most) / Rays), 1, Wide * PartHigh), 0);
         var (into, from) = (new List<Span>(), new List<Span>());
         while (used < room && _thing < _order.Count)
         {
@@ -356,7 +403,7 @@ internal sealed class FaceLight : IDisposable
         commands.ClearRenderTarget(_part.View, new Color4(0, 0, 0, 0));
         commands.End();
         Spans(commands, _gather, _part.View, PartHigh, into, light, solids);
-        Spans(commands, _keep, _pictures!.Value.Found.View, _high, from, light, null);
+        Spans(commands, _keep, _pictures!.Value.Found.View, _high, from, light, null, _part.View);
         if (_thing == _order.Count)
         {
             (_round, _thing) = (_round + 1, 0);
@@ -383,11 +430,70 @@ internal sealed class FaceLight : IDisposable
         _pictures = null;
     }
 
+    // For each place of these things, one after the other, the number of the place where its light was before.
+    private TextureView Remembered(List<SolidThing> things)
+    {
+        var known = new Dictionary<(SolidForm, SolidForm), int[]>();
+        var numbers = new List<float>();
+        foreach (var thing in things)
+        {
+            var (form, first) = thing.Old!.Value;
+            if (!known.TryGetValue((form, thing.Form), out var places))
+            {
+                known.Add((form, thing.Form), places = OldPlaces.Of(form, thing.Form));
+            }
+
+            numbers.AddRange(places.Select(place => place < 0 ? -1f : first + place));
+        }
+
+        var rows = (numbers.Count + (Wide * 4) - 1) / (Wide * 4);
+        if (_oldHigh < rows)
+        {
+            _old?.Dispose();
+            using var textures = _factory.CreateTextureFactory();
+            (_old, _oldHigh) = (textures.CreateTexture(Wide, rows, Format.R32G32B32A32Float, false), rows);
+        }
+
+        var data = new Vector4[Wide * _oldHigh];
+        CollectionsMarshal.AsSpan(numbers).CopyTo(MemoryMarshal.Cast<Vector4, float>(data));
+        _old!.SetData(data);
+        return _old.View;
+    }
+
+    // Light goes with things to their new places. By way of the part, because somebody else may have had those before, and the picture can be the same one.
+    private void Carry(ICommandList commands, TextureView from, TextureView into, List<SolidThing> fresh, List<SolidThing> known, TextureView? old, LightInView light)
+    {
+        var all = known.Sum(thing => thing.Places);
+        for (var begin = 0; begin == 0 || begin < all; begin += AtOnce)
+        {
+            var (fetched, laid, first) = (new List<Span>(), new List<Span>(), 0);
+            foreach (var thing in known)
+            {
+                var (low, high) = (Math.Max(first, begin), Math.Min(first + thing.Places, begin + AtOnce));
+                if (low < high)
+                {
+                    fetched.AddRange(Cut(low - begin, high - low, thing.At, 0, low));
+                    laid.AddRange(Cut(thing.FirstPlace + low - first, high - low, thing.At, 0, low - begin));
+                }
+
+                first += thing.Places;
+            }
+
+            Spans(commands, _fetch, _part.View, PartHigh, fetched, light, null, from, old);
+            if (begin == 0)
+            {
+                Spans(commands, _forget, into, _high, fresh.SelectMany(thing => Cut(thing.FirstPlace, thing.Places, thing.At, 0, 0)), light, null);
+            }
+
+            Spans(commands, _lay, into, _high, laid, light, null, _part.View);
+        }
+    }
+
     // Both pictures are as high as all places need, and a little higher, so that they do not grow with every block.
-    private bool Fit(ICommandList commands, int places)
+    private bool Fit(ICommandList commands, int places, bool isOther)
     {
         var needed = (places + Wide - 1) / Wide;
-        if (_pictures != null && _high >= needed && _high <= needed * 2 + 8)
+        if (_pictures != null && !isOther && _high >= needed && _high <= needed * 2 + 8)
         {
             return false;
         }
@@ -407,13 +513,6 @@ internal sealed class FaceLight : IDisposable
         {
             Screen(commands, _copy, made.Shown.View, old.Shown.View, 1);
             Screen(commands, _copy, made.Found.View, old.Found.View, 1);
-            commands.Begin("Map: back to the window", null);
-            commands.SetRenderTarget(null, null);
-            commands.End();
-            commands.Submit();
-            commands.Clear();
-            old.Shown.Dispose();
-            old.Found.Dispose();
         }
 
         (_pictures, _high) = (made, high);
@@ -433,11 +532,11 @@ internal sealed class FaceLight : IDisposable
         commands.End();
     }
 
-    private void Spans(ICommandList commands, IPipeline pipeline, TextureView into, int high, IEnumerable<Span> spans, LightInView light, TextureView? solids)
+    private void Spans(ICommandList commands, IPipeline pipeline, TextureView into, int high, IEnumerable<Span> spans, LightInView light, TextureView? solids, TextureView? from = null, TextureView? old = null)
     {
         foreach (var some in spans.Chunk(MostSpans))
         {
-            var numbers = new FaceConstants { Work = new Vector4(Wide, high, Rays, solids == null ? 0 : Before), Round = new Vector4(_round, 0, 0, 0) };
+            var numbers = new FaceConstants { Work = new Vector4(Wide, high, Rays, solids == null ? 0 : Before), Round = new Vector4(_round, (_turns + _round) % 1024, 0, 0) };
             for (var i = 0; i < some.Length; i++)
             {
                 numbers.Spans[i * 2] = new Vector4(some[i].From, some[i].Row, some[i].To, 0);
@@ -461,10 +560,16 @@ internal sealed class FaceLight : IDisposable
                 commands.SetSampler(_sampler, LookShaders.FirstInput);
                 commands.SetTexture(_pictures!.Value.Found.View, LookShaders.FirstInput);
             }
-            else if (pipeline == _keep)
+            else if (from != null)
             {
                 commands.SetSampler(_sampler, LookShaders.FirstInput);
-                commands.SetTexture(_part.View, LookShaders.FirstInput);
+                commands.SetTexture(from, LookShaders.FirstInput);
+            }
+
+            if (old != null)
+            {
+                commands.SetSampler(_sampler, SolidShaders.Solids);
+                commands.SetTexture(old, SolidShaders.Solids);
             }
 
             commands.Draw(some.Length * 6);
@@ -487,6 +592,7 @@ internal sealed class FaceLight : IDisposable
     public void Dispose()
     {
         Drop();
+        _old?.Dispose();
         foreach (var item in Enumerable.Reverse(_owned))
         {
             item.Dispose();

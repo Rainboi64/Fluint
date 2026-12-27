@@ -44,6 +44,7 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
 
     private readonly Dictionary<object, Known> _forms = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<SceneObject, SolidThing> _things = [];
+    private readonly Dictionary<SceneObject, (SolidForm Form, int First)> _before = [];
     private readonly List<SolidThing?> _byLeaf = [];
     private readonly SortedSet<int> _rows = [];
     private Rooms _rooms = new(1);
@@ -102,9 +103,14 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
         var changed = Follow(shown, lookOf, isRecoloured);
         while (changed.Count > 0 && Next() is var next && next != _spacing)
         {
-            // Everything gets other places, so it is begun anew.
+            // Everything gets other places, so it is begun anew. Only the light goes on.
             var before = _spacing;
             _spacing = next;
+            foreach (var thing in _things.Values.Where(thing => thing.Lit != null))
+            {
+                _before[thing.Item] = thing.Lit!.Value;
+            }
+
             Forget();
             Follow(shown, lookOf, false);
             if (next < before)
@@ -113,6 +119,7 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
             }
         }
 
+        _before.Clear();
         if (changed.Count > 0)
         {
             Upload();
@@ -182,7 +189,7 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
             var pose = item.Shape == null ? Pose.Identity : item.Pose;
             if (thing == null)
             {
-                _things.Add(item, thing = new SolidThing(item));
+                _things.Add(item, thing = new SolidThing(item) { IsNew = true, Old = _before.TryGetValue(item, out var lit) ? lit : null });
                 added.Add(thing);
             }
             else
@@ -195,11 +202,12 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
             // Its places stay the same as long as there are as many, and then its light goes with it.
             if (thing.Places != form.Form.Places)
             {
+                thing.Old = thing.Lit;
                 _places.Give(thing.FirstPlace, thing.Places);
                 (thing.FirstPlace, thing.Places, thing.IsNew) = (_places.Take(form.Form.Places), form.Form.Places, true);
             }
 
-            (thing.Known, thing.Version, thing.SeenAt, thing.Pose) = (form, item.Version, _clock, pose);
+            (thing.Known, thing.Form, thing.Version, thing.SeenAt, thing.Pose) = (form, form.Form, item.Version, _clock, pose);
             thing.Place();
             changed.Add(thing.Around);
         }
@@ -474,6 +482,23 @@ internal sealed class SolidThing(SceneObject item)
         get;
         set;
     }
+
+    /// <summary>The form that its places belong to.</summary>
+    public SolidForm Form
+    {
+        get;
+        set;
+    } = null!;
+
+    /// <summary>When it is new: what it was before and where its light began then, or null when it was not there.</summary>
+    public (SolidForm Form, int First)? Old
+    {
+        get;
+        set;
+    }
+
+    /// <summary>Where the light is that is known of it.</summary>
+    internal (SolidForm Form, int First)? Lit => IsNew ? Old : (Form, FirstPlace);
 
     /// <summary>Where the numbers are that say where it is.</summary>
     public int At

@@ -99,6 +99,19 @@ internal sealed class LevelLight : IDisposable
     /// <summary>Whether the light that goes from wall to wall is still being found.</summary>
     public bool IsWorking => _faces?.IsWorking == true;
 
+    /// <summary>For tests. It has to be set before anything is drawn.</summary>
+    internal CardTrial Trial
+    {
+        get;
+        set;
+    }
+
+    /// <summary>See <see cref="MapRenderer.Attend" />.</summary>
+    public void Attend()
+    {
+        _faces?.Attend();
+    }
+
     /// <summary>The solids and the light on their faces, as far as somebody has asked for them. For measuring and tests.</summary>
     public (SolidTree? Solids, FaceLight? Faces) FromWalls => (_scene == null || _palette == null || _faces == null ? null : _geometry.SolidsOf(_scene, _palette).Tree, _faces);
 
@@ -149,7 +162,7 @@ internal sealed class LevelLight : IDisposable
             return light;
         }
 
-        _faces ??= new FaceLight(_factory);
+        _faces ??= new FaceLight(_factory, Trial);
         // Once in a frame, or as often as one view is drawn in it.
         if (changed.Count > 0 || _worked.Turn != _turn || _worked.View == view.Id)
         {

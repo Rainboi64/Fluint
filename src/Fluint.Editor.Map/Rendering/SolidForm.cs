@@ -97,12 +97,19 @@ internal sealed class SolidForm
         private set;
     }
 
+    /// <summary>How far they are apart, in metres.</summary>
+    public float Spacing
+    {
+        get;
+        private init;
+    }
+
     /// <param name="item">A block, ground or a copy. For a copy its own place does not count, for anything else it is in the numbers.</param>
     /// <param name="lookOf">What a material is like.</param>
     /// <param name="spacing">How far places are apart, in metres.</param>
     public static SolidForm Of(SceneObject item, Func<string, SolidLook> lookOf, float spacing)
     {
-        var form = new SolidForm();
+        var form = new SolidForm { Spacing = spacing };
         var boxes = form.Collect(item, lookOf);
         var tree = new BoxTree(Levels);
         tree.Build([.. boxes.Select(box => box.Around)]);

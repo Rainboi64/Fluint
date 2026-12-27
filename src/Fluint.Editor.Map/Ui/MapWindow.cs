@@ -582,6 +582,13 @@ public sealed class MapWindow : IDisposable
     // Those that are pressed, and not held for others.
     private static readonly Key[] AllKeys = [.. Enum.GetValues<Key>().Distinct().Where(key => key != Key.Unknown && KeyMapContent.ModifierOf(key) == KeyModifiers.None)];
 
+    // Whether a hand is on the pointer, the touchpad or the keys.
+    private static bool IsUsed(IWindow window, ImGuiIOPtr io)
+    {
+        return io.MouseDelta != default || io.MouseWheel != 0 || io.MouseWheelH != 0 || ImGui.IsAnyMouseDown() || window.GestureManager?.Snapshot.IsEmpty == false
+               || AllKeys.Any(window.InputManager.IsKeyHeld);
+    }
+
     // With Cmd, Ctrl or Alt a key means something else.
     private static IReadOnlyList<Key> LettersIn(IInputManager input)
     {
@@ -658,6 +665,11 @@ public sealed class MapWindow : IDisposable
             HasSeveralViews = map.State.Panes.Count > 1;
             map.State.Panes.Clear();
             var others = map.Others.All.Where(_ => !map.State.Others.AreHidden).SelectMany(other => other.Selected).ToList();
+            if (IsUsed(window, io))
+            {
+                _renderer.Attend();
+            }
+
             _renderer.Update(map.Scene, Palette, map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered,
                 map.Edit.Block is { } block ? (block, map.Session.Selection, map.IsDragging ? [] : map.HoveredElements) : null, map.Session.Inside);
             _renderer.Show(map.Drafts.Ghosts, map.Drafts.Version);

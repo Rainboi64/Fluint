@@ -13,7 +13,7 @@ internal static class FaceLightShaders
         """
         UNIFORM_BLOCK(0, FaceConstants) {
             vec4 u_work;       // the target in pixels, how many rays, how much or how many rounds before
-            vec4 u_round;      // its number
+            vec4 u_round;      // its number, and which directions its rays take
             vec4 u_spans[240]; // first pixel, row, last pixel; where the thing is, the number of the first place, where that is in the part
         };
 
@@ -65,6 +65,29 @@ internal static class FaceLightShaders
         }
         """;
 
+    /// <summary>The light of the old place for each new one, four of whose numbers are in a pixel. Whether something cuts through its cell has to be found out again.</summary>
+    public const string Fetch = In + From + "TEXTURE_2D(4, u_old);\n" +
+        """
+        void main()
+        {
+            int number = int(v_what.z) + int(gl_FragCoord.x) - int(v_what.w);
+            int old = int(texelFetch(u_old, ivec2((number >> 2) & 1023, number >> 12), 0)[number & 3]);
+            vec4 light = old < 0 ? vec4(0.0) : texelFetch(u_from, ivec2(old & 1023, old >> 10), 0);
+            light.a -= light.a > 3.0 ? 4.0 : 0.0;
+            out_color = light;
+        }
+        """;
+
+    /// <summary>From the part to the place, whatever it is.</summary>
+    public const string Lay = In + From +
+        """
+        void main()
+        {
+            int number = int(v_what.z) + int(gl_FragCoord.x) - int(v_what.w);
+            out_color = texelFetch(u_from, ivec2(number & 1023, number >> 10), 0);
+        }
+        """;
+
     public const string Copy = "layout(location = 0) out vec4 out_color;\n" + From +
         """
         void main()
@@ -102,7 +125,13 @@ internal static class FaceLightShaders
         """;
 
     /// <summary>The rays of a place.</summary>
-    public static readonly string Gather = LookShaders.Lit + SolidShaders.Rays + "#define AS_FOUND\n" + SolidShaders.Light + In + From +
+    /// <param name="slower">See <see cref="CardTrial" />.</param>
+    public static string Gather(int slower)
+    {
+        return slower <= 1 ? AllRays : AllRays.Replace("Hit hit = meet(start, way, 1e6);", $"Hit hit;\nfor (int again = 0; again < {slower}; again++) {{\nhit = meet(start + normal * float(again) * 1e-6, way, 1e6);\n}}");
+    }
+
+    private static readonly string AllRays = LookShaders.Lit + SolidShaders.Rays + "#define AS_FOUND\n" + SolidShaders.Light + In + From +
         """
         // Of the sun and the lamps, with exact shadows.
         vec3 straight_light(vec3 point, vec3 normal)
@@ -174,8 +203,8 @@ internal static class FaceLightShaders
             int inside = 0;
             for (int i = 0; i < count; i++) {
                 // Evenly over the half of all directions that the face sees, more of them straight away from it, because from there more light arrives.
-                float part = (float(i) + fract(0.5 + u_round.x * 0.61803399)) / float(count);
-                float angle = float(i) * 2.39996323 + fract(u_round.x * 0.75487767) * 6.2831853;
+                float part = (float(i) + fract(0.5 + u_round.y * 0.61803399)) / float(count);
+                float angle = float(i) * 2.39996323 + fract(u_round.y * 0.75487767) * 6.2831853;
                 vec3 way = (side * cos(angle) + other * sin(angle)) * sqrt(part) + normal * sqrt(1.0 - part);
                 Hit hit = meet(start, way, 1e6);
                 if (hit.far < 0.0) {

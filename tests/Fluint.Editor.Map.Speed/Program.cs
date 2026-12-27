@@ -61,7 +61,7 @@ internal static class Program
 
         if (Text("--light") is { } check)
         {
-            return LightChecks.Run(backend, check);
+            return LightChecks.Run(backend, check, Text("--films"));
         }
 
         if (args.Contains("--tint"))

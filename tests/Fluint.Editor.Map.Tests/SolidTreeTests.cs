@@ -160,6 +160,58 @@ public sealed class SolidTreeTests(ITestOutputHelper output) : IDisposable
         Assert.True(far > 0.5f);
     }
 
+    // Whoever finds the light says that it is known, so that what comes later can take it with it.
+    [Fact]
+    public void LightGoesWithAThingThatGetsOtherPlaces()
+    {
+        _map.Box("wall", Vector3.Zero, new Vector3(6, 3, 0.2f));
+        Update();
+        var wall = Assert.Single(_tree.Things);
+        Assert.True(wall.IsNew);
+        Assert.Null(wall.Old); // It was not there before.
+        var (form, first) = (Lit(wall), wall.FirstPlace);
+
+        _map.Do("""{"op":"scale","objects":["wall"],"factor":[1.5,1,1],"pivot":[0,0,0]}""");
+        Update();
+        Assert.Same(form, wall.Old!.Value.Form);
+        Assert.Equal(first, wall.Old!.Value.First);
+        Near(form, wall.Form, 3.1f); // A third of it is where nothing was.
+
+        // Not looked at in between, so the light is still that of the first.
+        _map.Do("""{"op":"scale","objects":["wall"],"factor":[1.5,1,1],"pivot":[0,0,0]}""");
+        Update();
+        Assert.Same(form, wall.Old!.Value.Form);
+
+        // All places move further apart.
+        form = Lit(wall);
+        _map.Box("far", new Vector3(100, 0, 100), new Vector3(400, 1, 400));
+        Update();
+        Assert.True(_tree.Spacing > 0.5f);
+        wall = _tree.Things.Single(thing => thing.Around.Max.X < 50);
+        Assert.Same(form, wall.Old!.Value.Form);
+        Assert.Null(_tree.Things.Single(thing => thing.Around.Max.X > 50).Old);
+        Near(form, wall.Form, 0.5f);
+
+        static SolidForm Lit(SolidThing thing)
+        {
+            (thing.IsNew, thing.Old) = (false, null);
+            return thing.Form;
+        }
+
+        static void Near(SolidForm old, SolidForm now, float most)
+        {
+            var places = OldPlaces.Of(old, now);
+            Assert.Equal(now.Places, places.Length);
+            for (var i = 0; i < places.Length; i++)
+            {
+                Assert.InRange(places[i], 0, old.Places - 1);
+                var (a, b) = (old.Numbers[(int)old.Numbers[0].Z + places[i]], now.Numbers[(int)now.Numbers[0].Z + i]);
+                Assert.Equal(a.W, b.W);
+                Assert.InRange(new Vector3(a.X - b.X, a.Y - b.Y, a.Z - b.Z).Length(), 0, most);
+            }
+        }
+    }
+
     [Fact]
     public void WhatIsGivenBackIsGivenAwayAgain()
     {

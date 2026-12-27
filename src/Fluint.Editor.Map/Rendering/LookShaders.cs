@@ -706,8 +706,9 @@ internal static class LookShaders
             }
             if (!has_sky) {
                 // Nobody balances the brightness of such a level, and the grey light around everything stays. What comes from the walls fills up what is missing to white, and so
-                // paper in the sun stays as bright as it is.
-                result.scattered += scattering * from_walls.rgb * from_walls.a * around * (1.0 - clamp(all, 0.0, 1.0));
+                // paper in the sun stays as bright as it is. It never is more than white itself, or a face in the shade would be brighter than the same one in the light.
+                vec3 filling = mix(from_walls.rgb, 1.0 - 0.4 * exp((0.6 - from_walls.rgb) / 0.4), step(0.6, from_walls.rgb));
+                result.scattered += scattering * filling * from_walls.a * around * (1.0 - clamp(all, 0.0, 1.0));
             }
             return result;
         }
