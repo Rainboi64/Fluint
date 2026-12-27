@@ -766,7 +766,7 @@ public sealed partial class MapController : IMapContext
     public void Draw(IMapPainter painter)
     {
         // Over a finished picture there is only what the person is working on. When nothing is selected, that is nothing.
-        var isFinished = IsFinished(painter.View.Id);
+        var isFinished = Looks is { } looks && looks.IsFinished(painter.View.Id);
         if (!isFinished)
         {
             Others.Draw(painter); // First, so that it is behind everything the person can grab.
