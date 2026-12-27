@@ -140,8 +140,10 @@ internal static class LightChecks
                 }
 
                 var lit = Pictures(level.ToJsonString(), true);
+                // As it is soon after the beginning, when places are mixed with many of those around them.
+                lit.AddRange(Pictures(level.ToJsonString(), true, 2));
                 var dark = Pictures(new JsonArray([.. level.Where(one => (string?)one!["class"] != "light").Select(one => one!.DeepClone())]).ToJsonString(), false);
-                foreach (var (a, b) in lit.Zip(dark))
+                foreach (var (a, b) in lit.Zip(dark.Concat(dark)))
                 {
                     for (var i = 0; i < a.Length; i++)
                     {
@@ -154,9 +156,10 @@ internal static class LightChecks
             Console.WriteLine($"  walls of {thick} cm, turned by {degrees} degrees, {(isClosed ? "with a roof" : "without a roof")}: the dark rooms at 8 positions are wrong by at most {most} of 255, {wrong} by more than 2");
             isRight &= most <= 2;
 
-            List<byte[]> Pictures(string edits, bool hasLamps)
+            List<byte[]> Pictures(string edits, bool hasLamps, int rounds = 0)
             {
                 using var lab = new Lab(backend);
+                lab.Renderer.Light.Trial = new CardTrial(Rounds: rounds);
                 lab.Session.Grid = lab.Session.Grid with { Snap = false };
                 lab.Do(edits);
                 Settle(lab, new LevelCamera(new Vector3(0, 20, 0.02f), Vector3.Zero, 50) { View = LevelView.Perspective });

@@ -256,10 +256,7 @@ internal static class Measure
         // As in a window: each has a quarter of the space.
         void All(int step)
         {
-            foreach (var kind in Enum.GetValues<LevelView>())
-            {
-                lab.Draw(View(kind, step, Size / 2), Scale);
-            }
+            lab.Draw(Enum.GetValues<LevelView>().Select(kind => View(kind, step, Size / 2)), Scale);
         }
 
         MapView View(LevelView kind, int step, Vector2 size, float moved = 0)

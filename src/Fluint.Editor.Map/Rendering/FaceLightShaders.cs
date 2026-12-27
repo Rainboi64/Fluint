@@ -97,6 +97,78 @@ internal static class FaceLightShaders
         }
         """;
 
+    /// <summary>
+    ///     For each place whether light may be mixed with that of its neighbours in the net: how many places a row has, and then 1, 2, 4 and 8 for the one before, the next one, and those in the
+    ///     row before and in the next. Only where one of the two cells beside the way to it is whole, so that nothing is ever mixed through a wall.
+    /// </summary>
+    public static readonly string Links = In + From + SolidShaders.Numbers +
+        """
+        bool is_whole_cell(int number)
+        {
+            return texelFetch(u_from, ivec2(number & 1023, number >> 10), 0).a > 3.0;
+        }
+
+        void main()
+        {
+            int number = int(v_what.y) + int(gl_FragCoord.x) - int(v_what.w);
+            vec4 root = solid_at(int(v_what.x) + 3);
+            int form = int(root.z);
+            vec4 begin = solid_at(form);
+            vec4 both = solid_at(form + int(begin.z) + int(begin.x) + number / 2);
+            ivec2 net = ivec2((number & 1) == 0 ? both.xy : both.zw);
+            out_color = vec4(0.0);
+            if (net.x == 0) {
+                return;
+            }
+            ivec2 size = net / 2000;
+            ivec2 at = net - size * 2000;
+            int home = int(root.w) + number;
+            bool left = at.x > 0;
+            bool right = at.x < size.x - 1;
+            bool below = at.y > 0;
+            bool above = at.y < size.y - 1;
+            bool here = is_whole_cell(home);
+            bool before = left && is_whole_cell(home - 1);
+            bool under = below && is_whole_cell(home - size.x);
+            float ways = 0.0;
+            ways += left && (before || (below && is_whole_cell(home - size.x - 1))) ? 1.0 : 0.0;
+            ways += right && (here || under) ? 2.0 : 0.0;
+            ways += below && (under || (left && is_whole_cell(home - size.x - 1))) ? 4.0 : 0.0;
+            ways += above && (here || before) ? 8.0 : 0.0;
+            out_color = vec4(float(size.x), ways, 0.0, 0.0);
+        }
+        """;
+
+    /// <summary>Mixes the light of each place a little with that of its neighbours. As often as this is done, as far does it go.</summary>
+    public const string Smooth = Constants + "layout(location = 0) out vec4 out_color;\n" + From + "TEXTURE_2D(4, u_links);\n" +
+        """
+        vec4 light_there(int number)
+        {
+            vec4 light = texelFetch(u_from, ivec2(number & 1023, number >> 10), 0);
+            light.a -= light.a > 3.0 ? 4.0 : 0.0;
+            return light.a > 0.0 && light.a <= 1.4 ? vec4(light.rgb, 1.0) : vec4(0.0);
+        }
+
+        void main()
+        {
+            ivec2 at = ivec2(gl_FragCoord.xy);
+            int home = at.x + at.y * 1024;
+            vec4 light = light_there(home);
+            vec2 links = texelFetch(u_links, at, 0).xy;
+            int ways = int(links.y);
+            if (light.a > 0.0 && ways > 0) {
+                int row = int(links.x);
+                vec4 all = vec4(0.0);
+                all += (ways & 1) != 0 ? light_there(home - 1) : vec4(0.0);
+                all += (ways & 2) != 0 ? light_there(home + 1) : vec4(0.0);
+                all += (ways & 4) != 0 ? light_there(home - row) : vec4(0.0);
+                all += (ways & 8) != 0 ? light_there(home + row) : vec4(0.0);
+                light.rgb += (all.rgb - light.rgb * all.a) * u_work.w;
+            }
+            out_color = light;
+        }
+        """;
+
     /// <summary>A step from what is shown to what was found.</summary>
     public const string Follow = Constants + "layout(location = 0) out vec4 out_color;\n" + From +
         """

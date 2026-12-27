@@ -16,10 +16,11 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map.Rendering;
 
-/// <summary>For tests: a graphics card that is worse than the one in this computer.</summary>
+/// <summary>For tests: a graphics card that is worse than the one in this computer, or light that is not finished.</summary>
 /// <param name="DropsEvery">Every so many turns it drops everything that it was given, without a word. 0 when it does what it is told.</param>
 /// <param name="Slower">So many times it does the work of each ray.</param>
-internal readonly record struct CardTrial(int DropsEvery, int Slower);
+/// <param name="Rounds">After so many rounds no more light is found, as if one looked at it then. 0 for as many as it takes.</param>
+internal readonly record struct CardTrial(int DropsEvery = 0, int Slower = 0, int Rounds = 0);
 
 /// <summary>The light that comes to every place on the faces of a level from all around: from the sky, and from the sun and lamps by way of other faces.</summary>
 /// <remarks>
@@ -50,6 +51,10 @@ internal sealed class FaceLight : IDisposable
     // How many of them the card may have at the same time.
     private const int MostSent = 3, MostWaited = 8;
 
+    // A place that has asked in few directions is wrong by itself, and a plain wall has spots then. So a new level shows each place mixed with those around it: by so many places, squared, after
+    // one round, by less the more is known, and not at all any more after so many rounds. One step of it goes so far at most.
+    private const double Width = 6, Alone = 12, OneStep = 0.36;
+
     // How long it takes until what is shown is nearly what was found, and until the first light of a level is there, in seconds.
     private const double Follows = 0.1, Comes = 0.4;
 
@@ -62,7 +67,7 @@ internal sealed class FaceLight : IDisposable
     private readonly List<IDisposable> _owned = [];
     private readonly ITexture _part;
     private readonly ISampler _sampler;
-    private readonly IPipeline _gather, _keep, _follow, _copy, _forget, _sign, _fetch, _lay;
+    private readonly IPipeline _gather, _keep, _follow, _copy, _forget, _sign, _fetch, _lay, _link, _smooth;
     private readonly Queue<Portion> _sent = [];
     private readonly Stack<(ITexture Picture, IReadback Back)> _signs = [];
     private (ITexture Shown, ITexture Found)? _pictures;
@@ -84,6 +89,9 @@ internal sealed class FaceLight : IDisposable
     private int _oldHigh;
     private int _number;
     private bool _isPrepared;
+    private (ITexture Links, ITexture One, ITexture Other)? _soft;
+    private TextureView? _softened;
+    private int _linked = -1, _known;
     private double _left;
 
     public FaceLight(IGraphicsFactory factory, CardTrial trial = default)
@@ -108,6 +116,8 @@ internal sealed class FaceLight : IDisposable
         _follow = Pipeline(screen, FaceLightShaders.Follow, over);
         _copy = Pipeline(screen, FaceLightShaders.Copy, replace);
         _sign = Pipeline(screen, FaceLightShaders.Sign, replace);
+        _link = Pipeline(spans, FaceLightShaders.Links, replace);
+        _smooth = Pipeline(screen, FaceLightShaders.Smooth, replace);
         for (var i = 0; i < MostSent; i++)
         {
             _signs.Push((Own(textures.CreateRenderTarget(1, 1, Format.R8G8B8A8UNorm)), Own(factory.CreateReadback())));
@@ -145,7 +155,7 @@ internal sealed class FaceLight : IDisposable
     private int Before => _isFirst ? _round * 3 / 4 : Math.Max(3, _round - 4);
 
     /// <summary>What both pictures need on the graphics card, in bytes.</summary>
-    public long Bytes => (long)_high * Wide * 16;
+    public long Bytes => (long)_high * Wide * (_soft == null ? 16 : 40);
 
     /// <summary>How many parts of the work the card has dropped, so that they were done again. For measuring and tests.</summary>
     public int Lost
@@ -196,6 +206,10 @@ internal sealed class FaceLight : IDisposable
             var old = known.Count > 0 ? Remembered(known) : null;
             Carry(commands, source!.Value.Found.View, _pictures!.Value.Found.View, fresh, known, old, light);
             Carry(commands, source.Value.Shown.View, _pictures.Value.Shown.View, fresh, known, old, light);
+            if (_soft != null)
+            {
+                Spans(commands, _forget, _soft.Value.Links.View, _high, fresh.SelectMany(thing => Cut(thing.FirstPlace, thing.Places, thing.At, 0, 0)), light, null);
+            }
         }
 
         if (source is { } gone && gone != _pictures)
@@ -224,8 +238,10 @@ internal sealed class FaceLight : IDisposable
             }
 
             _turns += _round + 1;
+            _known = Strength <= 0 ? 0 : _known + _round;
             (_isFirst, _round, _thing, _place) = (Strength <= 0, 0, 0, 0);
             _rounds = Math.Clamp(RaysInAll / Rays / Math.Max(tree.Things.Sum(thing => thing.Places), 1), FewestRounds, MostRounds);
+            _rounds = _trial.Rounds > 0 ? _trial.Rounds : _rounds;
             // What has only just come and has no light yet is the first, and does not wait until there is time.
             _order = [.. tree.Things.OrderBy(thing => dark.Contains(thing) ? 0 : 1).ThenBy(thing => Priority(thing.Around))];
             _dark = dark.Count;
@@ -249,7 +265,8 @@ internal sealed class FaceLight : IDisposable
             _left -= isDone ? passed : 0;
             IsWorking = !isDone || _left > 0 || Strength < 1;
             // The last step goes all the way.
-            Screen(commands, _follow, _pictures!.Value.Shown.View, _pictures.Value.Found.View, IsWorking ? (float)(1 - Math.Exp(-passed / Follows)) : 1);
+            var found = Soften(commands, tree, light, sent != null || isPrepared) ?? _pictures!.Value.Found.View;
+            Screen(commands, _follow, _pictures!.Value.Shown.View, found, IsWorking ? (float)(1 - Math.Exp(-passed / Follows)) : 1);
         }
 
         if (!IsWorking)
@@ -424,8 +441,72 @@ internal sealed class FaceLight : IDisposable
         }
     }
 
+    // What was found, with every place mixed with those around it, or null when each knows enough by itself.
+    private TextureView? Soften(ICommandList commands, SolidTree tree, LightInView light, bool isOther)
+    {
+        var known = _known + _round + ((double)_thing / Math.Max(_order.Count, 1));
+        if (known >= Alone)
+        {
+            Harden();
+            return null;
+        }
+
+        // Which cells are whole is known after the first round. When something has changed the ways from before do until then.
+        if (_round == 0 && _linked < 0)
+        {
+            return null;
+        }
+
+        if (_soft == null)
+        {
+            using var textures = _factory.CreateTextureFactory();
+            _soft = (Made(), Made(), Made());
+
+            ITexture Made()
+            {
+                return textures.CreateRenderTarget(Wide, _high, Format.R16G16B16A16Float);
+            }
+        }
+
+        var (links, one, other) = _soft.Value;
+        if (_round > 0 && _linked != _of.Item1)
+        {
+            _linked = _of.Item1;
+            commands.Begin("Map: clear the ways between places", null);
+            commands.SetRenderTarget(links.View, null);
+            commands.ClearRenderTarget(links.View, new Color4(0, 0, 0, 0));
+            commands.End();
+            Spans(commands, _link, links.View, _high, tree.Things.SelectMany(thing => Cut(thing.FirstPlace, thing.Places, thing.At, 0, 0)), light, tree.View);
+        }
+        else if (!isOther && _softened != null)
+        {
+            return _softened;
+        }
+
+        // Each time a place takes so much of its four neighbours, which is a step of twice that, squared.
+        var far = Width / Math.Max(known, 1) * (1 - (known / Alone));
+        var times = Math.Max((int)Math.Ceiling(far / OneStep), 1);
+        var from = _pictures!.Value.Found.View;
+        for (var i = 0; i < times; i++)
+        {
+            Screen(commands, _smooth, one.View, from, (float)(far / times / 2), 0, links.View);
+            (one, other, from) = (other, one, one.View);
+        }
+
+        return _softened = from;
+    }
+
+    private void Harden()
+    {
+        _soft?.Links.Dispose();
+        _soft?.One.Dispose();
+        _soft?.Other.Dispose();
+        (_soft, _softened, _linked) = (null, null, -1);
+    }
+
     private void Drop()
     {
+        Harden();
         _pictures?.Shown.Dispose();
         _pictures?.Found.Dispose();
         _pictures = null;
@@ -499,6 +580,7 @@ internal sealed class FaceLight : IDisposable
             return false;
         }
 
+        Harden();
         var high = needed + needed / 4 + 1;
         using var textures = _factory.CreateTextureFactory();
         var made = (Shown: textures.CreateRenderTarget(Wide, high, Format.R16G16B16A16Float), Found: textures.CreateRenderTarget(Wide, high, Format.R16G16B16A16Float));
@@ -520,7 +602,7 @@ internal sealed class FaceLight : IDisposable
         return true;
     }
 
-    private void Screen(ICommandList commands, IPipeline pipeline, TextureView into, TextureView from, float part, int place = 0)
+    private void Screen(ICommandList commands, IPipeline pipeline, TextureView into, TextureView from, float part, int place = 0, TextureView? links = null)
     {
         commands.Begin("Map: light on faces", pipeline);
         commands.SetRenderTarget(into, null);
@@ -529,6 +611,12 @@ internal sealed class FaceLight : IDisposable
         commands.UpdateConstantBuffer(_constants, new FaceConstants { Work = new Vector4(into.Width, into.Height, place, part) });
         commands.SetSampler(_sampler, LookShaders.FirstInput);
         commands.SetTexture(from, LookShaders.FirstInput);
+        if (links != null)
+        {
+            commands.SetSampler(_sampler, SolidShaders.Solids);
+            commands.SetTexture(links, SolidShaders.Solids);
+        }
+
         commands.Draw(3);
         commands.End();
     }

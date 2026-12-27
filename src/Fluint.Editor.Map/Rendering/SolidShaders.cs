@@ -15,6 +15,9 @@ internal static class SolidShaders
     /// <summary>What one can be sure of when a ray is on its way through a form in the tree over all things.</summary>
     private const int Remembered = SolidTree.Levels + SolidForm.Levels;
 
+    /// <summary><c>vec4 solid_at(int i)</c>: one of the numbers of <see cref="SolidTree" />.</summary>
+    public static readonly string Numbers = $"TEXTURE_2D({Solids}, u_solids);\nvec4 solid_at(int i)\n{{\nreturn texelFetch(u_solids, ivec2(i & 1023, i >> 10), 0);\n}}\n";
+
     /// <summary>
     ///     <c>Hit meet(from, way, far)</c> is the first thing on a way, and <c>bool sees(from, to)</c> whether nothing is between two places. Lamps shine through what
     ///     glows around them: <c>sees_lamp</c>.
@@ -23,7 +26,7 @@ internal static class SolidShaders
     ///     At most one place for each level has to be remembered on the way down, because the nearer half comes first and only the other one waits. The tree is
     ///     never deeper than there is room, see <see cref="BoxTree" />.
     /// </remarks>
-    public static readonly string Rays = $"TEXTURE_2D({Solids}, u_solids);\n#define REMEMBERED {Remembered}\n" +
+    public static readonly string Rays = Numbers + $"#define REMEMBERED {Remembered}\n" +
         """
 
         struct Hit {
@@ -34,11 +37,6 @@ internal static class SolidShaders
             int thing;     // where in the picture it says where the thing is
             int face;      // which of its faces
         };
-
-        vec4 solid_at(int i)
-        {
-            return texelFetch(u_solids, ivec2(i & 1023, i >> 10), 0);
-        }
 
         // Boxes are a little larger than they are, so that no ray slips between two that touch.
         float into_box(vec3 low, vec3 high, vec3 from, vec3 one)

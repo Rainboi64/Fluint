@@ -181,6 +181,17 @@ internal sealed class Lab : IDisposable
         return Renderer.Draw(view, new Vector2(scale, scale), 1, Look ?? (view.IsFlat ? "wireframe" : ViewLooks.Materials), ShowsHidden, Quality);
     }
 
+    /// <summary>Several views in one frame, as in a window.</summary>
+    public void Draw(IEnumerable<MapView> views, float scale)
+    {
+        Scene.Update(Document);
+        Renderer.Update(Scene, new Palette(new ThemeValues()), [], [], default, null);
+        foreach (var view in views)
+        {
+            Renderer.Draw(view, new Vector2(scale, scale), 1, Look ?? (view.IsFlat ? "wireframe" : ViewLooks.Materials), ShowsHidden, Quality);
+        }
+    }
+
     /// <summary>Waits until the graphics card has nothing to do any more.</summary>
     public void Finish()
     {

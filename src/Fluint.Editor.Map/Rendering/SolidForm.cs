@@ -53,6 +53,9 @@ internal sealed class SolidForm
     /// <summary>How far above a face its rays begin, in metres.</summary>
     public const float Lift = 0.004f;
 
+    // Such a number is exact in a texture. A side of a net with more places is not smoothed.
+    private const int MostInNet = 2000;
+
     // Ground can have millions of cells. So many of them are enough for light.
     private const int MostGround = 128;
 
@@ -405,6 +408,30 @@ internal sealed class SolidForm
         _numbers[0] = new Vector4(places.Count, _numbers.Count, _numbers.Count + faces.Count, Lift + _faces.Select(face => face.Off).DefaultIfEmpty().Max());
         _numbers.AddRange(faces);
         _numbers.AddRange(places);
+        _numbers.AddRange(Nets(faces, places.Count));
+    }
+
+    // Where in its net each place is, two of them in one: how many places a row has and which of them it is, then how many rows and which. 0 for one without a net.
+    private static Vector4[] Nets(List<Vector4> faces, int places)
+    {
+        var nets = new Vector4[(places + 1) / 2];
+        for (var i = 0; i < faces.Count; i += 4)
+        {
+            var (first, wide, high) = ((int)faces[i].W, (int)faces[i + 1].W + 1, (int)faces[i + 2].W + 1);
+            if (faces[i + 1].W < 0 || Math.Max(wide, high) > MostInNet)
+            {
+                continue;
+            }
+
+            for (var j = 0; j < wide * high; j++)
+            {
+                var (x, y) = ((wide * MostInNet) + (j % wide), (high * MostInNet) + (j / wide));
+                ref var both = ref nets[(first + j) / 2];
+                both = (first + j) % 2 == 0 ? both with { X = x, Y = y } : both with { Z = x, W = y };
+            }
+        }
+
+        return nets;
     }
 
     // Finds places that are so near to each other that one of them is enough.
