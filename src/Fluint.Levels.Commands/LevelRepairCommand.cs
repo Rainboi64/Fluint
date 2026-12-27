@@ -13,7 +13,7 @@ using Fluint.Layer.Threading;
 namespace Fluint.Levels.Commands;
 
 [Command("level-repair", "Repairs a problem that level-check has found, as one undo step. Give its code, for example duplicate. " +
-                         "Every repair was tried on a copy first, so afterwards the problem is gone and no new one has come.",
+                         "Every repair was tried on a copy first, so afterwards the problem is gone and no new one has come, except overlaps, which are often meant.",
     Access = CommandAccess.Write)]
 [CommandThread(CommandThread.Caller)]
 public sealed class LevelRepairCommand(LevelWorkspace? workspace = null, ILevelChecker? checker = null, ILevelEditor? editor = null, IPrefabs? prefabs = null,
