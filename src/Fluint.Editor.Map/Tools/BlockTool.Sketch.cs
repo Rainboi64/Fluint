@@ -396,6 +396,37 @@ public sealed partial class BlockTool
         }
     }
 
+    private string DrawOnWall => texts.Text("block.on_wall", "Draw it on a wall.");
+
+    private static OperationInfo? OnWall(IMapContext context)
+    {
+        return Shapes.OnWalls(context.Operations).FirstOrDefault(shape => shape.Name == context.State.Shape);
+    }
+
+    // There is nothing to pull: how deep it is, the wall says.
+    private void PutOnWall(IMapContext context, OperationInfo shape, SketchPlane plane, LevelBounds drawn)
+    {
+        if (Math.Abs(plane.Normal.Y) > 0.1f || !context.Document.Registry.TryGetEntity(plane.Block, out var wall) || context.Document.BoundsOf(wall) is not { } bounds)
+        {
+            context.Say(DrawOnWall, true);
+            return;
+        }
+
+        // The rectangle is on the grid already. Its middle need not be.
+        var session = context.Session;
+        var grid = session.Grid;
+        session.Grid = grid with { Snap = false };
+        var requests = ((bool[])[true, false]).Select(isOnFloor => Shapes.RequestOnWall(context.State, shape, plane.Block.ToString(), bounds, drawn, isOnFloor)).Distinct().ToList();
+        // The foot of the wall can be below the floor, and then it is as it was drawn.
+        if (context.Editor.ExecuteJson(session, requests[0]) is { Ok: false })
+        {
+            context.ExecuteJson(requests[^1]);
+        }
+
+        session.Grid = grid;
+        session.Selection = LevelSelection.Empty;
+    }
+
     private void PullRectangle(IMapContext context, Vector2 pointer)
     {
         var (plane, rectangle) = (_plane!, _rectangle);
@@ -408,6 +439,13 @@ public sealed partial class BlockTool
         var (counts, counting) = (_drawn, _counting);
         ImmutableArray<Vector3> corners = [.. ((Vector2[])[from, new Vector2(to.X, from.Y), to, new Vector2(from.X, to.Y)]).Select(plane.ToWorld)];
         var state = context.State;
+        if (OnWall(context) is { } onWall)
+        {
+            Finish(context);
+            PutOnWall(context, onWall, plane, LevelBounds.Around(corners)!.Value);
+            return;
+        }
+
         if (plane.Axis is not { } axis)
         {
             if (state.Shape == Box)

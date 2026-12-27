@@ -28,7 +28,7 @@ namespace Fluint.Editor.Map;
 /// </remarks>
 public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
 {
-    internal const string Rooms = "create_room", CopyId = "copy", CutId = "cut";
+    internal const string Rooms = "create_room", Roof = "create_gable_roof", Door = "create_door", Opening = "create_window", CopyId = "copy", CutId = "cut";
 
     public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheelKind kind)
     {
@@ -45,8 +45,12 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
     {
         yield return Shape(map, "create_box", Text("block", "Block"), Key.B, WheelPlace.Up) is { } block ? block with { Action = MapKeys.ToolAction(BlockTool.ToolId) } : null;
         yield return Shape(map, Rooms, Text("room", "Room"), Key.R, WheelPlace.UpRight);
+        // In this order, so that arch and stairs stay beside the room, where the hand knows them.
+        yield return Shape(map, Door, Text("door", "Door"), Key.D) is { } door ? door with { Behind = Rooms, OtherWords = Text("door.words", "entrance") } : null;
         yield return Shape(map, "create_arch", Text("arch", "Arch"), Key.A) is { } arch ? arch with { Behind = Rooms } : null;
         yield return Shape(map, "create_stairs", Text("stairs", "Stairs"), Key.S) is { } stairs ? stairs with { Behind = Rooms } : null;
+        yield return Shape(map, Opening, Text("window", "Window"), Key.W) is { } window ? window with { Behind = Rooms, OtherWords = Text("window.words", "glass pane") } : null;
+        yield return Shape(map, Roof, Text("roof", "Roof"), Key.O) is { } roof ? roof with { Behind = Rooms, OtherWords = Text("roof.words", "gable house") } : null;
         yield return Shape(map, "create_cylinder", Text("cylinder", "Cylinder"), Key.C, WheelPlace.Right);
         yield return map.Tools.FirstOrDefault(tool => tool.Id == BrushTool.ToolId) is not { } brush ? null
             : new WheelSlice(BrushTool.ToolId, Text("brush", "Brush"), Key.P, () => map.Choose(brush)) { Place = WheelPlace.Down, Action = MapKeys.ToolAction(BrushTool.ToolId) };

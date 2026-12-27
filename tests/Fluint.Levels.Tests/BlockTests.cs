@@ -239,4 +239,14 @@ public class BlockTests
             }
         }
     }
+
+    [Fact]
+    public void ARoofCanSayHowHighItRises_InsteadOfHowSteepItIs()
+    {
+        using var level = new Level();
+        level.Do("""{"op": "create_gable_roof", "name": "roof", "min": [0,3,0], "max": [6,3,4], "rise": 2, "overhang": 0, "thickness": 0.1}""");
+        // The ridge is two metres above the walls on the underside, and as thick as it is there on top of that.
+        Assert.Equal(3 + 2 + 0.1 * Math.Sqrt(2), level.Info("roof").Bounds!.Value.Max.Y, 3);
+        Sound(level);
+    }
 }

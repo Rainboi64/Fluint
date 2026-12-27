@@ -38,7 +38,8 @@ def needed(first):
 
 
 listed = []
-start = sorted((json.loads(file.read_text())["place"], file.parent.name, file.parent) for file in samples.glob("start/*/sample.json"))
+# One without a place has no card. It comes last and is opened by something else.
+start = sorted(((json.loads(file.read_text()).get("place"), file.parent.name, file.parent) for file in samples.glob("start/*/sample.json")), key=lambda one: (one[0] is None, one[0] or 0, one[1]))
 for place, name, folder in start:
     files = {str(file.relative_to(folder)): file for file in folder.rglob("*") if file.is_file() and not file.name.startswith(".")}
     title = json.loads(files.pop("sample.json").read_text())["title"]

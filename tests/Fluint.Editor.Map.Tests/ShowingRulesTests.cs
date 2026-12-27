@@ -110,7 +110,7 @@ public sealed class ShowingRulesTests : IDisposable
         lab.Player.Play(door);
         var stage = lab.Workspace.Map.Stage!;
         lab.Watch();
-        Assert.Equal([first, "Drag", "- 1", last], door.Steps.Select(step => lab.Shown[step.Says]));
+        Assert.Equal([first, "Drag", "-1", last], door.Steps.Select(step => lab.Shown[step.Says]));
         Assert.Equal(pressed, lab.Pressed);
         // They were the right ones: the door is there. And the person is told the same.
         Assert.True(stage.TryGetSolid(stage.FindByName("wall").Single(), out var wall));
@@ -232,6 +232,8 @@ public sealed class ShowingRulesTests : IDisposable
     [InlineData("how can I look from above?", "map.top")]
     [InlineData("how do I see inside the house?", "map.cut_open")]
     [InlineData("how do I select all lamps?", "map.many")]
+    [InlineData("how do I build a house?", "build.house")]
+    [InlineData("where can I learn this?", "build.house")]
     public void AQuestionFindsItsAnswerFirst(string question, string id)
     {
         var found = Find(question);

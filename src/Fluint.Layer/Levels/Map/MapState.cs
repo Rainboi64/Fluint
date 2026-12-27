@@ -159,6 +159,15 @@ public sealed class MapState
         set;
     }
 
+    /// <summary>
+    ///     Whether somebody is told step by step what to do. Then nothing else at the lower edge talks about the tool in the hand, and only what goes wrong is said there. Written by whoever does the telling.
+    /// </summary>
+    public bool IsGuided
+    {
+        get;
+        set;
+    }
+
     /// <summary>The last thing a command did for the person. The line at the bottom shows each new one, with a button to take it back.</summary>
     public MapNote? Note
     {

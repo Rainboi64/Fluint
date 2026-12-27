@@ -1,0 +1,9 @@
+{
+  "fluint_material": 1,
+  "surface": {
+    "image": "textures/tiles.png",
+    "width": 2,
+    "height": 2,
+    "roughness": 0.8
+  }
+}

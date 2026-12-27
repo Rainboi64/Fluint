@@ -30,7 +30,14 @@ public sealed class Marks(IShowings showings, ILocalizationManager? texts = null
 
     public string Title => texts.Text("marks", "Pointer of a showing");
 
-    public bool IsOpen => Player?.Now is { Phase: not ShowingPhase.Offered };
+    public bool IsOpen
+    {
+        get
+        {
+            Player?.Await(); // Asked once per frame, also when nothing is shown.
+            return Player?.Now is { Phase: not ShowingPhase.Offered };
+        }
+    }
 
     public OverlayPlace Place
     {
@@ -69,16 +76,16 @@ public sealed class Marks(IShowings showings, ILocalizationManager? texts = null
             return;
         }
 
-        if (player.Place is not { } at)
+        if (player.Place is not var (at, to))
         {
             return;
         }
 
         at -= canvas.Position;
         CanvasColor color = ThemeColor.Accent;
-        if (player.PlaceTo is { } to)
+        if (to is { } end)
         {
-            Way(canvas, at, to - canvas.Position, color);
+            Way(canvas, at, end - canvas.Position, color);
         }
 
         // One wave after the other, so that the eye finds it.

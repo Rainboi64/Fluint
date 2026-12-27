@@ -129,11 +129,11 @@ internal sealed class Hand(Func<double> clock)
     public IEnumerable<bool> Type(string text)
     {
         var hasKeys = !text.Any(char.IsLetter);
+        Played += hasKeys ? 1 : 0; // A number is shown as one key.
         foreach (var sign in text)
         {
             _keys = KeyOf(sign) is { } key ? [key] : [];
             _text = sign.ToString();
-            Played += hasKeys ? 1 : 0;
             foreach (var frame in Rest(0.05).Concat(LetGo()).Concat(Rest(hasKeys ? 0.3 : 0.04)))
             {
                 yield return frame;

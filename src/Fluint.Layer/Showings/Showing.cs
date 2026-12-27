@@ -7,7 +7,10 @@
 #nullable enable
 
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Serialization;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Showings;
@@ -47,8 +50,33 @@ public sealed record Showing(string Id, string Title, string Answer, IReadOnlyLi
         init;
     }
 
-    /// <summary>What to do after <see cref="Begins" />, in one short sentence, or null when nothing is left to do.</summary>
+    /// <summary>
+    ///     What to do after <see cref="Begins" />, in one short sentence, or null when nothing is left to do. In a <see cref="IsBuild">build</see>: what is said when all of it is done.
+    /// </summary>
     public string? Then
+    {
+        get;
+        init;
+    }
+
+    /// <summary>
+    ///     Whether the person builds it themselves, step by step, in a level that stays theirs. That is so when a step has a <see cref="ShowingStep.Goal" />. Nothing is played first, and there is no
+    ///     example: the hand only comes when it is asked to do or to show one step.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsBuild => Steps.Any(step => step.Goal != null);
+
+    /// <summary>
+    ///     For a build: the id of the <see cref="Sample" /> that it is built in. A copy of it is opened, and its level is called like this id. Null for the level that is open.
+    /// </summary>
+    public string? Sample
+    {
+        get;
+        init;
+    }
+
+    /// <summary>For a build: the line on the start screen that begins it, or null when it is only in the search.</summary>
+    public string? Invites
     {
         get;
         init;
@@ -139,6 +167,44 @@ public sealed record ShowingStep(string Says)
 
     /// <summary>Whether Shift is held during the click or the drag, which adds to what is selected.</summary>
     public bool Adds
+    {
+        get;
+        init;
+    }
+
+    /// <summary>
+    ///     In a build: how one sees that the step is done, however it was done. Then the next step comes by itself. In every other showing it stays null, because what a step changes
+    ///     is written down while it plays.
+    /// </summary>
+    public ShowingGoal? Goal
+    {
+        get;
+        init;
+    }
+
+    /// <summary>In a build: what the hand does for this step, one after the other. <see cref="Says" /> stays the sentence for all of it.</summary>
+    public IReadOnlyList<ShowingStep> Parts
+    {
+        get;
+        init;
+    } = [];
+
+    /// <summary>In a build: whether <see cref="Parts" /> are done again as long as something is missing, for example one wall after the other.</summary>
+    public bool Repeats
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Instead of <see cref="At" />: a place at something that the person has built.</summary>
+    public ShowingSpot? Spot
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Instead of <see cref="To" />.</summary>
+    public ShowingSpot? ToSpot
     {
         get;
         init;

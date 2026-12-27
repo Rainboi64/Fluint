@@ -14,6 +14,7 @@ using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Showings;
 using Fluint.Layer.VirtualFileSystem;
 using Fluint.Layer.Windowing;
 
@@ -21,7 +22,7 @@ namespace Fluint.Editor.Map.Start;
 
 /// <summary>What the start screen offers, what is chosen in it, and when it goes. <see cref="StartPanel" /> draws it.</summary>
 internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, MapKeys keys, SmallPictures pictures,
-    Action<string> complain, ILocalizationManager? texts) : IDisposable
+    InstancedView<IReadOnlyList<IShowingSource>> showings, Action<string> complain, ILocalizationManager? texts) : IDisposable
 {
     /// <summary>The ids of what is always there.</summary>
     public const string New = "new", Choose = "open";
@@ -40,9 +41,10 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
     {
         // A view and not a copy: it follows when a module with a sample is added or replaced.
         var samples = packet.ViewInstances<IReadOnlyList<Sample>>(modules => [.. modules.OfType<ISampleSource>().SelectMany(source => source.Samples).OrderBy(sample => sample.Place)]);
+        var showings = packet.ViewInstances<IReadOnlyList<IShowingSource>>(modules => [.. modules.OfType<IShowingSource>()]);
         IStartDoor door = shelf != null && outside != null ? new ShelfDoor(shelf, outside, workspace, samples, pictures, texts)
             : new FolderDoor(workspace, files, documents, editor, recent, samples, pictures, folders, choose, texts);
-        return new StartScreen(workspace, door, map.Keys, pictures, problem => map.Say(problem, true), texts);
+        return new StartScreen(workspace, door, map.Keys, pictures, showings, problem => map.Say(problem, true), texts);
     }
 
     /// <summary>Whether it is on the screen. While an example is shown it is out of the way, and there again afterwards.</summary>
@@ -56,9 +58,19 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
     }
 
     /// <summary>The samples stand in rows of this many.</summary>
-    public int Across => StartPanel.AcrossOf(door.Samples.Count, Room.X);
+    public int Across => StartPanel.AcrossOf(Samples.Count, Room.X);
 
     public IStartDoor Door => door;
+
+    /// <summary>The samples that have a card.</summary>
+    public IReadOnlyList<StartEntry> Samples => door.Samples.Any(entry => entry.IsHidden) ? [.. door.Samples.Where(entry => !entry.IsHidden)] : door.Samples;
+
+    /// <summary>What somebody can build here step by step, see <see cref="Showing.Invites" />: the id and the line for it.</summary>
+    public IReadOnlyList<(string Id, string Title)> Invitations
+    {
+        get;
+        private set;
+    } = [];
 
     public IReadOnlyList<StartEntry> Last => door.Last.Count > MostLast ? [.. door.Last.Take(MostLast)] : door.Last;
 
@@ -68,7 +80,9 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
     /// <summary>What went wrong with the last thing that was asked for, or what does not work at all, or null.</summary>
     public string? Problem => _problem ?? door.Problem;
 
-    private IEnumerable<string> All => [New, Choose, .. Last.Select(entry => entry.Id), .. door.Samples.Select(entry => entry.Id)];
+    private IEnumerable<Showing> Builds => showings.Value.SelectMany(source => source.Showings).Where(showing => showing.Invites != null);
+
+    private IEnumerable<string> All => [New, Choose, .. Invitations.Select(one => one.Id), .. Last.Select(entry => entry.Id), .. Samples.Select(entry => entry.Id)];
 
     public string NameOf(string action)
     {
@@ -96,9 +110,20 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
         if (IsOpen && !_wasOpen)
         {
             (_chosen, _left, _problem) = (null, null, null);
+            Invitations = [.. Builds.Select(showing => (showing.Id, showing.Invites!))];
         }
 
         _wasOpen = IsOpen;
+        if (workspace.Start.Wanted is { } wanted && Builds.All(showing => showing.Id != wanted))
+        {
+            workspace.Start.Wanted = null;
+            Do(wanted);
+            if (!IsOpen && _problem is { } problem)
+            {
+                complain(problem);
+            }
+        }
+
         try
         {
             door.Follow(isSeen && !IsOpen);
@@ -176,6 +201,9 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
             case Choose:
                 door.Choose();
                 break;
+            case var invited when Builds.Any(showing => showing.Id == invited):
+                workspace.Start.Wanted = invited; // Whoever shows things takes it from there.
+                break;
             default:
                 var entry = door.Last.Concat(door.Samples).FirstOrDefault(entry => entry.Id == id)
                             ?? throw new LevelEditException("unknown", texts.Text("start.unknown", "It is not on the start screen any more."));
@@ -203,8 +231,8 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
     internal void Move(int x, int y)
     {
         var across = Across;
-        List<string> left = [New, Choose, .. Last.Select(entry => entry.Id)];
-        var samples = door.Samples.Select(entry => entry.Id).ToList();
+        List<string> left = [New, Choose, .. Invitations.Select(one => one.Id), .. Last.Select(entry => entry.Id)];
+        var samples = Samples.Select(entry => entry.Id).ToList();
         var now = Chosen;
         var row = left.IndexOf(now);
         var place = samples.IndexOf(now);

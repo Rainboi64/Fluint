@@ -79,18 +79,50 @@ def planks():
 
 
 def grass():
-    layers = [(noise(30, 160), 0.5), (noise(31, 64), 0.3), (noise(32, 12), 0.35)]
+    # Quiet: what stands on it is what one should look at.
+    layers = [(noise(30, 160), 0.24), (noise(31, 64), 0.12), (noise(32, 12), 0.12)]
     yellow = noise(33, 20)
 
     def color(x, y):
         light = 0.95 + sum((layer(x, y) - 0.5) * weight * 1.6 for layer, weight in layers)
-        dry = yellow(x, y) ** 3 * 40
-        return [(92 + dry) * light, (140 + dry * 0.5) * light, 62 * light]
+        dry = yellow(x, y) ** 3 * 14
+        return [(76 + dry) * light, (108 + dry * 0.5) * light, 56 * light]
+
+    return color
+
+
+def tiles():
+    """8 rows of 8 clay tiles with round lower ends, each row over the one below it."""
+    fine, coarse = noise(40, 128), noise(41, 16)
+    shades = [[random.Random(900 + row * 10 + column).random() for column in range(8)] for row in range(8)]
+
+    def color(x, y):
+        # The lower end of a tile hangs over the next row, so the row above is asked first.
+        for row in (y // 64, y // 64 - 1):
+            across = (x + (32 if row % 2 else 0)) % SIZE
+            side, down = across % 64 - 31.5, y - row * 64
+            end = 60 + math.sqrt(max(0, 1 - (side / 32) ** 2)) * 14
+            if row == y // 64 - 1 and down >= end:
+                shadow = min(1, 0.45 + (down - end) / 22)
+                continue
+            if row == y // 64:
+                above = (x + (32 if (row - 1) % 2 else 0)) % SIZE % 64 - 31.5
+                edge = 60 + math.sqrt(max(0, 1 - (above / 32) ** 2)) * 14 - 64
+                if y - row * 64 < edge:
+                    continue
+                shadow = min(1, 0.5 + (y - row * 64 - edge) / 20)
+            else:
+                shadow = 1
+            shade = shades[row % 8][across // 64]
+            light = (0.8 + 0.3 * shade + (fine(x, y) - 0.5) * 0.18 + (coarse(x, y) - 0.5) * 0.2) * shadow
+            light *= 0.62 if abs(side) > 30.5 else 1.08 - 0.16 * (side / 32) ** 2
+            return [176 * light, (84 + 14 * shade) * light, 62 * light]
+        return [90, 46, 36]
 
     return color
 
 
 if __name__ == "__main__":
     os.makedirs(FOLDER, exist_ok=True)
-    for name, color in (("brick.png", brick()), ("planks.png", planks()), ("grass.png", grass())):
+    for name, color in (("brick.png", brick()), ("planks.png", planks()), ("grass.png", grass()), ("tiles.png", tiles())):
         save(name, color)

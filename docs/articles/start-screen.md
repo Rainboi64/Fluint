@@ -19,7 +19,7 @@ The keys can be changed like all others.
 **Nothing gets lost.** What is open stays open behind the screen. When you choose something else, Fluint asks about what is not saved, as always. In a page there is nothing to ask, because
 the browser keeps the project.
 
-**A sample opens as a copy.** On the desktop the copies are in the folder `samples of mine` next to the program, one folder for each. A copy that you have not changed is used
+**A sample opens as a copy.** On the desktop the copies are in the folder `samples of mine` next to the program, one folder for each. A copy that you have not changed, not even without saving it, is used
 again; beside one that you have changed comes a new one, with a number. In a page a sample becomes a project of yours with your first change, called like its card.
 
 It opens as its card shows it, because its level [brings that view](views.md#the-view-that-a-level-opens-with). The look is **Render**, [the finished picture](view-looks.md#the-finished-picture), and you can click
@@ -30,6 +30,22 @@ level nothing is opened, and Fluint says so. It looks for levels directly in the
 
 **Last opened** are levels on the desktop, wherever their folder is: opening one also opens its project. Their pictures are taken from the 3D view two seconds after a level was opened or saved.
 A level whose file is gone is not shown, and neither is a copy of a sample in which you have changed nothing. When two have the same name, a folder below the name tells them apart. In a page they are the projects that the browser keeps.
+
+## The first build
+
+**New here? Build a small house** is for somebody who has never built anything in Fluint. It opens a lawn with some trees, and seven steps lead to a house with a door, windows and a roof: with the real tools, in about five
+minutes. It is only this line, and it is in [Cmd+K](commander.md) as well. It never begins by itself.
+
+![A step of the build](images/start/first-build.jpg)
+
+- **One sentence for each step**, with the keys above it. What is next is bright, and the place is marked. When the step is done the next one comes, however you did it.
+- **Do it for me** does the step, **Show me** plays it in a copy, **Leave** ends it. What you have built stays, and it is an ordinary level of yours, in a project called *Small house*.
+- **Undo** goes back a step.
+- In the end: go on building, or see the samples.
+
+Closing Fluint ends the build, and nobody asks about it the next time. The level is there, when you have saved it.
+
+What somebody can build is not a part of the start screen: every module and every agent can [make one](show-me-how.md#something-to-build-step-by-step).
 
 ## When it is not shown
 
@@ -62,13 +78,16 @@ public sealed class Marbles : ISampleSource
 }
 ```
 
+A sample whose `Place` is null, or whose `sample.json` has no `place`, has no card. It is there for something else that opens it, such as a build. Whoever wants something opened from here writes its id to
+`LevelWorkspace.Start.Wanted`, for example `sample.chess`.
+
 To let a sample open with a view of its own, save one in its level, see [views](views.md#the-view-that-a-level-opens-with).
 
 The files are only read when somebody opens the sample, and the picture when the screen is shown. Instead of a level there can be a file `operations.json` with the operations of
 [`level-edit`](levels.md), from which the level is built.
 
 The samples of Fluint are the folders in `samples/start`, for the desktop and the page. Each is a whole project with two more files: `sample.json` with its title and its place among the others, such as
-`{ "title": "Chess", "place": 3 }`, and `sample.jpg` with its picture, five wide and three high. So another folder is another sample, and nothing else has to be changed. Everything in these five was built with the operations of `level-edit`:
+`{ "title": "Chess", "place": 3 }`, and `sample.jpg` with its picture, five wide and three high. So another folder is another sample, and nothing else has to be changed. Everything in the five with a card was built with the operations of `level-edit`:
 
 | | shows |
 |---|---|
