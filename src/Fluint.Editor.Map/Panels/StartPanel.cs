@@ -127,6 +127,7 @@ public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) 
             ui.Heading(Text("kept.title", "Unsaved work"));
             foreach (var offer in kept.Shown)
             {
+                using var _ = ui.Card();
                 var id = KeptOffers.IdOf(offer);
                 if (ui.Row(id, kept.TitleOf(offer), selected: start.Chosen == id, hint: kept.HintOf(offer), look: new RowLook(Icons.Block, ThemeColor.Pending) { End = kept.TimeOf(offer), IsRoomy = true }) is RowAction.Select or RowAction.Activate)
                 {

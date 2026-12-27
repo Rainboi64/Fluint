@@ -91,6 +91,12 @@ What a call costs while an agent [still writes it](../../docs/articles/chat.md),
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --writing --pieces 5000 --operations 25
 ```
 
+What it costs a frame that [unsaved work is kept](../../docs/articles/unsaved-work.md), with a change every 2.5 seconds. `--rehearsed` leaves out what compiling the code for the first time takes:
+
+```
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --kept --pieces 20000 --rehearsed
+```
+
 What the [notes on problems](../../docs/articles/problems.md) cost: all rules on a whole level, reading it in pictures, and a change of one object. It waits like a person does, so it takes about a minute:
 
 ```bash

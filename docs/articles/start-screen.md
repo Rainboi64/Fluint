@@ -19,6 +19,8 @@ The keys can be changed like all others.
 **Nothing gets lost.** What is open stays open behind the screen. When you choose something else, Fluint asks about what is not saved, as always. In a page there is nothing to ask, because
 the browser keeps the project.
 
+**After a crash** the first row is [the work that was not saved](unsaved-work.md), and Enter opens it.
+
 **A sample opens as a copy.** On the desktop the copies are in the folder `samples of mine` next to the program, one folder for each. A copy that you have not changed, not even without saving it, is used
 again; beside one that you have changed comes a new one, with a number. In a page a sample becomes a project of yours with your first change, called like its card.
 
