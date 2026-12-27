@@ -255,7 +255,7 @@ public sealed class StartScreenTests : IDisposable
     public void ASampleOpensAsACopy()
     {
         Show();
-        Assert.Equal(["Blocks", "Ready", "House with a garden", "Bearing with a shaft", "Old street in the rain", "Chess", "Sponza courtyard"], Start.Samples.Select(entry => entry.Title));
+        Assert.Equal(["Blocks", "Ready", "House with a garden", "Bearing with a shaft", "Old street in the rain", "Chess", "Sponza courtyard", "Workshop"], Start.Samples.Select(entry => entry.Title));
         Assert.Contains(Start.Door.Samples, entry => entry is { Id: "sample.small-house", IsHidden: true });
         Start.Do("sample.blocks");
         _lab.Frame(2);
@@ -291,6 +291,7 @@ public sealed class StartScreenTests : IDisposable
     [InlineData("street", 16)]
     [InlineData("chess", 38)]
     [InlineData("sponza", 114)]
+    [InlineData("workshop", 219)]
     public void ASampleOfFluintIsWhole(string id, int objects)
     {
         Show();
@@ -315,7 +316,8 @@ public sealed class StartScreenTests : IDisposable
             _lab.Press(Key.Down, ImGuiKey.DownArrow);
         }
 
-        Assert.Equal("sample.street", Start.Chosen); // Three beside each other, and nothing is below the second row.
+        Assert.Equal("sample.workshop", Start.Chosen); // Three beside each other, and nothing is below the third row.
+        _lab.Press(Key.Up, ImGuiKey.UpArrow);
         _lab.Press(Key.Up, ImGuiKey.UpArrow);
         _lab.Press(Key.Left, ImGuiKey.LeftArrow);
         _lab.Press(Key.Left, ImGuiKey.LeftArrow);
