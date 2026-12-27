@@ -75,6 +75,21 @@ public class ModuleInterfaceTests
     }
 
     [Fact]
+    public void AClassThatSaysSo_IsNotAModule_AlthoughItImplementsAModuleInterface()
+    {
+        Assert.False(ModulesManager.TryGetParentModule(typeof(UntaggedInFront), out _));
+        Assert.False(new ModuleCollection().AddModule(typeof(UntaggedInFront)));
+
+        // Whoever derives from it is asked again.
+        Assert.True(ModulesManager.TryGetParentModule(typeof(UntaggedBehind), out _));
+    }
+
+    [NotAModule]
+    private class UntaggedInFront : IUntagged;
+
+    private sealed class UntaggedBehind : UntaggedInFront;
+
+    [Fact]
     public void AddModule_ReadsTheLifetimeFromAnAttributeDeclaredOutsideFluintLayer()
     {
         var collection = Build.Collection();

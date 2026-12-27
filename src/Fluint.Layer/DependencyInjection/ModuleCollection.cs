@@ -223,7 +223,7 @@ public class ModuleCollection
     ///     Registers a module class by reading its module interface and that interface's
     ///     <see cref="InitializationAttribute" />. This is what the DLL scan does for every class it finds.
     /// </summary>
-    /// <returns><c>false</c> if the class implements no module interface, so there was nothing to register.</returns>
+    /// <returns><c>false</c> if the class implements no module interface or is marked with <see cref="NotAModuleAttribute" />, so there was nothing to register.</returns>
     /// <exception cref="ModuleException">The class has several module interfaces and none is the obvious one.</exception>
     public bool AddModule(Type implementation)
     {

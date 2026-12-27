@@ -7,6 +7,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Editor.Map.Tools;
+using Fluint.Layer;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
 using Fluint.Layer.Mathematics;
@@ -16,6 +17,7 @@ namespace Fluint.Editor.Map;
 /// <summary>
 ///     Mouse and keyboard for somebody who only looks. The left button turns the view, because there is nothing to select. Keys that would change the level are not heard.
 /// </summary>
+[NotAModule]
 internal sealed class VisitInput(MapController map) : IInputManager
 {
     private readonly HashSet<Key> _always = KeysOf(map.Keys, MapKeys.Walk, MapKeys.Frame, MapKeys.Cancel);
