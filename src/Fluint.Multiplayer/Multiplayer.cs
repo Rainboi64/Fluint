@@ -156,7 +156,8 @@ public sealed class Multiplayer : IMultiplayer, IModuleUser, IDisposable
 
     private async Task ListenAsync(INetworkListener listener, JoinCode code, CancellationToken cancellation)
     {
-        using var strangers = new SemaphoreSlim(Limits.StrangersAtOnce);
+        // Not disposed here: whoever is still being greeted when the listening ends gives their place back later.
+        var strangers = new SemaphoreSlim(Limits.StrangersAtOnce);
         try
         {
             while (true)

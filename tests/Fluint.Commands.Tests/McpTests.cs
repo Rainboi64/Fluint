@@ -231,7 +231,7 @@ public class McpTests
             Token = McpAccessToken.LoadOrCreate(Path.Combine(_folder, McpAccessToken.FileName));
             Core = new McpToolServer(packet.GetSingleton<ICommandGateway>());
             Log = new McpTrafficLog(Path.Combine(_folder, "traffic.jsonl"));
-            Transport = new McpHttpTransport(Core, Token, FreePort(), allowedOrigins, Log);
+            Transport = new McpHttpTransport(Core, Token, FreePort(), allowedOrigins, Log, (Fluint.Layer.Diagnostics.ILogger)(object)Logger);
             Transport.Start();
         }
 
@@ -239,6 +239,7 @@ public class McpTests
         public McpToolServer Core { get; }
         public McpHttpTransport Transport { get; }
         public McpTrafficLog Log { get; }
+        public NotingLogger Logger { get; } = NotingLogger.Create();
 
         public JsonElement[] Traffic()
         {
@@ -725,6 +726,94 @@ public class McpTests
         // A second call, as the editor's console makes, changes nothing.
         server.Start(["Fluint.SDK.dll", "--mcp"]);
         Assert.Equal($"http://127.0.0.1:{port}/mcp", server.Url);
+    }
+
+    // An answer that nobody takes any more. Without a catch in the right place it ended the whole program, so before the repair this
+    // test did not fail but took the test program with it.
+    [Theory]
+    [InlineData(HandshakeEra)]
+    [InlineData(PerRequestEra)]
+    public async Task Http_AClientThatHangsUpInTheMiddle_IsNoReasonToStop(string protocolVersion)
+    {
+        using var server = new HttpServer(Packets.Create(typeof(Large)));
+        var session = protocolVersion == HandshakeEra ? await Handshake(server) : null;
+        var request = Encoding.UTF8.GetBytes(LargeRequest(server, session));
+
+        // How much of the request is sent and of the answer is read, and whether the end is polite or a reset.
+        (int Sent, int Read)[] moments =
+        [
+            (request.Length, 0), (request.Length, 1), (request.Length, 200), (request.Length, 70_000), (request.Length, 1_000_000),
+            (request.Length - 20, 0), (30, 0)
+        ];
+        for (var round = 0; round < 6; round++)
+        {
+            await Task.WhenAll(moments.SelectMany(moment => new[] { true, false }.Select(isReset => HangUp(server.Transport.Port, request.AsMemory(0, moment.Sent), moment.Read, isReset))));
+        }
+
+        // The next one is served as if nothing had been, with all of the answer.
+        using var client = new HttpClient();
+        using var next = server.Post(server.Token.Value, LargeCall);
+        if (session is not null)
+        {
+            next.Headers.Add("Mcp-Session-Id", session);
+        }
+
+        using var answer = await client.SendAsync(next);
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        Assert.True((await answer.Content.ReadAsStringAsync()).Contains(new string('x', Large.Length)));
+
+        // One short line for each, and nothing that would look like a fault.
+        await Patient.UntilAsync(() => server.Logger.Lines().Contains("[MCP] A client hung up before all of its answer was sent."));
+        await Patient.UntilAsync(() => server.Logger.Lines().Contains("[MCP] A client hung up before all of its request was here."));
+        Assert.All(server.Logger.Lines(), line => Assert.Matches("hung up before all of its (answer|request) was", line));
+    }
+
+    private const string LargeCall = """{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"large","arguments":{}}}""";
+
+    private static async Task<string> Handshake(HttpServer server)
+    {
+        using var client = new HttpClient();
+        using var hello = server.Post(server.Token.Value,
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"VERSION","capabilities":{},"clientInfo":{"name":"a","version":"1"}}}"""
+                .Replace("VERSION", HandshakeEra));
+        using var answer = await client.SendAsync(hello);
+        return answer.Headers.GetValues("Mcp-Session-Id").Single();
+    }
+
+    private static string LargeRequest(HttpServer server, string session)
+    {
+        return $"POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{server.Transport.Port}\r\nAuthorization: Bearer {server.Token.Value}\r\n" +
+               $"Content-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {LargeCall.Length}\r\n" +
+               (session is null ? "" : $"Mcp-Session-Id: {session}\r\n") + $"\r\n{LargeCall}";
+    }
+
+    private static async Task HangUp(int port, ReadOnlyMemory<byte> request, int read, bool isReset)
+    {
+        using var client = new TcpClient { ReceiveBufferSize = 4096 };
+        await client.ConnectAsync(IPAddress.Loopback, port);
+        await client.GetStream().WriteAsync(request);
+        if (read > 0)
+        {
+            await client.GetStream().ReadExactlyAsync(new byte[read]);
+        }
+
+        if (isReset)
+        {
+            client.LingerState = new LingerOption(true, 0);
+        }
+    }
+
+    /// <summary>More than any buffer on the way holds, so that somebody can leave in the middle of it.</summary>
+    [Command("large", "Has a long answer.", Access = CommandAccess.Read)]
+    [CommandThread(CommandThread.Caller)]
+    public class Large : Command<NoArguments>
+    {
+        public const int Length = 4 << 20;
+
+        public override CommandResult Run(NoArguments arguments)
+        {
+            return CommandResult.Ok(new string('x', Length));
+        }
     }
 
     [Fact]

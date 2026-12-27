@@ -15,6 +15,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Fluint.Layer.Commands;
+using Fluint.Layer.Diagnostics;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -51,6 +52,11 @@ namespace Fluint.Mcp.Base;
 ///         The listener binds to 127.0.0.1 only: the address a computer uses to talk to itself. Other
 ///         machines on the network cannot connect, whatever the firewall says.
 ///     </para>
+///     <para>
+///         <b>A client may hang up at any moment.</b> Every answer goes out through <see cref="RespondAsync" />, which waits for it and notes
+///         in the log when nobody took it. Never use <c>HttpListenerResponse.Close(bytes, false)</c>: it writes behind your back, and when the
+///         client is gone it throws where nobody can catch it, which ends the program.
+///     </para>
 /// </remarks>
 public sealed class McpHttpTransport : IDisposable
 {
@@ -70,6 +76,7 @@ public sealed class McpHttpTransport : IDisposable
     private readonly HashSet<string> _allowedOrigins;
     private readonly McpToolServer _core;
     private readonly McpTrafficLog _log;
+    private readonly ILogger _logger;
     private readonly CancellationTokenSource _stopping = new();
     private readonly ConcurrentDictionary<string, Session> _sessions = new(StringComparer.Ordinal);
     private readonly McpAccessToken _token;
@@ -80,13 +87,14 @@ public sealed class McpHttpTransport : IDisposable
     private HttpListener _listener;
 
     public McpHttpTransport(McpToolServer core, McpAccessToken token, int port, IEnumerable<string> allowedOrigins = null,
-        McpTrafficLog log = null)
+        McpTrafficLog log = null, ILogger logger = null)
     {
         ArgumentNullException.ThrowIfNull(core);
         ArgumentNullException.ThrowIfNull(token);
 
         _core = core;
         _log = log;
+        _logger = logger;
         _token = token;
         Port = port;
         _allowedOrigins = new HashSet<string>(
@@ -195,7 +203,11 @@ public sealed class McpHttpTransport : IDisposable
             }
             catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException)
             {
-                // The listener was closed.
+                if (!_stopping.IsCancellationRequested)
+                {
+                    _logger?.Error(e, "[{0}] The MCP server takes no more requests.", "MCP");
+                }
+
                 return;
             }
 
@@ -213,11 +225,19 @@ public sealed class McpHttpTransport : IDisposable
         {
             await HandleAsync(http.Request, exchange);
         }
-        catch (Exception)
+        catch (Exception e) when (!_stopping.IsCancellationRequested)
         {
             // Nothing a client sends may take the editor down. Details are not sent back: an error text can
             // tell an attacker more than it should.
-            TryRespond(exchange, HttpStatusCode.InternalServerError, "Internal error.");
+            _logger?.Error(e, "[{0}] A request could not be answered.", "MCP");
+            if (!exchange.IsAnswered)
+            {
+                await RespondAsync(exchange, HttpStatusCode.InternalServerError, "Internal error.");
+            }
+        }
+        catch (Exception)
+        {
+            // The server stops, and with it all that was still being done.
         }
     }
 
@@ -229,7 +249,7 @@ public sealed class McpHttpTransport : IDisposable
         var host = request.Headers["Host"];
         if (host != $"127.0.0.1:{Port}" && host != $"localhost:{Port}")
         {
-            TryRespond(exchange, HttpStatusCode.Forbidden, "This server only answers to 127.0.0.1.");
+            await RespondAsync(exchange, HttpStatusCode.Forbidden, "This server only answers to 127.0.0.1.");
             return;
         }
 
@@ -237,7 +257,7 @@ public sealed class McpHttpTransport : IDisposable
         var origin = request.Headers["Origin"];
         if (origin is not null && !_allowedOrigins.Contains(origin.Trim().TrimEnd('/')))
         {
-            TryRespond(exchange, HttpStatusCode.Forbidden, "Requests from this origin are not allowed.");
+            await RespondAsync(exchange, HttpStatusCode.Forbidden, "Requests from this origin are not allowed.");
             return;
         }
 
@@ -252,7 +272,7 @@ public sealed class McpHttpTransport : IDisposable
         if (guest is null && !_token.Matches(presented))
         {
             response.Headers["WWW-Authenticate"] = "Bearer realm=\"fluint-mcp\"";
-            TryRespond(exchange, HttpStatusCode.Unauthorized, "A valid bearer token is required.");
+            await RespondAsync(exchange, HttpStatusCode.Unauthorized, "A valid bearer token is required.");
             return;
         }
 
@@ -269,14 +289,14 @@ public sealed class McpHttpTransport : IDisposable
                     await CloseSessionAsync(sessionId);
                 }
 
-                TryRespond(exchange, HttpStatusCode.OK, null);
+                await RespondAsync(exchange, HttpStatusCode.OK, null);
                 break;
 
             default:
                 // GET would open a stream for messages the server starts by itself. This server offers none
                 // over HTTP, and the protocol's answer for that is 405.
                 response.Headers["Allow"] = "POST, DELETE";
-                TryRespond(exchange, HttpStatusCode.MethodNotAllowed, "Use POST.");
+                await RespondAsync(exchange, HttpStatusCode.MethodNotAllowed, "Use POST.");
                 break;
         }
     }
@@ -287,15 +307,25 @@ public sealed class McpHttpTransport : IDisposable
 
         if (request.ContentType is null || !request.ContentType.StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            TryRespond(exchange, HttpStatusCode.UnsupportedMediaType, "The body must be application/json.");
+            await RespondAsync(exchange, HttpStatusCode.UnsupportedMediaType, "The body must be application/json.");
             return;
         }
 
-        var body = await ReadBodyAsync(request);
+        byte[] body;
+
+        try
+        {
+            body = await ReadBodyAsync(request);
+        }
+        catch (Exception e) when (IsHangUp(e))
+        {
+            HungUp(exchange, "before all of its request was here");
+            return;
+        }
 
         if (body is null)
         {
-            TryRespond(exchange, HttpStatusCode.RequestEntityTooLarge, "The request is too large.");
+            await RespondAsync(exchange, HttpStatusCode.RequestEntityTooLarge, "The request is too large.");
             return;
         }
 
@@ -314,13 +344,13 @@ public sealed class McpHttpTransport : IDisposable
 
         if (message is null)
         {
-            RespondJsonRpcError(exchange, HttpStatusCode.BadRequest, McpErrorCode.ParseError, "The body is not a JSON-RPC message.");
+            await RespondJsonRpcErrorAsync(exchange, HttpStatusCode.BadRequest, McpErrorCode.ParseError, "The body is not a JSON-RPC message.");
             return;
         }
 
         if (HeaderMismatch(request, message) is { } mismatch)
         {
-            RespondJsonRpcError(exchange, HttpStatusCode.BadRequest, McpErrorCode.HeaderMismatch, mismatch);
+            await RespondJsonRpcErrorAsync(exchange, HttpStatusCode.BadRequest, McpErrorCode.HeaderMismatch, mismatch);
             return;
         }
 
@@ -333,7 +363,7 @@ public sealed class McpHttpTransport : IDisposable
             // A message inside a connection an older client opened earlier.
             if (!_sessions.TryGetValue(sessionId, out session) || !ReferenceEquals(session.Guest, guest))
             {
-                TryRespond(exchange, HttpStatusCode.NotFound, "Unknown session. Start again with 'initialize'.");
+                await RespondAsync(exchange, HttpStatusCode.NotFound, "Unknown session. Start again with 'initialize'.");
                 return;
             }
         }
@@ -341,7 +371,7 @@ public sealed class McpHttpTransport : IDisposable
         {
             // The handshake of the older protocol versions: it opens a connection that lasts, named by an id
             // the client repeats on every later request.
-            session = OpenSession(ProgramOf(request), guest);
+            session = OpenSession(ProgramOf(request.UserAgent), guest);
             sessionId = session.Id;
             exchange.Session = sessionId;
             response.Headers["Mcp-Session-Id"] = sessionId;
@@ -350,7 +380,7 @@ public sealed class McpHttpTransport : IDisposable
         {
             // The newer protocol (2026-07-28) has no handshake and no connection: every request stands by
             // itself and carries what the server needs to know. Served by a core that lives for this request.
-            session = CreateSession(null, false, ProgramOf(request), guest);
+            session = CreateSession(null, false, ProgramOf(request.UserAgent), guest);
             lasting = false;
         }
 
@@ -365,15 +395,12 @@ public sealed class McpHttpTransport : IDisposable
             if (!answered)
             {
                 // A notification: accepted, nothing to say.
-                TryRespond(exchange, HttpStatusCode.Accepted, null);
+                await RespondAsync(exchange, HttpStatusCode.Accepted, null);
                 return;
             }
 
-            response.StatusCode = (int)HttpStatusCode.OK;
-            response.ContentType = "text/event-stream";
             response.Headers["Cache-Control"] = "no-store";
-            exchange.Answer(response.StatusCode, buffer.ToArray());
-            response.Close(buffer.ToArray(), false);
+            await RespondAsync(exchange, HttpStatusCode.OK, "text/event-stream", buffer.ToArray());
         }
         finally
         {
@@ -411,9 +438,9 @@ public sealed class McpHttpTransport : IDisposable
     }
 
     /// <summary>The name of the program in its User-Agent header: "Claude" of "Claude/2.1 (macOS)".</summary>
-    private static string ProgramOf(HttpListenerRequest request)
+    private static string ProgramOf(string userAgent)
     {
-        return request.UserAgent?.Trim().Split('/', ' ')[0];
+        return userAgent?.Trim().Split('/', ' ')[0];
     }
 
     private Session OpenSession(string name, McpAccessToken guest)
@@ -486,47 +513,61 @@ public sealed class McpHttpTransport : IDisposable
         return buffer.ToArray();
     }
 
-    private static void RespondJsonRpcError(McpExchange exchange, HttpStatusCode status, McpErrorCode code,
-        string message)
+    private Task RespondJsonRpcErrorAsync(McpExchange exchange, HttpStatusCode status, McpErrorCode code, string message)
+    {
+        return RespondAsync(exchange, status, "application/json",
+            JsonSerializer.SerializeToUtf8Bytes(new { jsonrpc = "2.0", error = new { code = (int)code, message } }));
+    }
+
+    private Task RespondAsync(McpExchange exchange, HttpStatusCode status, string text)
+    {
+        return RespondAsync(exchange, status, "text/plain; charset=utf-8", text is null ? null : Encoding.UTF8.GetBytes(text));
+    }
+
+    /// <summary>The only place that writes to a client. It is done when the answer is out, or when the client has gone.</summary>
+    /// <param name="exchange">What is answered.</param>
+    /// <param name="status">The HTTP status.</param>
+    /// <param name="contentType">What the body is.</param>
+    /// <param name="body">Null when there is nothing to say.</param>
+    private async Task RespondAsync(McpExchange exchange, HttpStatusCode status, string contentType, byte[] body)
     {
         var response = exchange.Response;
-        var body = JsonSerializer.Serialize(new { jsonrpc = "2.0", error = new { code = (int)code, message } });
         exchange.Answer((int)status, body);
 
         try
         {
             response.StatusCode = (int)status;
-            response.ContentType = "application/json";
-            response.Close(Encoding.UTF8.GetBytes(body), false);
+
+            if (body is not null)
+            {
+                response.ContentType = contentType;
+                response.ContentLength64 = body.Length;
+                await response.OutputStream.WriteAsync(body);
+            }
+
+            response.Close();
         }
-        catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException)
+        catch (Exception e) when (IsHangUp(e))
         {
-            // The client went away.
+            HungUp(exchange, "before all of its answer was sent");
         }
     }
 
-    private static void TryRespond(McpExchange exchange, HttpStatusCode status, string text)
+    // The last one: the connection was closed under the answer, by the other side or because the server stops.
+    private static bool IsHangUp(Exception exception)
     {
-        var response = exchange.Response;
-        exchange.Answer((int)status, text);
+        return exception is HttpListenerException or IOException or ObjectDisposedException;
+    }
 
-        try
+    private void HungUp(McpExchange exchange, string when)
+    {
+        if (!_stopping.IsCancellationRequested)
         {
-            response.StatusCode = (int)status;
-
-            if (text is null)
-            {
-                response.Close();
-                return;
-            }
-
-            response.ContentType = "text/plain; charset=utf-8";
-            response.Close(Encoding.UTF8.GetBytes(text), false);
+            _logger?.Information("[{0}] {1} hung up {2}.", "MCP", ProgramOf(exchange.Client) ?? "A client", when);
         }
-        catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException)
-        {
-            // The client went away, or the response was already sent.
-        }
+
+        // What is left of the connection is of no use to anybody.
+        exchange.Response.Abort();
     }
 
     /// <summary>One protocol core attached to one stream of messages, and what is needed to end it.</summary>

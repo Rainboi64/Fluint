@@ -96,6 +96,16 @@ A module says so itself, in one line:
 | `SubsystemRestart` | the window or the graphics would have to restart. Fluint cannot do that yet, so it is refused |
 | `RestartRequired` | the default, and what every module gets that is used by another module directly |
 
+## A class that is not meant to be found
+
+Fluint takes every class that implements a module interface for a module. When yours only stands in front of the real one, say so,
+or two classes answer for the same interface and the start warns about it:
+
+```csharp
+[NotAModule]
+internal sealed class VisitInput(MapController map) : IInputManager
+```
+
 ## Rules for a swappable module
 
 1. **Reference only `Fluint.Layer`.** Two modules that share classes cannot be separated. Talk through interfaces.

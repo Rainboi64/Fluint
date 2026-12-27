@@ -249,11 +249,17 @@ public static class ModulesManager
     ///     The result does not depend on the order <c>Type.GetInterfaces()</c> returns, which .NET does not
     ///     guarantee.
     /// </remarks>
-    /// <returns><c>false</c> if the class implements no module interface at all.</returns>
+    /// <returns><c>false</c> if the class implements no module interface at all, or is marked with <see cref="NotAModuleAttribute" />.</returns>
     /// <exception cref="ModuleException">The class is ambiguous (see rule 4).</exception>
     public static bool TryGetParentModule(Type module, out Type parent)
     {
         ArgumentNullException.ThrowIfNull(module);
+
+        if (module.IsDefined(typeof(NotAModuleAttribute), false))
+        {
+            parent = null;
+            return false;
+        }
 
         var interfaces = module.GetInterfaces()
             .Where(candidate => candidate != typeof(IModule) && typeof(IModule).IsAssignableFrom(candidate))

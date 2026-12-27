@@ -146,6 +146,30 @@ public sealed class ProgramTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
+    public async Task WhoeverIsStillAtTheDoorIsSentAwayWhenTheSharingEnds()
+    {
+        var host = Start();
+        host.Multiplayer.Host(host.NewLevel(), "Hana");
+        var port = int.Parse(host.Multiplayer.Invitation!.Split(':', '/')[1]);
+        using var stranger = new TcpClient();
+        await stranger.ConnectAsync(IPAddress.Loopback, port);
+        await stranger.GetStream().WriteAsync(new byte[] { 0 }); // The beginning of a message that never comes.
+        await Task.Delay(300); // Until they are being greeted. If that takes longer, this test proves less, but it does not fail.
+
+        host.Multiplayer.Leave();
+
+        using var patience = new CancellationTokenSource(Patient.Limit);
+        try
+        {
+            Assert.Equal(0, await stranger.GetStream().ReadAsync(new byte[1], patience.Token));
+        }
+        catch (IOException)
+        {
+            // Closed in the other way.
+        }
+    }
+
+    [Fact]
     public async Task WhenAProgramDiesTheOtherIsToldAndCanJoinAgain()
     {
         var (host, guest, level, copy) = await Joined();
