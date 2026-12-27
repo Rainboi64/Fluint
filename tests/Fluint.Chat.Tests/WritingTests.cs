@@ -270,7 +270,7 @@ public sealed class WritingTests : IDisposable
         string Saved()
         {
             var path = _program.Do(() => _program.World.Get<ChatFile>(_program.World.Get<ChildOf>(id)!.Value.Parent)?.Path);
-            return path == null ? "" : File.ReadAllText(Path.Combine(_program.Folder, path));
+            return path != null && File.Exists(path = Path.Combine(_program.Folder, path)) ? File.ReadAllText(path) : ""; // It has its name before it is written.
         }
 
         await Program.Until(() => Saved().Contains("Look."));
