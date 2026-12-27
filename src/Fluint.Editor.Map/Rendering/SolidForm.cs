@@ -69,6 +69,11 @@ internal sealed class SolidForm
     private readonly List<Vector4> _numbers = [default];
     private readonly List<Flat> _faces = [];
 
+    // Which numbers have the colour of which material, and what those were like.
+    private readonly List<(int At, string Material)> _colored = [];
+    private readonly Dictionary<string, SolidLook> _looks = [];
+    private bool _isMixed;
+
     private SolidForm()
     {
     }
@@ -113,7 +118,7 @@ internal sealed class SolidForm
     public static SolidForm Of(SceneObject item, Func<string, SolidLook> lookOf, float spacing)
     {
         var form = new SolidForm { Spacing = spacing };
-        var boxes = form.Collect(item, lookOf);
+        var boxes = form.Collect(item, Look);
         var tree = new BoxTree(Levels);
         tree.Build([.. boxes.Select(box => box.Around)]);
         if (boxes.Count > 0)
@@ -138,6 +143,39 @@ internal sealed class SolidForm
         form._numbers.Clear();
         form._faces.Clear();
         return form;
+
+        SolidLook Look(string material)
+        {
+            return form._looks.TryGetValue(material, out var look) ? look : form._looks[material] = lookOf(material);
+        }
+    }
+
+    /// <summary>Whether its materials still look as they did when it was made.</summary>
+    public bool LooksAsBefore(Func<string, SolidLook> lookOf)
+    {
+        return _looks.All(known => lookOf(known.Key) == known.Value);
+    }
+
+    /// <summary>Gives it other colours. Its shape and its places stay.</summary>
+    /// <returns>False when it has to be made anew, because something can be seen through now or no longer.</returns>
+    public bool Recolor(Func<string, SolidLook> lookOf)
+    {
+        if (_isMixed || _looks.Any(known => lookOf(known.Key).IsSeeThrough != known.Value.IsSeeThrough))
+        {
+            return false;
+        }
+
+        foreach (var material in _looks.Keys.ToList())
+        {
+            _looks[material] = lookOf(material);
+        }
+
+        foreach (var (at, material) in _colored)
+        {
+            Numbers[at].W = _looks[material].Packed;
+        }
+
+        return true;
     }
 
     /// <summary>What is inside of a tree: both boxes below it, each with where it leads to and what is there.</summary>
@@ -160,7 +198,7 @@ internal sealed class SolidForm
                 var look = looks[shape.Boxes[i].Material];
                 if (!look.IsSeeThrough)
                 {
-                    AddBox(shape.Boxes[i], look, small?[i] ?? -1);
+                    AddBox(shape.Boxes[i], shape.Materials[shape.Boxes[i].Material], small?[i] ?? -1);
                 }
             }
 
@@ -171,7 +209,7 @@ internal sealed class SolidForm
         }
         else if (item.Ground is { } ground)
         {
-            AddGround(ground, lookOf(item.GroundMaterial));
+            AddGround(ground, item.GroundMaterial);
         }
         else
         {
@@ -184,9 +222,11 @@ internal sealed class SolidForm
         {
             if (BoxOf(faces, points, lookOf) is var (middle, x, y, z))
             {
+                // Several materials that look the same now need not do so later.
+                _isMixed |= faces.Any(face => face.Material != faces[0].Material);
                 if (!lookOf(faces[0].Material).IsSeeThrough)
                 {
-                    AddBoxOf(middle, x, y, z, lookOf(faces[0].Material), -1);
+                    AddBoxOf(middle, x, y, z, faces[0].Material, -1);
                 }
 
                 return;
@@ -194,7 +234,7 @@ internal sealed class SolidForm
 
             foreach (var face in faces)
             {
-                if (face.IsMarker || lookOf(face.Material) is var look && look.IsSeeThrough)
+                if (face.IsMarker || lookOf(face.Material).IsSeeThrough)
                 {
                     continue;
                 }
@@ -202,12 +242,12 @@ internal sealed class SolidForm
                 var corners = Array.ConvertAll(face.Corners, corner => points[corner]);
                 if (corners.Length == 4 && IsParallel(corners))
                 {
-                    AddTriangle(corners[0], corners[1], corners[3], face.Normal, lookOf(face.Material), true);
+                    AddTriangle(corners[0], corners[1], corners[3], face.Normal, face.Material, true);
                 }
 
                 for (var i = 0; i < face.Triangles.Length && !(corners.Length == 4 && IsParallel(corners)); i += 3)
                 {
-                    AddTriangle(corners[face.Triangles[i]], corners[face.Triangles[i + 1]], corners[face.Triangles[i + 2]], face.Normal, lookOf(face.Material));
+                    AddTriangle(corners[face.Triangles[i]], corners[face.Triangles[i + 1]], corners[face.Triangles[i + 2]], face.Normal, face.Material);
                 }
 
                 _faces.Add(new Flat(face.Normal, corners, face.Normals, face.Triangles));
@@ -215,7 +255,7 @@ internal sealed class SolidForm
         }
 
         // Or all of the parallelogram that has these three corners.
-        void AddTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, SolidLook look, bool isDouble = false)
+        void AddTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, string material, bool isDouble = false)
         {
             var cross = Vector3.Cross(b - a, c - a);
             if (cross.LengthSquared() < 1e-14f)
@@ -227,20 +267,22 @@ internal sealed class SolidForm
             (b, c) = Vector3.Dot(cross, normal) < 0 ? (c, b) : (b, c);
             var last = isDouble ? b + c - a : a;
             found.Add((new TreeBox(Vector3.Min(Vector3.Min(a, last), Vector3.Min(b, c)), Vector3.Max(Vector3.Max(a, last), Vector3.Max(b, c))), _numbers.Count, Triangle));
-            _numbers.AddRange([new Vector4(a, look.Packed), new Vector4(b - a, _faces.Count), new Vector4(c - a, isDouble ? 1 : 0)]);
+            _colored.Add((_numbers.Count, material));
+            _numbers.AddRange([new Vector4(a, lookOf(material).Packed), new Vector4(b - a, _faces.Count), new Vector4(c - a, isDouble ? 1 : 0)]);
         }
 
-        void AddBox(in SceneBox box, SolidLook look, int crowd)
+        void AddBox(in SceneBox box, string material, int crowd)
         {
             box.At(Pose.Identity, out var middle, out var x, out var y, out var z);
-            AddBoxOf(middle, x, y, z, look, crowd);
+            AddBoxOf(middle, x, y, z, material, crowd);
         }
 
-        void AddBoxOf(Vector3 middle, Vector3 x, Vector3 y, Vector3 z, SolidLook look, int crowd)
+        void AddBoxOf(Vector3 middle, Vector3 x, Vector3 y, Vector3 z, string material, int crowd)
         {
             var reach = Vector3.Abs(x) + Vector3.Abs(y) + Vector3.Abs(z);
             found.Add((new TreeBox(middle - reach, middle + reach), _numbers.Count, Box));
-            _numbers.AddRange([new Vector4(middle, look.Packed), new Vector4(Vector3.Normalize(x), x.Length()), new Vector4(Vector3.Normalize(y), y.Length()), new Vector4(Vector3.Normalize(z), z.Length()), new Vector4(crowd >= 0 ? -1 - crowd : _faces.Count, 0, 0, 0)]);
+            _colored.Add((_numbers.Count, material));
+            _numbers.AddRange([new Vector4(middle, lookOf(material).Packed), new Vector4(Vector3.Normalize(x), x.Length()), new Vector4(Vector3.Normalize(y), y.Length()), new Vector4(Vector3.Normalize(z), z.Length()), new Vector4(crowd >= 0 ? -1 - crowd : _faces.Count, 0, 0, 0)]);
             if (crowd >= 0)
             {
                 return;
@@ -257,7 +299,7 @@ internal sealed class SolidForm
             }
         }
 
-        void AddGround(HeightField ground, SolidLook look)
+        void AddGround(HeightField ground, string material)
         {
             // The last corner is always one of them, so the border stays where it is.
             var step = Math.Max((int)MathF.Ceiling(Math.Max(ground.East, ground.South) / (float)MostGround), 1);
@@ -268,8 +310,8 @@ internal sealed class SolidForm
                 for (var j = 0; j + 1 < east.Count; j++)
                 {
                     var (a, b, c, d) = (ground.CornerAt(east[j], south[i]), ground.CornerAt(east[j + 1], south[i]), ground.CornerAt(east[j], south[i + 1]), ground.CornerAt(east[j + 1], south[i + 1]));
-                    AddTriangle(a, c, d, Vector3.UnitY, look);
-                    AddTriangle(a, d, b, Vector3.UnitY, look);
+                    AddTriangle(a, c, d, Vector3.UnitY, material);
+                    AddTriangle(a, d, b, Vector3.UnitY, material);
                 }
             }
 

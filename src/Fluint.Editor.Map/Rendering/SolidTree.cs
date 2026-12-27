@@ -157,12 +157,19 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
         _clock++;
         var changed = new List<TreeBox>();
         var (added, moved) = (new List<SolidThing>(), new List<SolidThing>());
-        if (isRecoloured)
+        // Mostly one material has another colour, and nothing else about the forms changes.
+        var (recolored, outdated) = (new HashSet<Known>(), new HashSet<Known>());
+        foreach (var known in isRecoloured ? _forms.Values.Where(known => !known.Form.LooksAsBefore(lookOf)) : [])
         {
-            foreach (var known in _forms.Values)
+            if (known.Form.Recolor(lookOf))
             {
-                known.Version = -1;
+                Write(known.First, known.Form.Numbers);
+                recolored.Add(known);
+                continue;
             }
+
+            known.Version = -1;
+            outdated.Add(known);
         }
 
         foreach (var item in shown)
@@ -173,9 +180,14 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
             }
 
             var isKnown = _things.TryGetValue(item, out var thing);
-            if (isKnown && thing!.Version == item.Version && !isRecoloured)
+            if (isKnown && thing!.Version == item.Version && !outdated.Contains(thing.Known!))
             {
                 thing.SeenAt = _clock;
+                if (recolored.Contains(thing.Known!))
+                {
+                    changed.Add(thing.Around);
+                }
+
                 continue;
             }
 
@@ -213,7 +225,7 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
         }
 
         var gone = _things.Values.Where(thing => thing.SeenAt != _clock).ToList();
-        if (added.Count + moved.Count + gone.Count == 0)
+        if (changed.Count + gone.Count == 0)
         {
             return [];
         }

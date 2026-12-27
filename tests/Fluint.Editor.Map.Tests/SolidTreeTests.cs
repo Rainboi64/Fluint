@@ -20,6 +20,7 @@ public sealed class SolidTreeTests(ITestOutputHelper output) : IDisposable
     private readonly MapDriver _map = new();
     private readonly SolidTree _tree = new(new ThemeTests.FakeGraphics().Factory);
     private readonly Random _random = new(7);
+    private readonly Dictionary<string, SolidLook> _painted = [];
 
     public void Dispose()
     {
@@ -291,6 +292,64 @@ public sealed class SolidTreeTests(ITestOutputHelper output) : IDisposable
         }
     }
 
+    // Images of materials come one after the other, and each says another colour.
+    [Fact]
+    public void AnotherColorChangesOnlyWhatHasTheMaterial()
+    {
+        Build();
+        Update();
+        var forms = _tree.Things.ToDictionary(thing => thing.Item, thing => (thing.Form, thing.FirstPlace));
+        var (version, copied) = (_tree.Version, _tree.Copied);
+        Assert.Empty(Repaint());
+        Assert.Equal((version, copied), (_tree.Version, _tree.Copied));
+
+        _painted["planks"] = new SolidLook(new Vector3(0.1f, 0.9f, 0.2f), false, false);
+        var shed = _tree.Things.Single(thing => thing.Item.Name == "shed");
+        Assert.Equal(shed.Around, Assert.Single(Repaint()));
+        Assert.Equal(version + 1, _tree.Version);
+        Assert.All(_tree.Things, thing => Assert.Equal(forms[thing.Item], (thing.Form, thing.FirstPlace)));
+        Compare(300);
+
+        // One that can be seen through is not in it, and comes back.
+        _painted["planks"] = new SolidLook(Vector3.One, false, true);
+        Repaint();
+        Assert.DoesNotContain(_tree.Things, thing => thing.Item.Name == "shed");
+        Compare(300);
+        _painted["planks"] = new SolidLook(Vector3.One, true, false);
+        Repaint();
+        Assert.Contains(_tree.Things, thing => thing.Item.Name == "shed");
+        Compare(300);
+
+        // Everything at once, copies too.
+        foreach (var material in _map.Map.Scene.Shown.SelectMany(item => item.Materials).Distinct().Where(material => material != "glass").ToList())
+        {
+            _painted[material] = new SolidLook(new Vector3(_random.NextSingle(), _random.NextSingle(), _random.NextSingle()), false, false);
+        }
+
+        Repaint();
+        Compare(1000);
+
+        IReadOnlyList<TreeBox> Repaint()
+        {
+            _map.Frame();
+            return _tree.Update(_map.Map.Scene.Shown, LookOf, true);
+        }
+    }
+
+    // Faces of a box with two materials that look the same are one box, until one of them looks different.
+    [Fact]
+    public void ABoxWithTwoMaterialsIsNoLongerOneWhenTheyDiffer()
+    {
+        _painted["brick"] = _painted["planks"] = new SolidLook(Vector3.One, false, false);
+        _map.Box("box", Vector3.Zero, new Vector3(2, 2, 2));
+        _map.Do("""{"op":"set_material","objects":["box"],"material":"brick"}""");
+        _map.Do("""{"op":"set_material","objects":["box"],"material":"planks","faces":"up"}""");
+        Compare(200);
+        _painted["planks"] = new SolidLook(new Vector3(1, 0, 0), false, false);
+        _tree.Update(_map.Map.Scene.Shown, LookOf, true);
+        Compare(400);
+    }
+
     private void Build()
     {
         _map.Do("""{"op":"create_ground","name":"land","size":[30,20]}""");
@@ -310,8 +369,13 @@ public sealed class SolidTreeTests(ITestOutputHelper output) : IDisposable
         Patient.Until(() => !_map.Map.Scene.IsWaiting, () => _map.Frame());
     }
 
-    private static SolidLook LookOf(string material)
+    private SolidLook LookOf(string material)
     {
+        if (_painted.TryGetValue(material, out var painted))
+        {
+            return painted;
+        }
+
         // Its colour is a number for its name, so whoever finds the wrong solid is noticed.
         var number = material.Aggregate(17, (sum, letter) => (sum * 31 + letter) & 0xffffff);
         return new SolidLook(new Vector3(number >> 16, (number >> 8) & 255, number & 255) / 255f, material == "lamp", material == "glass");
@@ -368,7 +432,7 @@ public sealed class SolidTreeTests(ITestOutputHelper output) : IDisposable
         }
     }
 
-    private static IEnumerable<(Vector3 A, Vector3 B, Vector3 C, float Look)> TrianglesOf(SceneObject item)
+    private IEnumerable<(Vector3 A, Vector3 B, Vector3 C, float Look)> TrianglesOf(SceneObject item)
     {
         if (item.Ground is { } ground)
         {
