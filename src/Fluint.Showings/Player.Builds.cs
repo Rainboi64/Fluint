@@ -209,7 +209,7 @@ public sealed partial class Player
     /// <summary>Does the step that comes next, in the level of the person.</summary>
     private void DoStep(Build build)
     {
-        var run = new Run(build.Showing, build.Level, build.Level, build.View, Map.Views, layout!.Alone, new Hand(Clock) { Hurry = Hurry }) { SessionIn = Map.SessionIn, Build = build, IsFramed = true };
+        var run = new Run(build.Showing, build.Level, build.Level, build.View, Map.Views, layout!.Alone, new Hand(Clock) { Hurry = Hurry }) { SessionIn = Map.SessionIn, Build = build, Of = build.At, IsFramed = true };
         PutAway(run.View, run.Session);
         Problem = null;
         run.Hand.Pointer = PointerIn(run.View);
@@ -260,7 +260,7 @@ public sealed partial class Player
         var (parts, mine) = (build.Parts, Map.SessionIn(build.Level));
         var copy = build.Level.Copy();
         var showing = new Showing(build.Showing.Id, build.Showing.Title, build.Showing.Answer, parts) { By = build.Showing.By };
-        var run = new Run(showing, build.Level, copy, build.View, Map.Views, layout!.Alone, new Hand(Clock) { Hurry = Hurry }) { SessionIn = Map.SessionIn, Build = build, IsFramed = true };
+        var run = new Run(showing, build.Level, copy, build.View, Map.Views, layout!.Alone, new Hand(Clock) { Hurry = Hurry }) { SessionIn = Map.SessionIn, Build = build, Of = build.At, IsFramed = true };
         _run = run;
         Map.Enter(copy);
         var session = Map.SessionIn(copy);
@@ -396,7 +396,7 @@ public sealed partial class Player
         var session = Map.SessionIn(build.Level);
         var isUnderWay = session.History.Transaction != null;
         var now = (build.At, Map.Tool, Map.Shape, session.Selection, build.Level.Revision, isUnderWay, Map.ActiveView, _run?.Part);
-        if (build.KeysFor != now)
+        if (build.KeysFor != now && (_run == null || _run.Of == build.At))
         {
             build.KeysFor = now;
             if (Map.Tool == Usual && session.Selection.Objects.IsEmpty && !isUnderWay)
@@ -469,7 +469,7 @@ public sealed partial class Player
         for (var i = 0; i < parts.Count; i++)
         {
             var isNew = i > 0 && groups[i] != groups[i - 1];
-            foreach (var name in KeysNow(build, parts[i], i == 0 && next == 0 && !isUnderWay && played == null))
+            foreach (var name in KeysNow(build, parts[i], i == 0, i == 0 && next == 0 && !isUnderWay && played == null))
             {
                 keys.Add(new PlateKey(name, groups[i] == bright ? KeyLook.Now : KeyLook.Dim, isNew));
                 isNew = false;
@@ -480,13 +480,19 @@ public sealed partial class Player
     }
 
     // The first one has to be possible now. When something is selected or another tool is in the hand, that is put away first. The others will be when it is their turn, so their keys are the last known ones.
-    private IReadOnlyList<string> KeysNow(Build build, ShowingStep part, bool isFirst)
+    private IReadOnlyList<string> KeysNow(Build build, ShowingStep part, bool isBegin, bool isFirst)
     {
         const string away = "map.cancel";
         if (part.Does is not { } does)
         {
             // With a tool in the hand a click selects nothing.
             return ShownFor(isFirst && part.Hand == ShowingHand.Click && Map.Tool != Usual ? [.. panels!.WheelKeys?.KeysOf(away).Take(1) ?? []] : [], part);
+        }
+
+        // In the middle of something it is the key alone, and never the way over the wheel.
+        if (!isBegin && panels!.WheelKeys?.KeysOf(does) is [var alone, ..])
+        {
+            return ShownFor([alone], part);
         }
 
         try

@@ -68,7 +68,7 @@ public sealed partial class Player(ModulePacket packet, LevelWorkspace workspace
     internal Hand? Hand => _run is { Leading: not null } run ? run.Hand : null;
 
     /// <summary>The keys and what else the hand does, for the step that is shown now, and how each of them looks.</summary>
-    internal IReadOnlyList<PlateKey> Keys => (_run == null || _run.Build != null) && (_run?.Build ?? Seen) is { IsDone: false } build ? KeysOf(build) : Hand is { } hand
+    internal IReadOnlyList<PlateKey> Keys => (_run == null || _run.Build != null) && (_run?.Build ?? Seen) is { } build && (_run != null || !build.IsDone) ? KeysOf(build) : Hand is { } hand
         ? [.. hand.Shown.Select((name, index) => new PlateKey(name, index < hand.Played - 1 || (index < hand.Played && !hand.IsKeyDown) ? KeyLook.Now : index < hand.Played ? KeyLook.Down : KeyLook.Plain))]
         : [.. TurnKeys.Select(name => new PlateKey(name, KeyLook.Now))];
 
@@ -83,7 +83,7 @@ public sealed partial class Player(ModulePacket packet, LevelWorkspace workspace
     public IReadOnlyList<Showing> All => [.. _sources.Value.SelectMany(source => source.Showings).DistinctBy(showing => showing.Id)];
 
     public ShowingState? Now => _run is { Build: null } run ? new ShowingState(run.Showing, run.Phase, run.Step) : _offered is { } offered ? new ShowingState(offered, ShowingPhase.Offered, 0)
-        : (_run?.Build ?? Seen) is { } build ? new ShowingState(build.Showing, build.IsDone ? ShowingPhase.Done : ShowingPhase.Building, Math.Min(build.At, build.Steps.Count - 1)) : null;
+        : (_run?.Build ?? Seen) is { } build ? new ShowingState(build.Showing, _run == null && build.IsDone ? ShowingPhase.Done : ShowingPhase.Building, Math.Min(_run?.Of ?? build.At, build.Steps.Count - 1)) : null;
 
     public string? WhyNot()
     {
@@ -757,6 +757,9 @@ public sealed partial class Player(ModulePacket packet, LevelWorkspace workspace
 
         /// <summary>The build that a step is done for, or null.</summary>
         public Build? Build;
+
+        /// <summary>The step of a build that the hand does. It stays on the plate until the hand is done, also when the step is done already.</summary>
+        public int Of;
 
         /// <summary>What the hand does now in a build.</summary>
         public ShowingStep? Part;
