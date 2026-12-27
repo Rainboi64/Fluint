@@ -68,21 +68,25 @@ public sealed class RemoveOne : ILevelRepair
 
 It may be wrong. `ILevelChecker` tries each repair on a copy of the level. It is offered only when the problem is gone afterwards and no new one has come.
 
-A rule shows notes when `IsForNotes` is true. It is then about one object or two that are close together, and it begins at `LevelRuleContext.ToCheck` or `Neighbours`. What it finds has a `Code`, the objects in `About`, and a `Short` sentence. `IsOftenMeant` makes it one that is only counted.
+A rule shows notes when `IsForNotes` is true. It is then about one object or two that are close together, and it begins at `LevelRuleContext.ToCheck` or `Neighbours`. What it finds has a `Code`, the objects in `About`, and a `Short` sentence. A `yield return null` after everything that may take a while is a pause. `IsOftenMeant` makes it one that is only counted.
 
 ## How it stays quick
 
 - `LevelFollower` keeps a second copy of the level. On the thread of the picture it only reads the objects that have changed, for about 0.4 ms in each picture. The first time that is the whole level, in many pictures.
-- Everything else happens on another thread. After a change, only the changed object and what is near it are looked at again.
+- Everything else goes through [`IBackground`](browser.md#how-it-works) in short pieces. A rule says with `yield return null` where a pause fits. In a page, which has only one thread, a picture is drawn there.
+- After a change, only the changed object and what is near it are looked at again. A shape is prepared once and then compared with all its neighbours.
 - When nothing changes, nothing is done.
 
-The option `--notes` of the speed tool measures it, see `tests/Fluint.Editor.Map.Speed/README.md`. On an Apple computer, release build:
+The option `--notes` of the speed tool measures it, see `tests/Fluint.Editor.Map.Speed/README.md`. On an Apple computer:
 
-| | 20,000 blocks | Sponza courtyard |
-|---|---|---|
-| all of the level, beside the picture | 1.0 s | 0.5 s |
-| one object moved, beside the picture | 3 to 6 ms, 30 ms the first time | 2 to 5 ms, 11 ms the first time |
-| usually the most in one picture, while the level is read | 0.4 ms | 0.4 ms |
-| a picture in which nothing changes | under 0.001 ms | under 0.001 ms |
+| | 20,000 blocks | Sponza courtyard | Sponza in a page, interpreted |
+|---|---|---|---|
+| all of the level, beside the picture | 1.7 s | 0.3 s | 2.4 s |
+| the longest piece of it | 10 ms | 5 ms | 14 ms |
+| one object moved | 1 to 2 ms | 1 to 3 ms | 0.3 s for all plants together |
 
-The very first time after the program has started, two or three pictures take up to 7 ms more, because the code is compiled then. While a level of 20,000 blocks is read, a single picture can take 4 ms.
+The very first time after the program has started, two or three pictures take up to 7 ms more, because the code is compiled then.
+
+## The samples
+
+No sample has a problem, and `NoSampleHasAProblem` in `tests/Fluint.Levels.Tests` keeps it so. When you change one: look at what `level-check` finds, repair what is wrong, and use `level-accept` for what overlaps on purpose.
