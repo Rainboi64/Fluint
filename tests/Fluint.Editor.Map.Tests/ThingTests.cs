@@ -14,6 +14,7 @@ using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Threading;
 using Fluint.Layer.UI;
 using Xunit;
 
@@ -82,6 +83,73 @@ public sealed class ThingTests : IDisposable
              {"op": "place_copy", "prefab": "gate", "name": "second", "position": [0,0,4], "rotation": [10,90,30], "size": [1,2,-1.5]}]
             """);
         Assert.True(result.Ok, result.Error?.Message);
+    }
+
+    // Works only when somebody says so.
+    private sealed class ByHand : IBackground
+    {
+        public List<Work> Begun { get; } = [];
+
+        public IBackgroundWork Start(string name, Func<bool> step, BackgroundKind kind = BackgroundKind.Usual)
+        {
+            Begun.Add(new Work(step));
+            return Begun[^1];
+        }
+
+        public sealed class Work(Func<bool> step) : IBackgroundWork
+        {
+            public bool HasEnded { get; private set; }
+
+            public bool Wait(TimeSpan patience)
+            {
+                while (!HasEnded)
+                {
+                    HasEnded = !step();
+                }
+
+                return true;
+            }
+        }
+    }
+
+    [Fact]
+    public void LargePrefabsAreCutBesideThePicture_AndComeTogether_TheSameAsAtOnce()
+    {
+        foreach (var name in new[] { "tower", "ring" })
+        {
+            var blocks = string.Join(",", Enumerable.Range(0, 24).Select(i => $$"""{"op":"create_cylinder","name":"{{name}}{{i}}","min":[{{i * 2}},0,0],"max":[{{i * 2 + 1}},1,1],"sides":60}"""));
+            var names = string.Join(",", Enumerable.Range(0, 24).Select(i => $"\"{name}{i}\""));
+            var result = _map.Host.Editor.ExecuteJson(_map.Session, $$"""[{{blocks}}, {"op":"make_prefab","objects":[{{names}}],"prefab":"{{name}}","name":"{{name}}"}]""");
+            Assert.True(result.Ok, result.Error?.Message);
+        }
+
+        var background = new ByHand();
+        var scene = new MapScene(_map.Host.Packet.GetSingleton<ISolidTriangulator>(), background);
+        SceneObject[] Copies(MapScene of)
+        {
+            return [.. of.Objects.Where(item => item.Kind == LevelObjectKind.Copy)];
+        }
+
+        Assert.True(scene.Update(Level));
+        Assert.Equal(2, background.Begun.Count);
+        Assert.True(scene.IsWaiting);
+        Assert.All(Copies(scene), item => Assert.Equal(0, item.Shape!.Parts));
+        background.Begun[0].Wait(TimeSpan.MaxValue);
+        Assert.False(scene.Update(Level));
+
+        background.Begun[1].Wait(TimeSpan.MaxValue);
+        Assert.True(scene.Update(Level));
+        Assert.False(scene.IsWaiting);
+        Assert.False(scene.Update(Level));
+        Assert.Equal(2, background.Begun.Count);
+        _scene.Update(Level);
+        foreach (var (late, now) in Copies(scene).Zip(Copies(_scene)))
+        {
+            Assert.True(now.Shape!.Triangles.Length > 0);
+            Assert.Equal(now.Shape.Triangles, late.Shape!.Triangles);
+            Assert.Equal(now.Shape.Edges, late.Shape.Edges);
+            Assert.Equal(now.Bounds, late.Bounds);
+        }
     }
 
     private static IEnumerable<MapView> Views()

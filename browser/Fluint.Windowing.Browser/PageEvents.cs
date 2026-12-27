@@ -88,6 +88,13 @@ public sealed class PageEvents
     /// <summary>Whether the person has pressed a key or a button in this frame.</summary>
     public bool HasPressed => _changed.Overlaps(_down);
 
+    /// <summary>Whether the person does nothing: nothing was heard since the last frame, and no button or key is down.</summary>
+    public bool IsQuiet
+    {
+        get;
+        private set;
+    }
+
     /// <summary>What the page has heard since the last time.</summary>
     public void Add(ReadOnlySpan<double> events)
     {
@@ -104,6 +111,7 @@ public sealed class PageEvents
         _before.UnionWith(_down);
         _changed.Clear();
         LastPointer = Pointer;
+        IsQuiet = _waiting.Count == 0 && _down.Count == 0;
         (Moved, Wheel, Fingers, Text) = (Vector2.Zero, Vector2.Zero, default, "");
         while (_waiting.TryPeek(out var next) && Take(next.What, next.A, next.B, next.C, next.D))
         {
