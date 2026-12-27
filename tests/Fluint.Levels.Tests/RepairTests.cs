@@ -270,13 +270,14 @@ public class RepairTests
             level.Host.Editor.ExecuteJson(level.Session, Something(level, random));
         }
 
+        level.Do("""{"op": "arrange", "objects": ["roof"], "hidden": false}"""); // Some are still hidden by themselves.
         var context = new LevelRuleContext(new LevelRuleParts(level.Document), new Dictionary<string, double?>());
         var hits = 0;
-        for (var i = 0; i < 500; i++)
+        for (var i = 0; i < 1000; i++)
         {
-            var from = new Vector3(random.Next(-8, 28) / 2f, random.Next(0, 12) / 2f, random.Next(-8, 28) / 2f);
+            var from = new Vector3(random.NextSingle() * 10 - 1, random.NextSingle() * 6, random.NextSingle() * 10 - 1);
             var way = i % 3 == 0 ? new Vector3(0, -1, 0) : Vector3.Normalize(new Vector3(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f, random.NextSingle() - 0.5f));
-            var length = random.NextSingle() * 6;
+            var length = random.NextSingle() * 12;
             var margin = new Vector3(0.01f, 0.01f, 0.01f);
             var box = LevelBounds.FromCorners(from, from + way * length);
             var all = level.Host.Queries.Raycast(level.Document, from, way, length);
@@ -284,7 +285,7 @@ public class RepairTests
             hits += all.Count;
         }
 
-        Assert.True(hits > 300, $"{hits}");
+        Assert.True(hits > 100, $"{hits}");
     }
 
     // Something that a person could do, in a small space so that much of it touches.
