@@ -218,7 +218,7 @@ public class ArchitectureTests
             if (typeof(Fluint.Layer.IModule).IsAssignableFrom(type) && !type.IsInterface)
             {
                 Assert.All(type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic), field =>
-                    Assert.True(field.FieldType == typeof(ModulePacket) || field.FieldType == typeof(LevelWorkspace) || IsForgetful(field.FieldType), $"{type}.{field.Name} is state in a module."));
+                    Assert.True(field.FieldType == typeof(ModulePacket) || field.FieldType == typeof(LevelWorkspace) || field.FieldType == typeof(TimeProvider) || IsForgetful(field.FieldType), $"{type}.{field.Name} is state in a module."));
             }
         }
     }

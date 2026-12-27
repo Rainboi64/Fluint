@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using Fluint.Layer.Storage;
 
 namespace Fluint.Layer.Levels.Keeping;
 
@@ -75,11 +76,10 @@ public interface IKeptWork : IModule
 public sealed record KeptOffer(string Id, string Folder, IReadOnlyList<KeptLevel> Levels)
 {
     /// <summary>When something was kept last, in universal time.</summary>
-    public DateTime Changed => Levels[0].Changed;
+    public DateTime Changed => Levels[0].Copy.Changed;
 }
 
+/// <param name="Copy">Where the copy is, and when it was written.</param>
 /// <param name="Path">Its file in the project, or null when it was never saved.</param>
 /// <param name="IsPrefab">Whether it is a prefab.</param>
-/// <param name="Changed">When it was kept, in universal time.</param>
-/// <param name="Size">Of the copy, in bytes.</param>
-public sealed record KeptLevel(string? Path, bool IsPrefab, DateTime Changed, long Size);
+public sealed record KeptLevel(KeptFile Copy, string? Path, bool IsPrefab);

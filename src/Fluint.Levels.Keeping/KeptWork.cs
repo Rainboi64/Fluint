@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Keeping;
 using Fluint.Layer.Localization;
@@ -30,12 +31,8 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
     // How long a new version of this module waits for a file that the old one is writing.
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
-    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-    private readonly long _began = (clock ?? TimeProvider.System).GetTimestamp();
-    private readonly Dictionary<LevelDocument, Following> _following = [];
-    private List<(KeptOffer Offer, IReadOnlyList<CopyFile> Files)>? _offers;
-    private List<(KeptOffer Offer, IReadOnlyList<CopyFile> Files)> _thrown = [];
-    private bool _isOver;
+    // Only what can be made again from the level. It goes with the level, and everything that has to last is in the workspace.
+    private readonly ConditionalWeakTable<LevelDocument, Following> _following = [];
 
     /// <summary>What is known of one open level.</summary>
     private sealed class Following(LevelDocument level)
@@ -50,41 +47,42 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
 
         public bool IsReading { get; set; }
 
+        /// <summary>There is nothing to keep for now.</summary>
+        public void Rest()
+        {
+            Timer.Begin();
+            (IsReading, Seen) = (false, default);
+        }
+
         public (IBackgroundWork Work, KeptCopy Copy)? Writing { get; set; }
 
         /// <summary>Whether the draft has all that the follower has given away.</summary>
         public bool IsTold { get; set; } = true;
 
         public bool HasFailed { get; set; }
+
+        /// <summary>The module goes, so nothing new is begun.</summary>
+        public volatile bool IsOver;
     }
 
     public IReadOnlyList<KeptOffer> Offers
     {
         get
         {
-            Look(false);
-            return field;
-        }
-        private set;
-    } = [];
+            if (workspace is { Kept.Offers: null })
+            {
+                Look();
+            }
 
-    public IReadOnlyList<KeptOffer> ThrownAway
-    {
-        get
-        {
-            Look(false);
-            return field;
+            return workspace?.Kept.Offers ?? [];
         }
-        private set;
-    } = [];
+    }
+
+    public IReadOnlyList<KeptOffer> ThrownAway => workspace?.Kept.ThrownAway ?? [];
 
     public bool IsPutOff => workspace?.Kept.IsPutOff == true;
 
-    public string? Problem
-    {
-        get;
-        private set;
-    }
+    public string? Problem => workspace?.Kept.Problem;
 
     public DateTime? KeptAt(LevelDocument level)
     {
@@ -110,17 +108,10 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
         var levels = workspace.Documents;
         for (var i = 0; i < levels.Count; i++)
         {
-            var level = levels[i];
-            if (level.IsModified || _following.Count > 0 || workspace.Kept.Copies.Count > 0)
-            {
-                Follow(level);
-            }
+            Follow(levels[i]);
         }
 
-        if (_following.Count > 0 || workspace.Kept.Copies.Count > 0)
-        {
-            LetGo();
-        }
+        LetGo();
     }
 
     // A level that is saved is as safe as it can be. What a guest sees belongs to the host.
@@ -131,63 +122,72 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
 
     private void Follow(LevelDocument level)
     {
-        var following = _following.GetValueOrDefault(level);
-        if (following?.Writing is { } writing)
+        _following.TryGetValue(level, out var following);
+        if (following != null && !HasEnded(level, following))
         {
-            if (!writing.Work.HasEnded)
-            {
-                return;
-            }
-
-            following.Writing = null;
-            End(level, following, writing.Work, writing.Copy);
-        }
-
-        var copies = workspace!.Kept.Copies;
-        var copy = copies.GetValueOrDefault(level);
-        if (!IsWorth(level))
-        {
-            if (copy != null)
-            {
-                Forget(level, copy);
-            }
-
-            if (following != null)
-            {
-                following.Timer.Begin();
-                (following.IsReading, following.Seen) = (false, default);
-            }
-
             return;
         }
 
+        var copies = workspace!.Kept.Copies;
+        if (!IsWorth(level))
+        {
+            if (copies.Count > 0 && copies.ContainsKey(level))
+            {
+                Forget(level);
+            }
+
+            following?.Rest();
+            return;
+        }
+
+        var copy = copies.GetValueOrDefault(level);
         var state = new KeptState(level.Revision, level.Path, level.FileFingerprint, workspace.ProjectFolder);
         if (copy?.State == state)
         {
             return;
         }
 
-        var time = _clock.GetElapsedTime(_began);
-        following ??= _following[level] = new Following(level);
+        var watch = clock ?? TimeProvider.System;
+        var time = watch.GetElapsedTime(0);
+        if (following == null)
+        {
+            _following.Add(level, following = new Following(level));
+        }
+
         if (following.Seen != state)
         {
             following.Seen = state;
             following.Timer.Notice(time);
         }
 
-        if (!following.IsReading && following.Timer.IsDue(time, following.HasFailed))
-        {
-            following.IsReading = true;
-        }
+        following.IsReading |= following.Timer.IsDue(time, following.HasFailed);
 
         // What is being dragged may still be put back.
         if (following.IsReading && level.Sessions.All(session => session.History.Transaction == null) && following.Follower.Read(Slice))
         {
             following.IsReading = false;
             following.Timer.Start(time);
-            var next = new KeptCopy(copy?.Name ?? Guid.NewGuid().ToString("N"), state, _clock.GetUtcNow().UtcDateTime);
+            copy = copies[level] = copy ?? new KeptCopy(Guid.NewGuid().ToString("N"), default, null); // Known from the beginning, so that it is not forgotten when the level is closed meanwhile.
+            var next = copy with { State = state, Written = watch.GetUtcNow().UtcDateTime };
             following.Writing = (Begin(following, next, level.IsPrefab), next);
         }
+    }
+
+    // Takes what came of the last one. False while it is still being written.
+    private bool HasEnded(LevelDocument level, Following following)
+    {
+        if (following.Writing is { } writing)
+        {
+            if (!writing.Work.HasEnded)
+            {
+                return false;
+            }
+
+            following.Writing = null;
+            End(level, following, writing.Work, writing.Copy);
+        }
+
+        return true;
     }
 
     // On another thread. Only this has the draft until it has ended.
@@ -206,7 +206,7 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
             taking ??= following.Draft.Taking(news).GetEnumerator();
             for (var pace = new Pace(); !following.IsTold;)
             {
-                if (_isOver)
+                if (following.IsOver)
                 {
                     return false;
                 }
@@ -233,7 +233,7 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
         {
             work.Wait(TimeSpan.Zero);
             workspace!.Kept.Copies[level] = copy;
-            (following.HasFailed, Problem) = (false, null);
+            (following.HasFailed, workspace.Kept.Problem) = (false, null);
         }
         catch (Exception exception)
         {
@@ -244,7 +244,7 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
                 (following.Follower, following.Draft) = (new LevelFollower(level, false), null); // Nobody knows how far it came.
             }
 
-            Problem = IsFull(exception) ? texts.Text("full", "The disk is full, so unsaved work is not safe from a crash.")
+            workspace!.Kept.Problem = IsFull(exception) ? texts.Text("full", "The disk is full, so unsaved work is not safe from a crash.")
                 : texts.Text("failed", "Unsaved work is not safe from a crash, because no copy of it can be written. Save it often.");
         }
     }
@@ -252,47 +252,30 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
     // Levels that are not open any more: they were closed, and somebody was asked.
     private void LetGo()
     {
-        // Mostly there are none, and this is asked on every frame.
-        var isAny = false;
-        foreach (var (level, _) in _following)
-        {
-            isAny |= !workspace!.Documents.Contains(level);
-        }
-
+        List<LevelDocument>? closed = null;
         foreach (var (level, _) in workspace!.Kept.Copies)
         {
-            isAny |= !workspace.Documents.Contains(level);
-        }
-
-        if (!isAny)
-        {
-            return;
-        }
-
-        foreach (var level in _following.Keys.Concat(workspace.Kept.Copies.Keys).Where(level => !workspace.Documents.Contains(level)).Distinct().ToList())
-        {
-            if (_following.GetValueOrDefault(level)?.Writing is { } writing)
+            if (!workspace.Documents.Contains(level))
             {
-                if (!writing.Work.HasEnded)
-                {
-                    continue;
-                }
-
-                files!.Remove(writing.Copy.Name);
+                (closed ??= []).Add(level);
             }
+        }
 
-            _following.Remove(level);
-            if (workspace.Kept.Copies.GetValueOrDefault(level) is { } copy)
+        foreach (var level in closed ?? [])
+        {
+            if (!_following.TryGetValue(level, out var following) || HasEnded(level, following))
             {
-                Forget(level, copy);
+                Forget(level);
             }
         }
     }
 
-    private void Forget(LevelDocument level, KeptCopy copy)
+    private void Forget(LevelDocument level)
     {
-        files!.Remove(copy.Name);
-        workspace!.Kept.Copies.Remove(level);
+        if (workspace!.Kept.Copies.Remove(level, out var copy))
+        {
+            files!.Remove(copy.Name);
+        }
     }
 
     private static bool IsFull(Exception exception)
@@ -304,36 +287,33 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
     /// <summary>The program ends, or another version of this module comes. What was saved or closed a moment ago leaves no copy behind.</summary>
     public void Dispose()
     {
-        _isOver = true;
         if (workspace == null || files == null)
         {
             return;
         }
 
-        foreach (var (level, following) in _following)
+        foreach (var level in workspace.Kept.Copies.Keys.ToList())
         {
-            if (following.Writing is not { } writing)
+            if (_following.TryGetValue(level, out var following) && following.Writing is { } writing)
             {
-                continue;
-            }
-
-            try
-            {
-                if (writing.Work.Wait(Patience) && following.IsTold)
+                following.IsOver = true;
+                try
                 {
-                    workspace.Kept.Copies[level] = writing.Copy;
+                    if (writing.Work.Wait(Patience) && following.IsTold)
+                    {
+                        workspace.Kept.Copies[level] = writing.Copy;
+                    }
+                }
+                catch (Exception)
+                {
+                    // The copy from before is still there.
                 }
             }
-            catch (Exception)
-            {
-                // The copy from before is still there.
-            }
-        }
 
-        _following.Clear();
-        foreach (var (level, copy) in workspace.Kept.Copies.Where(kept => !IsWorth(kept.Key) || !workspace.Documents.Contains(kept.Key)).ToList())
-        {
-            Forget(level, copy);
+            if (!IsWorth(level) || !workspace.Documents.Contains(level))
+            {
+                Forget(level);
+            }
         }
     }
 
@@ -343,43 +323,53 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
 
     public void Open(KeptOffer offer)
     {
-        var copies = FilesOf(offer, false);
         if (workspace!.Documents.Any(level => level.IsModified))
         {
             throw new LevelEditException("not_saved", texts.Text("not_saved", "Something that is open is not saved."), texts.Text("not_saved.hint", "Save it first, or close it."));
         }
 
-        var (before, problem) = (workspace.ProjectFolder, Problem);
+        var before = workspace.ProjectFolder;
         var opened = new List<(LevelDocument Level, KeptCopy Copy)>();
+        string? reason = null;
         try
         {
             workspace.ProjectFolder = offer.Folder; // The prefabs in it are read from there.
-            foreach (var copy in copies)
+            foreach (var kept in offer.Levels)
             {
-                if (Read(copy) is { } level)
+                try
                 {
+                    var about = CopyFile.Look(files!, kept.Copy);
+                    var level = about.Read(files!, documents!);
                     // From here on it is a copy of this program, like any other.
                     var name = Guid.NewGuid().ToString("N");
-                    if (files!.TryTake(copy.File, name))
+                    if (files!.TryTake(kept.Copy, name))
                     {
-                        opened.Add((level, new KeptCopy(name, new KeptState(level.Revision, copy.Path, copy.Fingerprint, copy.Folder), copy.File.Changed)));
+                        opened.Add((level, new KeptCopy(name, new KeptState(level.Revision, about.Path, about.Fingerprint, about.Folder), kept.Copy.Changed)));
                     }
                 }
+                catch (Exception exception) when (exception is InvalidDataException or LevelEditException)
+                {
+                    reason = SetAside(kept.Copy);
+                }
+                catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    // Another program was quicker.
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    reason = exception.Message;
+                }
             }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            Problem = exception.Message;
         }
         finally
         {
             workspace.ProjectFolder = opened.Count > 0 ? offer.Folder : before;
-            Look(true);
+            Look();
         }
 
         if (opened.Count == 0)
         {
-            throw Gone(Problem == problem ? null : Problem);
+            throw Gone(reason);
         }
 
         foreach (var (level, copy) in opened)
@@ -394,19 +384,19 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
 
     public void ThrowAway(KeptOffer offer)
     {
-        Move(offer, false, copy => files!.TryThrowAway(copy.File));
+        Move(offer, file => files!.TryThrowAway(file));
     }
 
     public void BringBack(KeptOffer offer)
     {
-        Move(offer, true, copy => files!.TryBringBack(copy.File));
+        Move(offer, file => files!.TryBringBack(file));
     }
 
-    private void Move(KeptOffer offer, bool isThrown, Func<CopyFile, bool> move)
+    private void Move(KeptOffer offer, Func<KeptFile, bool> move)
     {
         try
         {
-            if (FilesOf(offer, isThrown).Count(move) == 0)
+            if (offer.Levels.Count(level => move(level.Copy)) == 0)
             {
                 throw Gone(null);
             }
@@ -417,14 +407,8 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
         }
         finally
         {
-            Look(true);
+            Look();
         }
-    }
-
-    private IReadOnlyList<CopyFile> FilesOf(KeptOffer offer, bool isThrown)
-    {
-        Look(false);
-        return (isThrown ? _thrown : _offers!).FirstOrDefault(one => one.Offer.Id == offer.Id).Files ?? throw Gone(null);
     }
 
     private LevelEditException Gone(string? reason)
@@ -432,9 +416,9 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
         return new LevelEditException("gone", texts.Text("gone", "This work is not there any more. Another Fluint may have opened it."), reason);
     }
 
-    private void Look(bool again)
+    private void Look()
     {
-        if (files == null || (_offers != null && !again))
+        if (files == null)
         {
             return;
         }
@@ -446,14 +430,13 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Problem = exception.Message;
+            workspace!.Kept.Problem = exception.Message;
         }
 
-        (_offers, _thrown) = (Grouped(left, true), Grouped(files.ThrownAway, false));
-        (Offers, ThrownAway) = ([.. _offers.Select(one => one.Offer)], [.. _thrown.Select(one => one.Offer)]);
+        (workspace!.Kept.Offers, workspace.Kept.ThrownAway) = (Grouped(left), Grouped(files.ThrownAway));
     }
 
-    private List<(KeptOffer Offer, IReadOnlyList<CopyFile> Files)> Grouped(IReadOnlyList<KeptFile> all, bool isLeft)
+    private List<KeptOffer> Grouped(IReadOnlyList<KeptFile> all)
     {
         var copies = new List<CopyFile>();
         foreach (var file in all)
@@ -462,11 +445,11 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
             {
                 copies.Add(CopyFile.Look(files!, file));
             }
-            catch (InvalidDataException) when (isLeft)
+            catch (InvalidDataException)
             {
                 SetAside(file);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 // Somebody else has it by now, or nobody may read it.
             }
@@ -476,39 +459,21 @@ public sealed class KeptWork(LevelWorkspace? workspace = null, ILevelDocuments? 
         [
             .. copies.GroupBy(copy => (copy.File.Program, copy.Folder)).Select(group =>
             {
-                List<CopyFile> sorted = [.. group.OrderByDescending(copy => copy.File.Changed)];
-                return (new KeptOffer($"{group.Key.Program}.{sorted[0].File.Name}", group.Key.Folder, [.. sorted.Select(copy => new KeptLevel(copy.Path, copy.IsPrefab, copy.File.Changed, copy.File.Size))]),
-                    (IReadOnlyList<CopyFile>)sorted);
-            }).OrderByDescending(one => one.Item1.Changed)
+                List<KeptLevel> levels = [.. group.OrderByDescending(copy => copy.File.Changed).Select(copy => new KeptLevel(copy.File, copy.Path, copy.IsPrefab))];
+                return new KeptOffer($"{group.Key.Program}.{levels[0].Copy.Name}", group.Key.Folder, levels);
+            }).OrderByDescending(offer => offer.Changed)
         ];
     }
 
-    private LevelDocument? Read(CopyFile copy)
+    private string SetAside(KeptFile file)
     {
         try
         {
-            return copy.Read(files!, documents!);
-        }
-        catch (Exception exception) when (exception is InvalidDataException or LevelEditException)
-        {
-            SetAside(copy.File);
-            return null;
-        }
-        catch (FileNotFoundException)
-        {
-            return null; // Another program was quicker.
-        }
-    }
-
-    private void SetAside(KeptFile file)
-    {
-        try
-        {
-            Problem = texts.Text("unreadable", "A copy of unsaved work cannot be read. It was not deleted: {0}", files!.SetAside(file));
+            return workspace!.Kept.Problem = texts.Text("unreadable", "A copy of unsaved work cannot be read. It was not deleted: {0}", files!.SetAside(file));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Problem = exception.Message;
+            return workspace!.Kept.Problem = exception.Message;
         }
     }
 }
