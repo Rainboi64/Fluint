@@ -76,4 +76,6 @@ public interface IGraphicsFactory : IModule
     IIndexBuffer CreateIndexBuffer<T>(T[] indices) where T : unmanaged;
 
     IStructuredBuffer CreateStructuredBuffer();
+
+    IReadback CreateReadback();
 }

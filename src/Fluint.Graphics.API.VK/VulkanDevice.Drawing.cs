@@ -242,13 +242,13 @@ public sealed unsafe partial class VulkanDevice
         Barrier(image, ImageLayout.TransferSrcOptimal, ImageLayout.TransferDstOptimal, 0, image.MipLevels - 1);
     }
 
-    public override byte[] ReadTexture(TextureView view)
+    public override BackingBuffer CopyToBuffer(ExplicitTextureView view, out int size)
     {
         var source = (VulkanTextureView)view;
         source.ThrowIfDisposed();
         FinishPasses();
 
-        var size = source.Width * source.Height * TextureFormats.BytesPerPixel(source.Format);
+        size = source.Width * source.Height * TextureFormats.BytesPerPixel(source.Format);
         var target = (VulkanBuffer)RentBuffer(size);
 
         Transition(source.Image, ImageLayout.TransferSrcOptimal);
@@ -276,12 +276,7 @@ public sealed unsafe partial class VulkanDevice
             SType = StructureType.DependencyInfo, MemoryBarrierCount = 1, PMemoryBarriers = &barrier
         };
         _vk.CmdPipelineBarrier2(Commands(), &dependency);
-
-        Flush(true);
-
-        var pixels = new ReadOnlySpan<byte>((void*)target.Mapped, size).ToArray();
-        ReturnBuffer(target);
-        return pixels;
+        return target;
     }
 
     protected override bool NeedsTransitionForSampling(ExplicitTextureView view)

@@ -60,6 +60,11 @@ public abstract class GraphicsFactoryBase : IGraphicsFactory
             isAntialiasedLineEnabled, isPolygonOffsetEnabled);
     }
 
+    public IReadback CreateReadback()
+    {
+        return _device.CreateReadback();
+    }
+
     public ICommandList CreateCommandList()
     {
         return _device.CreateCommandList();

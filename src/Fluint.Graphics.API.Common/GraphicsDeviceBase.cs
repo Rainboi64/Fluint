@@ -133,6 +133,8 @@ public abstract class GraphicsDeviceBase : IGraphicsDevice
 
     public abstract byte[] ReadTexture(TextureView view);
 
+    public abstract IReadback CreateReadback();
+
     /// <summary>
     ///     Forgets errors that were raised before this point, so they are not blamed on what comes next.
     /// </summary>

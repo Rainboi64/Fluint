@@ -213,8 +213,23 @@ public abstract class GLDevice : GraphicsDeviceBase
         GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit | ClearBufferMask.StencilBufferBit);
     }
 
+    /// <summary>
+    ///     Counts frames.
+    /// </summary>
+    public long Frames
+    {
+        get;
+        private set;
+    }
+
+    public override IReadback CreateReadback()
+    {
+        return new GLReadback(this);
+    }
+
     public override void EndFrame()
     {
+        Frames++;
         _surface.Present();
     }
 
