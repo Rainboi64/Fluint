@@ -97,7 +97,7 @@ public sealed class MapWindow : IDisposable
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
         IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null, IWheel? wheel = null,
         IApplicationStorage? storage = null, ISolidRounder? rounder = null, IRoundEdges? rounds = null, IOutsideFiles? outside = null, IProjectShelf? shelf = null, ILevelKeys? keys = null, ILevelScripts? actors = null, IImageReader? reader = null, IWindowCapture? capture = null, ILevelViewRenderer? renderer = null,
-        ILevelRunner? runner = null)
+        ILevelRunner? runner = null, IFolderDialog? folders = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -151,7 +151,8 @@ public sealed class MapWindow : IDisposable
         _fingers = new VisitInput(_controller);
         _storage = storage;
         Start = StartScreen.For(packet, workspace, new SmallPictures(factory, background, reader), _files, _controller, texts, outside, shelf,
-            storage == null ? null : new RecentLevels(workspace, storage.State, capture, renderer, background), documents, editor, runner, _dialogs.Open);
+            storage == null ? null : new RecentLevels(workspace, storage.State, capture, renderer, background), documents, editor, runner, folders, _dialogs.Open);
+        _dialogs.OtherFolder = Start.Door is FolderDoor { HasFolders: true } door ? door.ChooseFolder : null;
         RecallWalker();
         workspace.Map.IsOpen = true;
         _note = workspace.Map.Note;

@@ -405,6 +405,102 @@ public sealed class StartScreenTests : IDisposable
         Assert.All(Enumerable.Range(0, 320 * 200), i => Assert.Equal((0, 200, 0, 255), (picture.Pixels[i * 4], picture.Pixels[i * 4 + 1], picture.Pixels[i * 4 + 2], picture.Pixels[i * 4 + 3])));
     }
 
+    [Fact]
+    public void AnotherFolderIsOpenedAtTheLevelThatWasChangedLast()
+    {
+        var folder = Path.Combine(_root, "town");
+        foreach (var (name, hour) in new[] { ("old", 1), ("deep/new", 3), ("between", 2) })
+        {
+            SaveAs("made");
+            var to = Path.Combine(folder, "levels", $"{name}.level");
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Copy(Path.Combine(_lab.Workspace.ProjectFolder, "levels", "made.level"), to);
+            File.SetLastWriteTimeUtc(to, new DateTime(2026, 1, 1, hour, 0, 0, DateTimeKind.Utc));
+        }
+
+        // Nothing changes until the person has chosen.
+        Show();
+        var before = _lab.Workspace.ProjectFolder;
+        Folders.Asked = null;
+        Door.ChooseFolder();
+        _lab.Frame(3);
+        Assert.Equal(_root, Folders.From);
+        Assert.Equal(before, _lab.Workspace.ProjectFolder);
+        Answer(folder);
+        Assert.Equal((folder, "levels/deep/new.level"), (_lab.Workspace.ProjectFolder, Level.Path));
+        Assert.False(Start.IsOpen);
+
+        // The folder of the levels is not a project of its own.
+        Choose(Path.Combine(folder, "levels"));
+        Assert.Equal(folder, _lab.Workspace.ProjectFolder);
+        Assert.Contains(Start.Last, entry => entry.Title == "new");
+    }
+
+    [Fact]
+    public void WhoChoosesNothingKeepsEverything_AndAnEmptyFolderIsANewProject()
+    {
+        SaveAs("tower");
+        var (before, level) = (_lab.Workspace.ProjectFolder, Level);
+        Choose(null);
+        Assert.Equal((before, level), (_lab.Workspace.ProjectFolder, Level));
+
+        var empty = Directory.CreateDirectory(Path.Combine(_root, "empty"));
+        File.WriteAllText(Path.Combine(empty.FullName, ".DS_Store"), "");
+        Choose(empty.FullName + Path.DirectorySeparatorChar);
+        Assert.Equal(empty.FullName, _lab.Workspace.ProjectFolder);
+        Assert.Null(Level.Path);
+        Assert.Empty(Level.Objects());
+        SaveAs("first");
+        Assert.True(File.Exists(Path.Combine(empty.FullName, "levels", "first.level")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFolderThatIsNoProjectIsRefusedWhereThePersonIsLooking(bool onTheStartScreen)
+    {
+        SaveAs("tower");
+        var (before, level) = (_lab.Workspace.ProjectFolder, Level);
+        var papers = Directory.CreateDirectory(Path.Combine(_root, "papers", "deep")).Parent!.FullName;
+        File.WriteAllText(Path.Combine(papers, "deep", "hidden.level"), "it is not looked for so far down");
+        if (onTheStartScreen)
+        {
+            Show();
+        }
+
+        Choose(papers);
+        Assert.Equal((before, level), (_lab.Workspace.ProjectFolder, Level));
+        Assert.Contains("papers", onTheStartScreen ? Start.Problem : _lab.Map.Message.Text);
+    }
+
+    [Fact]
+    public void WhatIsNotSavedIsAskedAboutBeforeAnotherFolder()
+    {
+        var before = _lab.Workspace.ProjectFolder;
+        Build();
+        Choose(Directory.CreateDirectory(Path.Combine(_root, "other")).FullName);
+        Assert.NotNull(_lab.Window.Files.Question);
+        Assert.Equal(before, _lab.Workspace.ProjectFolder);
+        _lab.Window.Files.GoOn();
+        Assert.Equal(Path.Combine(_root, "other"), _lab.Workspace.ProjectFolder);
+    }
+
+    private FolderDoor Door => (FolderDoor)Start.Door;
+
+    private TestFolders Folders => (TestFolders)_lab.Packet.GetSingleton<IFolderDialog>();
+
+    private void Choose(string? folder)
+    {
+        Door.ChooseFolder();
+        Answer(folder);
+    }
+
+    private void Answer(string? folder)
+    {
+        Folders.Asked!.SetResult(folder);
+        _lab.Frame(3);
+    }
+
     private void Show()
     {
         _lab.Workspace.Start.Show(Level);
@@ -433,9 +529,24 @@ public sealed class StartScreenTests : IDisposable
 
     private WindowLab Open(string folder = "first")
     {
-        var lab = new WindowLab(states: _states, folder: Path.Combine(_root, folder), more: [typeof(TestSamples)]);
+        var lab = new WindowLab(states: _states, folder: Path.Combine(_root, folder), more: [typeof(TestSamples), typeof(TestFolders)]);
         ((FolderDoor)lab.Window.Start.Door).Copies = Path.Combine(_root, "copies");
         return lab;
+    }
+
+    public sealed class TestFolders : IFolderDialog
+    {
+        public TaskCompletionSource<string?>? Asked;
+
+        public string? From;
+
+        public bool IsAvailable => true;
+
+        public Task<string?> ChooseAsync(string message, string? from = null)
+        {
+            (Asked, From) = (new TaskCompletionSource<string?>(), from);
+            return Asked.Task;
+        }
     }
 
     public sealed class TestSamples : ISampleSource
