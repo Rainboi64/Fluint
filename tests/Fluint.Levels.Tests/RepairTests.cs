@@ -123,15 +123,29 @@ public class RepairTests
     }
 
     [Fact]
-    public void ARepairThatBringsSomethingNewIsNotOffered()
+    public void ARepairThatBringsAnotherProblemIsNotOffered()
     {
         using var level = new Level();
-        // Without its lid the crate has no inside, so nothing overlaps. Closed it would.
-        level.Do($$"""[{{Crate}}, {"op": "delete_faces", "object": "crate", "faces": ["up"]}, {"op": "create_box", "name": "ball", "min": [0.2,0.2,0.2], "max": [0.8,0.8,0.8]}]""");
+        // Closed, it would be the same as the other one in the same place.
+        level.Do($$"""[{{Crate}}, {"op": "duplicate", "objects": ["crate"]}, {"op": "delete_faces", "object": "crate", "faces": ["up"]}]""");
         var finding = Assert.Single(Check(level));
+        Assert.Equal("open", finding.Code);
         Assert.Empty(Repairs(level, finding));
-        level.Do("""{"op": "accept_problem", "problem": "overlap", "objects": ["crate", "ball"]}""");
+        level.Do("""{"op": "translate", "objects": ["crate-1"], "by": [3,0,0]}""");
         Assert.Single(Repairs(level, finding));
+    }
+
+    [Fact]
+    public void ARepairThatOnlyBringsAnOverlapIsOffered()
+    {
+        using var level = new Level();
+        // An open floor has no inside, so the plant that stands a little too low does not overlap with it. With a closed one it does.
+        level.Do("""
+                 [{"op": "create_box", "name": "floor", "min": [-4,-0.5,-4], "max": [4,0,4]}, {"op": "delete_faces", "object": "floor", "faces": ["up"]},
+                  {"op": "create_box", "name": "plant", "min": [1,-0.25,1], "max": [1.5,1,1.5]}]
+                 """);
+        Repair(level, Assert.Single(Check(level)), "Close it");
+        Assert.Equal("overlap", Assert.Single(Check(level)).Code);
     }
 
     [Fact]

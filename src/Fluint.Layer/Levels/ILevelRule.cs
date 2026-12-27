@@ -325,7 +325,7 @@ public interface ILevelChecker : IModule
 
     /// <summary>
     ///     The repairs of all modules for things that were found, the most likely first. Each one was tried on a copy: it can be done, the problem
-    ///     is gone afterwards, and neither its rule nor one of those for notes finds anything new. This takes as long as making the copy.
+    ///     is gone afterwards, and neither its rule nor one of those for notes finds anything new, except what is often meant, see <see cref="LevelFinding.IsOftenMeant" />. This takes as long as making the copy.
     /// </summary>
     /// <param name="document">The level they were found in, or a <see cref="LevelDocument.CopyToRead" /> of it. It is not changed.</param>
     /// <param name="findings">From <see cref="Check" /> or <see cref="LevelProblems.Findings" />.</param>

@@ -284,7 +284,8 @@ public sealed class LevelChecker(ModulePacket packet, ILevelEditor? editor = nul
                 yield return null;
             }
 
-            yield return !after.Exists(finding.IsSameAs) && after.TrueForAll(one => before.Exists(one.IsSameAs));
+            // What is often meant is only counted, so it is no reason to keep a repair back.
+            yield return !after.Exists(finding.IsSameAs) && after.TrueForAll(one => one.IsOftenMeant || before.Exists(one.IsSameAs));
             yield break;
 
             // Its own rule, and what else would show a note.

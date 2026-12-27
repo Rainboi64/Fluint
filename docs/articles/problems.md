@@ -66,7 +66,7 @@ public sealed class RemoveOne : ILevelRepair
 }
 ```
 
-It may be wrong. `ILevelChecker` tries each repair on a copy of the level. It is offered only when the problem is gone afterwards and no new one has come.
+It may be wrong. `ILevelChecker` tries each repair on a copy of the level. It is offered only when the problem is gone afterwards and no new one has come. A new overlap does not count, because overlaps are often meant.
 
 A rule shows notes when `IsForNotes` is true. It is then about one object or two that are close together, and it begins at `LevelRuleContext.ToCheck` or `Neighbours`. What it finds has a `Code`, the objects in `About`, and a `Short` sentence. A `yield return null` after everything that may take a while is a pause. `IsOftenMeant` makes it one that is only counted.
 
