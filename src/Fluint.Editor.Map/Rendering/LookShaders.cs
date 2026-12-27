@@ -178,7 +178,7 @@ internal static class LookShaders
 
         // The four places of a smaller picture around this pixel, and of them only those that are as far away. At the edge of something nothing of what is
         // behind it comes through.
-        float openness(sampler2D from, float depth)
+        float on_surface(sampler2D from, float depth)
         {
             ivec2 last = textureSize(from, 0) - 1;
             vec2 at = pixel / u_size.xy * vec2(last + 1) - 0.5;
@@ -200,6 +200,25 @@ internal static class LookShaders
                 }
             }
             return all.y > 0.001 ? all.x / all.y : likely;
+        }
+
+        // In a picture as large as the view, the pixel itself or the one beside it that is as far away.
+        float at_depth(sampler2D from, float depth)
+        {
+            ivec2 last = textureSize(from, 0) - 1;
+            vec2 own = texelFetch(from, ivec2(pixel), 0).xy;
+            float room = metres(depth) * 4.0 + depth * 0.002;
+            if (abs(own.y - depth) < room) {
+                return own.x;
+            }
+            for (int i = 0; i < 8; i++) {
+                int j = i < 4 ? i : i + 1;
+                vec2 there = texelFetch(from, clamp(ivec2(pixel) + ivec2(j % 3 - 1, j / 3 - 1), ivec2(0), last), 0).xy;
+                if (abs(there.y - depth) < abs(own.y - depth)) {
+                    own = there;
+                }
+            }
+            return own.x;
         }
 
         // Half a step of the screen up or down, another one for each pixel, the same for red, green and blue. A wall in soft light has no bands then.
@@ -233,7 +252,7 @@ internal static class LookShaders
             vec4 u_shadow_forward;
             vec4 u_all_shadows;    // middle, half the width in metres, pixels
             vec4 u_near_shadows;   // the same, no pixels when there is no such picture
-            vec4 u_shades;         // of the shadows of lamps: half the width of a picture one metre away, its pixels, the rows of pixels in all
+            vec4 u_shades;         // of the shadows of lamps: half the width of a picture one metre away, its pixels, the rows of pixels in all; and how fast the soft edge of a shadow of the sun gets wider
             vec4 u_lamps[32];      // place and the number of its shadows from 1, colour
         };
 
@@ -278,6 +297,27 @@ internal static class LookShaders
             return light;
         }
 
+        // A point as the sun sees it, how a face leans there, and whether the finer picture knows about it.
+        vec3 in_sun(vec3 point)
+        {
+            return vec3(dot(point, u_shadow_right.xyz) + u_shadow_right.w, dot(point, u_shadow_top.xyz) + u_shadow_top.w, dot(point, u_shadow_forward.xyz) + u_shadow_forward.w);
+        }
+
+        vec2 sun_slope(vec3 normal)
+        {
+            vec3 n = vec3(dot(normal, u_shadow_right.xyz), dot(normal, u_shadow_top.xyz), dot(normal, u_shadow_forward.xyz));
+            return clamp(n.xy / max(-n.z, 0.0001), -30.0, 30.0);
+        }
+
+        float in_near(vec3 at)
+        {
+            if (u_near_shadows.w <= 0.0) {
+                return 0.0;
+            }
+            vec2 away = abs(at.xy - u_near_shadows.xy) / u_near_shadows.z;
+            return 1.0 - smoothstep(0.8, 0.95, max(away.x, away.y));
+        }
+
         float sunlight(vec3 point, vec3 normal)
         {
             if (dot(normal, to_sun) <= 0.0) {
@@ -286,14 +326,9 @@ internal static class LookShaders
             if (u_sun.w < 0.5) {
                 return 1.0;
             }
-            vec3 at = vec3(dot(point, u_shadow_right.xyz) + u_shadow_right.w, dot(point, u_shadow_top.xyz) + u_shadow_top.w, dot(point, u_shadow_forward.xyz) + u_shadow_forward.w);
-            vec3 n = vec3(dot(normal, u_shadow_right.xyz), dot(normal, u_shadow_top.xyz), dot(normal, u_shadow_forward.xyz));
-            vec2 slope = clamp(n.xy / max(-n.z, 0.0001), -30.0, 30.0);
-            float inside = 0.0;
-            if (u_near_shadows.w > 0.0) {
-                vec2 away = abs(at.xy - u_near_shadows.xy) / u_near_shadows.z;
-                inside = 1.0 - smoothstep(0.8, 0.95, max(away.x, away.y));
-            }
+            vec3 at = in_sun(point);
+            vec2 slope = sun_slope(normal);
+            float inside = in_near(at);
             float near = inside > 0.0 ? passes(u_near_map, u_near_shadows, at, slope) : 1.0;
             float far = inside < 1.0 ? passes(u_all_map, u_all_shadows, at, slope) : 1.0;
             return mix(far, near, inside);
@@ -393,7 +428,7 @@ internal static class LookShaders
         // and not to its bumps, so they ask for its own direction.
         // Where only a part of the surroundings can be seen, light also comes from the faces around it, which most likely have the same colour (Jimenez).
         // And a mirror there shows less of what is far away, the less the smoother it is (Lagarde and de Rousiers).
-        Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, vec3 face, float open)
+        Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, vec3 face, float open, float sunny)
         {
             vec3 view = frame_flat ? -u_forward.xyz : normalize(u_eye.xyz - point);
             float n_view = clamp(dot(normal, view), 0.001, 1.0);
@@ -429,7 +464,7 @@ internal static class LookShaders
                 if (n_light <= 0.0) {
                     continue;
                 }
-                light *= n_light * (i > 0 ? lamplight(i - 1, point, face) : sunlight(point, face));
+                light *= n_light * (i > 0 ? lamplight(i - 1, point, face) : sunny);
                 vec3 middle = normalize(to + view);
                 float n_middle = clamp(dot(normal, middle), 0.0, 1.0);
                 float d = n_middle * n_middle * (alpha * alpha - 1.0) + 1.0;
@@ -444,7 +479,7 @@ internal static class LookShaders
 
         Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, vec3 face)
         {
-            return reflect_light(color, roughness, metalness, point, normal, face, 1.0);
+            return reflect_light(color, roughness, metalness, point, normal, face, 1.0, sunlight(point, face));
         }
 
         """;

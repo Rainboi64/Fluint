@@ -34,8 +34,8 @@ internal sealed class LevelLight : IDisposable
     /// <summary>In pixels.</summary>
     private const int Pixels = 2048;
 
-    // Half the width of the finer picture in metres, how far before the camera its middle is, and the steps in which it moves.
-    private const float NearHalf = 24, NearAway = 14, NearStep = 4;
+    // Half the width of the finer picture in metres: at least and at most, and in parts of how far away is what the camera looks at.
+    private const float NearLeast = 8, NearMost = 64, NearPart = 0.8f;
 
     // The pictures of a lamp: pixels, how far the square reaches one metre away (a little more than needed, so that the pixels around a place are
     // always there), and where a lamp begins to see.
@@ -120,7 +120,7 @@ internal sealed class LevelLight : IDisposable
         }
 
         DrawLamps(commands, pictures, lamps, bounds, open);
-        constants.Shades = new Vector4(LampHalf, LampPixels, pictures.LampRows * LampPixels, 0);
+        constants.Shades = new Vector4(LampHalf, LampPixels, pictures.LampRows * LampPixels, MathF.Tan(Math.Clamp(sun.Size, 0, 20) * MathF.PI / 360));
         Fill();
         var shades = pictures.LampMap?.TextureView ?? _nothing.View;
         if (sun.Color == Vector3.Zero)
@@ -149,14 +149,18 @@ internal sealed class LevelLight : IDisposable
         constants.Sun.W = 1;
         (constants.ShadowRight, constants.ShadowTop, constants.ShadowForward) = (new Vector4(right, 0), new Vector4(up, 0), new Vector4(forward, -axes.From));
         constants.AllShadows = new Vector4(all.Middle.X, all.Middle.Y, all.Half, Pixels);
-        if (view.IsFlat || all.Half <= NearHalf * 1.25f)
+        // Only sizes that are twice as large as the one before, so it is not drawn again with every step towards something.
+        var away = Vector3.Distance(view.Camera.Position, view.Camera.Target);
+        var half = MathF.Pow(2, MathF.Ceiling(MathF.Log2(Math.Clamp(away * NearPart, NearLeast, NearMost))));
+        if (view.IsFlat || all.Half <= half * 1.25f)
         {
             near.Dispose();
             return new LightInView(_lightConstants, constants, shades, pictures.All.Map!.TextureView, _nothing.View);
         }
 
-        var middle = view.Camera.Position + view.Forward * NearAway;
-        var close = new ShadowForm(new Vector2(Snapped(Vector3.Dot(middle, right), NearStep), Snapped(Vector3.Dot(middle, up), NearStep)), NearHalf);
+        var middle = view.Camera.Position + view.Forward * Math.Min(away, half * 0.6f);
+        var nearStep = half / 8;
+        var close = new ShadowForm(new Vector2(Snapped(Vector3.Dot(middle, right), nearStep), Snapped(Vector3.Dot(middle, up), nearStep)), half);
         Draw(commands, near, axes, close, open);
         constants.NearShadows = new Vector4(close.Middle.X, close.Middle.Y, close.Half, Pixels);
         return new LightInView(_lightConstants, constants, shades, pictures.All.Map!.TextureView, near.Map!.TextureView);

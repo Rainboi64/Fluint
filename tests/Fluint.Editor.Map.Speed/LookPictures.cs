@@ -78,6 +78,7 @@ internal static class LookPictures
         if (level == "forest")
         {
             Scenes.Forest(lab.Document, pieces, 1000, 8);
+            return; // Its prefabs are only in the memory. Whoever looks for their files finds none.
         }
         else if (level?.EndsWith(".json", StringComparison.Ordinal) != false)
         {

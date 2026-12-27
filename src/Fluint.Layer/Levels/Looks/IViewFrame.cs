@@ -86,10 +86,17 @@ public interface IViewFrame
 
     /// <summary>
     ///     How much of the light from all around reaches each place: 1 on an open floor, less in corners and where something stands on something. Give it to a
-    ///     <see cref="FacePass" /> without a shader as its input, or read it in a shader of your own with <c>openness(input0, depth)</c>.
+    ///     <see cref="FacePass" /> without a shader as its first input, or read it in a shader of your own with <c>on_surface(input0, depth)</c>.
     /// </summary>
     /// <param name="surfaces">A target as large as the view in which <c>surface()</c> of a face pass has written.</param>
     ILookTarget OpennessOf(ILookTarget surfaces);
+
+    /// <summary>
+    ///     How much of the sun reaches each place: 0 in the shadow and 1 outside of it, with an edge that is sharp near what throws the shadow and soft far away.
+    ///     Give it to a <see cref="FacePass" /> without a shader as its second input, or read it in a shader of your own with <c>at_depth(input0, depth)</c>.
+    /// </summary>
+    /// <param name="surfaces">See <see cref="OpennessOf" />.</param>
+    ILookTarget SunlitOf(ILookTarget surfaces);
 
     /// <summary>A depth buffer of its own for <see cref="FacePass.Depth" />, as large as the view. That of <see cref="Picture" /> also decides what of the selection is behind something.</summary>
     ILookTarget DepthTarget(string name);

@@ -86,6 +86,8 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
     // How that is found out. Another way takes its place here.
     private static readonly IOpenness Openness = new CornerShade();
 
+    private static readonly ISunlit Sunlit = new SoftSun();
+
     public Vector4 ColorOf(ThemeColor color)
     {
         return new Vector4(Palette.Rgb(palette.Of(color)), 1);
@@ -131,6 +133,11 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
         return Openness.Draw(this, surfaces);
     }
 
+    public ILookTarget SunlitOf(ILookTarget surfaces)
+    {
+        return Sunlit.Draw(this, surfaces);
+    }
+
     public void Clear(ILookTarget target)
     {
         _steps.Add(new LookStep(null, (LookTarget)target));
@@ -145,9 +152,9 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
         }
 
         var isLight = pass.Into is [LookTarget { Format: Format.R16G16B16A16Float or Format.R32G32B32A32Float }];
-        foreach (var part in !isLight ? MaterialsLook.Faces : pass.Inputs.Count == 0 ? MaterialsLook.Lit : MaterialsLook.LitInCorners)
+        foreach (var part in !isLight ? MaterialsLook.Faces : pass.Inputs.Count == 0 ? MaterialsLook.Lit : MaterialsLook.LitAsFound)
         {
-            // Glass is not among what the corners were found with.
+            // Glass is not among what that was found with.
             Add(part with { Into = pass.Into, Inputs = isLight && part.Which == LookFaces.Solid ? pass.Inputs : [] });
         }
     }

@@ -124,6 +124,10 @@ how much light from all around comes in above that. A mirror in a corner shows l
 the lamps, which have shadows. After Jimenez and others, *Practical Real-Time Strategies for Accurate Indirect Occlusion* (2016). What the picture does not show, such as the back of
 something, takes no light away. Every look can ask for it with `frame.OpennessOf(surfaces)`.
 
+**Shadows of the sun are sharp where they begin and soft far away**, because the sun is a disc and no point. How large it is in the sky is the value **Size** on the sun, 1.5 degrees
+when nothing is said. Close to a pot its shadow has every leaf; nine metres below a roof the edge is 20 centimetres wide, and the single tiles are gone. After Fernando, *Percentage-Closer
+Soft Shadows* (2005). Every look can ask for it with `frame.SunlitOf(surfaces)`. What is behind glass has shadows that are sharp everywhere.
+
 **From light to the screen.** Render adds up amounts of light, in numbers with 16 bits, and makes a picture of them at the very end. So what is behind glass and what is on
 the edge of a face are mixed as light mixes. What the screen can show comes out as it is. What is brighter is pressed together and goes softly over into white, without another
 hue. This is the bright half of the curve [Khronos PBR Neutral](https://github.com/KhronosGroup/ToneMapping/tree/main/PBR_Neutral). Its dark half is left out: it is made for a
@@ -133,8 +137,8 @@ What it does not do:
 
 - At most 16 lamps shine in a view, those that are brightest where the camera is. **From the fifth on they shine through walls.**
 - Things to look through throw no shadow, and several behind each other are not sorted.
-- Shadows are pictures of 2048 by 2048 points: one for the whole level, and a finer one for 48 by 48 metres around where a 3D view looks
-  when the level is larger than 60 metres. Far away in a very large level they are coarse. A lamp has six pictures of 512 by 512.
+- Shadows are pictures of 2048 by 2048 points: one for the whole level, and in a 3D view a finer one of where it looks, 16 metres wide when the camera is close and up to 128 when it
+  is far away. Outside of that they are coarse in a very large level. A lamp has six pictures of 512 by 512.
 
 Shadows are drawn again only when the level, a light or the place of the finer picture has changed, not when the camera moves a
 little.

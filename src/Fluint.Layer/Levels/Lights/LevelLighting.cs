@@ -15,9 +15,11 @@ namespace Fluint.Layer.Levels.Lights;
 /// <summary>What an entity of the class <c>sun</c> has. Where the light goes to is the direction that the entity looks to.</summary>
 /// <param name="Intensity">See its description.</param>
 /// <param name="Color">See its description.</param>
+/// <param name="Size">See its description.</param>
 public sealed record SunLight(
     [Value("How bright it is. 1 makes white paper that faces it as bright as the screen can.", Title = "Strength", Min = 0, Max = 20, Step = 0.05)] float Intensity = 1,
-    [Value("The colour of its light. White when nothing is said.")] MaterialColor? Color = null);
+    [Value("The colour of its light. White when nothing is said.")] MaterialColor? Color = null,
+    [Value("How large it is in the sky, in degrees. The larger, the softer the shadows far from what throws them. The real one has half a degree, and thin clouds make it look larger.", Title = "Size", Min = 0, Max = 20, Step = 0.1)] float Size = LevelSun.UsualSize);
 
 /// <summary>What an entity of the class <c>light</c> has. It shines to all sides.</summary>
 /// <param name="Intensity">See its description.</param>
@@ -29,8 +31,12 @@ public sealed record LampLight(
 /// <summary>The sun as somebody calculates with it.</summary>
 /// <param name="Towards">The direction from the level to the sun, with the length 1.</param>
 /// <param name="Color">Its strength in red, green and blue, as amounts of light and not as the numbers of a screen.</param>
-public readonly record struct LevelSun(Vector3 Towards, Vector3 Color)
+/// <param name="Size">How large it is in the sky, in degrees.</param>
+public readonly record struct LevelSun(Vector3 Towards, Vector3 Color, float Size = LevelSun.UsualSize)
 {
+    /// <summary>When nothing is said.</summary>
+    public const float UsualSize = 1.5f;
+
     /// <summary>For a level that has none: plain white, from above and a little to the south-east.</summary>
     public static LevelSun Default
     {

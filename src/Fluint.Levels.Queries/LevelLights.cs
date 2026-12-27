@@ -93,7 +93,7 @@ public sealed class LevelLights : ILevelLights
     public LevelSun SunOf(PropertyMap properties, Pose pose)
     {
         var values = (SunLight)Sun.Read(properties);
-        return new LevelSun(pose.DirectionToWorld(new Double3(0, 0, 1)).Normalized().ToVector3(), Amounts(values.Color, values.Intensity));
+        return new LevelSun(pose.DirectionToWorld(new Double3(0, 0, 1)).Normalized().ToVector3(), Amounts(values.Color, values.Intensity), values.Size);
     }
 
     public LevelLamp LampOf(PropertyMap properties, Pose pose)
