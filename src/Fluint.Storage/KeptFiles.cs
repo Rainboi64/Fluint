@@ -203,6 +203,11 @@ public sealed class KeptFiles(string folder) : IKeptFiles, IDisposable
 
     private static void Clean(string program)
     {
+        if (!Directory.Exists(program))
+        {
+            return; // Somebody has deleted it, by hand.
+        }
+
         foreach (var file in Directory.EnumerateFiles(program).Where(file => Path.GetExtension(file) is Thrown or Unfinished).ToList())
         {
             Delete(file);

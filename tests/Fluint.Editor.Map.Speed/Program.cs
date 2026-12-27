@@ -124,6 +124,12 @@ internal static class Program
             return 0;
         }
 
+        if (args.Contains("--kept"))
+        {
+            KeptTimes.Run(backend, Number("--pieces", 20_000), Number("--seconds", 9), args.Contains("--rehearsed"));
+            return 0;
+        }
+
         if (args.Contains("--solids"))
         {
             SolidTimes.Run(backend, Number("--times-each", 30));
