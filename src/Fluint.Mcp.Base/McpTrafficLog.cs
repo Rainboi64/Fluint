@@ -187,14 +187,17 @@ internal sealed class McpExchange(System.Net.HttpListenerContext http, McpTraffi
         set;
     }
 
-    /// <summary>Called just before the answer goes out, so the entry exists once the client has its answer.</summary>
-    public void Answer(int status, string text)
+    /// <summary>Whether an answer has gone out, or was at least begun. There is only one.</summary>
+    public bool IsAnswered
     {
-        log?.Record(HttpMethod, Received, status, text, Client, Session, Elapsed.TotalMilliseconds);
+        get;
+        private set;
     }
 
+    /// <summary>Called just before the answer goes out, so the entry exists once the client has its answer.</summary>
     public void Answer(int status, byte[] body)
     {
-        Answer(status, Encoding.UTF8.GetString(body));
+        IsAnswered = true;
+        log?.Record(HttpMethod, Received, status, body is null ? null : Encoding.UTF8.GetString(body), Client, Session, Elapsed.TotalMilliseconds);
     }
 }

@@ -103,7 +103,7 @@ public sealed class McpCommandServer : ICommandServer, IDisposable
             var log = settings.LogTraffic ? new McpTrafficLog() : null;
 
             _core = new McpToolServer(_gateway);
-            _transport = new McpHttpTransport(_core, token, ReadPort(arguments) ?? settings.Port, settings.AllowedOrigins, log);
+            _transport = new McpHttpTransport(_core, token, ReadPort(arguments) ?? settings.Port, settings.AllowedOrigins, log, _logger);
             _transport.Start();
 
             _logger.Information("[{0}] Listening on {1} (this computer only).", "MCP", _transport.Url);

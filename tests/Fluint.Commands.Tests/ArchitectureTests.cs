@@ -140,3 +140,37 @@ public class SilentLogger : DispatchProxy
         return method!.ReturnType == typeof(bool) ? false : null;
     }
 }
+
+/// <summary>Keeps what is logged, one line for each message.</summary>
+public class NotingLogger : DispatchProxy
+{
+    private readonly List<string> _lines = [];
+
+    public static NotingLogger Create()
+    {
+        return (NotingLogger)(object)Create<ILogger, NotingLogger>();
+    }
+
+    public string[] Lines()
+    {
+        lock (_lines)
+        {
+            return [.. _lines];
+        }
+    }
+
+    protected override object Invoke(MethodInfo method, object[] args)
+    {
+        var values = args!.SkipWhile(value => value is not string).ToArray();
+        if (values.Length > 0)
+        {
+            var line = string.Format((string)values[0], values.Length == 2 && values[1] is object[] all ? all : values[1..]);
+            lock (_lines)
+            {
+                _lines.Add(line);
+            }
+        }
+
+        return method!.ReturnType == typeof(bool) ? false : null;
+    }
+}
