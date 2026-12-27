@@ -60,6 +60,17 @@ public sealed class BuildTests : IDisposable
         Assert.True(Step > step, $"Step {step} was done, and nobody noticed: {_lab.Text("showings.line")} {_lab.Map.Message}");
     }
 
+    private IReadOnlyList<string> Problems()
+    {
+        var problems = new LevelProblems(Level);
+        problems.Notice([.. Level.Objects().Select(Level.IdOf)]);
+        while (_lab.Lab.Packet.GetSingleton<ILevelChecker>().Look(problems))
+        {
+        }
+
+        return [.. problems.Findings.Select(finding => finding.Message)];
+    }
+
     private void Rest()
     {
         for (var i = 0; Player.Hand != null; i++)
@@ -87,11 +98,15 @@ public sealed class BuildTests : IDisposable
         {
             Assert.Equal(i, Step);
             DoIt();
+            // Neither in the middle nor in the end is there anything that somebody new would wonder about.
+            Assert.Empty(Problems());
         }
 
         Assert.Equal(ShowingPhase.Done, Player.Now?.Phase);
         Assert.Equal(ViewLooks.Materials, _lab.Workspace.Map.LookOf(_lab.Workspace.Map.ActiveView));
         Assert.Contains("Keep building", _lab.Text("showings.line"));
+        Edit("""{"op":"create_box","name":"through the wall","min":[2,0.5,1],"max":[3,1,4]}""");
+        Assert.NotEmpty(Problems()); // They are really looked for.
     }
 
     /// <summary>None of these does what the sentence says: walls one by one, other sizes, other places, other tools, one block with a hole in it.</summary>

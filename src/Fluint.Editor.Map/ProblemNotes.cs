@@ -131,7 +131,7 @@ public sealed class ProblemNotes(ILevelChecker? checker = null, IBackground? bac
             return;
         }
 
-        _isAway = !context.State.ShowsProblems || context.State.Stage != null;
+        _isAway = !context.State.ShowsProblems || context.State.Stage != null || context.State.IsGuided; // Between two steps something is always half done.
         if (!context.State.ShowsProblems && _following != null)
         {
             Forget();
