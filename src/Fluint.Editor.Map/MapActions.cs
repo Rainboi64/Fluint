@@ -99,7 +99,7 @@ public sealed class MapActions(MapController map)
     private void DeleteFaces()
     {
         var faces = map.Session.Selection.Faces;
-        if (map.CanWork() && map.Edit.CanUse(DeletesFaces)
+        if (map.Edit.CanUse(DeletesFaces)
                           && map.ExecuteJson(LevelJson.Serialize(new { op = DeletesFaces, @object = map.Session.Selection.Objects[0].ToString(), faces })) != null)
         {
             map.Say(map.Texts.Text("edit.deleted_faces", "Deleted {0}. The block is open there.", map.Texts.Count(ElementKind.Faces, faces.Length)));
@@ -154,7 +154,7 @@ public sealed class MapActions(MapController map)
     /// <summary>Takes the tool that makes one shape of several blocks. It shows the result before it is taken.</summary>
     public void Combine(SolidCombining? how = null)
     {
-        if (!map.CanWork() || map.Edit.Refuses())
+        if (map.Edit.Refuses())
         {
             return;
         }
@@ -419,7 +419,7 @@ public sealed class MapActions(MapController map)
     /// <summary>Scrolling and digits say how many the selected repeat has.</summary>
     public void CountRepeat()
     {
-        if (SelectedRepeat != null && map.CanWork() && map.Tools.OfType<RepeatTool>().FirstOrDefault() is { } tool)
+        if (SelectedRepeat != null && map.Tools.OfType<RepeatTool>().FirstOrDefault() is { } tool)
         {
             if (map.Document.Registry.TryGet<Repeat>(SelectedRepeat.Entity, out var numbers) && numbers.Kind == RepeatKind.Mirror)
             {
@@ -568,6 +568,12 @@ public sealed class MapActions(MapController map)
         map.Say(map.State.ShowsDimensions ? map.Texts.Text("dimensions.on", "Dimensions are shown") : map.Texts.Text("dimensions.off", "Dimensions are hidden"));
     }
 
+    public void ToggleProblems()
+    {
+        map.State.ShowsProblems = !map.State.ShowsProblems;
+        map.Say(map.State.ShowsProblems ? map.Texts.Text("problems.on", "Notes on problems are shown") : map.Texts.Text("problems.off", "Notes on problems are hidden"));
+    }
+
     /// <summary>Whether a loaded module can delete guides.</summary>
     public bool HasGuides => map.Operations.Any(operation => operation.Name == DeletesGuides);
 
@@ -662,6 +668,7 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.Guides, ToggleGuides);
         yield return (MapKeys.DeleteGuides, DeleteGuides);
         yield return (MapKeys.Dimensions, ToggleDimensions);
+        yield return (MapKeys.Problems, ToggleProblems);
         yield return (MapKeys.EditMode, map.Edit.Toggle);
         // What is picked in Edit mode always has the same arrows.
         foreach (var gizmo in map.Edit.IsOn ? [] : Enum.GetValues<MapGizmo>())

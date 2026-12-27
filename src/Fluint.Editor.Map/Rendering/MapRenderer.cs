@@ -31,7 +31,7 @@ namespace Fluint.Editor.Map.Rendering;
 ///     <para>
 ///         What the level itself looks like is decided by an <see cref="IViewLook" />, another one for every view if somebody wants that.
 ///         Everything that is over it, such as the selection, is drawn here and the same way for all of them. In a finished picture there is
-///         nothing over it: see <see cref="ViewLookAttribute.IsFinished" />.
+///         only that over it: see <see cref="ViewLookAttribute.IsFinished" />.
 ///     </para>
 /// </remarks>
 internal sealed class MapRenderer : IDisposable
@@ -55,6 +55,10 @@ internal sealed class MapRenderer : IDisposable
     private readonly IConstantBuffer _faceConstants;
     private readonly IGraphicsFactory _factory;
     private readonly BlockBatch _block;
+
+    // Those that mean something to the game: with the colour for that, and with their own materials for a finished picture.
+    private readonly BlockBatch _classed;
+    private readonly BlockBatch _classedFinished;
     private readonly ConditionalWeakTable<IViewLook, LookNumber> _numbers = [];
     private readonly HashSet<int> _broken = [];
     private readonly LevelLight _light;
@@ -106,6 +110,8 @@ internal sealed class MapRenderer : IDisposable
         _ghosts = new GhostBatch(_geometry.Shapes, factory);
         _highlights = new LineBatch(factory);
         _block = new BlockBatch(factory);
+        _classed = new BlockBatch(factory);
+        _classedFinished = new BlockBatch(factory);
         _insideThings = new ThingBatch(_geometry.Shapes, factory);
         _marks = new ThingBatch(_geometry.Shapes, factory, true);
         _commands = factory.CreateCommandList();
@@ -291,16 +297,16 @@ internal sealed class MapRenderer : IDisposable
 
         if (edited is { } edit)
         {
-            _block.Clear();
-            _geometry.Add(_block, scene, palette, edit.Block, 1);
-            _block.Upload();
+            ClearCloser();
+            AddCloser(scene, palette, edit.Block, 1);
+            UploadCloser();
             AddElements(edit.Block, edit.Picked.Picked.ToHashSet(), edit.Hovered);
         }
         else if (!inside.IsNone && _blockOf != (scene.Version, scene.MaterialVersion, palette.Version, inside))
         {
             // Not again for every other thing under the mouse: there can be thousands in it.
             _blockOf = (scene.Version, scene.MaterialVersion, palette.Version, inside);
-            _block.Clear();
+            ClearCloser();
             _insideThings.Clear();
             var number = 0;
             var group = new HashSet<StableId> { inside };
@@ -312,10 +318,10 @@ internal sealed class MapRenderer : IDisposable
                     continue;
                 }
 
-                _geometry.Add(_block, scene, palette, item, ++number);
+                AddCloser(scene, palette, item, ++number);
             }
 
-            _block.Upload();
+            UploadCloser();
         }
 
         var (mine, theirs) = (selected.ToHashSet(), others.ToHashSet());
@@ -443,8 +449,8 @@ internal sealed class MapRenderer : IDisposable
             var number = entry == null ? 0 : NumberOf(entry.Look);
             var isFinished = entry?.About.IsFinished == true;
             // Colours and images of materials come from files, so they can change while the level stays the same.
-            // What is selected and how large the grid is cannot be seen in a finished picture.
-            var shows = (view.Camera, view.Size, _sceneVersion, isFinished ? 0 : _highlightVersion, Palette.Version, _geometry.Uploads, _textures.Version + _lookPipelines.Version + (_cut?.Looks.Version ?? 0), isFinished ? 0 : gridSize, number, view.Section, showsHidden);
+            // How large the grid is cannot be seen in a finished picture.
+            var shows = (view.Camera, view.Size, _sceneVersion, _highlightVersion, Palette.Version, _geometry.Uploads, _textures.Version + _lookPipelines.Version + (_cut?.Looks.Version ?? 0), isFinished ? 0 : gridSize, number, view.Section, showsHidden);
             if (target.Shows == shows && !target.IsMoving)
             {
                 return target.Picture.TextureView;
@@ -482,9 +488,9 @@ internal sealed class MapRenderer : IDisposable
         var frame = new ViewFrame(view, size, scale, false, time, Palette, isFinished, showsHidden, _geometry.Pieces > Crowd);
         Ask(frame);
         ViewFrame? closer = null;
-        if (!isFinished && (_isEditing || !_inside.IsNone))
+        if (_isEditing || !_inside.IsNone)
         {
-            closer = new ViewFrame(view, size, scale, true, time, Palette, false, showsHidden);
+            closer = new ViewFrame(view, size, scale, true, time, Palette, isFinished, showsHidden);
             Ask(closer);
         }
 
@@ -511,7 +517,7 @@ internal sealed class MapRenderer : IDisposable
         if (view.Section is { } section && _scene != null)
         {
             target.Section ??= (new SectionBatch(_factory), new LightPictures());
-            target.Section.Value.Batch.Update(_scene, _geometry, Palette, section, frame.SectionStyle, isFinished ? SectionMarks.None : _sectionMarks);
+            target.Section.Value.Batch.Update(_scene, _geometry, Palette, section, frame.SectionStyle, _sectionMarks);
             open = new CutLight(section, target.Section.Value.Light, pipelines, target.Section.Value.Batch, Cut.Shadows, _sectionConstants);
         }
         else
@@ -573,6 +579,35 @@ internal sealed class MapRenderer : IDisposable
         _knownLooks = looks;
     }
 
+    private void AddCloser(MapScene scene, Palette palette, SceneObject item, int number)
+    {
+        if (item.Class == null && item.Kind != LevelObjectKind.Entity)
+        {
+            _geometry.Add(_block, scene, palette, item, number, false);
+            return;
+        }
+
+        _geometry.Add(_classed, scene, palette, item, number, false);
+        if (item is { Class: not null, IsMark: false })
+        {
+            _geometry.Add(_classedFinished, scene, palette, item, number, true);
+        }
+    }
+
+    private void ClearCloser()
+    {
+        _block.Clear();
+        _classed.Clear();
+        _classedFinished.Clear();
+    }
+
+    private void UploadCloser()
+    {
+        _block.Upload();
+        _classed.Upload();
+        _classedFinished.Upload();
+    }
+
     public void Dispose()
     {
         foreach (var target in _targets.Values)
@@ -584,6 +619,8 @@ internal sealed class MapRenderer : IDisposable
         _marks.Dispose();
         _geometry.Dispose();
         _block.Dispose();
+        _classed.Dispose();
+        _classedFinished.Dispose();
         _ghosts.Dispose();
         _highlights.Dispose();
         foreach (var resource in Enumerable.Reverse(_owned))
@@ -622,10 +659,10 @@ internal sealed class MapRenderer : IDisposable
         var needsAll = steps.Any(step => step.Pass is FacePass { WithImages: false });
         _geometry.Things.Look(cut, _geometry.HasImage, steps.Any(step => step.Pass is FacePass { WithImages: true }), shortest > 0, needsAll,
             linePasses.Count > 0, isFinished);
+        _insideThings.Look(cut, _geometry.HasImage, closer != null, false, closer != null, isFinished: isFinished);
+        _marks.Look(cut, _geometry.HasImage, true, false);
         if (!isFinished)
         {
-            _insideThings.Look(cut, _geometry.HasImage, closer != null, false, closer != null);
-            _marks.Look(cut, _geometry.HasImage, true, false);
             _ghosts.Things.Look(cut, _geometry.HasImage, true, false);
         }
 
@@ -640,21 +677,16 @@ internal sealed class MapRenderer : IDisposable
         {
             hasDepth = Run(steps, new Part(_geometry.BlocksIn(cut, isFinished).ToList(), _geometry.Things, _geometry.Grounds));
             Section(frame.SectionStyle, false);
-            if (isFinished)
-            {
-                return;
-            }
-
             if (closer != null)
             {
                 Ink();
                 Weaken(_isEditing);
                 cleared.Clear();
-                hasDepth = Run(closer.Steps, new Part([_block], _insideThings));
+                hasDepth = Run(closer.Steps, new Part([_block, isFinished ? _classedFinished : _classed], _insideThings));
                 Section(closer.SectionStyle, true);
             }
 
-            if (!_ghosts.IsEmpty)
+            if (!isFinished && !_ghosts.IsEmpty)
             {
                 if (hasDepth || !view.IsFlat)
                 {

@@ -9,7 +9,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Fluint.Layer.Input;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
@@ -25,7 +24,11 @@ namespace Fluint.Scripts.Panel;
 /// <param name="Problem">Why it cannot be done, or null.</param>
 /// <param name="Keys">The keys that do the same.</param>
 /// <param name="StartsGroup">Whether it is about something else than those before it.</param>
-internal sealed record Offer(string Id, string Title, Action Run, string? Problem = null, string Keys = "", bool StartsGroup = false);
+internal sealed record Offer(string Id, string Title, Action Run, string? Problem = null, IReadOnlyList<KeyStroke>? Keys = null, bool StartsGroup = false)
+{
+    /// <summary>What <see cref="WheelSlice.Action" /> and <see cref="PanelAction.Binding" /> call it, so that both are known to be the same thing.</summary>
+    public string Binding => $"script.{Id}";
+}
 
 /// <summary>Says what can be done where the mouse is: over nothing, over boxes, over a wire, or while one is pulled.</summary>
 /// <remarks>The one place that decides it. The menu of the right mouse button shows it, and <see cref="WheelOffers" /> takes the same.</remarks>
@@ -44,34 +47,34 @@ internal sealed class Offers(Board board, ILocalizationManager? texts)
         var list = new List<Offer>();
         if (board.Seen.Wire is { } wire)
         {
-            list.Add(new Offer("cut_wire", Text("cut_wire", "Take the wire away"), () => board.Do(Hand.Cut(wire, board.Function)), locked, Keys("Del")));
+            list.Add(new Offer("cut_wire", Text("cut_wire", "Take the wire away"), () => board.Do(Hand.Cut(wire, board.Function)), locked, NodeKeys.Of(NodeOrder.Delete)));
         }
         else if (board.Seen.Selected.Count > 0)
         {
             var inside = board.Chosen is { } box && (box.Kind.StartsWith(ScriptKinds.Call, StringComparison.Ordinal) || ScriptFiles.IsFunctionElsewhere(box.Kind, out _, out _)) ? box : null;
             if (inside != null)
             {
-                list.Add(new Offer("open", Text("open", "Go inside"), () => board.GoInto(inside.Kind), null, "Tab"));
+                list.Add(new Offer("open", Text("open", "Go inside"), () => board.GoInto(inside.Kind), null, [NodeKeys.Open]));
             }
 
-            list.Add(new Offer("copy", Text("copy", "Copy"), Copy, null, Keys("C", true)));
-            list.Add(new Offer("duplicate", Text("duplicate", "Duplicate"), Duplicate, locked, Keys("D", true)));
+            list.Add(new Offer("copy", Text("copy", "Copy"), Copy, null, NodeKeys.Of(NodeOrder.Copy)));
+            list.Add(new Offer("duplicate", Text("duplicate", "Duplicate"), Duplicate, locked, NodeKeys.Of(NodeOrder.Duplicate)));
             list.Add(new Offer("disconnect", Text("disconnect", "Take all wires away"), Disconnect, locked));
             list.Add(new Offer("gather", Text("gather", "Make a function of it"), Gather, locked));
-            list.Add(new Offer("comment", Text("comment", "Comment"), () => Comment(at), locked, "C"));
-            list.Add(new Offer("delete", Text("delete", "Delete"), Delete, locked, Keys("Del")));
+            list.Add(new Offer("comment", Text("comment", "Comment"), () => Comment(at), locked, NodeKeys.Of(NodeOrder.Frame)));
+            list.Add(new Offer("delete", Text("delete", "Delete"), Delete, locked, NodeKeys.Of(NodeOrder.Delete)));
         }
         else
         {
-            list.Add(new Offer("comment", Text("comment", "Comment"), () => Comment(at), locked, "C"));
+            list.Add(new Offer("comment", Text("comment", "Comment"), () => Comment(at), locked, NodeKeys.Of(NodeOrder.Frame)));
         }
 
         var nothing = Text("nothing", "There is nothing.");
-        list.Add(new Offer("paste", Text("paste", "Paste"), () => Paste(at), locked ?? (board.View.Copied == null ? nothing : null), Keys("V", true), list.Count > 0));
-        list.Add(new Offer("undo", drawing.Undo.LastOrDefault() is { } last ? Text("undo.what", "Undo: {0}", last.Label) : Text("undo", "Undo"), board.Undo, locked ?? (drawing.Undo.Count == 0 ? nothing : null), Keys("Z", true), true));
-        list.Add(new Offer("redo", drawing.Redo.LastOrDefault() is { } next ? Text("redo.what", "Redo: {0}", next.Label) : Text("redo", "Redo"), board.Redo, locked ?? (drawing.Redo.Count == 0 ? nothing : null), Keys("Y", true)));
+        list.Add(new Offer("paste", Text("paste", "Paste"), () => Paste(at), locked ?? (board.View.Copied == null ? nothing : null), NodeKeys.Of(NodeOrder.Paste), list.Count > 0));
+        list.Add(new Offer("undo", drawing.Undo.LastOrDefault() is { } last ? Text("undo.what", "Undo: {0}", last.Label) : Text("undo", "Undo"), board.Undo, locked ?? (drawing.Undo.Count == 0 ? nothing : null), NodeKeys.Of(NodeOrder.Undo), true));
+        list.Add(new Offer("redo", drawing.Redo.LastOrDefault() is { } next ? Text("redo.what", "Redo: {0}", next.Label) : Text("redo", "Redo"), board.Redo, locked ?? (drawing.Redo.Count == 0 ? nothing : null), NodeKeys.Of(NodeOrder.Redo)));
         list.Add(new Offer("tidy", Text("tidy", "Tidy up"), Tidy, locked));
-        list.Add(new Offer("show_all", Text("show_all", "Show all"), () => board.Seen.ShowsAll = true, null, "F"));
+        list.Add(new Offer("show_all", Text("show_all", "Show all"), () => board.Seen.ShowsAll = true, null, [NodeKeys.ShowAll]));
         return list;
     }
 
@@ -191,11 +194,6 @@ internal sealed class Offers(Board board, ILocalizationManager? texts)
                 .. after.Notes.Where(note => note.In == function && !ScriptNames.IsTaken(before, function, note.Name)).Select(note => $"#{note.Name}")
             ]);
         }
-    }
-
-    private static string Keys(string key, bool command = false)
-    {
-        return !command ? key : $"{CommandKey.Name}+{key}";
     }
 
     private string Text(string name, string english, params object[] parts)

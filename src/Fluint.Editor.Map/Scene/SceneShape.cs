@@ -6,11 +6,13 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Editor.Map.Scene;
 
@@ -31,16 +33,15 @@ internal sealed class SceneShape
     // Small blocks leave out more, large ones are fewer to look at. Measured with 8 to 64.
     public const int BoxesInBlock = 16, TrianglesInBlock = 32, EdgesInBlock = 32;
 
-    public static readonly SceneShape Nothing = new([], [], [], [], null);
+    public static readonly SceneShape Nothing = new([], [], [], [], [], [], null);
 
     private readonly LevelPiece[] _pieces;
     private readonly ISolidTriangulator? _triangulator;
     private SceneDetails? _details;
 
-    private SceneShape(LevelPiece[] pieces, SceneBox[] boxes, SceneMesh[] meshes, string[] materials, ISolidTriangulator? triangulator)
+    private SceneShape(LevelPiece[] pieces, SceneBox[] boxes, SceneMesh[] meshes, SceneTriangle[] triangles, SceneEdge[] edges, string[] materials, ISolidTriangulator? triangulator)
     {
-        (_pieces, _triangulator, Boxes, Meshes, Materials) = (pieces, triangulator, boxes, meshes, materials);
-        (Triangles, Edges) = Cut(meshes, materials);
+        (_pieces, _triangulator, Boxes, Meshes, Triangles, Edges, Materials) = (pieces, triangulator, boxes, meshes, triangles, edges, materials);
         BoxBlocks = BlocksOf(boxes, BoxesInBlock);
         BoxLines = boxes.Length <= BoxesInBlock ? boxes : [.. boxes.OrderByDescending(box => box.SizeClass)];
         BoxLineBlocks = BoxLines == boxes ? BoxBlocks : BlocksOf(BoxLines, BoxesInBlock);
@@ -103,13 +104,15 @@ internal sealed class SceneShape
         return _pieces[part].Name;
     }
 
-    public static SceneShape Of(PrefabContent content, ISolidTriangulator triangulator)
+    /// <summary>Begins to make one. What is in it takes time: see <see cref="IBackground" />.</summary>
+    public static Steps<SceneShape> Begin(ImmutableArray<LevelPiece> pieces, ISolidTriangulator triangulator)
     {
-        return Of([.. content.Pieces.Where(piece => !piece.IsHidden)], triangulator);
+        return new Steps<SceneShape>(Make([.. pieces.Where(piece => !piece.IsHidden)], triangulator));
     }
 
-    public static SceneShape Of(LevelPiece[] pieces, ISolidTriangulator triangulator)
+    private static IEnumerable<SceneShape?> Make(LevelPiece[] pieces, ISolidTriangulator triangulator)
     {
+        var pace = new Pace();
         var (boxes, meshes) = (new List<SceneBox>(pieces.Length), new List<SceneMesh>());
         var materials = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = 0; i < pieces.Length; i++)
@@ -126,9 +129,29 @@ internal sealed class SceneShape
             {
                 PlaceOf(face.Material);
             }
+
+            if (pace.IsOver)
+            {
+                yield return null;
+                pace.Begin();
+            }
         }
 
-        return new SceneShape(pieces, [.. boxes], [.. meshes], [.. materials.OrderBy(pair => pair.Value).Select(pair => pair.Key)], triangulator);
+        // Counted first: these are long lists of large things, and a list that grows would copy them again and again.
+        var triangles = new SceneTriangle[meshes.Sum(TrianglesOf)];
+        var edges = new SceneEdge[meshes.Sum(mesh => mesh.Edges.Length)];
+        var (triangle, edge) = (0, 0);
+        foreach (var mesh in meshes)
+        {
+            Cut(mesh, materials, triangles, ref triangle, edges, ref edge);
+            if (pace.IsOver)
+            {
+                yield return null;
+                pace.Begin();
+            }
+        }
+
+        yield return new SceneShape(pieces, [.. boxes], [.. meshes], triangles, edges, [.. materials.OrderBy(pair => pair.Value).Select(pair => pair.Key)], triangulator);
 
         int PlaceOf(string material)
         {
@@ -176,38 +199,49 @@ internal sealed class SceneShape
             : (new LevelBounds(min, max), new LevelBounds(coreMin, coreMax));
     }
 
-    private static (SceneTriangle[], SceneEdge[]) Cut(SceneMesh[] meshes, string[] materials)
+    private static int TrianglesOf(SceneMesh mesh)
     {
-        var (triangles, edges) = (new List<SceneTriangle>(), new List<SceneEdge>());
-        foreach (var mesh in meshes)
+        var corners = 0;
+        foreach (var face in mesh.Faces)
         {
-            for (var i = 0; i < mesh.Edges.Length; i++)
-            {
-                var (from, to) = mesh.Edges[i];
-                edges.Add(new SceneEdge(mesh.Points[from], mesh.Points[to], mesh.Middle != null, mesh.SoftEdges?[i]));
-            }
+            corners += IsTwice(mesh, face) ? face.Triangles.Length * 2 : face.Triangles.Length;
+        }
 
-            foreach (var face in mesh.Faces)
+        return corners / 3;
+    }
+
+    // What means something to the game has its own material in a finished picture.
+    private static bool IsTwice(SceneMesh mesh, SceneFace face)
+    {
+        return face.IsMarker && mesh.Middle == null;
+    }
+
+    private static void Cut(SceneMesh mesh, Dictionary<string, int> materials, SceneTriangle[] triangles, ref int triangle, SceneEdge[] edges, ref int edge)
+    {
+        for (var i = 0; i < mesh.Edges.Length; i++)
+        {
+            var (from, to) = mesh.Edges[i];
+            edges[edge++] = new SceneEdge(mesh.Points[from], mesh.Points[to], mesh.Middle != null, mesh.SoftEdges?[i]);
+        }
+
+        foreach (var face in mesh.Faces)
+        {
+            var own = materials[face.Material] * SceneBox.Flags;
+            Add(face, face.IsMarker ? SceneBox.Marker : own, triangles, ref triangle);
+            if (IsTwice(mesh, face))
             {
-                var own = Array.IndexOf(materials, face.Material) * SceneBox.Flags;
-                Add(mesh, face, face.IsMarker ? SceneBox.Marker : own);
-                if (face.IsMarker && mesh.Middle == null)
-                {
-                    Add(mesh, face, own + SceneTriangle.Finished); // What means something to the game has its own material in a finished picture.
-                }
+                Add(face, own + SceneTriangle.Finished, triangles, ref triangle);
             }
         }
 
-        return ([.. triangles], [.. edges]);
-
-        void Add(SceneMesh mesh, SceneFace face, float look)
+        void Add(SceneFace face, float look, SceneTriangle[] triangles, ref int triangle)
         {
             for (var i = 0; i < face.Triangles.Length; i += 3)
             {
                 var (a, b, c) = (face.Triangles[i], face.Triangles[i + 1], face.Triangles[i + 2]);
-                triangles.Add(new SceneTriangle(mesh.Points[face.Corners[a]], mesh.Points[face.Corners[b]], mesh.Points[face.Corners[c]],
+                triangles[triangle++] = new SceneTriangle(mesh.Points[face.Corners[a]], mesh.Points[face.Corners[b]], mesh.Points[face.Corners[c]],
                     face.Normals is { } normals ? new Vector3(PackedNormal.Of(normals[a]), PackedNormal.Of(normals[b]), PackedNormal.Of(normals[c])) : face.Normal, face.Normals == null ? look : look + SceneTriangle.Round,
-                    Place(face, a), Place(face, b), Place(face, c), mesh.Part));
+                    Place(face, a), Place(face, b), Place(face, c), mesh.Part);
             }
         }
 

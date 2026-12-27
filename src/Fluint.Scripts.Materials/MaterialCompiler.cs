@@ -41,7 +41,7 @@ internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat
 
     /// <summary>A fingerprint of everything that decides what comes out, and the scripts that were read for it.</summary>
     /// <exception cref="LevelEditException">A script is not there, or damaged.</exception>
-    public (string Key, Sources Sources) KeyOf(string path, PropertyMap settings)
+    private (string Key, Sources Sources) KeyOf(string path, PropertyMap settings)
     {
         var scripts = new Dictionary<string, ScriptDocument>(StringComparer.Ordinal);
         var text = new StringBuilder();
@@ -74,17 +74,35 @@ internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat
         }
     }
 
-    /// <returns>Null when there is an error.</returns>
-    public Result? Compile(string path, PropertyMap settings, Sources sources, out IReadOnlyList<ScriptProblem> problems)
+    /// <summary>Everything from the files to what draws it, in pieces that are each short enough for the time between two pictures.</summary>
+    /// <param name="attempt">Gets what is known after every piece, so that it is there when a later one throws.</param>
+    /// <param name="path">The script.</param>
+    /// <param name="settings">What the material changes of it.</param>
+    /// <param name="known">The fingerprint of what is there already. When it is still the same, nothing is made.</param>
+    /// <exception cref="LevelEditException">A script is not there, or damaged.</exception>
+    public IEnumerable<Attempt?> Make(Attempt attempt, string path, PropertyMap settings, string known)
     {
-        var shared = CheckedOnce(path, sources);
-        var found = shared.Problems.ToList();
-        problems = found;
-        if (shared.Script == null || shared.Shader == null)
+        (attempt.Key, var sources) = KeyOf(path, settings);
+        if (attempt.Key == known)
         {
-            return null;
+            yield return attempt;
+            yield break;
         }
 
+        yield return null;
+        var shared = CheckedOnce(path, sources);
+        attempt.Problems = shared.Problems;
+        yield return null;
+        WriteOnce(shared);
+        var found = shared.Problems.ToList();
+        attempt.Problems = found;
+        if (shared.Script == null || shared.Shader == null)
+        {
+            yield return attempt;
+            yield break;
+        }
+
+        yield return null;
         var used = PropertyMap.Empty;
         foreach (var (name, json) in settings)
         {
@@ -106,11 +124,13 @@ internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat
         }
 
         var looks = surfaces.Compile(shared.Script, used, picture => images?.LoadPicture(picture).Pixels);
+        yield return null;
         var values = shared.Shader.Settings.Select(setting => used[setting.Name] is { } json && ScriptTypes.Read(setting.Type, json) is { } value ? ScriptSurfaces.ToShader(value) : setting.Default);
-        return new Result(new MaterialScript(path, shared.Shader, [.. values], Average(path, shared.Shader, looks)), looks);
+        attempt.Result = new Result(new MaterialScript(path, shared.Shader, [.. values], Average(path, shared.Shader, looks)), looks);
+        yield return attempt;
     }
 
-    /// <summary>The same script in many materials is checked and written once.</summary>
+    /// <summary>The same script in many materials is checked once.</summary>
     private Shared CheckedOnce(string path, Sources sources)
     {
         var (key, scripts) = sources;
@@ -122,18 +142,25 @@ internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat
             }
 
             var script = checker.Check(path, scripts[path], other => scripts.GetValueOrDefault(other) ?? format.Read(other, Read(other)), out var problems);
-            ScriptShader? shader = null;
             if (script is { Surface: < 0 })
             {
                 (script, problems) = (null, [new ScriptProblem("", "It is no material, because it has no surface.", $"Add a box \"{ScriptKinds.Surface}\", or keep it outside of the folder {MaterialFiles.Folder}.")]);
             }
-            else if (script != null)
-            {
-                shader = shaders.Compile(script, out var others);
-                problems = [.. others, .. problems];
-            }
 
-            return _shared[path] = new Shared(key, script, shader, problems.ToArray());
+            return _shared[path] = new Shared(key, script) { Problems = problems.ToArray() };
+        }
+    }
+
+    /// <summary>And its shader is written once.</summary>
+    private void WriteOnce(Shared shared)
+    {
+        lock (_gate)
+        {
+            if (shared is { Script: { } script, IsWritten: false })
+            {
+                shared.Shader = shaders.Compile(script, out var others);
+                (shared.Problems, shared.IsWritten) = ([.. others, .. shared.Problems], true);
+            }
         }
     }
 
@@ -181,5 +208,28 @@ internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat
     /// <param name="Scripts">The script itself and those that it uses, by path.</param>
     internal sealed record Sources(string Key, Dictionary<string, ScriptDocument> Scripts);
 
-    private sealed record Shared(string Key, CheckedScript? Script, ScriptShader? Shader, IReadOnlyList<ScriptProblem> Problems);
+    /// <summary>What came out so far.</summary>
+    internal sealed class Attempt
+    {
+        /// <summary>The fingerprint of everything that decided it, or empty when not even that is known.</summary>
+        public string Key = "";
+
+        public IReadOnlyList<ScriptProblem> Problems = [];
+
+        /// <summary>Null when there is an error, or nothing new.</summary>
+        public Result? Result;
+    }
+
+    private sealed class Shared(string key, CheckedScript? script)
+    {
+        public bool IsWritten;
+
+        public IReadOnlyList<ScriptProblem> Problems = [];
+
+        public ScriptShader? Shader;
+
+        public string Key => key;
+
+        public CheckedScript? Script => script;
+    }
 }

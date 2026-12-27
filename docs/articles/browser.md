@@ -20,7 +20,7 @@ Nothing is published. The page runs on your computer, and only there.
 ### Projects
 
 **What you do is still there when you close the tab.** A second and a half after you have changed something, and when you close the tab, the browser keeps the project, with all open levels and what is
-not saved in them. The next time it is the first one on the [start screen](start-screen.md), and Enter goes on with it. The undo steps are not kept. A sample becomes a project of yours with your first change.
+not saved in them. The next time it is the first one on the [start screen](start-screen.md), and Enter goes on with it. The undo steps are not kept. A sample becomes a project of yours with your first change, called like its card.
 
 **File → Projects…** shows them all, with a picture and when each was changed.
 
@@ -97,7 +97,7 @@ browser/run.sh --aot      # takes about eleven minutes to build. What calculates
 | `Modules.props` | which modules the page has |
 | `pack.py` | packs everything in `samples` for the page, each as a project in a `.zip` file |
 | `look.mjs` | looks at a page with a Chrome of its own, without a window: pictures, films, the console, and hands for mouse, keys and fingers |
-| `try.mjs` | tries the editor with those hands: files, the clipboard, closing and coming back, sharp screens, fingers |
+| `try.mjs` | tries the editor with those hands: files, the clipboard, closing and coming back, a material that is a script, sharp screens, fingers |
 | `projects.mjs`, `folder.mjs` | try projects: closing in the middle, two tabs, a full store, a zip and back, and a folder that another program changes |
 | `steps.txt`, `steps.py` | what somebody does in the editor. `try.mjs` plays it in the page and `steps.py` on the desktop, and the levels have to be the same |
 
@@ -108,14 +108,14 @@ The parts that are usual .NET have tests in `tests/Fluint.Browser.Tests`, which 
 **The loop belongs to the page.** On the desktop `IWindowProvider.Start` returns when the window was closed. In a page it returns at once, and
 the page calls for every frame. Nothing may wait: while .NET waits, the page stands still.
 
-**Work beside the picture.** On the desktop other threads read images and work out scripts of materials, while the window
+**Work beside the picture.** On the desktop other threads read images, work out scripts of materials, cut large prefabs into triangles and search, while the window
 goes on drawing. A page has one thread. So all of this goes through one contract, `IBackground` in `Fluint.Layer/Threading`: whoever has much to do gives
 it a function that does one small step and says whether there is more.
 
 | | |
 |---|---|
 | Desktop | `Background` in `Fluint.Jobs.Base`: threads, as before |
-| Page | `Slices` in `Fluint.Windowing.Browser`: after every picture, for as long as is left of 13 ms and at least for 3 ms, one step of everything in turn. Whoever waits for a result does the work themselves |
+| Page | `Slices` in `Fluint.Windowing.Browser`: after every picture, for as long as is left of 13 ms and at least for 3 ms, one step of everything in turn. While the person does nothing it is at least 20 ms, so what they wait for is there sooner. Whoever waits for a result does the work themselves |
 
 The modules do not know which one it is, and the result is the same.
 
@@ -123,7 +123,7 @@ The modules do not know which one it is, and the result is the same.
 finds the names in its own attributes and hands the assemblies to `InstanceManager` with `builtIn`. From then on they are like modules that were found in
 the folder, only that they cannot be swapped: .NET cannot unload anything in a page.
 
-**Files.** A page has no files at first. `files.zip` holds the shaders. A sample that the address asks for is loaded at the same time as the program, and
+**Files.** A page has no files at first. `files.zip` holds the shaders and fonts, and the page loads it beside the program. A sample that the address asks for is loaded at the same time as the program, and
 the others when somebody chooses them. The start screen loads only their pictures, after the first picture of the page. All are unpacked into memory, and from then on Fluint reads files as always.
 
 **Input.** A page hears at once what happens, and Fluint asks once per picture. `window.js` collects what the page hears, and `PageEvents` deals it out picture by picture. When a
@@ -181,8 +181,8 @@ Measured on an Apple M4 with Chrome and .NET 11.0.1, on the same computer that s
 
 | | Interpreted | Compiled ahead |
 |---|---|---|
-| Sent to the browser, without samples | 7.0 MB | 16.5 MB |
-| `world` in the editor, 1600 x 900: first picture | 1.5 s | 1.7 s |
+| Sent to the browser, without samples | 6.3 MB | 15.1 MB |
+| `world` in the editor, 1600 x 900: first picture | 1.1 s | 1.1 s |
 | Work of the processor for one picture, four views | 4.2 ms | 2.8 ms |
 | the same with Objects, Details and Files open | 6.3 ms | 3.7 ms |
 
@@ -196,7 +196,31 @@ The middle picture counts, and only the work inside of the page: what the graphi
 | Commands that wait for a picture, such as `map-screenshot` | say why they cannot |
 | Old `.fluint` files, which need SQLite | the page says to save them on a computer first |
 | Building and swapping modules | not there |
-| Larger searches, the small pictures of files, exports | work, but the page stands still for that moment. They use `Task.Run` or `Parallel.For`, for which there is only the one thread |
+| `level-picture`, and a command that somebody chooses in the Commander | work, but the page stands still until they are done |
+
+`map-screenshot` asks the window for its next picture and waits for it. In a page the next picture comes only after the command has ended. It would need
+commands that go on in a later frame, which no other command needs so far.
+
+### How long the page stands still
+
+The longest pauses in milliseconds, on the same computer. "Before" is the page when all of this was still done in one piece:
+
+| | Before, interpreted | Interpreted | Compiled ahead |
+|---|---|---|---|
+| Opening `sponza`, until the first picture | 2562 | 833 | 361 |
+| `sponza` after the first picture, while the rest appears | 1545 | 253 | 59 |
+| Dragging a colour in a script | 80 | 29 | 15 |
+| The first change of a number in a script | 189 | 44 | 45 |
+
+What is left in `sponza` is mostly images: a JPEG of 1024 x 1024 pixels is unpacked in one piece, which takes 100 to 200 ms each when interpreted. Opening a level reads each of its files in one piece too.
+
+What still takes long in one piece: `LevelViewRenderer` for `level-picture`, and ground, of which every changed tile is calculated before the next picture.
+
+### The first start
+
+Without a wait for the network the first picture is there after 0.8 s interpreted, and an empty level 0.15 s after somebody asks for it. Compiled ahead it is about 1 s. With 20 Mbit/s it is 3.3 s interpreted and 6.9 s compiled ahead, and nearly all
+of that is loading. So what makes the first start shorter is to send less. The largest parts are .NET itself (1.4 MB), `Fluint.Layer` and the editor (0.9 MB), and
+0.5 MB of XML and databases that the page hardly needs.
 
 ### Other things that were tried
 

@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Checks;
 
@@ -99,7 +100,7 @@ public sealed class DoorRule(ILevelQueries queries) : ILevelRule
     private Doorway? Measure(LevelRuleContext context, LevelRuleSolid lintel, Double3 top, Double3 across, double width, Double3 through, double depth)
     {
         var under = top - new Double3(0, 0.005, 0);
-        if (context.Solids.Any(solid => solid != lintel && !solid.IsDoorLeaf() && solid.Contains(under)))
+        if (context.SolidsIn(Around(under, under)).Any(solid => solid != lintel && !solid.IsDoorLeaf() && solid.Contains(under)))
         {
             return null; // Something is right below: a frame, whose own underside is looked at too, or the opening is filled.
         }
@@ -129,14 +130,14 @@ public sealed class DoorRule(ILevelQueries queries) : ILevelRule
 
         // A solid that fills the lower part from side to side is the wall below a window.
         var low = top with { Y = floor + HighestSill + 0.05 };
-        if (context.Solids.Any(solid => new[] { -0.45, 0, 0.45 }.All(part => solid.Contains(low + across * (width * part)))))
+        if (context.SolidsIn(Around(low, low)).Any(solid => new[] { -0.45, 0, 0.45 }.All(part => solid.Contains(low + across * (width * part)))))
         {
             return null;
         }
 
         // Closed from side to side at the back: a bookcase against a wall is a niche, not a way through.
         var half = top with { Y = floor + height / 2 };
-        if (new[] { -1, 1 }.Any(side => context.Solids.Any(solid => new[] { -0.45, 0, 0.45 }.All(part =>
+        if (new[] { -1, 1 }.Any(side => context.SolidsIn(Around(half + through * (side * (depth / 2 + 0.03)), half + through * (side * (depth / 2 + 0.03)))).Any(solid => new[] { -0.45, 0, 0.45 }.All(part =>
                 solid.Contains(half + through * (side * (depth / 2 + 0.03)) + across * (width * part))))))
         {
             return null;
@@ -175,7 +176,7 @@ public sealed class DoorRule(ILevelQueries queries) : ILevelRule
                 point = point with { Y = door.Floor + 0.4 + (Math.Min(door.Height, 1.9) - 0.5) * j / 3 };
                 foreach (var way in new[] { door.Through, -door.Through })
                 {
-                    foreach (var name in queries.Raycast(context.Document, (point - way * reach).ToVector3(), way.ToVector3(), (float)(2 * reach))
+                    foreach (var name in Along(context, point - way * reach, way, 2 * reach)
                                  .Where(found => !IsLeaf(context, found)).Select(found => found.Name))
                     {
                         hit = true;
@@ -196,8 +197,21 @@ public sealed class DoorRule(ILevelQueries queries) : ILevelRule
 
     private IEnumerable<double> Hits(LevelRuleContext context, Double3 from, Double3 direction, double distance)
     {
-        return queries.Raycast(context.Document, from.ToVector3(), direction.ToVector3(), (float)distance)
+        return Along(context, from, direction, distance)
             .Where(hit => !IsLeaf(context, hit)).Select(hit => hit.Distance);
+    }
+
+    // Only what is near can be met. In a large level that is next to nothing of it.
+    private IReadOnlyList<LevelRayHit> Along(LevelRuleContext context, Double3 from, Double3 direction, double distance)
+    {
+        return queries.Raycast(context.Document, context.ObjectsIn(Around(from, from + direction * distance)), from.ToVector3(), direction.ToVector3(), (float)distance);
+    }
+
+    private static LevelBounds Around(Double3 a, Double3 b)
+    {
+        const float margin = 0.01f; // More than rounding, and than what the ray allows.
+        var box = LevelBounds.FromCorners(a.ToVector3(), b.ToVector3());
+        return new LevelBounds(box.Min - new Vector3(margin, margin, margin), box.Max + new Vector3(margin, margin, margin));
     }
 
     private static bool IsLeaf(LevelRuleContext context, LevelRayHit hit)

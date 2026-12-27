@@ -9,12 +9,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Windowing;
 
 namespace Fluint.Editor.Map.Start;
 
@@ -26,10 +28,11 @@ namespace Fluint.Editor.Map.Start;
 /// <param name="recent">Null when nothing can be remembered.</param>
 /// <param name="samples">Of all modules.</param>
 /// <param name="pictures">Reads their pictures.</param>
+/// <param name="folders">Null when there is no dialog to choose a folder.</param>
 /// <param name="choose">Shows the dialog to open a level.</param>
 /// <param name="texts">The language of the person.</param>
 internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILevelDocuments documents, ILevelEditor editor, RecentLevels? recent, InstancedView<IReadOnlyList<Sample>> samples,
-    SmallPictures pictures, Action choose, ILocalizationManager? texts) : IStartDoor
+    SmallPictures pictures, IFolderDialog? folders, Action choose, ILocalizationManager? texts) : IStartDoor
 {
     /// <summary>In a copy of a sample: whatever was changed after this file was written, the person has changed.</summary>
     private const string Mark = ".sample";
@@ -39,6 +42,7 @@ internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILeve
 
     private static readonly char[] Separators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
 
+    private Task<string?>? _asked;
     private (IReadOnlyList<RecentLevel>? Of, IReadOnlyList<StartEntry> Entries) _last = (null, []);
     private (IReadOnlyList<Sample>? Of, IReadOnlyList<StartEntry> Entries) _samples = (null, []);
 
@@ -104,6 +108,16 @@ internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILeve
         choose();
     }
 
+    /// <summary>Whether <see cref="ChooseFolder" /> works here.</summary>
+    public bool HasFolders => folders is { IsAvailable: true };
+
+    /// <summary>Lets the person choose another folder, and opens it as soon as they have.</summary>
+    public void ChooseFolder()
+    {
+        _asked = folders!.ChooseAsync(texts.Text("start.choose_folder", "Choose the folder of a project, or an empty one for a new project."),
+            Path.GetDirectoryName(workspace.ProjectFolder.TrimEnd(Separators)));
+    }
+
     public void Open(StartEntry entry)
     {
         switch (entry.Key)
@@ -119,14 +133,54 @@ internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILeve
 
     public void Follow(bool isSeen)
     {
-        if (recent == null)
+        if (recent != null)
         {
-            return;
+            recent.IsNothing ??= folder => File.Exists(Path.Combine(folder, Mark)) && !IsChanged(folder);
+            recent.Pictured ??= level => pictures.Forget($"last.{level.File}");
+            recent.Follow(isSeen, DateTime.UtcNow);
         }
 
-        recent.IsNothing ??= folder => File.Exists(Path.Combine(folder, Mark)) && !IsChanged(folder);
-        recent.Pictured ??= level => pictures.Forget($"last.{level.File}");
-        recent.Follow(isSeen, DateTime.UtcNow);
+        if (_asked is { IsCompleted: true } answer)
+        {
+            _asked = null;
+            if (answer.Exception?.InnerException is { } reason)
+            {
+                throw new LevelEditException("no_dialog", texts.Text("start.no_dialog", "The dialog to choose a folder does not work."), reason.Message);
+            }
+
+            if (answer is { IsCompletedSuccessfully: true, Result: { } folder })
+            {
+                OpenFolder(folder);
+            }
+        }
+    }
+
+    // The level that was changed last. The others of the project are then in the dialog to open a level.
+    private void OpenFolder(string chosen)
+    {
+        chosen = Path.TrimEndingDirectorySeparator(Path.GetFullPath(chosen));
+        try
+        {
+            // Whoever chooses the folder with the levels means the project around it.
+            var folder = Path.GetFileName(chosen) == LevelFiles.Folder && Path.GetDirectoryName(chosen) is { } above && LatestLevel(above) != null ? above : chosen;
+            if (LatestLevel(folder) is { } path)
+            {
+                Open(folder, path);
+            }
+            else if (new DirectoryInfo(folder).EnumerateFileSystemInfos().Any(entry => !entry.Name.StartsWith('.') && !entry.Attributes.HasFlag(FileAttributes.Hidden)))
+            {
+                throw new LevelEditException("no_project", texts.Text("start.no_project", "{0} is no project: there is no level in it.", Path.GetFileName(folder)),
+                    texts.Text("start.no_project.hint", "Choose the folder of a project, or an empty one."));
+            }
+            else
+            {
+                Enter(folder, documents.Create());
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new LevelEditException("not_read", texts.Text("start.not_read", "{0} cannot be read.", Path.GetFileName(chosen)), exception.Message);
+        }
     }
 
     // A copy of a sample is called like the sample. When two have one name, the folder says which is which, with as many folders above it as it takes.
@@ -194,6 +248,11 @@ internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILeve
             throw new LevelEditException("not_saved", $"{MapFiles.NameOf(unsaved)} has changes that are not saved.", "Save it first with level-save, or ask the person.");
         }
 
+        Enter(folder, level);
+    }
+
+    private void Enter(string folder, LevelDocument level)
+    {
         files.LeaveAll(() =>
         {
             workspace.ProjectFolder = folder;
@@ -292,6 +351,16 @@ internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILeve
     {
         return Directory.EnumerateFiles(folder, "*" + LevelFiles.Extension, SearchOption.AllDirectories).Select(path => Path.GetRelativePath(folder, path).Replace('\\', '/'))
             .Where(path => !path.StartsWith('.')).Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+    }
+
+    // Only where projects have their levels: the person may have chosen a folder with everything they own in it.
+    private static string? LatestLevel(string folder)
+    {
+        var levels = new DirectoryInfo(Path.Combine(folder, LevelFiles.Folder));
+        return new DirectoryInfo(folder).EnumerateFiles().Concat(levels.Exists ? levels.EnumerateFiles("*", SearchOption.AllDirectories) : [])
+            .Where(file => LevelFiles.IsLevel(file.Name) && !file.Name.StartsWith('.')).MaxBy(file => file.LastWriteTimeUtc) is { } latest
+            ? Path.GetRelativePath(folder, latest.FullName).Replace('\\', '/')
+            : null;
     }
 
     private static bool IsChanged(string folder)

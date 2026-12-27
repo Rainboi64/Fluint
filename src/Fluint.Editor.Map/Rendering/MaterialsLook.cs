@@ -14,7 +14,7 @@ namespace Fluint.Editor.Map.Rendering;
 
 /// <summary>What a level looks like: its materials in its own light. It is here and not with the other looks so that there always is one.</summary>
 /// <remarks>Fluint adds no colour. Without a sun in the level there is a white one, and everything around is grey.</remarks>
-[ViewLook(ViewLooks.Materials, "Render", 10, Letter = Key.R, IsFinished = true, Description = "The finished picture: the materials in the light of the level, without grid, marks and handles. It only shows; work on the level in another view.")]
+[ViewLook(ViewLooks.Materials, "Render", 10, Letter = Key.R, IsFinished = true, Description = "The finished picture: the materials in the light of the level, without grid and marks. Only what is selected or pointed at is marked in it.")]
 public sealed class MaterialsLook : IViewLook
 {
     private const string Limited = "vec3 limited(vec3 light)\n{\nreturn light * min(1.0, 4.0 / max(max(light.r, light.g), max(light.b, 1e-4)));\n}\n";

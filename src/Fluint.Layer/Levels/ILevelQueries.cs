@@ -34,6 +34,9 @@ public interface ILevelQueries : IModule
     IReadOnlyList<LevelRayHit> Raycast(LevelDocument document, Vector3 origin, Vector3 direction,
         float maxDistance = float.PositiveInfinity);
 
+    /// <summary>The same, asking only some objects. Whoever knows what can be on the way does not have to ask all of a large level.</summary>
+    IReadOnlyList<LevelRayHit> Raycast(LevelDocument document, IEnumerable<Entity> among, Vector3 origin, Vector3 direction, float maxDistance = float.PositiveInfinity);
+
     /// <summary>The solids, entities and copies of prefabs in a box, oldest first.</summary>
     /// <param name="document">The level.</param>
     /// <param name="box">In world space.</param>
@@ -47,6 +50,24 @@ public interface ILevelQueries : IModule
 
     /// <summary>The same for two shapes, such as parts of copies, that are not objects of their own.</summary>
     SolidRelationInfo Compare(Solid first, Pose firstPose, Solid second, Pose secondPose);
+
+    /// <summary>Prepares a solid to be compared with many others. That takes much longer than one comparison afterwards.</summary>
+    PlacedSolid Place(Solid solid, Pose pose);
+
+    /// <summary>What two solids share in cubic metres, or null when they do not overlap. <see cref="Compare(Solid, Pose, Solid, Pose)" /> says the same, and also how far they are apart, which takes longer.</summary>
+    /// <param name="first">From <see cref="Place" />.</param>
+    /// <param name="second">The same.</param>
+    double? SharedVolume(PlacedSolid first, PlacedSolid second);
+}
+
+/// <summary>A solid at a place, prepared by <see cref="ILevelQueries.Place" />. Only that module knows what is in it.</summary>
+public abstract class PlacedSolid
+{
+    /// <summary>How much there is to keep: the number of its triangles.</summary>
+    public abstract int Weight
+    {
+        get;
+    }
 }
 
 /// <summary>A place where a ray meets a face. The face of a surface is 0.</summary>

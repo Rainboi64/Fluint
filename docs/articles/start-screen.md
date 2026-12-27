@@ -9,7 +9,7 @@ Fluint opens with a screen to choose from: a new level, what was open last, and 
 |---|---|
 | **Enter** | goes on with what was open last. Without anything yet, it begins a new level |
 | `N`, **New level** | an empty level |
-| `O`, **Open…** | the levels of the project. In a page: all projects |
+| `O`, **Open…** | the levels of the project, and **Another folder…** for a project that is elsewhere. In a page: all projects |
 | the arrows | choose another one, and Enter opens it |
 | `Esc` | leaves the screen, to what is open behind it |
 | **File → Start screen** | shows it again, at any time |
@@ -20,7 +20,13 @@ The keys can be changed like all others.
 the browser keeps the project.
 
 **A sample opens as a copy.** On the desktop the copies are in the folder `samples of mine` next to the program, one folder for each. A copy that you have not changed is used
-again; beside one that you have changed comes a new one, with a number. In a page a sample becomes a project of yours with your first change.
+again; beside one that you have changed comes a new one, with a number. In a page a sample becomes a project of yours with your first change, called like its card.
+
+It opens as its card shows it, because its level [brings that view](views.md#the-view-that-a-level-opens-with). The look is **Render**, [the finished picture](view-looks.md#the-finished-picture), and you can click
+and move things in it at once.
+
+**Another folder…** is in the dialog of **Open…** on the desktop, and shows the dialog of the system to choose a folder. Fluint opens the level in it that was changed last. An empty folder becomes a new project. In a folder with other things and no
+level nothing is opened, and Fluint says so. It looks for levels directly in the folder and in `levels/`, not everywhere. On Linux the button needs `zenity` or `kdialog`.
 
 **Last opened** are levels on the desktop, wherever their folder is: opening one also opens its project. Their pictures are taken from the 3D view two seconds after a level was opened or saved.
 A level whose file is gone is not shown, and neither is a copy of a sample in which you have changed nothing. When two have the same name, a folder below the name tells them apart. In a page they are the projects that the browser keeps.
@@ -55,6 +61,8 @@ public sealed class Marbles : ISampleSource
     ];
 }
 ```
+
+To let a sample open with a view of its own, save one in its level, see [views](views.md#the-view-that-a-level-opens-with).
 
 The files are only read when somebody opens the sample, and the picture when the screen is shown. Instead of a level there can be a file `operations.json` with the operations of
 [`level-edit`](levels.md), from which the level is built.

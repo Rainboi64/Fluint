@@ -15,12 +15,13 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.VirtualFileSystem;
+using Fluint.Layer.Windowing;
 
 namespace Fluint.Editor.Map.Start;
 
 /// <summary>What the start screen offers, what is chosen in it, and when it goes. <see cref="StartPanel" /> draws it.</summary>
 internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, MapKeys keys, SmallPictures pictures,
-    ILocalizationManager? texts) : IDisposable
+    Action<string> complain, ILocalizationManager? texts) : IDisposable
 {
     /// <summary>The ids of what is always there.</summary>
     public const string New = "new", Choose = "open";
@@ -35,13 +36,13 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
 
     /// <summary>The screen with the door that fits: projects are on a shelf, or they are folders.</summary>
     public static StartScreen For(ModulePacket packet, LevelWorkspace workspace, SmallPictures pictures, MapFiles files, MapController map, ILocalizationManager? texts,
-        IOutsideFiles? outside, IProjectShelf? shelf, RecentLevels? recent, ILevelDocuments documents, ILevelEditor editor, Action choose)
+        IOutsideFiles? outside, IProjectShelf? shelf, RecentLevels? recent, ILevelDocuments documents, ILevelEditor editor, IFolderDialog? folders, Action choose)
     {
         // A view and not a copy: it follows when a module with a sample is added or replaced.
         var samples = packet.ViewInstances<IReadOnlyList<Sample>>(modules => [.. modules.OfType<ISampleSource>().SelectMany(source => source.Samples).OrderBy(sample => sample.Place)]);
         IStartDoor door = shelf != null && outside != null ? new ShelfDoor(shelf, outside, workspace, samples, pictures, texts)
-            : new FolderDoor(workspace, files, documents, editor, recent, samples, pictures, choose, texts);
-        return new StartScreen(workspace, door, map.Keys, pictures, texts);
+            : new FolderDoor(workspace, files, documents, editor, recent, samples, pictures, folders, choose, texts);
+        return new StartScreen(workspace, door, map.Keys, pictures, problem => map.Say(problem, true), texts);
     }
 
     /// <summary>Whether it is on the screen. While an example is shown it is out of the way, and there again afterwards.</summary>
@@ -91,7 +92,6 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
     {
         Room = room;
         pictures.Begin();
-        door.Follow(isSeen && !IsOpen);
         workspace.Start.Follow(workspace.Current);
         if (IsOpen && !_wasOpen)
         {
@@ -99,6 +99,18 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
         }
 
         _wasOpen = IsOpen;
+        try
+        {
+            door.Follow(isSeen && !IsOpen);
+        }
+        catch (LevelEditException exception) when (IsOpen)
+        {
+            _problem = Whole(exception);
+        }
+        catch (LevelEditException exception)
+        {
+            complain(Whole(exception));
+        }
     }
 
     /// <summary>The keys of the screen, when nothing is open above it.</summary>
@@ -148,7 +160,7 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
         }
         catch (LevelEditException exception)
         {
-            _problem = $"{exception.Message} {exception.Hint}".TrimEnd();
+            _problem = Whole(exception);
         }
     }
 
@@ -182,8 +194,13 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
         pictures.Dispose();
     }
 
+    private static string Whole(LevelEditException exception)
+    {
+        return $"{exception.Message} {exception.Hint}".TrimEnd();
+    }
+
     // Two columns, what is the person's at the left and the samples at the right.
-    private void Move(int x, int y)
+    internal void Move(int x, int y)
     {
         var across = Across;
         List<string> left = [New, Choose, .. Last.Select(entry => entry.Id)];

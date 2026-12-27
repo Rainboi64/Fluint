@@ -26,6 +26,8 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
     // What the ids of the tools begin with.
     internal const string Tool = "tool.", Panel = "panel.";
 
+    private readonly OpeningChoice _opening = new(map);
+
     /// <summary>The menus from left to right.</summary>
     public IReadOnlyList<(string Title, Func<IReadOnlyList<MapMenuEntry>> Entries)> All =>
     [
@@ -100,6 +102,11 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
         if (overlays?.Has(IPanelOverlays.Commander) == true)
         {
             all.Add(Entry("search", Text("menu.search", "Search and run..."), MapKeys.Commander, () => overlays.Toggle(IPanelOverlays.Commander), startsGroup: true));
+        }
+
+        if (map.ShowKeys is { } show)
+        {
+            all.Add(Entry("keys", Text("menu.keys", "What every key does"), MapKeys.KeyMap, show) with { OtherWords = Text("menu.keys.words", "shortcuts keyboard hotkeys cheat sheet key map bindings") });
         }
 
         all.AddRange(selection.Edit.Select((entry, index) => index == 0 ? entry with { Item = entry.Item with { StartsGroup = true } } : entry));
@@ -177,6 +184,7 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
             }
         }
 
+        all.Add(Entry("opening_view", Text("menu.opening_view", "The level opens with this view"), "", _opening.Toggle, _opening.IsPossible) with { IsChosen = _opening.IsThis });
         if (map.Actions.HasGuides)
         {
             all.AddRange(
@@ -187,6 +195,10 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
             ]);
         }
 
+        all.Add(Entry("problems", Text("menu.problems", "Notes on problems"), MapKeys.Problems, map.Actions.ToggleProblems, startsGroup: !map.Actions.HasGuides) with
+        {
+            IsChosen = map.State.ShowsProblems, OtherWords = Text("menu.problems.words", "check errors warnings repair")
+        });
         all.AddRange(panels.Panels.Where(panel => panel is { IsOverlay: false, IsView: false }).Select((panel, index) =>
         {
             return Entry($"{Panel}{panel.Id}", panel.Title, PanelKeys.ActionOf(panel.Id), () => keys.Toggle(panel), startsGroup: index == 0) with

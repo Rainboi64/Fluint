@@ -189,7 +189,7 @@ internal sealed class Hand(Board board, Offers offers, ILocalizationManager? tex
             LetGo();
         }
 
-        if (ui.Menu("menu", opens == Menu.Things, () => [.. ThingsAt().Select(offer => new PanelMenuItem(offer.Id, offer.Title, offer.Keys, offer.Problem == null, offer.StartsGroup) { Hint = offer.Problem })]) is { } thing)
+        if (ui.Menu("menu", opens == Menu.Things, () => [.. ThingsAt().Select(offer => new PanelMenuItem(offer.Id, offer.Title, offer.Keys is [var usual, ..] ? usual.Name : "", offer.Problem == null, offer.StartsGroup) { Hint = offer.Problem })]) is { } thing)
         {
             if (ThingsAt().FirstOrDefault(offer => offer.Id == thing) is { } chosen)
             {
@@ -207,7 +207,44 @@ internal sealed class Hand(Board board, Offers offers, ILocalizationManager? tex
     /// <summary>Everything that can be done at the mouse, with adding a box as the first.</summary>
     private IReadOnlyList<Offer> ThingsAt()
     {
-        return [new Offer("add", texts.Text("add", "Add a box"), () => (_opens, _pulled, _only) = (Menu.Add, null, null), board.Drawing?.Damage, texts.Text("key.space", "Space")), .. offers.Of(_at ?? board.Seen.Center)];
+        return [new Offer("add", texts.Text("add", "Add a box"), () => (_opens, _pulled, _only) = (Menu.Add, null, null), board.Drawing?.Damage, [NodeKeys.Add]), .. offers.Of(_at ?? board.Seen.Center)];
+    }
+
+    /// <summary>What the keys do now, for <see cref="IEditorPanel.ActionsOf" />.</summary>
+    public IEnumerable<PanelAction> Actions()
+    {
+        if (board.Drawing is not { } drawing || board.View.Drawing is not { } seen)
+        {
+            yield break;
+        }
+
+        var isSelected = seen.Selected.Count > 0 || seen.Wire != null;
+        foreach (var offer in ThingsAt().Where(offer => offer.Keys != null))
+        {
+            yield return new PanelAction(offer.Binding, offer.Title, offer.Run)
+            {
+                Binding = offer.Binding, Keys = offer.Keys!, Problem = offer.Problem, IsForNow = isSelected && offer.Id is not ("add" or "paste" or "undo" or "redo" or "show_all"),
+                Short = offer.Id switch { "undo" => texts.Text("undo", "Undo"), "redo" => texts.Text("redo", "Redo"), "cut_wire" => texts.Text("delete", "Delete"), _ => null }
+            };
+        }
+
+        if (seen.Selected.Count > 0)
+        {
+            yield return new PanelAction("script.cut", texts.Text("cut", "Cut"), offers.CutOut) { Keys = NodeKeys.Of(NodeOrder.Cut), Problem = drawing.Damage, IsForNow = true };
+        }
+
+        if (board.View.Trail.Count > 1)
+        {
+            // With one box selected the same key goes into that.
+            var isBox = seen.Selected.Count == 1 && board.BoxOf(seen.Selected.First()) != null;
+            yield return new PanelAction("script.leave", texts.Text("leave", "Back out"), () => Obey(new NodeOrdered(NodeOrder.Leave)))
+            {
+                IsForNow = true, Keys = [.. NodeKeys.Of(NodeOrder.Leave).Where(stroke => !isBox || stroke.Keys.Count > 1)]
+            };
+        }
+
+        yield return new PanelAction("script.select_all", texts.Text("select_all", "Select all"), () => board.Select([.. NodeShape.Of(board.Editor.Graph(drawing, board.Function)).Keys])) { Keys = [NodeKeys.SelectAll] };
+        yield return new PanelAction("script.select_nothing", texts.Text("select_nothing", "Select nothing"), () => board.Select()) { Keys = [NodeKeys.Nothing], Short = texts.Text("select_nothing.short", "Let go") };
     }
 
     private IReadOnlyList<PanelMenuItem> Items(ScriptDrawing drawing, NodeEnd? pulled)

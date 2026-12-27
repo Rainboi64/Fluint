@@ -89,14 +89,16 @@ by `is_seam`.
 
 ## The finished picture
 
-In **Render** there is only the level: no grid, axes, handles, outlines, edges, sizes or cursors of others, no marks of lights, and
+In **Render** there is only the level: no grid, axes, edges, dimensions, guides or cursors of others, no marks of lights, and
 no areas that only the game knows about (`trigger`). Doors and other things with a class have their own materials there. The name of the view
 comes when the mouse is near it.
 
-The mouse only moves the camera there. A click or a key that would change something does nothing, and the line at the bottom says once where one can
-work: "Render only shows. L goes to Sketch." A drag that began in another view goes on.
+One works in it like in every other look: click a block, move it, draw a new one. What the mouse points at, what is selected and what is being changed
+is marked over the picture, with its handles. Press `Esc` until nothing is selected, and only the level is left.
 
-`map-screenshot` takes what is on the screen, so of a view in Render it has only the level in it. `level-picture` draws on its own and does not
+A click goes through what the picture does not show. To select a lamp or a `trigger`, choose it in the list of objects or use another look.
+
+`map-screenshot` takes what is on the screen, so of a view in Render it has only the level in it, and what is selected. `level-picture` draws on its own and does not
 depend on looks.
 
 ## The light
@@ -223,7 +225,7 @@ not a matter of the look: the passes get the level as it is left. `frame.ShowsHi
 letter of its name that is free.
 
 With `IsFinished = true` in `ViewLook` the views of a look are finished pictures like Render. Whatever a module draws over the views with `IMapOverlay` is
-absent in finished pictures by itself; `IMapContext.IsFinished` tells which view is which.
+absent in finished pictures by itself; `IMapContext.IsFinished` tells which view is which. Tools work in them as everywhere.
 
 Rules:
 

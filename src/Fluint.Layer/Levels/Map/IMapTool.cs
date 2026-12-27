@@ -115,6 +115,12 @@ public interface IMapTool : IModule
     bool LeavesView(IMapContext context) => false;
 
     /// <summary>
+    ///     Whether something may be said to the person beside an object while this tool is active, see <see cref="IMapContext.RoomForNotes" />. A tool that draws says no:
+    ///     nothing should come up under the hand of somebody who draws.
+    /// </summary>
+    bool LeavesNotes(IMapContext context) => false;
+
+    /// <summary>
     ///     The right mouse button was clicked in the view: gives up what the tool is making. False when there is nothing to
     ///     give up; the menu of the selection then opens.
     /// </summary>
@@ -126,6 +132,13 @@ public interface IMapTool : IModule
     /// </summary>
     /// <remarks>Called often while the wheel is open, so it is quick and changes nothing. The tool gets no input until the wheel has closed.</remarks>
     IReadOnlyList<WheelSlice> WheelOf(IMapContext context) => [];
+
+    /// <summary>
+    ///     What its keys do right now, besides those that the editor has for everybody: the digits of a length, an axis, one point back. Empty when it only waits for the
+    ///     mouse. They are in front of the editor's own, which do not work with a key that is in here.
+    /// </summary>
+    /// <remarks>The search, the picture of the keyboard and agents know them only from here. Called often, so it is quick and changes nothing.</remarks>
+    IReadOnlyList<PanelAction> ActionsOf(IMapContext context) => [];
 
     /// <summary>What else somebody might call it, for the search: a few words with spaces between, in the language of the person.</summary>
     string? OtherWords => null;
@@ -182,11 +195,14 @@ public interface IMapContext
     }
 
     /// <summary>
-    ///     Whether a view shows a finished picture, see <see cref="Looks.ViewLookAttribute.IsFinished" />. Nothing is drawn over it and nothing in it
-    ///     can be clicked or dragged. The editor asks this before it calls a tool, so only somebody who draws into other views than the one with
-    ///     the mouse has to ask as well.
+    ///     Whether a view shows a finished picture, see <see cref="Looks.ViewLookAttribute.IsFinished" />. Over it there is only what the person is
+    ///     working on. The editor asks this before it calls an overlay, so a tool only has to ask when it draws something that belongs to nothing
+    ///     that is selected.
     /// </summary>
     bool IsFinished(string view);
+
+    /// <summary>Whether a note that nobody has asked for may stand in the views. Whoever wants to show one asks for every picture.</summary>
+    NoteRoom RoomForNotes => NoteRoom.None;
 
     /// <summary>The distance between two places the mouse can put something, in metres; 0 while snapping is off.</summary>
     float GridStep
@@ -310,6 +326,19 @@ public interface IMapContext
 
     /// <summary>Shows a sentence in the line at the bottom for a few seconds.</summary>
     void Say(string message, bool isProblem = false);
+}
+
+/// <summary>Whether there is room for a note that nobody has asked for.</summary>
+public enum NoteRoom
+{
+    /// <summary>No: somebody draws, moves something, or works inside of a block.</summary>
+    None,
+
+    /// <summary>The one that is there can stay, but no other may come up: the hand or the camera moves.</summary>
+    Same,
+
+    /// <summary>Yes.</summary>
+    New
 }
 
 /// <summary>An object under the mouse.</summary>

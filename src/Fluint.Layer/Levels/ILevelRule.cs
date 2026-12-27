@@ -9,9 +9,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Layer.Levels;
 
@@ -41,7 +44,22 @@ public interface ILevelRule : IModule
         get;
     }
 
-    IEnumerable<LevelFinding> Check(LevelRuleContext context);
+    /// <summary>
+    ///     Looks, and gives what it finds one by one. A null in between is a pause: nothing was found there, but where there is only one thread a picture can be drawn. A rule for
+    ///     notes makes one with <c>yield return null</c> after everything that may take a while.
+    /// </summary>
+    IEnumerable<LevelFinding?> Check(LevelRuleContext context);
+
+    /// <summary>
+    ///     Whether the editor looks by itself while somebody builds, and shows what is found as a small note at the object. Such a rule is about single objects, or about two that
+    ///     are close together, so that after a change only those near it are looked at again:
+    ///     <list type="bullet">
+    ///         <item>it begins at <see cref="LevelRuleContext.ToCheck" /> or <see cref="LevelRuleContext.Neighbours" /> and not at all solids;</item>
+    ///         <item>what it finds has a <see cref="LevelFinding.Code" />, all it depends on in <see cref="LevelFinding.About" />, and a <see cref="LevelFinding.Short" /> sentence.
+    ///         Without the sentence there is no note.</item>
+    ///     </list>
+    /// </summary>
+    bool IsForNotes => false;
 }
 
 /// <summary>A limit of a rule.</summary>
@@ -62,72 +80,177 @@ public sealed record LevelFinding(string Message, IReadOnlyList<string> Objects,
         get;
         init;
     } = "";
+
+    /// <summary>Always the same for the same kind of problem, such as <c>open</c>. An <see cref="ILevelRepair" /> knows it by this. Empty when nobody has given it one.</summary>
+    public string Code
+    {
+        get;
+        init;
+    } = "";
+
+    /// <summary>What it is about, by id: one object or two, the older one first.</summary>
+    public IReadOnlyList<StableId> About
+    {
+        get;
+        init;
+    } = [];
+
+    /// <summary>The problem in one short sentence for the person who builds, without numbers and without advice. Names of objects go through <see cref="LocalText.Called" />.</summary>
+    [JsonIgnore]
+    public LocalText? Short
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether people often do this on purpose, such as a beam that goes into a wall. It is then only counted, and no note comes by itself.</summary>
+    [JsonIgnore]
+    public bool IsOftenMeant
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether it is the same problem as another one, although something measured in it may be different.</summary>
+    public bool IsSameAs(LevelFinding other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return Rule == other.Rule && Code == other.Code && (Code.Length > 0 && About.Count > 0 ? About.SequenceEqual(other.About) : Message == other.Message);
+    }
 }
 
 /// <summary>What a rule gets: the level and the limits for this check.</summary>
-public sealed class LevelRuleContext
+/// <param name="parts">The level.</param>
+/// <param name="settings">The limits, by the name that the rule gives them.</param>
+/// <param name="changed">Look only at these and what is near them. Null for the whole level.</param>
+public sealed class LevelRuleContext(LevelRuleParts parts, IReadOnlyDictionary<string, double?> settings, IReadOnlyCollection<StableId>? changed = null)
 {
-    private readonly IReadOnlyDictionary<string, double?> _settings;
+    // With more it is quicker to go through all from one end to the other.
+    private const int Few = 64;
+
+    private readonly IReadOnlySet<StableId>? _changed = changed == null ? null : changed as IReadOnlySet<StableId> ?? changed.ToHashSet();
     private ILookup<(StableId, string), LevelRuleSolid>? _byName;
 
-    public LevelRuleContext(LevelDocument document, IReadOnlyDictionary<string, double?> settings)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        _settings = settings;
-        Document = document;
-        var pieces = document.Objects().Where(entity => !document.IsHidden(entity))
-            .SelectMany(entity => document.PiecesOf(entity).Where(piece => !piece.IsPlaceholder).Select(piece => (Entity: entity, Piece: piece))).ToList();
-        Solids = pieces.Where(item => !item.Piece.IsPoint).Select(item => new LevelRuleSolid(item.Entity, item.Piece.Name, item.Piece.Solid!, item.Piece.Pose,
-            item.Piece.Bounds()!.Value) { Role = item.Piece.Role, Prefab = PrefabOf(item.Entity) }).ToList();
-        Points = pieces.Where(item => item.Piece.IsPoint)
-            .Select(item => new LevelRulePoint(item.Entity, item.Piece.Name, item.Piece.Role?.ClassName ?? "", item.Piece.Pose.Position)).ToList();
+    public LevelDocument Document => parts.Document;
 
-        string? PrefabOf(Entity entity)
+    /// <summary>Everything solid that is not hidden, with what is in copies of prefabs.</summary>
+    public IReadOnlyList<LevelRuleSolid> Solids => parts.Solids;
+
+    /// <summary>The entities that are points, also those in copies of prefabs.</summary>
+    public IReadOnlyList<LevelRulePoint> Points => parts.Points;
+
+    /// <summary>The solids to look at: all, or those that have changed.</summary>
+    public IEnumerable<LevelRuleSolid> ToCheck => _changed == null ? parts.Solids : _changed.SelectMany(parts.SolidsOf);
+
+    /// <summary>Whether an object is one of those to look at. Of two that are near each other, one is enough.</summary>
+    public bool IsToCheck(StableId id)
+    {
+        return _changed == null || _changed.Contains(id);
+    }
+
+    /// <summary>
+    ///     Pairs of solids to look at whose boxes are at most this far apart, the older object first. All others cannot touch. Two in the same copy of a prefab are
+    ///     left out: that is checked with the prefab, not again for each of its copies. A null in between is a pause, as in <see cref="ILevelRule.Check" />, to hand on.
+    /// </summary>
+    public IEnumerable<(LevelRuleSolid First, LevelRuleSolid Second)?> Neighbours(float gap)
+    {
+        var solids = parts.Solids;
+        if (_changed is { Count: <= Few })
         {
-            return document.Registry.TryGet<PrefabLink>(entity, out var link) ? link.Path : null;
+            foreach (var a in ToCheck)
+            {
+                foreach (var b in solids)
+                {
+                    // Of two that have both changed, the one that comes first in order does it.
+                    if (IsNear(a, b, gap) && !ReferenceEquals(a, b) && (!_changed.Contains(b.Id) || IsFirst(a, b)))
+                    {
+                        yield return InOrder(a, b);
+                    }
+                }
+
+                yield return null;
+            }
+
+            yield break;
+        }
+
+        // Sorted from west to east, a solid needs to look only at those that start before it ends.
+        var sorted = solids.OrderBy(solid => solid.Bounds.Min.X).ToArray();
+        for (var i = 0; i < sorted.Length; i++)
+        {
+            for (var j = i + 1; j < sorted.Length && sorted[j].Bounds.Min.X <= sorted[i].Bounds.Max.X + gap; j++)
+            {
+                if (IsNear(sorted[i], sorted[j], gap) && (IsToCheck(sorted[i].Id) || IsToCheck(sorted[j].Id)))
+                {
+                    yield return InOrder(sorted[i], sorted[j]);
+                }
+            }
+
+            yield return null;
+        }
+
+        static bool IsNear(LevelRuleSolid first, LevelRuleSolid second, float gap)
+        {
+            var (a, b) = (first.Bounds, second.Bounds);
+            return a.Min.X <= b.Max.X + gap && b.Min.X <= a.Max.X + gap && a.Min.Y <= b.Max.Y + gap && b.Min.Y <= a.Max.Y + gap && a.Min.Z <= b.Max.Z + gap && b.Min.Z <= a.Max.Z + gap
+                   && !first.IsInSameCopyAs(second);
+        }
+
+        static (LevelRuleSolid, LevelRuleSolid) InOrder(LevelRuleSolid a, LevelRuleSolid b)
+        {
+            return IsFirst(a, b) ? (a, b) : (b, a);
+        }
+
+        static bool IsFirst(LevelRuleSolid a, LevelRuleSolid b)
+        {
+            var order = a.Id.CompareTo(b.Id);
+            return order < 0 || (order == 0 && a.Order < b.Order);
         }
     }
 
-    public LevelDocument Document
+    /// <summary>The solids whose boxes reach into another box, without looking at all of them.</summary>
+    public IEnumerable<LevelRuleSolid> SolidsIn(LevelBounds box)
     {
-        get;
+        return parts.SolidsIn(box);
     }
 
-    /// <summary>Everything solid that is not hidden, with what is in copies of prefabs.</summary>
-    public IReadOnlyList<LevelRuleSolid> Solids
+    /// <summary>All that a ray in this box can meet, for <see cref="ILevelQueries.Raycast" />: also ground, and what stands for a missing prefab.</summary>
+    public IReadOnlyCollection<Entity> ObjectsIn(LevelBounds box)
     {
-        get;
-    }
-
-    /// <summary>The entities that are points, also those in copies of prefabs.</summary>
-    public IReadOnlyList<LevelRulePoint> Points
-    {
-        get;
+        return parts.ObjectsIn(box);
     }
 
     /// <summary>What a ray of <see cref="ILevelQueries.Raycast" /> hit. Null when it is not one of <see cref="Solids" />.</summary>
     public LevelRuleSolid? SolidOf(LevelRayHit hit)
     {
         ArgumentNullException.ThrowIfNull(hit);
-        _byName ??= Solids.ToLookup(solid => (Document.IdOf(solid.Entity), solid.Name));
+        _byName ??= Solids.ToLookup(solid => (solid.Id, solid.Name));
         return _byName[(hit.Id, hit.Name)].FirstOrDefault();
     }
 
     /// <summary>The value of one of the rule's own settings.</summary>
     public double? Find(string setting)
     {
-        return _settings[setting];
+        return settings[setting];
     }
 
     /// <summary>The value of a setting that has a default.</summary>
     public double Get(string setting)
     {
-        return _settings[setting] ?? throw new InvalidOperationException($"{setting} has no value.");
+        return settings[setting] ?? throw new InvalidOperationException($"{setting} has no value.");
     }
 }
 
 /// <summary>A point with a class, such as a lamp.</summary>
-public sealed record LevelRulePoint(Entity Entity, string Name, string Class, Vector3 Position);
+public sealed record LevelRulePoint(Entity Entity, string Name, string Class, Vector3 Position)
+{
+    /// <summary>Of the object.</summary>
+    public StableId Id
+    {
+        get;
+        init;
+    }
+}
 
 /// <summary>A solid with what most rules need to know about it.</summary>
 /// <param name="Entity">The object. Everything in a copy of a prefab has the copy.</param>
@@ -137,6 +260,20 @@ public sealed record LevelRulePoint(Entity Entity, string Name, string Class, Ve
 /// <param name="Bounds">The box around it.</param>
 public sealed record LevelRuleSolid(Entity Entity, string Name, Solid Solid, Pose Pose, LevelBounds Bounds)
 {
+    /// <summary>Of the object.</summary>
+    public StableId Id
+    {
+        get;
+        init;
+    }
+
+    // Tells the solids of one object apart.
+    internal int Order
+    {
+        get;
+        init;
+    }
+
     /// <summary>What it means to the game, or null.</summary>
     public EntityClass? Role
     {
@@ -178,6 +315,28 @@ public interface ILevelChecker : IModule
     /// <exception cref="LevelEditException">There is no such rule or setting.</exception>
     LevelCheckReport Check(LevelDocument document, IReadOnlyCollection<string>? rules = null,
         IReadOnlyDictionary<string, double>? settings = null);
+
+    /// <summary>
+    ///     Does one piece of looking for what is worth a note, see <see cref="ILevelRule.IsForNotes" />, and says whether there is more. One piece is short, so that it can
+    ///     be done with <see cref="IBackground" /> also where there is only one thread.
+    /// </summary>
+    /// <param name="problems">What is known so far, and where to look. Its level may belong to another thread than the one on the screen.</param>
+    bool Look(LevelProblems problems);
+
+    /// <summary>
+    ///     The repairs of all modules for things that were found, the most likely first. Each one was tried on a copy: it can be done, the problem
+    ///     is gone afterwards, and neither its rule nor one of those for notes finds anything new, except what is often meant, see <see cref="LevelFinding.IsOftenMeant" />. This takes as long as making the copy.
+    /// </summary>
+    /// <param name="document">The level they were found in, or a <see cref="LevelDocument.CopyToRead" /> of it. It is not changed.</param>
+    /// <param name="findings">From <see cref="Check" /> or <see cref="LevelProblems.Findings" />.</param>
+    /// <returns>For each of them its repairs, in the same order.</returns>
+    IReadOnlyList<IReadOnlyList<LevelRepair>> RepairsFor(LevelDocument document, IReadOnlyList<LevelFinding> findings)
+    {
+        return BeginRepairs(document, findings).ToEnd();
+    }
+
+    /// <summary>The same in short pieces, for <see cref="IBackground" />. The level must not change until it is finished.</summary>
+    Steps<IReadOnlyList<IReadOnlyList<LevelRepair>>> BeginRepairs(LevelDocument document, IReadOnlyList<LevelFinding> findings);
 }
 
 /// <summary>A rule as data. The names of its settings have the rule's name in front.</summary>
@@ -186,4 +345,5 @@ public sealed record LevelRuleInfo(string Name, string Description, IReadOnlyLis
 /// <param name="Rules">The rules that looked.</param>
 /// <param name="Findings">What they found, rule by rule.</param>
 /// <param name="Failed">Rules that could not finish, with the reason. The others are not affected.</param>
-public sealed record LevelCheckReport(IReadOnlyList<string> Rules, IReadOnlyList<LevelFinding> Findings, IReadOnlyList<string> Failed);
+/// <param name="Accepted">What they found that somebody has said is meant, see <see cref="AcceptedProblems" />.</param>
+public sealed record LevelCheckReport(IReadOnlyList<string> Rules, IReadOnlyList<LevelFinding> Findings, IReadOnlyList<string> Failed, IReadOnlyList<LevelFinding> Accepted);

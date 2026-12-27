@@ -124,12 +124,28 @@ internal static class OperationHelpers
         return [.. members.Except(grounds)];
     }
 
-    /// <summary>After objects were copied: a dimension measures the copies of what the original measures, and the same as before where there is none.</summary>
-    public static void MapDimension(this IEditContext context, Entity copy, IReadOnlyDictionary<StableId, StableId> ids)
+    /// <summary>
+    ///     After objects were copied: a dimension measures the copies of what the original measures, and the same as before where there is none. A problem with another object
+    ///     that is meant is also meant between the two copies.
+    /// </summary>
+    public static void MapLinks(this IEditContext context, Entity copy, IReadOnlyDictionary<StableId, StableId> ids)
     {
         if (context.Document.Registry.TryGet<Dimension>(copy, out var dimension))
         {
             context.Set(copy, dimension with { From = Mapped(dimension.From), To = Mapped(dimension.To) });
+        }
+
+        if (context.Document.Registry.TryGet<AcceptedProblems>(copy, out var accepted) && !accepted.All.IsDefault)
+        {
+            AcceptedProblem[] mapped = [.. accepted.All.Where(problem => problem.With.IsNone || ids.ContainsKey(problem.With)).Select(problem => problem with { With = ids.GetValueOrDefault(problem.With) })];
+            if (mapped.Length > 0)
+            {
+                context.Set(copy, new AcceptedProblems([.. mapped]));
+            }
+            else
+            {
+                context.Remove<AcceptedProblems>(copy);
+            }
         }
 
         DimensionEnd Mapped(in DimensionEnd end)

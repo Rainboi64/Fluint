@@ -138,7 +138,7 @@ Drawing, clicking, checking, queries, `subtract` and export all use `PiecesOf`, 
 - A changed prefab touches no entity. So there is nothing to undo, nothing to save, and nothing that could get out of step.
 - A thousand copies share the same solids, so they are cut into triangles and exported once.
 
-`IPrefabs`, implemented in `Fluint.Levels.Editor`, reads the files. `IPrefabs.Update(document)` compares `IVirtualFileSystem.Revision` and the revision of the document, and does nothing if both are as before, so it is called on every frame. There is no event, for the reason given in [Project files](project-files.md). Whoever keeps something calculated from a level compares `ContentRevision`, which also goes up when a prefab changed, and not `Revision`.
+`IPrefabs`, implemented in `Fluint.Levels.Editor`, reads the files. `IPrefabs.Update(document)` compares `IVirtualFileSystem.Revision` and the revision of the document, and does nothing if both are as before, so it is called on every frame. When some file of the project has changed, a prefab is opened again only if its size or time is another one, or was from the last two seconds. There is no event, for the reason given in [Project files](project-files.md). Whoever keeps something calculated from a level compares `ContentRevision`, which also goes up when a prefab changed, and not `Revision`.
 
 Measured with 1000 copies in a debug build: moving one takes 4 ms, a changed prefab 3 ms, opening the level 21 ms, a frame without changes less than 0.001 ms.
 

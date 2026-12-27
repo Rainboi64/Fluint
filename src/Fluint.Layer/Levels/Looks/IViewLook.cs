@@ -64,9 +64,10 @@ public sealed class ViewLookAttribute(string name, string title, int order) : At
     } = "";
 
     /// <summary>
-    ///     Whether it shows the level as somebody would see it who does not work on it. Nothing is drawn over it then: no grid, no selection, no
-    ///     handles, no marks of lights and other points, and blocks that mean something to the game have their own materials. The mouse only
-    ///     moves the camera there. Whoever draws or reacts in a view asks <see cref="IMapContext.IsFinished" />.
+    ///     Whether it shows the level as somebody would see it who does not work on it. There is no grid then and there are no
+    ///     marks of lights and other points, and blocks that mean something to the game have their own materials. One can work in it like in
+    ///     every other look, and what is selected or pointed at is marked. Whoever draws more than that over a view asks
+    ///     <see cref="IMapContext.IsFinished" />.
     /// </summary>
     public bool IsFinished
     {

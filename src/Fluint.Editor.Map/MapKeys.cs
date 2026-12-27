@@ -50,6 +50,9 @@ public sealed class MapKeys : IWheelKeys
     /// <summary>While it is held, or after a tap, the wheel is open with what fits. The same key flies down, but only with the right mouse button.</summary>
     public const string Wheel = "map.wheel";
 
+    /// <summary>Shows what every key does now: until the next key after a tap, or for as long as it is held.</summary>
+    public const string KeyMap = "map.keys";
+
     /// <summary>Opens a panel or closes it, and shows it as long as the keys are held. See <see cref="Ui.PanelKeys" />.</summary>
     public const string Objects = "map.panel.objects", Details = "map.panel.details", Files = "map.panel.files", Script = "map.panel.script", Chat = "map.panel.chat";
 
@@ -68,7 +71,7 @@ public sealed class MapKeys : IWheelKeys
 
     public const string Frame = "map.show_selection", Maximise = "map.one_view", GridSmaller = "map.grid.smaller",
         GridLarger = "map.grid.larger", Snap = "map.grid.snap", SnapObjects = "map.snap_objects",
-        Guides = "map.guides", DeleteGuides = "map.guides.delete", Dimensions = "map.dimensions";
+        Guides = "map.guides", DeleteGuides = "map.guides.delete", Dimensions = "map.dimensions", Problems = "map.problems";
 
     /// <summary>The view under the mouse gets the next look in the list.</summary>
     public const string NextLook = "map.look.next";
@@ -117,13 +120,13 @@ public sealed class MapKeys : IWheelKeys
         (New, [Key.LeftControl, Key.N], []), (Open, [Key.LeftControl, Key.O], []), (Save, [Key.LeftControl, Key.S], []),
         (SaveAs, [Key.LeftControl, Key.LeftShift, Key.S], []), (Export, [Key.LeftControl, Key.E], []),
         (StartNew, [Key.N], []), (StartOpen, [Key.O], []),
-        (Commander, [Key.LeftControl, Key.K], []), (Wheel, [Key.Q], []),
+        (Commander, [Key.LeftControl, Key.K], []), (Wheel, [Key.Q], []), (KeyMap, [Key.Slash], []),
         (Objects, [Key.LeftControl, Key.D1], []), (Details, [Key.LeftControl, Key.D2], []), (Files, [Key.LeftControl, Key.D3], []),
         (Script, [Key.LeftControl, Key.D4], []), (Chat, [Key.LeftControl, Key.D5], []), (OnlyViews, [Key.LeftControl, Key.D0], []),
         (NextWorkspace, [Key.LeftControl, Key.D9], []),
         // No keys, but a person can give them some.
         (NewPrefab, [], []), (SaveAsPrefab, [], []), (Back, [], []), (Download, [], []), (MakePrefab, [], []), (OpenPrefab, [], []), (DetachCopy, [], []),
-        (MakePlain, [], []), (SnapObjects, [], []), (Guides, [], []), (DeleteGuides, [], []), (Dimensions, [], []),
+        (MakePlain, [], []), (SnapObjects, [], []), (Guides, [], []), (DeleteGuides, [], []), (Dimensions, [], []), (Problems, [], []),
         (Combine, [Key.LeftControl, Key.J], []), (Join, [], []), (Overlap, [], []), (Subtract, [], []),
         (Undo, [Key.LeftControl, Key.Z], []), (Redo, [Key.LeftControl, Key.LeftShift, Key.Z], [Key.LeftControl, Key.Y]),
         (Cut, [Key.LeftControl, Key.X], []), (Copy, [Key.LeftControl, Key.C], []), (Paste, [Key.LeftControl, Key.V], []),
@@ -204,7 +207,7 @@ public sealed class MapKeys : IWheelKeys
             .Select(tool => (ToolAction(tool.Id), tool.Shortcut == Key.Unknown ? [] : (Key[])[tool.Shortcut], (Key[])[])).ToList());
     }
 
-    string IWheelKeys.WheelKey => NameOf(Wheel);
+    KeyStroke? IWheelKeys.WheelKey => CombinationsOf(Wheel).FirstOrDefault() is { } keys ? KeyStroke.Of(keys) : null;
 
     IReadOnlyList<KeyStroke> IWheelKeys.KeysOf(string action)
     {
@@ -325,24 +328,22 @@ public sealed class MapKeys : IWheelKeys
     {
         // Those that walk do that, whoever else would like to have them.
         var isWalk = IsWalking && (WalkActions.Contains(action) || action == WalkDown);
-        return [.. CombinationsOf(action).Where(keys => isWalk || !IsWalking || !IsForWalking(keys)).Select(keys => new KeyStroke(NameOf(keys), keys))];
+        return [.. CombinationsOf(action).Where(keys => isWalk || !IsWalking || !IsForWalking(keys)).SelectMany(StrokesOf)];
+    }
+
+    // Delete is also what other keyboards call Backspace, see IsDown.
+    private static IEnumerable<KeyStroke> StrokesOf(Key[] keys)
+    {
+        yield return KeyStroke.Of(keys);
+        if (keys.Contains(Key.Delete))
+        {
+            yield return KeyStroke.Of([.. keys.Select(key => key == Key.Delete ? Key.Backspace : key)]);
+        }
     }
 
     private static string NameOf(Key[] keys)
     {
-        var words = new List<string>();
-        Add(keys.Any(IsCommand), Command);
-        Add(keys.Any(IsAlt), "Alt");
-        Add(keys.Any(IsShift), "Shift");
-        return string.Join("+", words.Concat(keys.Where(key => !Chord.IsModifier(key)).Select(KeyNames.Of)));
-
-        void Add(bool isThere, string word)
-        {
-            if (isThere)
-            {
-                words.Add(word);
-            }
-        }
+        return KeyStroke.Of(keys).Name;
     }
 
     /// <summary>The action that chooses what is picked in Edit mode.</summary>

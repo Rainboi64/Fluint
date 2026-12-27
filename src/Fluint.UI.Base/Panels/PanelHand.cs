@@ -25,6 +25,7 @@ internal sealed class PanelHand
     private const float LeastWay = 4;
 
     private DropAnswer? _answer;
+    private int _deafIn = -1;
     private int _frame = -1;
     private bool _isSpent;
     private string? _keyboard;
@@ -59,6 +60,15 @@ internal sealed class PanelHand
     {
         get;
         set;
+    }
+
+    /// <summary>Whether the canvas with the keyboard hears no key now.</summary>
+    public bool IsDeaf => IsOnWheel || _deafIn == ImGui.GetFrameCount();
+
+    /// <summary>Somebody has used the keys of this frame.</summary>
+    public void TakeKeys()
+    {
+        _deafIn = ImGui.GetFrameCount();
     }
 
     /// <summary>This panel shows a canvas that wants the keyboard.</summary>

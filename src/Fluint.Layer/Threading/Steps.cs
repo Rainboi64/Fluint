@@ -35,6 +35,9 @@ public sealed class Steps<T>(IEnumerable<T?> pieces) where T : class
     {
     }
 
+    /// <summary>Whether it is finished.</summary>
+    public bool HasResult => _result != null;
+
     /// <summary>What was made.</summary>
     /// <exception cref="InvalidOperationException">It is not finished yet.</exception>
     public T Result => _result ?? throw new InvalidOperationException("It is not finished yet.");

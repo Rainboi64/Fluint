@@ -5,7 +5,9 @@
 //
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Fluint.Layer.Levels.Geometry;
 
 namespace Fluint.Levels.Queries;
@@ -23,6 +25,12 @@ namespace Fluint.Levels.Queries;
 /// </remarks>
 public sealed class SolidTriangulator : ISolidTriangulator
 {
+    // A wall with many windows has a side with hundreds of corners. It takes long, and the views, the checks and the exports all ask for it.
+    private const int Large = 24;
+
+    // Of large faces only, for as long as somebody has the solid, which never changes.
+    private readonly ConditionalWeakTable<Solid, ConcurrentDictionary<int, int[]>> _known = [];
+
     public int[] Triangulate(ReadOnlySpan<Double2> polygon)
     {
         var remaining = new List<int>(polygon.Length);
@@ -66,7 +74,13 @@ public sealed class SolidTriangulator : ISolidTriangulator
             return [0, 1, 2];
         }
 
-        return Triangulate(PolygonMath.Flatten(corners, PolygonMath.AreaVector(corners).Normalized()));
+        return corners.Length >= Large && solid.TryGetFace(face.Id, out var own) && ReferenceEquals(own, face)
+            ? _known.GetOrCreateValue(solid).GetOrAdd(face.Id, _ => Cut(corners)) : Cut(corners);
+
+        int[] Cut(Double3[] outline)
+        {
+            return Triangulate(PolygonMath.Flatten(outline, PolygonMath.AreaVector(outline).Normalized()));
+        }
     }
 
     private static void Emit(ReadOnlySpan<Double2> polygon, List<int> triangles, List<int> remaining, int ear)

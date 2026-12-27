@@ -33,7 +33,7 @@ public enum KeyLook
 public static class KeyDrawing
 {
     // Of the height of a key: the letter alone, the letter above what it does, and what it does.
-    private const float Letter = 0.5f, SmallLetter = 0.32f, Does = 0.24f;
+    private const float Letter = 0.5f, SmallLetter = 0.25f, Does = 0.22f, HalfDoes = 0.2f;
 
     private const float SmallestText = 9;
 
@@ -50,7 +50,7 @@ public static class KeyDrawing
     /// <param name="size">How large it is.</param>
     /// <param name="name">What is on it, see <see cref="Input.KeyNames" />.</param>
     /// <param name="look">How it stands out.</param>
-    /// <param name="does">What it does, in one or two words below its name, or null. Words that do not fit are cut.</param>
+    /// <param name="does">What it does, in one or two words below its name, or null. It can take two lines, and words that do not fit are cut.</param>
     /// <param name="opacity">From 0 to 1.</param>
     public static void Key(this ICanvas canvas, Vector2 corner, Vector2 size, string name, KeyLook look = KeyLook.Plain, string? does = null, float opacity = 1)
     {
@@ -63,12 +63,26 @@ public static class KeyDrawing
             _ => (ThemeColor.Pressed, ThemeColor.Muted)
         };
         canvas.Fill(corner, corner + size, plate, opacity, MathF.Min(size.Y * 0.14f, 6));
+        if (look == KeyLook.Now)
+        {
+            canvas.Fill(corner, corner + size, ThemeColor.Accent, opacity * 0.2f, MathF.Min(size.Y * 0.14f, 6));
+        }
+
         var letter = MathF.Max(size.Y * (does == null ? Letter : SmallLetter), SmallestText);
         var middle = corner + size / 2;
-        Write(canvas, new Vector2(middle.X, does == null ? middle.Y : corner.Y + size.Y * 0.32f), size.X - 4, name, text, letter, opacity);
+        Write(canvas, new Vector2(middle.X, does == null ? middle.Y : corner.Y + size.Y * 0.24f), size.X - 4, name, text, letter, opacity);
         if (does != null)
         {
-            Write(canvas, new Vector2(middle.X, corner.Y + size.Y * 0.72f), size.X - 6, does, look == KeyLook.Plain ? ThemeColor.Text : text, MathF.Max(size.Y * Does, SmallestText), opacity);
+            var (color, width) = (look is KeyLook.Plain or KeyLook.Now ? ThemeColor.Text : text, size.X - 6);
+            if (canvas.WidthOf(does, MathF.Max(size.Y * Does, SmallestText)) <= width || Halves(canvas, does) is not { } lines)
+            {
+                Write(canvas, new Vector2(middle.X, corner.Y + size.Y * 0.72f), width, does, color, MathF.Max(size.Y * Does, SmallestText), opacity);
+                return;
+            }
+
+            var small = MathF.Max(size.Y * HalfDoes, SmallestText);
+            Write(canvas, new Vector2(middle.X, corner.Y + size.Y * 0.73f - small / 2 - 0.5f), width, lines.First, color, small, opacity);
+            Write(canvas, new Vector2(middle.X, corner.Y + size.Y * 0.73f + small / 2 + 0.5f), width, lines.Second, color, small, opacity);
         }
     }
 
@@ -89,6 +103,20 @@ public static class KeyDrawing
         }
 
         return width;
+    }
+
+    // Two lines that are as short as they can be, or null for a single word.
+    private static (string First, string Second)? Halves(ICanvas canvas, string text)
+    {
+        (string First, string Second)? best = null;
+        var shortest = float.MaxValue;
+        for (var at = text.IndexOf(' '); at > 0; at = text.IndexOf(' ', at + 1))
+        {
+            var longer = MathF.Max(canvas.WidthOf(text[..at]), canvas.WidthOf(text[(at + 1)..]));
+            (best, shortest) = longer < shortest ? ((text[..at], text[(at + 1)..]), longer) : (best, shortest);
+        }
+
+        return best;
     }
 
     private static void Write(ICanvas canvas, Vector2 middle, float width, string text, ThemeColor color, float size, float opacity)

@@ -21,8 +21,8 @@ public sealed record WheelOffer(string Title, IReadOnlyList<WheelSlice> Slices);
 /// <summary>What the person has set for the wheel, from whoever has the key bindings.</summary>
 public interface IWheelKeys
 {
-    /// <summary>What the key of the wheel is called.</summary>
-    string WheelKey
+    /// <summary>The key of the wheel, or null when it has none.</summary>
+    KeyStroke? WheelKey
     {
         get;
     }

@@ -16,7 +16,7 @@ namespace Fluint.Levels.Commands;
 
 [Command("level-check", "Looks for mistakes in the whole level: solids that overlap or float, duplicates, doorways that are too small or blocked, " +
                         "stairs that are too steep or too low, entities inside solids and broken geometry. Every finding names the objects and the place. " +
-                        "Hidden objects are left out. Set explain to read what each rule notices, what it does not and its limits.",
+                        "Hidden objects are left out. level-repair repairs what has repairs, and level-accept says that something is meant. Set explain to read what each rule notices, what it does not and its limits.",
     Access = CommandAccess.Read)]
 [CommandThread(CommandThread.Caller)]
 public sealed class LevelCheck(LevelWorkspace? workspace = null, ILevelChecker? checker = null, ILevelEditor? editor = null, IPrefabs? prefabs = null,
@@ -36,32 +36,42 @@ public sealed class LevelCheck(LevelWorkspace? workspace = null, ILevelChecker? 
         }
 
         // In a large level the rules take seconds. The window does not wait for them: they look at a copy, on the thread of the caller.
-        var (level, wanted) = OnMain(() => (Level.CopyToRead(), arguments.Objects.Length == 0 ? null : Need(editor).Find(Session, arguments.Objects)
-            .SelectMany(entity => Level.AllMembersOf(entity).Prepend(entity)).Select(Level.NameOf).ToHashSet()));
+        var (level, isWanted) = OnMain(() => (Level.CopyToRead(), Findings.AreAbout(Level, arguments.Objects.Length == 0 ? null : Need(editor).Find(Session, arguments.Objects))));
         var report = Need(checker).Check(level, arguments.Rules, Settings(arguments.Set));
-        var findings = report.Findings;
-        if (wanted != null)
+        var (findings, accepted) = (report.Findings.Where(isWanted).ToList(), report.Accepted.Where(isWanted).ToList());
+        if (arguments.Accepted)
         {
-            findings = findings.Where(finding => finding.Objects.Any(wanted.Contains)).ToList();
+            (findings, accepted) = (accepted, []);
         }
 
-        var headline = findings.Count == 0 ? $"Nothing found by {string.Join(", ", report.Rules)}." : $"{findings.Count} findings";
+        var headline = findings.Count == 0 ? $"Nothing found by {string.Join(", ", report.Rules)}." : $"{findings.Count} findings{(arguments.Accepted ? ", all of them accepted" : "")}";
+        if (accepted.Count > 0)
+        {
+            headline += $" {accepted.Count} more are accepted as meant.";
+        }
+
         if (report.Failed.Count > 0)
         {
             headline += $" These rules could not finish: {string.Join("; ", report.Failed)}";
         }
 
-        var shown = findings.Take(arguments.Limit).ToList();
+        var first = findings.Take(arguments.Limit).ToList();
+        var shown = first.Zip(arguments.Accepted ? first.ConvertAll(_ => (IReadOnlyList<LevelRepair>)[]) : checker!.RepairsFor(level, first), (finding, repairs) => (Finding: finding, Repairs: repairs)).ToList();
         var counts = new SortedDictionary<string, int>(findings.CountBy(finding => finding.Rule).ToDictionary(), StringComparer.Ordinal);
         return Answer(new
         {
             findings.Count,
             ByRule = counts.Count > 0 ? counts : null,
-            Findings = shown.Select(finding => new { finding.Rule, finding.Message, finding.Objects, finding.Place }),
+            Findings = shown.Select(one => new
+            {
+                one.Finding.Rule, one.Finding.Message, one.Finding.Objects, one.Finding.Place, Code = one.Finding.Code.Length > 0 ? one.Finding.Code : null,
+                Repairs = one.Repairs.Count > 0 ? one.Repairs.Select(repair => new { repair.Id, Title = repair.Title.ToString() }) : null
+            }),
             NotListed = findings.Count > shown.Count ? findings.Count - shown.Count : (int?)null,
+            Accepted = accepted.Count > 0 ? accepted.Count : (int?)null,
             Failed = report.Failed.Count > 0 ? report.Failed : null
-        }, TextFor(headline, () => string.Concat(shown.Select(finding => string.Create(CultureInfo.InvariantCulture,
-            $"{finding.Rule,-10} {finding.Message}{(finding.Place is { } at ? $" At {at.X:0.##} {at.Y:0.##} {at.Z:0.##}." : "")}\n"))) + headline));
+        }, TextFor(headline, () => string.Concat(shown.Select(one => string.Create(CultureInfo.InvariantCulture,
+            $"{one.Finding.Rule,-10} {one.Finding.Message}{(one.Finding.Place is { } at ? $" At {at.X:0.##} {at.Y:0.##} {at.Z:0.##}." : "")}{Findings.Repairs(one.Finding, one.Repairs)}\n"))) + headline));
     }
 
     private static Dictionary<string, double> Settings(string[] texts)
@@ -110,6 +120,13 @@ public sealed class LevelCheck(LevelWorkspace? workspace = null, ILevelChecker? 
             get;
             init;
         } = 50;
+
+        [Parameter("List what was accepted as meant instead.")]
+        public bool Accepted
+        {
+            get;
+            init;
+        }
 
         [Parameter("Only explain the rules and their limits, without checking anything.")]
         public bool Explain

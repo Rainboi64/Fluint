@@ -6,6 +6,7 @@
 
 using System;
 using System.Buffers;
+using System.Collections.Generic;
 using Fluint.Layer.Levels.Geometry;
 
 namespace Fluint.Levels.Queries;
@@ -29,41 +30,65 @@ internal static class SharedSpace
 
     private const double SamePlane = 1e-10;
 
-    public static double Volume(ReadOnlySpan<Triangle> first, ReadOnlySpan<Triangle> second)
+    /// <summary>The columns of one solid, from west to east. They are worked out once, however many others it is compared with.</summary>
+    internal sealed class Columns
     {
-        var (a, b) = (new Extent(first), new Extent(second));
-        var ground = Math.Max(a.Ground, b.Ground);
+        internal readonly Top[] Tops;
+        internal readonly Extent Extent;
+
+        public Columns(ReadOnlySpan<Triangle> triangles)
+        {
+            Extent = new Extent(triangles);
+            var tops = new List<Top>(triangles.Length);
+            foreach (ref readonly var triangle in triangles)
+            {
+                var normal = triangle.AreaVector;
+                // Otherwise it is upright, or at the very bottom: no volume.
+                if (Math.Abs(normal.Y) * (triangle.A.Y + triangle.B.Y + triangle.C.Y - 3 * Extent.Ground) >= 1e-12)
+                {
+                    tops.Add(new Top(triangle, normal));
+                }
+            }
+
+            tops.Sort(static (one, other) => one.MinX.CompareTo(other.MinX));
+            Tops = [.. tops];
+        }
+    }
+
+    public static double Volume(Columns first, Columns second)
+    {
+        var ground = Math.Max(first.Extent.Ground, second.Extent.Ground);
         // Borrowed, because the check of a level asks for every two blocks that are close, and new memory each time would stop the whole program now and then.
-        var (tops, others, reach) = (ArrayPool<Top>.Shared.Rent(first.Length), ArrayPool<Top>.Shared.Rent(second.Length), ArrayPool<double>.Shared.Rent(second.Length));
+        var (tops, others, reach) = (ArrayPool<int>.Shared.Rent(first.Tops.Length), ArrayPool<int>.Shared.Rent(second.Tops.Length), ArrayPool<double>.Shared.Rent(second.Tops.Length));
         try
         {
-            var count = Tops(second, b.Ground, ground, a, others);
-            return count == 0 ? 0 : Volume(tops.AsSpan(0, Tops(first, a.Ground, ground, b, tops)), others.AsSpan(0, count), reach.AsSpan(0, count), ground);
+            var count = Reaching(second.Tops, ground, first.Extent, others);
+            return count == 0 ? 0 : Volume(first.Tops, tops.AsSpan(0, Reaching(first.Tops, ground, second.Extent, tops)), second.Tops, others.AsSpan(0, count), reach.AsSpan(0, count), ground);
         }
         finally
         {
-            ArrayPool<Top>.Shared.Return(tops);
-            ArrayPool<Top>.Shared.Return(others);
+            ArrayPool<int>.Shared.Return(tops);
+            ArrayPool<int>.Shared.Return(others);
             ArrayPool<double>.Shared.Return(reach);
         }
     }
 
-    private static double Volume(ReadOnlySpan<Top> tops, Span<Top> others, Span<double> reach, double ground)
+    private static double Volume(Top[] all, ReadOnlySpan<int> tops, Top[] allOthers, ReadOnlySpan<int> others, Span<double> reach, double ground)
     {
         // From west to east. No triangle before the first one that reaches as far as a column in question can be above it.
-        others.Sort(static (one, other) => one.MinX.CompareTo(other.MinX));
         var farthest = double.NegativeInfinity;
         for (var i = 0; i < others.Length; i++)
         {
-            reach[i] = farthest = Math.Max(farthest, others[i].MaxX);
+            reach[i] = farthest = Math.Max(farthest, allOthers[others[i]].MaxX);
         }
 
         var total = 0.0;
-        foreach (ref readonly var top in tops)
+        foreach (var index in tops)
         {
-            for (var i = FirstAbove(reach, top.MinX); i < others.Length && others[i].MinX < top.MaxX; i++)
+            ref readonly var top = ref all[index];
+            for (var i = FirstAbove(reach, top.MinX); i < others.Length && allOthers[others[i]].MinX < top.MaxX; i++)
             {
-                ref readonly var other = ref others[i];
+                ref readonly var other = ref allOthers[others[i]];
                 if (top.MinX < other.MaxX && top.MinZ < other.MaxZ && other.MinZ < top.MaxZ)
                 {
                     total += top.Sign * other.Sign * Shared(top, other, ground);
@@ -73,6 +98,22 @@ internal static class SharedSpace
 
         // A solid that faces inwards has the opposite signs; the volume is the same.
         return Math.Abs(total);
+    }
+
+    /// <summary>The numbers of the columns that can share something with another solid.</summary>
+    private static int Reaching(Top[] tops, double ground, in Extent other, Span<int> result)
+    {
+        var count = 0;
+        for (var i = 0; i < tops.Length && tops[i].MinX < other.MaxX; i++)
+        {
+            ref readonly var top = ref tops[i];
+            if (top.MaxY > ground && other.MinX < top.MaxX && top.MinZ < other.MaxZ && other.MinZ < top.MaxZ)
+            {
+                result[count++] = i;
+            }
+        }
+
+        return count;
     }
 
     private static int FirstAbove(ReadOnlySpan<double> reach, double x)
@@ -85,27 +126,6 @@ internal static class SharedSpace
         }
 
         return from;
-    }
-
-    private static int Tops(ReadOnlySpan<Triangle> triangles, double own, double ground, in Extent other, Span<Top> result)
-    {
-        var count = 0;
-        foreach (ref readonly var triangle in triangles)
-        {
-            var normal = triangle.AreaVector;
-            if (Math.Abs(normal.Y) * (triangle.A.Y + triangle.B.Y + triangle.C.Y - 3 * own) < 1e-12)
-            {
-                continue; // Upright, or at the very bottom: no volume.
-            }
-
-            var top = new Top(triangle, normal);
-            if (top.MaxY > ground && top.MinX < other.MaxX && other.MinX < top.MaxX && top.MinZ < other.MaxZ && other.MinZ < top.MaxZ)
-            {
-                result[count++] = top;
-            }
-        }
-
-        return count;
     }
 
     private static double Shared(in Top a, in Top b, double ground)
@@ -236,10 +256,10 @@ internal static class SharedSpace
     }
 
     /// <summary>A point of the plan.</summary>
-    private readonly record struct Corner(double X, double Z, double Side = 0);
+    internal readonly record struct Corner(double X, double Z, double Side = 0);
 
     /// <summary>A number that grows evenly over the plan, such as the height of a triangle.</summary>
-    private readonly record struct Slope(double AlongX, double AlongZ, double FromX, double FromZ, double At)
+    internal readonly record struct Slope(double AlongX, double AlongZ, double FromX, double FromZ, double At)
     {
         public double Of(in Corner corner)
         {
@@ -247,7 +267,7 @@ internal static class SharedSpace
         }
     }
 
-    private readonly struct Extent
+    internal readonly struct Extent
     {
         public readonly double MinX = double.PositiveInfinity, MaxX = double.NegativeInfinity;
         public readonly double MinZ = double.PositiveInfinity, MaxZ = double.NegativeInfinity;
@@ -266,7 +286,7 @@ internal static class SharedSpace
     }
 
     /// <summary>The triangle on a column, brought into the same winding as all others. What it was is in the sign.</summary>
-    private readonly struct Top
+    internal readonly struct Top
     {
         public readonly Double3 A, B, C;
         public readonly Slope Height;

@@ -136,7 +136,7 @@ public sealed class LevelDocument
     public bool IsCopy
     {
         get;
-        private init;
+        internal init;
     }
 
     /// <summary>
@@ -201,10 +201,10 @@ public sealed class LevelDocument
         return Everything().Where(entity => !IsSetting(entity)).ToList();
     }
 
-    /// <summary>Whether this is saved with the level but no object in it: the colour of a material.</summary>
+    /// <summary>Whether this is saved with the level but no object in it: the colour of a material, or the view it opens with.</summary>
     public bool IsSetting(Entity entity)
     {
-        return Registry.Has<MaterialLook>(entity);
+        return Registry.Has<MaterialLook>(entity) || Registry.Has<OpeningView>(entity);
     }
 
     /// <summary>The objects and what else is saved with the level, see <see cref="IsSetting" />.</summary>
@@ -234,6 +234,7 @@ public sealed class LevelDocument
     {
         return Registry.TryGet<ObjectName>(entity, out var name) ? name.Value
             : Registry.TryGet<MaterialLook>(entity, out var look) ? $"material {look.Material}"
+            : Registry.Has<OpeningView>(entity) ? "opening view"
             : IdOf(entity).ToString();
     }
 
@@ -256,6 +257,15 @@ public sealed class LevelDocument
             : Registry.Has<MaterialLook>(entity) ? LevelObjectKind.Material
             : LevelObjectKind.Other;
     }
+
+    /// <summary>The entity that says which view the level opens with, or null when nothing does.</summary>
+    public Entity? OpeningViewEntry()
+    {
+        return NewestWith<OpeningView>();
+    }
+
+    /// <summary>What the 3D view shows when the level is opened, or null when that is where the person was last.</summary>
+    public OpeningView? OpeningView => OpeningViewEntry() is { } entry && Registry.TryGet<OpeningView>(entry, out var view) ? view : null;
 
     /// <summary>The entity that says how a material looks, or null when nobody has set that.</summary>
     public Entity? MaterialEntry(string material)
@@ -349,6 +359,21 @@ public sealed class LevelDocument
         }
 
         return [.. found.OrderBy(item => IdOf(item.Copy))];
+    }
+
+    /// <summary>Whether somebody has said that a problem is meant, see <see cref="AcceptedProblems" />.</summary>
+    /// <param name="code">See <see cref="LevelFinding.Code" />.</param>
+    /// <param name="about">The one or two objects it is about.</param>
+    public bool IsAccepted(string code, IReadOnlyList<StableId> about)
+    {
+        ArgumentNullException.ThrowIfNull(about);
+        return code.Length > 0 && about.Count is (1 or 2) && (Says(about[0], about.Count == 2 ? about[1] : default) || (about.Count == 2 && Says(about[1], about[0])));
+
+        bool Says(StableId id, StableId with)
+        {
+            return Registry.TryGetEntity(id, out var entity) && Registry.TryGet<AcceptedProblems>(entity, out var accepted) && !accepted.All.IsDefault
+                   && accepted.All.Contains(new AcceptedProblem(code, with));
+        }
     }
 
     /// <summary>The objects with this name. Normally one; two users can create the same name at the same moment.</summary>
@@ -461,5 +486,17 @@ public sealed class LevelDocument
     private LevelBounds? OwnBounds(Entity entity)
     {
         return Registry.Has<GroupMarker>(entity) ? Repeats.Of(entity)?.Bounds : BoundsOf(entity);
+    }
+
+    // Two users can have made one at the same moment.
+    private Entity? NewestWith<T>() where T : struct
+    {
+        var newest = default(Entity?);
+        foreach (var row in Registry.View<T>())
+        {
+            newest = newest is not { } known || IdOf(row.Entity).CompareTo(IdOf(known)) > 0 ? row.Entity : known;
+        }
+
+        return newest;
     }
 }

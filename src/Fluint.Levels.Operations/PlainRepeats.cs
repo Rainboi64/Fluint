@@ -78,7 +78,7 @@ internal static class PlainRepeats
 
             foreach (var copy in copies)
             {
-                context.MapDimension(copy, ids);
+                context.MapLinks(copy, ids);
             }
 
             var movable = copies.Where(copy => document.KindOf(copy) != LevelObjectKind.Group).ToList();

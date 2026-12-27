@@ -144,6 +144,8 @@ When a command keeps the window from drawing for more than half a second, the lo
 
 The limits are what is comfortable for a person, not a building code. The door and stairs rules recognise shapes, so an unusual one can be missed. "Nothing found" means that these rules found nothing.
 
+In the map editor the most important ones show themselves as [notes at the objects](problems.md), with repairs. `level-check` says for each problem which repairs there are, and [`level-repair` and `level-accept`](problems.md#for-agents) use them.
+
 ## Colours
 
 A material has the colour its name suggests: `grass` is green, `dark_oak` a dark brown. A name without a known word gets a colour calculated from its letters. Either way it depends on the name alone, so it never changes because something else was added. `{"op": "set_material_color", "material": "grass", "color": "#6fa03f"}` chooses one; it is saved with the level, can be undone and is exported to glTF and OBJ.
@@ -211,6 +213,7 @@ A whole number that says how many there are of something, such as the sides of a
 | `IMaterialImages` | singleton | `Fluint.Levels.Rendering` | replace, for images that come from somewhere else than a file |
 | `ILevelChecker` | singleton | `Fluint.Levels.Checks` | replace |
 | `ILevelRule` | instanced | `Fluint.Levels.Checks` | **add your own**: a new rule appears in `level-check` |
+| `ILevelRepair` | instanced | `Fluint.Levels.Checks` | **add your own**: a [repair](problems.md#a-repair-of-your-own) for what a rule finds |
 | `ILevelExport` | singleton | `Fluint.Levels.Export` | replace |
 | `ILevelExporter` | instanced | `Fluint.Levels.Export` | **add your own**: a new format appears in `level-export` |
 | `ILevelViewRenderer` | singleton | `Fluint.Levels.Rendering` | replace |

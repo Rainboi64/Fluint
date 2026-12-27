@@ -71,7 +71,7 @@ public sealed class Duplicate : LevelOperation<DuplicateRequest>
             {
                 if (document.Registry.TryGetEntity(copy, out var entity))
                 {
-                    context.MapDimension(entity, ids);
+                    context.MapLinks(entity, ids);
                 }
             }
         }

@@ -49,9 +49,9 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
         yield return Shape(map, "create_stairs", Text("stairs", "Stairs"), Key.S) is { } stairs ? stairs with { Behind = Rooms } : null;
         yield return Shape(map, "create_cylinder", Text("cylinder", "Cylinder"), Key.C, WheelPlace.Right);
         yield return map.Tools.FirstOrDefault(tool => tool.Id == BrushTool.ToolId) is not { } brush ? null
-            : new WheelSlice(BrushTool.ToolId, Text("brush", "Brush"), Key.P, () => map.Choose(brush)) { Place = WheelPlace.Down, Action = MapKeys.ToolAction(BrushTool.ToolId), Problem = map.WhyNotWork() };
+            : new WheelSlice(BrushTool.ToolId, Text("brush", "Brush"), Key.P, () => map.Choose(brush)) { Place = WheelPlace.Down, Action = MapKeys.ToolAction(BrushTool.ToolId) };
         yield return map.FormOf(LevelLighting.LampClass) == null ? null
-            : new WheelSlice(LevelLighting.LampClass, Text("light", "Light"), Key.I, () => map.Actions.AddEntity(LevelLighting.LampClass)) { Place = WheelPlace.DownLeft, Problem = map.WhyNotWork(), OtherWords = Text("light.words", "lamp sun bulb") };
+            : new WheelSlice(LevelLighting.LampClass, Text("light", "Light"), Key.I, () => map.Actions.AddEntity(LevelLighting.LampClass)) { Place = WheelPlace.DownLeft, OtherWords = Text("light.words", "lamp sun bulb") };
         yield return new WheelSlice("walk", map.Walk.IsOnNow ? Text("walk.end", "Stop walking") : Text("walk", "Walk"), Key.W, map.Walk.Toggle) { Place = WheelPlace.UpLeft, Action = MapKeys.Walk };
     }
 
@@ -62,11 +62,11 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
             yield return slice;
         }
 
-        yield return new WheelSlice(CopyId, Text("copy", "Copy"), Key.D, map.Actions.Duplicate) { Place = WheelPlace.DownRight, Action = MapKeys.Duplicate };
+        yield return new WheelSlice(CopyId, Text("duplicate", "Duplicate"), Key.D, map.Actions.Duplicate) { Place = WheelPlace.DownRight, Action = MapKeys.Duplicate, OtherWords = Text("duplicate.words", "copy clone") };
         if (map.Tools.OfType<RepeatTool>().FirstOrDefault(tool => tool.Id == RepeatTool.ToolId) is { } repeat)
         {
-            yield return new WheelSlice("mirror", Text("mirror", "Mirror"), Key.M, () => repeat.Begin(map, RepeatKind.Mirror)) { Behind = CopyId, Problem = map.WhyNotWork(), OtherWords = Text("mirror.words", "flip reflect") };
-            yield return new WheelSlice(RepeatTool.ToolId, Text("repeat", "Repeat"), Key.R, () => map.Choose(repeat)) { Behind = CopyId, Action = MapKeys.ToolAction(RepeatTool.ToolId), Problem = map.WhyNotWork() };
+            yield return new WheelSlice("mirror", Text("mirror", "Mirror"), Key.M, () => repeat.Begin(map, RepeatKind.Mirror)) { Behind = CopyId, OtherWords = Text("mirror.words", "flip reflect") };
+            yield return new WheelSlice(RepeatTool.ToolId, Text("repeat", "Repeat"), Key.R, () => map.Choose(repeat)) { Behind = CopyId, Action = MapKeys.ToolAction(RepeatTool.ToolId) };
         }
 
         yield return new WheelSlice("group", Text("group", "Group"), Key.G, map.Actions.Group)
@@ -80,11 +80,11 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
             yield return slice;
         }
 
-        yield return new WheelSlice(CutId, Text("cut", "Cut"), Key.C, map.Actions.Cut) { Place = WheelPlace.DownLeft, Problem = map.WhyNotWork() ?? blocks, OtherWords = Text("cut.words", "hole carve") };
+        yield return new WheelSlice(CutId, Text("cut", "Cut"), Key.C, map.Actions.Cut) { Place = WheelPlace.DownLeft, Problem = blocks, OtherWords = Text("cut.words", "hole carve") };
         yield return map.Session.Selection.Objects is [var one] && map.Scene.Find(one) is { Kind: LevelObjectKind.Solid } ? Round(map) with { Place = WheelPlace.Left } : Round(map) with { Behind = CutId };
         // With one block alone it asks for the other one.
         yield return map.Tools.Any(tool => tool.Id == CombineTool.ToolId)
-            ? new WheelSlice(CombineTool.ToolId, Text("combine", "Combine"), Key.J, () => map.Actions.Combine()) { Behind = CutId, Action = MapKeys.Combine, Problem = map.WhyNotWork() } : null;
+            ? new WheelSlice(CombineTool.ToolId, Text("combine", "Combine"), Key.J, () => map.Actions.Combine()) { Behind = CutId, Action = MapKeys.Combine } : null;
         yield return new WheelSlice("edit", Text("edit", "Edit"), Key.E, map.Edit.Enter) { Place = WheelPlace.UpLeft, Action = MapKeys.EditMode, Problem = map.Edit.WhyNotEnter() };
     }
 
@@ -111,10 +111,10 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
         yield return Follow(map, MapKeys.Inset, Key.I) with { Place = WheelPlace.Left };
         // Only in the wall of a hole.
         yield return map.Tools.OfType<RepeatHolesTool>().FirstOrDefault() is { } holes && RepeatHolesTool.HoleOf(map) != null
-            ? new WheelSlice(RepeatHolesTool.HolesId, Text("repeat_hole", "Repeat hole"), Key.H, () => map.Choose(holes)) { Behind = MapKeys.Inset, Action = MapKeys.ToolAction(RepeatHolesTool.HolesId), Problem = map.WhyNotWork() } : null;
+            ? new WheelSlice(RepeatHolesTool.HolesId, Text("repeat_hole", "Repeat hole"), Key.H, () => map.Choose(holes)) { Behind = MapKeys.Inset, Action = MapKeys.ToolAction(RepeatHolesTool.HolesId) } : null;
         yield return new WheelSlice("delete", Text("delete", "Delete"), Key.X, map.Actions.Delete)
         {
-            Place = WheelPlace.UpLeft, Action = MapKeys.Delete, Problem = map.WhyNotWork() ?? map.Edit.WhyNot(MapActions.DeletesFaces)
+            Place = WheelPlace.UpLeft, Action = MapKeys.Delete, Problem = map.Edit.WhyNot(MapActions.DeletesFaces)
         };
     }
 
@@ -141,7 +141,7 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
     private static WheelSlice? Shape(MapController map, string operation, string title, Key letter, WheelPlace? place = null)
     {
         return map.Operations.All(known => known.Name != operation) ? null
-            : new WheelSlice(operation, title, letter, () => map.Actions.Draw(operation)) { Place = place, Problem = map.WhyNotWork() };
+            : new WheelSlice(operation, title, letter, () => map.Actions.Draw(operation)) { Place = place };
     }
 
     private IEnumerable<WheelSlice> Material(MapController map, string? problem)

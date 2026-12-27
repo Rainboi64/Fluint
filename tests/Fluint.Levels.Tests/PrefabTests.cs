@@ -9,12 +9,14 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.VirtualFileSystem;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -64,6 +66,61 @@ public sealed class PrefabTests : IDisposable
         var level = WithDoor();
         level.Do("""{"op": "make_prefab", "objects": ["door"], "prefab": "door"}""");
         return level;
+    }
+
+    /// <summary>The project, and which files were opened in it.</summary>
+    public class Listening : DispatchProxy
+    {
+        private IVirtualFileSystem _project = null!;
+
+        public List<string> Opened { get; } = [];
+
+        public static IVirtualFileSystem To(IVirtualFileSystem project)
+        {
+            var made = Create<IVirtualFileSystem, Listening>();
+            ((Listening)(object)made)._project = project;
+            return made;
+        }
+
+        protected override object? Invoke(MethodInfo? method, object?[]? arguments)
+        {
+            if (method!.Name == nameof(IVirtualFileSystem.Read))
+            {
+                Opened.Add((string)arguments![0]!);
+            }
+
+            return method.Invoke(_project, arguments);
+        }
+    }
+
+    [Fact]
+    public void AnotherFileChanges_AndPrefabsAreNotOpenedAgain_ButOneThatChangedIs()
+    {
+        var level = WithPrefab();
+        var project = Listening.To(_host.Project);
+        var opened = ((Listening)(object)project).Opened;
+        var prefabs = (IPrefabs)Activator.CreateInstance(AppDomain.CurrentDomain.GetAssemblies().First(assembly => assembly.GetName().Name == "Fluint.Levels.Editor").GetType("Fluint.Levels.Editor.Prefabs", true)!, project)!;
+        File.SetLastWriteTimeUtc(Full(DoorPath), DateTime.UtcNow.AddMinutes(-5));
+        _host.Project.Write("notes.txt", [1]);
+        prefabs.Update(level.Document);
+        Assert.Equal([DoorPath], opened);
+
+        _host.Project.Write("notes.txt", [2]);
+        prefabs.Update(level.Document);
+        Assert.Equal([DoorPath], opened);
+
+        // Just as large as before, and only the time says that it is another one.
+        var before = level.Document.Prefabs.Contents[DoorPath].Fingerprint;
+        File.WriteAllText(Full(DoorPath), File.ReadAllText(Full(DoorPath)).Replace("oak", "elm"));
+        _host.Project.Write("notes.txt", [3]);
+        Assert.True(prefabs.Update(level.Document));
+        Assert.Equal([DoorPath, DoorPath], opened);
+        Assert.NotEqual(before, level.Document.Prefabs.Contents[DoorPath].Fingerprint);
+
+        // It changed only a moment before it was read, so its time cannot be trusted yet.
+        _host.Project.Write("notes.txt", [4]);
+        prefabs.Update(level.Document);
+        Assert.Equal(3, opened.Count);
     }
 
     private string Full(string path)

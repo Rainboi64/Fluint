@@ -7,7 +7,7 @@ let request = 0, draw = () => { };
 const times = { push: time => window.fluintTimes?.push(time) };
 
 // The numbers of PageEvent and Key in C#.
-const Move = 1, ButtonDown = 2, ButtonUp = 3, KeyDown = 4, KeyUp = 5, Wheel = 6, Slide = 7, Pinch = 8, LetGoOfAll = 9, Kind = 10, Text = 11;
+const Move = 1, ButtonDown = 2, ButtonUp = 3, KeyDown = 4, KeyUp = 5, Wheel = 6, Slide = 7, Pinch = 8, LetGoOfAll = 9, Kind = 10, Text = 11, Label = 12;
 const Escape = 256;
 const keys = {
     Space: 32, Quote: 39, Comma: 44, Minus: 45, Period: 46, Slash: 47, Semicolon: 59, Equal: 61, BracketLeft: 91, Backslash: 92, BracketRight: 93, Backquote: 96, IntlBackslash: 96,
@@ -162,6 +162,12 @@ window.addEventListener('paste', event => {
     event.preventDefault();
 });
 const down = new Set();
+// What is printed on the keys. Not every browser says so, and then they have the names of an American keyboard.
+const learn = () => navigator.keyboard?.getLayoutMap?.().then(labels => {
+    for (const [code, label] of labels) if (keys[code] !== undefined && code !== 'IntlBackslash' && [...label].length === 1) tell(Label, keys[code], label.codePointAt(0));
+}).catch(() => { });
+learn();
+window.addEventListener('focus', learn);
 window.addEventListener('keydown', event => {
     const key = keys[event.code], command = event.metaKey || event.ctrlKey;
     if (isWriting(event) || event.isComposing || event.key === 'Dead' || event.key === 'Process') return;
