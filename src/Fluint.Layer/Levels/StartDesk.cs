@@ -31,7 +31,8 @@ public sealed class StartDesk
 
     /// <summary>
     ///     Something from the screen that should be opened, whether the screen is shown or not: an id, such as <c>sample.chess</c>. The editor opens it as if the person had chosen it, asks about
-    ///     what is not saved, and sets this to null again.
+    ///     what is not saved, and sets this to null again. It can also be the id of a build that the screen offers,
+    ///     see <see cref="Showings.Showing.Invites" />: then <see cref="Showings.IShowings" /> begins it.
     /// </summary>
     public string? Wanted
     {

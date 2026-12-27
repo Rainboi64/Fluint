@@ -22,7 +22,7 @@ namespace Fluint.Editor.Map.Start;
 
 /// <summary>What the start screen offers, what is chosen in it, and when it goes. <see cref="StartPanel" /> draws it.</summary>
 internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, MapKeys keys, SmallPictures pictures,
-    InstancedView<IReadOnlyList<IShowingSource>> showings, Action<Showing> begin, Action<string> complain, ILocalizationManager? texts) : IDisposable
+    InstancedView<IReadOnlyList<IShowingSource>> showings, Action<string> complain, ILocalizationManager? texts) : IDisposable
 {
     /// <summary>The ids of what is always there.</summary>
     public const string New = "new", Choose = "open";
@@ -44,7 +44,7 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
         var showings = packet.ViewInstances<IReadOnlyList<IShowingSource>>(modules => [.. modules.OfType<IShowingSource>()]);
         IStartDoor door = shelf != null && outside != null ? new ShelfDoor(shelf, outside, workspace, samples, pictures, texts)
             : new FolderDoor(workspace, files, documents, editor, recent, samples, pictures, folders, choose, texts);
-        return new StartScreen(workspace, door, map.Keys, pictures, showings, showing => packet.GetSingleton<IShowings>().Play(showing), problem => map.Say(problem, true), texts);
+        return new StartScreen(workspace, door, map.Keys, pictures, showings, problem => map.Say(problem, true), texts);
     }
 
     /// <summary>Whether it is on the screen. While an example is shown it is out of the way, and there again afterwards.</summary>
@@ -114,7 +114,7 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
         }
 
         _wasOpen = IsOpen;
-        if (workspace.Start.Wanted is { } wanted)
+        if (workspace.Start.Wanted is { } wanted && Builds.All(showing => showing.Id != wanted))
         {
             workspace.Start.Wanted = null;
             Do(wanted);
@@ -202,7 +202,7 @@ internal sealed class StartScreen(LevelWorkspace workspace, IStartDoor door, Map
                 door.Choose();
                 break;
             case var invited when Builds.Any(showing => showing.Id == invited):
-                begin(Builds.First(showing => showing.Id == invited));
+                workspace.Start.Wanted = invited; // Whoever shows things takes it from there.
                 break;
             default:
                 var entry = door.Last.Concat(door.Samples).FirstOrDefault(entry => entry.Id == id)

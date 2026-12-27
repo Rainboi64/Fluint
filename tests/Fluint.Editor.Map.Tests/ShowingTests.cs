@@ -61,7 +61,7 @@ public sealed class ShowingTests(ITestOutputHelper output) : IDisposable
     [Fact]
     public void EachIsTried_AndNoKeyIsWrittenIntoOne()
     {
-        var all = _lab.Player.All;
+        var all = _lab.Player.All.Where(showing => !showing.IsBuild).ToList(); // Those have tests of their own, see BuildTests.
         Assert.Equal(Results.Keys.Order(), all.Select(showing => showing.Id).Order());
         Assert.True(all.Count >= 12);
         foreach (var showing in all)
