@@ -30,7 +30,7 @@ internal sealed class Board(LevelWorkspace workspace, IScriptEditor editor)
     /// <summary>Who does something with the mouse, in the history of the script.</summary>
     public const string Person = "You";
 
-    // Every change goes into the file, and living things grow again. More often than this a hand cannot see it.
+    // Every change goes into the file, and materials are made anew. More often than this a hand cannot see it.
     private static readonly TimeSpan WriteEvery = TimeSpan.FromMilliseconds(80);
 
     private readonly Stopwatch _clock = Stopwatch.StartNew();

@@ -130,7 +130,7 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
         var grid = map.Session.Grid;
         return
         [
-            .. map.Tools.Select(tool => Entry($"{Tool}{tool.Id}", tool.Title, MapKeys.ToolAction(tool.Id), () => map.Choose(tool)) with { Submenu = tool.Group?.Title, IsChosen = map.ActiveTool == tool, OtherWords = tool.OtherWords }),
+            .. map.Tools.Select(tool => Entry($"{Tool}{tool.Id}", tool.Title, MapKeys.ToolAction(tool.Id), () => map.Choose(tool)) with { IsChosen = map.ActiveTool == tool, OtherWords = tool.OtherWords }),
             .. Enum.GetValues<MapGizmo>().Select((gizmo, index) =>
                 Entry($"arrows.{gizmo.ToString().ToLowerInvariant()}", texts.ArrowsOf(gizmo), MapKeys.ArrowsAction(gizmo), () => map.Actions.SetArrows(gizmo), !map.Edit.IsOn, index == 0) with
                 {
@@ -154,7 +154,6 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
             Entry("frame", "Show selection", MapKeys.Frame, map.Actions.Frame),
             Entry("walk", Text("menu.walk", "Walk through the 3D view"), MapKeys.Walk, map.Walk.Toggle) with { IsChosen = map.Walk.IsOnNow },
             Entry("walk_on_foot", Text("menu.walk_on_foot", "Walk on foot"), "", map.Walk.ToggleFeet) with { IsChosen = map.Walk.IsOnFootNow },
-            Entry("follow", Text("menu.follow", "Go along with the selection"), MapKeys.Follow, map.Followed.Toggle) with { IsChosen = map.Followed.IsOn },
             Entry("fill", layout.Alone == null ? Text("view.fill", "Only the last used view") : Text("view.all", "All views"), MapKeys.Maximise, () => map.Fill?.Invoke(), startsGroup: true),
             Entry("reset_views", Text("view.reset", "Back to four views"), ViewSwitch.ResetAction, () => attempt(() => layout.ResetViews(MapWindow.Person)))
         };

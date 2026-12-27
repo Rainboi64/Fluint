@@ -85,14 +85,12 @@ public sealed record CutScript(string From, string To, string In = "") : ScriptC
 /// <param name="Min">For a number: the lowest it can be.</param>
 /// <param name="Max">And the highest.</param>
 /// <param name="About">What it is for.</param>
-/// <param name="Shared">Whether it belongs to the level, see <see cref="ScriptVariable.IsShared" />.</param>
-public sealed record AddScriptVariable(string Name, string Type, ScriptPer Per = ScriptPer.Script, JsonElement? Default = null, bool Setting = false, double? Min = null, double? Max = null,
-    string? About = null, bool Shared = false) : ScriptChange;
+public sealed record AddScriptVariable(string Name, string Type, ScriptPer Per = ScriptPer.Script, JsonElement? Default = null, bool Setting = false, double? Min = null, double? Max = null, string? About = null) : ScriptChange;
 
 /// <summary>Changes a variable. What is left out stays. A default that the new type cannot have is gone.</summary>
 /// <param name="Unset">Any of <c>default</c>, <c>min</c> and <c>max</c>.</param>
 public sealed record SetScriptVariable(string Name, string? Type = null, ScriptPer? Per = null, JsonElement? Default = null, bool? Setting = null, double? Min = null, double? Max = null,
-    string? About = null, IReadOnlyList<string>? Unset = null, bool? Shared = null) : ScriptChange;
+    string? About = null, IReadOnlyList<string>? Unset = null) : ScriptChange;
 
 /// <summary>Gives a variable another name, everywhere it is used.</summary>
 public sealed record RenameScriptVariable(string Name, string To) : ScriptChange;
@@ -129,11 +127,9 @@ public sealed record SetScriptNote(string Name, string? Text = null, Vector2? At
 
 public sealed record RemoveScriptNote(string Name, string In = "") : ScriptChange;
 
-/// <summary>Changes the first line of the file, which is about the script itself. What is left out stays.</summary>
+/// <summary>Changes the first line of the file, which is about the script itself.</summary>
 /// <param name="About">What it does.</param>
-/// <param name="Beat">The time between two beats, in seconds.</param>
-/// <param name="Grid">The grid as it is written in the file, or <c>false</c> for none.</param>
-public sealed record SetScript(string? About = null, double? Beat = null, JsonElement? Grid = null) : ScriptChange;
+public sealed record SetScript(string About) : ScriptChange;
 
 /// <summary>Puts the boxes in order. It changes nothing else.</summary>
 public sealed record TidyScript(string In = "") : ScriptChange;

@@ -9,7 +9,6 @@ using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -30,9 +29,9 @@ public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRen
     protected override CommandResult Execute(Arguments arguments)
     {
         LoadImages(images, scripts);
-        // What runs is only in the level itself, where it changes all the time. A level at rest is drawn from a copy, and the window goes on.
-        var (level, focus) = OnMain(() => (Level.Motion.State == MotionState.Stopped ? Level.CopyToRead() : null, FocusOf(arguments)));
-        return level != null ? Draw(level, focus, arguments) : OnMain(() => Draw(Level, focus, arguments));
+        // Drawn from a copy, so that the window goes on.
+        var (level, focus) = OnMain(() => (Level.CopyToRead(), FocusOf(arguments)));
+        return Draw(level, focus, arguments);
     }
 
     private LevelBounds? FocusOf(Arguments arguments)
@@ -67,9 +66,8 @@ public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRen
         // Pictures are for looking at once, so the previous one of the same name is replaced without asking.
         var png = Need(renderer).ToPng(image);
         project!.Write(path, png);
-        List<string> notes = [.. image.Notes, .. level.Growths.Unfinished.Select(name => $"{name} is still growing, so the picture shows an older form of it, or a part. Ask again in a moment.")];
-        return Answer(new { File = path, FullPath = FullPath(path), image.Width, image.Height, Notes = notes },
-            string.Join('\n', [$"Drew {FullPath(path)}.", .. notes]), new CommandImage(png));
+        return Answer(new { File = path, FullPath = FullPath(path), image.Width, image.Height, image.Notes },
+            string.Join('\n', [$"Drew {FullPath(path)}.", .. image.Notes]), new CommandImage(png));
     }
 
     public sealed class Arguments

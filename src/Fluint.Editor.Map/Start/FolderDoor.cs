@@ -15,7 +15,6 @@ using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
-using Fluint.Layer.Machines;
 
 namespace Fluint.Editor.Map.Start;
 
@@ -27,11 +26,10 @@ namespace Fluint.Editor.Map.Start;
 /// <param name="recent">Null when nothing can be remembered.</param>
 /// <param name="samples">Of all modules.</param>
 /// <param name="pictures">Reads their pictures.</param>
-/// <param name="runner">Stops what runs before it goes.</param>
 /// <param name="choose">Shows the dialog to open a level.</param>
 /// <param name="texts">The language of the person.</param>
 internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILevelDocuments documents, ILevelEditor editor, RecentLevels? recent, InstancedView<IReadOnlyList<Sample>> samples,
-    SmallPictures pictures, ILevelRunner? runner, Action choose, ILocalizationManager? texts) : IStartDoor
+    SmallPictures pictures, Action choose, ILocalizationManager? texts) : IStartDoor
 {
     /// <summary>In a copy of a sample: whatever was changed after this file was written, the person has changed.</summary>
     private const string Mark = ".sample";
@@ -198,11 +196,6 @@ internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILeve
 
         files.LeaveAll(() =>
         {
-            foreach (var document in workspace.Documents)
-            {
-                runner?.Stop(document);
-            }
-
             workspace.ProjectFolder = folder;
             workspace.Documents.Clear();
             workspace.Documents.Add(level);

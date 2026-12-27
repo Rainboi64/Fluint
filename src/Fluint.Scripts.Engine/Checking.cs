@@ -11,28 +11,25 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
-using Fluint.Layer.Machines;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
 
 /// <summary>One check of one script. It goes on after a mistake, so that all of them are said at once.</summary>
 /// <remarks>
-///     In three steps. First every box is looked at by itself: what it is, which wires and values it has, and which types follow.
-///     Then the boxes that belong together are gathered, from every event and every function. At the end it follows every event
-///     through the functions it calls, because what may be done there depends on what it runs for.
+///     First every box is looked at by itself: what it is, which wires and values it has, and which types follow. Then the boxes that
+///     belong together are gathered, those of the surface and those of every function.
 /// </remarks>
-internal sealed class Checking(Dictionary<string, BoxMethod> methods, string path, ScriptDocument script, Func<string, ScriptDocument> load, RunLimits limits)
+internal sealed class Checking(string path, ScriptDocument script, Func<string, ScriptDocument> load)
 {
+    private const int MostBoxes = 5000;
+
     private readonly List<BuiltFunction> _functions = [];
     private readonly List<ScriptProblem> _problems = [];
     private readonly HashSet<(string, string)> _said = [];
     private readonly Dictionary<string, Unit?> _units = new(StringComparer.Ordinal);
     private readonly List<CheckedVariable> _variables = [];
-    private string? _needsObject;
     private int _boxes;
 
     public CheckedScript? Run(out IReadOnlyList<ScriptProblem> problems)
@@ -41,7 +38,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         var isSurface = ScriptSurfaces.IsSurface(script);
         var unit = new Unit(path, isSurface ? WithPoint(script) : script, "");
         _units.Add(path, unit);
-        AddVariables(unit, true, isSurface);
+        AddVariables(unit);
         Look(unit);
         foreach (var function in script.Functions)
         {
@@ -49,31 +46,16 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         }
 
         var surface = isSurface ? FunctionOf(unit, ScriptSurfaces.Function) : -1;
-
-        var events = new List<CheckedEvent>();
-        foreach (var box in unit.In("").Values.Where(box => box.Method?.Event != null))
-        {
-            if (Gather(box) is { } body)
-            {
-                events.Add(ToEvent(box, body));
-            }
-        }
-
         BuildFunctions();
         SayWhatNeverRuns(unit);
-        if (isSurface && events.Count > 0)
+        if (!isSurface && script.Functions.Length == 0)
         {
-            Say(events[0].Name, "A script is either a material or something that happens, and this one has a surface.", "Take the events or the surface into a script of its own.");
+            Say("", "It has no surface and no function.", $"A material needs a box \"{ScriptKinds.Surface}\".", false);
         }
 
-        if (events.Count == 0 && script.Functions.Length == 0 && !isSurface)
+        if (_boxes > MostBoxes)
         {
-            Say("", "Nothing starts it.", "It needs an event, such as \"start\", \"beat\" or \"every-cell\".", false);
-        }
-
-        if (_boxes > limits.Boxes)
-        {
-            Say("", $"It has {_boxes} boxes with those of its functions. At most {limits.Boxes} are allowed.", RunLimits.Hint);
+            Say("", $"It has {_boxes} boxes with those of its functions. At most {MostBoxes} are allowed.");
         }
 
         if (HasErrors)
@@ -81,26 +63,22 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             return null;
         }
 
-        var functions = Finish();
-        foreach (var one in events)
+        SayWhatCallsItself();
+        foreach (var function in _functions)
         {
-            Follow(one, functions);
-        }
-
-        if (events.Find(one => !one.Grows.IsEmpty) is { } growing && _variables.Find(variable => variable.IsShared) is { } shared)
-        {
-            Say(growing.Name, $"A living thing grows once and stays as it is, so it cannot follow \"{shared.Name}\", which belongs to the level.", "A script on an object can.");
-        }
-
-        if (isSurface)
-        {
-            FollowSurface(functions, surface);
+            Follow(function.Body!);
         }
 
         return HasErrors ? null : new CheckedScript
         {
-            NeedsObject = _needsObject, Path = path, Beat = script.Beat, Grid = script.Grid is { } grid ? grid with { Layers = LayersOf(_variables) } : null, GridName = script.GridName, Variables = [.. _variables], Functions = functions,
-            Events = [.. events.OrderBy(one => one.Name, StringComparer.Ordinal)], Surface = surface
+            Path = path, Variables = [.. _variables], Surface = surface,
+            Functions =
+            [
+                .. _functions.Select(function => new CheckedFunction(function.Unit.Prefix + function.Function.Name, function.Takes, function.Gives, function.Body!)
+                {
+                    OnlyCalculates = function.OnlyCalculates, Result = function.OnlyCalculates ? function.Body!.Boxes.Length - 1 : -1
+                })
+            ]
         };
     }
 
@@ -116,10 +94,10 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         foreach (var box in unit.Groups.Values.SelectMany(group => group.Values).Where(box => box.IsKnown))
         {
             // Arrays, because an open script keeps them, and the list that [..] makes is a type of this module, which could never be replaced then.
-            pins[box.Label] = new ScriptBoxPins(box.Inputs.Select(input => input with { Type = NameOf(input.Type, box.Any), Choices = input.Choices?.ToArray() }).ToArray(),
+            pins[box.Label] = new ScriptBoxPins(box.Inputs.Select(input => input with { Type = NameOf(input.Type, box.Any) }).ToArray(),
                 box.Outputs.Select(output => output with { Type = NameOf(output.Type, box.Any) }).ToArray(), box.Then.ToArray(), box.Acts)
             {
-                Begins = box.Kind is CheckedKind.Event or CheckedKind.Function, Title = box.Method?.Info.Title, About = box.Method?.Info.About ?? ScriptOperations.Find(box.Box.Kind)?.About ?? ScriptSurfaces.Boxes.FirstOrDefault(known => known.Name == box.Box.Kind)?.About ?? ""
+                Begins = box.Kind == CheckedKind.Function, About = ScriptOperations.Find(box.Box.Kind)?.About ?? ScriptSurfaces.Boxes.FirstOrDefault(known => known.Name == box.Box.Kind)?.About ?? ""
             };
         }
 
@@ -128,7 +106,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
     private static string NameOf(string type, ScriptType? any)
     {
-        return any == null || type is not (ScriptInput.Any or ScriptInput.ListOfAny) ? type : TypeOf(type, any).Name;
+        return any != null && type == ScriptInput.Any ? any.Name : type;
     }
 
     // A surface that is the same everywhere does not need to know where it is.
@@ -148,23 +126,6 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         return script with { Boxes = script.Boxes.Add(new ScriptBox(name, "", ScriptKinds.Point, PropertyMap.Empty, [], [], default)) };
     }
 
-    /// <summary>The layers that the grid needs for the variables of a script.</summary>
-    public static ImmutableArray<GridLayerInfo> LayersOf(ScriptDocument script)
-    {
-        return [.. script.Variables.Where(variable => variable is { Per: ScriptPer.Cell, IsShared: false } && ScriptTypes.Find(variable.Type) is { FitsInCell: true })
-            .Select(variable => new GridLayerInfo(variable.Name, LayerFor(ScriptTypes.Find(variable.Type)!)))];
-    }
-
-    internal static ImmutableArray<GridLayerInfo> LayersOf(IEnumerable<CheckedVariable> variables)
-    {
-        return [.. variables.Where(variable => variable.Layer >= 0).OrderBy(variable => variable.Layer).Select(variable => new GridLayerInfo(variable.Name, LayerFor(variable.Type)))];
-    }
-
-    private static GridLayerType LayerFor(ScriptType type)
-    {
-        return type == ScriptTypes.Truth ? GridLayerType.Small : type == ScriptTypes.Whole ? GridLayerType.Whole : GridLayerType.Number;
-    }
-
     private bool HasErrors => _problems.Exists(problem => problem.IsError);
 
     private void Say(string box, string message, string? hint = null, bool isError = true)
@@ -179,9 +140,8 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
     // Variables and functions
     // ---------------------------------------------------------------------------------------------------------
 
-    private void AddVariables(Unit unit, bool isOwn, bool isSurface = false)
+    private void AddVariables(Unit unit)
     {
-        var layers = 0;
         foreach (var variable in unit.Script.Variables)
         {
             var label = unit.Prefix + variable.Name;
@@ -191,35 +151,9 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
                 continue;
             }
 
-            if (variable.Per == ScriptPer.Cell && !type.FitsInCell)
+            if (variable.IsSetting && variable.Per != ScriptPer.Script)
             {
-                Say(label, $"A cell cannot have a {type}.", "It can have a truth, a whole number, or a number.");
-                continue;
-            }
-
-            if (variable.IsShared && (variable.Per == ScriptPer.Run || variable.IsSetting))
-            {
-                Say(label, variable.IsSetting ? "It belongs to the level, so it cannot be a setting of the script." : "It cannot belong to the level and to every run.", "Take \"of\":\"level\" away, or the other.");
-            }
-
-            if (variable.IsShared && !type.CanBeTyped)
-            {
-                Say(label, $"A {type} cannot belong to the level.", "It can have what can be typed.");
-                continue;
-            }
-
-            if (variable is { IsShared: true, Per: ScriptPer.Cell } && isOwn && !isSurface && unit.Script.GridName.Length == 0)
-            {
-                Say(label, "Every cell should have it, and it belongs to the level, but the grid of the script has no name.", "Give the grid one in the first line: \"grid\":{\"name\":\"ground\",\"size\":[64,1,64],\"cell\":1}. Scripts with a grid of the same name have the same one.");
-            }
-            else if (variable is { Per: ScriptPer.Cell, IsShared: false } && !unit.Script.HasGrid && isOwn)
-            {
-                Say(label, "Every cell should have this variable, but the script has no grid.", "Add one to its first line: \"grid\":{\"size\":[32,1,32],\"cell\":1}.");
-            }
-
-            if (variable.IsSetting && (variable.Per != ScriptPer.Script || !type.CanBeTyped))
-            {
-                Say(label, "It cannot be a setting.", "A setting is one for the whole script, and something that can be typed.");
+                Say(label, "It cannot be a setting.", "A setting is one for the whole script.");
             }
 
             if ((variable.Min ?? variable.Max) != null && !type.IsNumber)
@@ -231,18 +165,12 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             unit.Variables.Add(variable.Name, _variables.Count);
             _variables.Add(new CheckedVariable(label, type, variable.Per, value)
             {
-                IsSetting = variable.IsSetting, Min = variable.Min, Max = variable.Max, IsShared = variable.IsShared, Layer = variable is { Per: ScriptPer.Cell, IsShared: false } && isOwn ? layers++ : -1,
-                IsSet = unit.Script.Boxes.Any(box => box.Kind == ScriptKinds.Set + variable.Name || box.Kind == ScriptKinds.Increase + variable.Name)
+                IsSetting = variable.IsSetting, Min = variable.Min, Max = variable.Max
             });
-        }
-
-        if (isOwn && unit.Script.Grid is { } grid && grid.CellCount * Math.Max(1, layers) > limits.Cells)
-        {
-            Say("", $"The grid has {grid.CellCount} cells with {layers} variables each. At most {limits.Cells} are allowed in all.", $"Make it smaller, or the cells larger. {RunLimits.Hint}");
         }
     }
 
-    private static string KnownTypes => $"There are {string.Join(", ", ScriptTypes.All.Select(type => type.Name))}, and lists such as \"list of number\".";
+    private static string KnownTypes => $"There are {string.Join(", ", ScriptTypes.All.Select(type => type.Name))}.";
 
     /// <summary>Another script, or null when there is something wrong with it, which was said.</summary>
     private Unit? UnitAt(string other, string box)
@@ -265,7 +193,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         _units.Add(other, unit);
         if (unit != null)
         {
-            AddVariables(unit, false);
+            AddVariables(unit);
         }
 
         return unit;
@@ -293,7 +221,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         built.OnlyCalculates = unit.Script.Boxes.FirstOrDefault(box => box.In == name && box.Kind == (isSurface ? ScriptKinds.Point : ScriptKinds.Function)) is not { Then.IsEmpty: false };
         if (found.Takes.Length > 12 || found.Gives.Length > 7)
         {
-            Say(label, "A function takes at most 12 things and gives at most 7.", "Put some of them into a list.");
+            Say(label, "A function takes at most 12 things and gives at most 7.");
         }
 
         _functions.Add(built);
@@ -354,36 +282,28 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         }
     }
 
-    private ImmutableArray<CheckedFunction> Finish()
+    // A graphics card cannot do that, and it is not known beforehand when it ends.
+    private void SayWhatCallsItself()
     {
-        var count = _functions.Count;
         var calls = _functions.Select(function => function.Body!.Boxes.Where(box => box.Kind == CheckedKind.Call).Select(box => box.Function).ToHashSet()).ToArray();
-        var needs = _functions.Select(function => function.Body!.Boxes.Any(box => box.Kind == CheckedKind.Method)).ToArray();
         for (var isNew = true; isNew;)
         {
             isNew = false;
-            for (var i = 0; i < count; i++)
+            foreach (var some in calls)
             {
-                foreach (var other in calls[i].ToList())
-                {
-                    var before = calls[i].Count;
-                    calls[i].UnionWith(calls[other]);
-                    isNew |= calls[i].Count > before || (needs[other] && !needs[i]);
-                    needs[i] |= needs[other];
-                }
+                var before = some.Count;
+                some.UnionWith(some.SelectMany(other => calls[other]).ToList());
+                isNew |= some.Count > before;
             }
         }
 
-        return [.. _functions.Select((function, index) => new CheckedFunction(function.Unit.Prefix + function.Function.Name, function.Takes, function.Gives, Mark(function.Body!, needs))
+        for (var i = 0; i < _functions.Count; i++)
         {
-            OnlyCalculates = function.OnlyCalculates, NeedsDotNet = needs[index], CallsItself = calls[index].Contains(index),
-            Result = function.OnlyCalculates ? function.Body!.Boxes.Length - 1 : -1
-        })];
-    }
-
-    private static CheckedBody Mark(CheckedBody body, bool[] needs)
-    {
-        return new CheckedBody([.. body.Boxes.Select(box => box.Kind == CheckedKind.Call ? box with { NeedsDotNet = needs[box.Function] } : box)]);
+            foreach (var box in _functions[i].Body!.Boxes.Where(box => box.Kind == CheckedKind.Call && (box.Function == i || calls[box.Function].Contains(i))))
+            {
+                Say(box.Label, $"The function \"{_functions[i].Function.Name}\" calls itself.", "Use \"repeat\" with a number.");
+            }
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -434,22 +354,6 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             box.Operation = operation.Operation;
             box.SetPins(operation.Inputs, operation.Outputs, operation.Then ?? [], !operation.OnlyCalculates);
         }
-        else if (methods.GetValueOrDefault(kind) is { } method)
-        {
-            if (method.Problem != null)
-            {
-                Say(box.Label, $"The box \"{kind}\" cannot be used: {method.Problem}", "This is a mistake in its module.");
-                return;
-            }
-
-            box.Kind = method.Event == null ? CheckedKind.Method : CheckedKind.Event;
-            box.Method = method;
-            box.SetPins(method.Inputs, method.Outputs, method.Info.Then, method.Event == null && !method.Info.OnlyCalculates);
-            if (method.Event != null && box.Box.In.Length > 0)
-            {
-                Say(box.Label, "An event cannot be in a function.", "Let the event call the function.");
-            }
-        }
         else if (kind is ScriptKinds.Function or ScriptKinds.Return)
         {
             RecognizeEnd(box, kind == ScriptKinds.Function);
@@ -481,7 +385,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         }
         else
         {
-            Say(box.Label, $"There is no box \"{kind}\".", Similar(kind, ScriptOperations.All.Select(known => known.Name).Concat(methods.Keys)) ?? "script-boxes lists all there are.");
+            Say(box.Label, $"There is no box \"{kind}\".", Similar(kind, ScriptBoxInfo.All.Select(known => known.Name)) ?? "script-boxes lists all there are.");
         }
     }
 
@@ -513,7 +417,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         var function = _functions[index];
         box.Kind = CheckedKind.Call;
         box.Function = index;
-        box.SetPins([.. function.Function.Takes.Select(pin => new ScriptInput(pin.Name, pin.Type, pin.About) { Default = pin.Default, IsNeeded = pin.Default == null && ScriptTypes.Find(pin.Type) is not { CanBeTyped: false } })],
+        box.SetPins([.. function.Function.Takes.Select(pin => new ScriptInput(pin.Name, pin.Type, pin.About) { Default = pin.Default, IsNeeded = pin.Default == null })],
             function.Function.Gives, function.OnlyCalculates ? [] : [""], !function.OnlyCalculates);
     }
 
@@ -541,14 +445,13 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         box.Variable = index;
         box.Kind = start == ScriptKinds.Get ? CheckedKind.Get : start == ScriptKinds.Set ? CheckedKind.Set : CheckedKind.Increase;
         var type = variable.Type.Name;
-        IEnumerable<ScriptInput> cell = variable.Per == ScriptPer.Cell ? [new ScriptInput("cell", ScriptTypes.Cell.Name, "Which cell. Its own when nothing is said.")] : [];
         ScriptInput? value = box.Kind switch
         {
             CheckedKind.Set => new ScriptInput("to", type, "What it is then.") { IsNeeded = true },
             CheckedKind.Increase => new ScriptInput("by", type, "How much is added.") { Default = "1" },
             _ => null
         };
-        box.SetPins(value == null ? [.. cell] : [value, .. cell], box.Kind == CheckedKind.Get ? [new ScriptPin("value", type)] : [], box.Kind == CheckedKind.Get ? [] : [""], box.Kind != CheckedKind.Get);
+        box.SetPins(value == null ? [] : [value], box.Kind == CheckedKind.Get ? [new ScriptPin("value", type)] : [], box.Kind == CheckedKind.Get ? [] : [""], box.Kind != CheckedKind.Get);
     }
 
     private void FindWires(BoxState box)
@@ -585,7 +488,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
                 continue;
             }
 
-            var output = wire.Output.Length == 0 && (source.Method?.MainOutput ?? (source.Outputs.Length == 1 ? 0 : -1)) is >= 0 and var main ? main : Array.FindIndex([.. source.Outputs], pin => pin.Name == wire.Output);
+            var output = wire.Output.Length == 0 && source.Outputs.Length == 1 ? 0 : Array.FindIndex([.. source.Outputs], pin => pin.Name == wire.Output);
             if (output < 0)
             {
                 Say(box.Label, wire.Output.Length == 0 ? $"A wire comes from \"{wire.Box}\", but it does not say from which output." : $"\"{wire.Box}\" has no output \"{wire.Output}\".",
@@ -610,7 +513,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             }
             else if (next.IsKnown && !next.Acts)
             {
-                Say(box.Label, $"A white wire leads to \"{step.Box}\", but that {(next.Kind is CheckedKind.Event or CheckedKind.Function ? "is where something begins" : "only calculates")}.", "Lead it to a box that does something.");
+                Say(box.Label, $"A white wire leads to \"{step.Box}\", but that {(next.Kind == CheckedKind.Function ? "is where something begins" : "only calculates")}.", "Lead it to a box that does something.");
             }
             else
             {
@@ -658,12 +561,6 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         var values = new List<InputState>();
         foreach (var input in box.Inputs)
         {
-            if (IsAboutTheRound(box, input))
-            {
-                // It is worked out in the round, so it can use what the box gives. All other inputs are known by now.
-                box.Types = isRight ? TypeState.Done : box.Types;
-            }
-
             if (ValueOf(box, input, any) is { } value)
             {
                 values.Add(value);
@@ -678,19 +575,14 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         return isRight;
     }
 
-    private static bool IsAboutTheRound(BoxState box, ScriptInput input)
-    {
-        return box is { Kind: CheckedKind.Operation, Operation: ScriptOperation.ForEach } && input.Name == ScriptOperationInfo.Called;
-    }
-
     private static bool IsOpen(ScriptInput input)
     {
-        return input.Type is ScriptInput.Any or ScriptInput.ListOfAny;
+        return input.Type == ScriptInput.Any;
     }
 
     private static ScriptType TypeOf(string name, ScriptType? any)
     {
-        return name == ScriptInput.Any ? any! : name == ScriptInput.ListOfAny ? ScriptTypes.ListOf(any!) : ScriptTypes.Find(name) ?? ScriptTypes.Number;
+        return name == ScriptInput.Any ? any! : ScriptTypes.Find(name) ?? ScriptTypes.Number;
     }
 
     /// <summary>The one type that all pins of a box have that can be anything: that of the wires, or of what was typed.</summary>
@@ -711,17 +603,6 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             }
 
             var type = source.Box.OutputTypes[source.Output].Type;
-            if (input.Type == ScriptInput.ListOfAny)
-            {
-                if (type.Item == null)
-                {
-                    Say(box.Label, $"The input \"{input.Name}\" needs a list, and gets a {type}.");
-                    return null;
-                }
-
-                type = type.Item;
-            }
-
             if (any == null || ScriptTypes.Fits(any, type) && !(any.IsNumber && type == ScriptTypes.Whole))
             {
                 any = type;
@@ -737,7 +618,8 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         {
             if (box.Box.Set[input.Name] is { } json)
             {
-                any ??= Guess(json, input.Type == ScriptInput.ListOfAny);
+                // A colour is written as a text, and a whole number can be half of one as well.
+                any ??= new[] { ScriptTypes.Truth, ScriptTypes.Number, ScriptTypes.Color, ScriptTypes.Place, ScriptTypes.Text }.FirstOrDefault(type => ScriptTypes.Read(type, json) != null);
                 isWhole &= any != ScriptTypes.Whole || ScriptTypes.Read(ScriptTypes.Whole, json) != null;
             }
         }
@@ -746,7 +628,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         any = any == ScriptTypes.Whole && !isWhole ? ScriptTypes.Number : any;
         if (box.Kind == CheckedKind.Operation && box.Operation == ScriptOperation.Mix)
         {
-            any = any == ScriptTypes.Whole ? ScriptTypes.Number : any == ScriptTypes.Cell || any == ScriptTypes.Block ? ScriptTypes.Place : any;
+            any = any == ScriptTypes.Whole ? ScriptTypes.Number : any;
             if (any != null && any != ScriptTypes.Number && any != ScriptTypes.Color && any != ScriptTypes.Place)
             {
                 Say(box.Label, $"There is nothing between two of the type {any}.", "It mixes numbers, colours and places.");
@@ -758,46 +640,18 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         {
             Say(box.Label, $"It cannot be known what goes through it.", $"Set {string.Join(" or ", box.Inputs.Where(IsOpen).Select(input => $"\"{input.Name}\""))}, or lead a wire there.");
         }
-        else if (any.Item != null && box.Kind == CheckedKind.Operation && box.Operation is ScriptOperation.Equal or ScriptOperation.NotEqual)
-        {
-            Say(box.Label, "Lists cannot be compared.");
-            return null;
-        }
 
         return any;
-    }
-
-    private static ScriptType? Guess(string json, bool isList)
-    {
-        using var document = JsonDocument.Parse(json);
-        var value = document.RootElement;
-        if (isList)
-        {
-            return value.ValueKind == JsonValueKind.Array && value.GetArrayLength() > 0 ? Guess(value[0].GetRawText(), false) : null;
-        }
-
-        return new[] { ScriptTypes.Truth, ScriptTypes.Number, ScriptTypes.Color, ScriptTypes.Text, ScriptTypes.Place }.FirstOrDefault(type => ScriptTypes.Read(type, json) != null);
     }
 
     private InputState? ValueOf(BoxState box, ScriptInput input, ScriptType? any)
     {
         var json = box.Box.Set[input.Name];
         var hasWire = box.Box.From.Any(wire => wire.Input == input.Name);
-        if (input.Type == ScriptInput.CellVariable)
-        {
-            return AllCells(box, input, json, hasWire);
-        }
-
         var type = TypeOf(input.Type, any);
         var state = new InputState(input) { Type = type };
         if (hasWire)
         {
-            if (input.Choices != null)
-            {
-                Say(box.Label, $"The input \"{input.Name}\" takes no wire.", $"Choose one of {string.Join(", ", input.Choices)}.");
-                return null;
-            }
-
             if (!box.From.TryGetValue(input.Name, out var source) || (!FindTypes(source.Box) && source.Box.OutputTypes.IsDefaultOrEmpty))
             {
                 return null; // That was said.
@@ -813,84 +667,18 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             return state with { From = source.Box, Output = source.Output, FromType = from };
         }
 
-        if (input.Choices is { } choices)
-        {
-            return Choose(box, input, choices, json ?? input.Default);
-        }
-
         if ((json ?? input.Default) is { } text)
         {
-            if (Typed(box.Label, $"The input \"{input.Name}\"", type, text, input.Min, input.Max) is not { } value)
-            {
-                return null;
-            }
-
-            if (input.IsKey && !(KeyNames.TryParse(value as string, out var key) && ILevelKeys.IsFree(key)))
-            {
-                Say(box.Label, $"No level can have the key \"{value}\".", "For example W, Space, Up or 1.");
-                return null;
-            }
-
-            return state with { Typed = value };
+            return Typed(box.Label, $"The input \"{input.Name}\"", type, text, input.Min, input.Max) is { } value ? state with { Typed = value } : null;
         }
 
         if (input.IsNeeded)
         {
-            Say(box.Label, $"The input \"{input.Name}\" has nothing.", type.CanBeTyped ? $"Set it to {type.Expected}, or lead a wire there." : $"Lead a wire there that has a {type}.");
+            Say(box.Label, $"The input \"{input.Name}\" has nothing.", $"Set it to {type.Expected}, or lead a wire there.");
             return null;
         }
 
-        return (type == ScriptTypes.Cell || type == ScriptTypes.Block) && !input.IsNoneWithoutWire ? state with { IsOwn = true, CanBeNone = input.CanBeNone }
-            : box.Operation is ScriptOperation.AllOf or ScriptOperation.AnyOf && box.Kind == CheckedKind.Operation ? null : state with { Typed = type.Nothing };
-    }
-
-    private InputState? AllCells(BoxState box, ScriptInput input, string? json, bool hasWire)
-    {
-        if (!hasWire && !input.IsNeeded && (json == null || ScriptTypes.Read(ScriptTypes.Text, json) is ""))
-        {
-            return new InputState(input) { Type = ScriptTypes.Text, Special = new CheckedValue.AllCells(-1, TypeOfParameter(box, input)) };
-        }
-
-        var names = box.Unit.Script.Variables.Where(variable => variable.Per == ScriptPer.Cell).Select(variable => variable.Name).ToList();
-        var hint = names.Count == 0 ? "No variable has \"per\":\"cell\"." : $"There are {string.Join(", ", names)}.";
-        if (hasWire || json == null || ScriptTypes.Read(ScriptTypes.Text, json) is not string name || !box.Unit.Variables.TryGetValue(name, out var index) || _variables[index].Per != ScriptPer.Cell)
-        {
-            Say(box.Label, $"The input \"{input.Name}\" is the name of a variable that every cell has{(json == null || hasWire ? "" : $", and {json} is none")}.", hint);
-            return null;
-        }
-
-        if (box.Unit.Prefix.Length > 0)
-        {
-            Say(box.Label, $"A function that another script uses cannot use the variable \"{name}\" of its own script.");
-            return null;
-        }
-
-        var parameter = TypeOfParameter(box, input);
-        if (parameter.GetGenericArguments()[0] == typeof(bool) && _variables[index].Type != ScriptTypes.Truth)
-        {
-            Say(box.Label, $"The input \"{input.Name}\" needs a variable that is a truth, and \"{name}\" is a {_variables[index].Type}.");
-            return null;
-        }
-
-        return new InputState(input) { Type = ScriptTypes.Text, Special = new CheckedValue.AllCells(index, parameter) };
-    }
-
-    private static Type TypeOfParameter(BoxState box, ScriptInput input)
-    {
-        return box.Method!.Method.GetParameters().First(parameter => BoxMethod.IsInput(parameter) && BoxMethod.Named(parameter.Name!) == input.Name).ParameterType;
-    }
-
-    private InputState? Choose(BoxState box, ScriptInput input, IReadOnlyList<string> choices, string? json)
-    {
-        var word = json == null ? null : ScriptTypes.Read(ScriptTypes.Text, json) as string;
-        var type = box.Method!.Method.GetParameters().First(parameter => BoxMethod.IsInput(parameter) && BoxMethod.Named(parameter.Name!) == input.Name).ParameterType;
-        if (word == null || !choices.Contains(word))
-        {
-            Say(box.Label, $"The input \"{input.Name}\" cannot be {json ?? "left out"}.", $"It is one of {string.Join(", ", choices)}.");
-            return null;
-        }
-
-        return new InputState(input) { Type = ScriptTypes.Text, Special = new CheckedValue.Choice(Enum.Parse(type, Enum.GetNames(type).First(name => BoxMethod.Named(name) == word))) };
+        return box.Operation is ScriptOperation.AllOf or ScriptOperation.AnyOf && box.Kind == CheckedKind.Operation ? null : state with { Typed = type.Nothing };
     }
 
     private object? Typed(string label, string what, ScriptType type, string json, double? least, double? most)
@@ -926,7 +714,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
     // What belongs together
     // ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>Everything that can be reached from where an event or a function begins.</summary>
+    /// <summary>Everything that can be reached from where a function begins.</summary>
     /// <param name="entry">Where it begins.</param>
     /// <param name="result">For a function that only calculates: what it gives.</param>
     /// <returns>Null when there is something wrong, which was said.</returns>
@@ -979,7 +767,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
             if (!index.TryAdd(next, order.Count))
             {
-                Say(at.Box.Label, $"The white wire to \"{next.Box.Name}\" leads back, so it would go around in a circle.", "Use \"repeat\", \"repeat-while\" or \"for-each\" to do something several times.");
+                Say(at.Box.Label, $"The white wire to \"{next.Box.Name}\" leads back, so it would go around in a circle.", "Use \"repeat\" to do something several times.");
                 return false;
             }
 
@@ -998,16 +786,10 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         {
             if (index.ContainsKey(source))
             {
-                if (box == entry)
-                {
-                    Say(box.Label, "When it happens cannot depend on what it does.", "Use a variable of the script.");
-                    isRight = false;
-                }
-
                 continue;
             }
 
-            if (source.Acts || source.Kind is CheckedKind.Event or CheckedKind.Function)
+            if (source.Acts || source.Kind == CheckedKind.Function)
             {
                 Say(box.Label, $"It uses what \"{source.Box.Name}\" gives, but that does not run when \"{entry.Box.Name}\" does.", "Keep it in a variable, or lead a white wire there first.");
                 isRight = false;
@@ -1033,48 +815,27 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
     private static CheckedBox ToChecked(BoxState box, Dictionary<BoxState, int> index)
     {
-        var method = box.Kind == CheckedKind.Method ? box.Method!.Method : null;
-        return new CheckedBox(box.Box.Name, box.Label, box.Kind, box.Kind == CheckedKind.Event ? [] : InputsOf(box, index), box.OutputTypes,
+        return new CheckedBox(box.Box.Name, box.Label, box.Kind, InputsOf(box, index), box.OutputTypes,
             [.. box.Then.Select((name, output) => new CheckedStep(name, box.Next[output] is { } next ? index[next] : -1))])
         {
-            Operation = box.Operation, Function = box.Function, Variable = box.Variable, NeedsDotNet = box.Kind == CheckedKind.Method,
-            Method = method is { IsGenericMethodDefinition: true } ? method.MakeGenericMethod(box.Any!.Clr) : method,
-            OnlyCalculates = !box.Acts && box.Kind is not (CheckedKind.Event or CheckedKind.Function)
+            Operation = box.Operation, Function = box.Function, Variable = box.Variable, OnlyCalculates = !box.Acts && box.Kind != CheckedKind.Function
         };
     }
 
     private static ImmutableArray<CheckedInput> InputsOf(BoxState box, Dictionary<BoxState, int> index)
     {
-        return [.. box.Values.Select(value => new CheckedInput(value.Input.Name, ToValue(value, index), value.Input.IsLazy) { Min = value.Input.Min, Max = value.Input.Max, IsKey = value.Input.IsKey })];
+        return [.. box.Values.Select(value => new CheckedInput(value.Input.Name, ToValue(value, index)) { Min = value.Input.Min, Max = value.Input.Max })];
     }
 
     private static CheckedValue ToValue(InputState value, Dictionary<BoxState, int> index)
     {
-        if (value.Special != null)
-        {
-            return value.Special;
-        }
-
         if (value.From == null)
         {
-            return value.IsOwn ? new CheckedValue.Own(value.Type, value.CanBeNone) : new CheckedValue.Typed(value.Type, value.Typed!);
+            return new CheckedValue.Typed(value.Type, value.Typed!);
         }
 
         var wire = new CheckedValue.Wire(value.FromType!, index[value.From], value.Output);
         return value.FromType == value.Type ? wire : new CheckedValue.Converted(value.Type, wire);
-    }
-
-    private static CheckedEvent ToEvent(BoxState box, CheckedBody body)
-    {
-        var index = body.Boxes.Select((one, i) => (one.Name, i)).ToDictionary(pair => pair.Name, pair => pair.i);
-        var states = box.Unit.In("").Values.Where(state => index.ContainsKey(state.Box.Name)).ToDictionary(state => state, state => index[state.Box.Name]);
-        var mark = box.Method!.Event!;
-        var needs = InputsOf(box, states);
-        return new CheckedEvent(box.Box.Name, mark.Each, box.Method.Method, box.Method.Gives, body)
-        {
-            Grows = [.. mark.Grows], Repeats = mark.Repeats, When = mark.When, On = mark.On, Needs = needs, Way = box.Method.Way,
-            Near = mark.Near.Length > 0 && needs.FirstOrDefault(input => input.Name == mark.Near)?.Value is CheckedValue.AllCells near ? near.Variable : -1
-        };
     }
 
     private void SayWhatNeverRuns(Unit unit)
@@ -1085,113 +846,21 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         }
     }
 
-    // ---------------------------------------------------------------------------------------------------------
-    // What an event may do
-    // ---------------------------------------------------------------------------------------------------------
-
-    private void Follow(CheckedEvent one, ImmutableArray<CheckedFunction> functions)
+    // It is calculated for every point by itself, and nobody knows how often.
+    private void Follow(CheckedBody body)
     {
-        foreach (var input in one.Needs.Where(input => IsOwn(input.Value)))
+        foreach (var box in body.Boxes)
         {
-            if (input.Value.Type == ScriptTypes.Block)
+            if (box.Kind is CheckedKind.Set or CheckedKind.Increase && _variables[box.Variable].Per != ScriptPer.Run)
             {
-                _needsObject ??= one.Name;
-                continue;
+                Say(box.Label, "A surface is calculated for every point by itself, so it cannot change something that all of them have.", "A variable with \"per\":\"run\" can be changed.");
             }
 
-            Say(one.Name, $"The input \"{input.Name}\" has nothing.");
-        }
-
-        var seen = new HashSet<int>();
-        var waiting = new Queue<CheckedBody>([one.Body]);
-        while (waiting.TryDequeue(out var body))
-        {
-            foreach (var box in body.Boxes)
+            if (box is { Kind: CheckedKind.Operation, Operation: ScriptOperation.Image } && box.Inputs[0].Value is not CheckedValue.Typed { Value: string { Length: > 0 } })
             {
-                Follow(one, box);
-                if (box.Kind == CheckedKind.Call && seen.Add(box.Function))
-                {
-                    waiting.Enqueue(functions[box.Function].Body);
-                }
+                Say(box.Label, "The file of a picture has to be typed, because it is read before.", "Set \"file\" to something like \"textures/wood.png\".");
             }
         }
-    }
-
-    /// <summary>What a surface may do: it is calculated for every point by itself, and nobody knows how often.</summary>
-    private void FollowSurface(ImmutableArray<CheckedFunction> functions, int surface)
-    {
-        var seen = new HashSet<int> { surface };
-        var waiting = new Queue<int>(seen);
-        while (waiting.TryDequeue(out var index))
-        {
-            foreach (var box in functions[index].Body.Boxes)
-            {
-                var isShared = box.Variable >= 0 && _variables[box.Variable].IsShared;
-                if (isShared && !_variables[box.Variable].Type.FitsInCell)
-                {
-                    Say(box.Label, $"A surface cannot read \"{_variables[box.Variable].Name}\", because it is a {_variables[box.Variable].Type}.", "It reads numbers and truths of the level.");
-                }
-
-                // Without a cell it is what the level has at the point.
-                if (box.Inputs.FirstOrDefault(input => IsOwn(input.Value)) is { } own && !(isShared && box.Kind == CheckedKind.Get))
-                {
-                    Say(box.Label, $"It does not say which {own.Value.Type}, and a surface is not calculated for one.");
-                }
-
-                if (box.Kind is CheckedKind.Set or CheckedKind.Increase && _variables[box.Variable].Per != ScriptPer.Run)
-                {
-                    Say(box.Label, "A surface is calculated for every point by itself, so it cannot change something that all of them have.", "A variable with \"per\":\"run\" can be changed.");
-                }
-
-                if (box is { Kind: CheckedKind.Operation, Operation: ScriptOperation.Chance or ScriptOperation.Random })
-                {
-                    Say(box.Label, "There is no chance in a surface: the same point has to look the same every time.", "\"noise\" gives every place its own number.");
-                }
-
-                if (box is { Kind: CheckedKind.Operation, Operation: ScriptOperation.Image } && box.Inputs[0].Value is not CheckedValue.Typed { Value: string { Length: > 0 } })
-                {
-                    Say(box.Label, "The file of a picture has to be typed, because it is read before.", "Set \"file\" to something like \"textures/wood.png\".");
-                }
-
-                if (box.Kind == CheckedKind.Call && seen.Add(box.Function))
-                {
-                    waiting.Enqueue(box.Function);
-                }
-            }
-        }
-    }
-
-    private void Follow(CheckedEvent one, CheckedBox box)
-    {
-        if (box is { Kind: CheckedKind.Operation, Operation: ScriptOperation.Image })
-        {
-            Say(box.Label, "Only a surface can look into a picture.", $"A script with a box \"{ScriptKinds.Surface}\" is a material.");
-        }
-
-        foreach (var input in box.Inputs)
-        {
-            if (IsOwn(input.Value) && one.Each != (input.Value.Type == ScriptTypes.Cell ? ScriptEach.Cell : ScriptEach.Block))
-            {
-                if (input.Value.Type == ScriptTypes.Block && one.Grows.IsEmpty)
-                {
-                    _needsObject ??= box.Label; // The object that the script is on.
-                    continue;
-                }
-
-                Say(box.Label, $"It does not say which {input.Value.Type}, and \"{one.Name}\" does not run for one.", $"Lead a wire to \"{input.Name}\", or use an event for every {input.Value.Type}.");
-            }
-        }
-
-        if (box.Kind == CheckedKind.Set && one.Each != ScriptEach.Once && _variables[box.Variable].Per == ScriptPer.Script)
-        {
-            Say(box.Label, $"\"{one.Name}\" runs for many at the same time, so it would be left to chance what \"{_variables[box.Variable].Name}\" is in the end.",
-                $"\"{ScriptKinds.Increase}{_variables[box.Variable].Name}\" adds up what all of them want. Or set it in an event that runs once.");
-        }
-    }
-
-    private static bool IsOwn(CheckedValue value)
-    {
-        return value is CheckedValue.Own { OrNone: false };
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -1332,24 +1001,6 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             get;
             init;
         }
-
-        public bool CanBeNone
-        {
-            get;
-            init;
-        }
-
-        public bool IsOwn
-        {
-            get;
-            init;
-        }
-
-        public CheckedValue? Special
-        {
-            get;
-            init;
-        }
     }
 
     private sealed class BoxState(Unit unit, ScriptBox box)
@@ -1377,12 +1028,6 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         }
 
         public ScriptOperation Operation
-        {
-            get;
-            set;
-        }
-
-        public BoxMethod? Method
         {
             get;
             set;

@@ -12,7 +12,6 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Operations;
@@ -77,14 +76,12 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
 
         var inside = found.SelectMany(document.AllMembersOf).ToHashSet();
         var chosen = found.Where(entity => !inside.Contains(entity)).ToList();
-        context.RefusePieces(chosen);
-        // A copy is one thing already, so it needs no group around its parts. Only the group knows when they fall as one piece.
+        // A copy is one thing already, so it needs no group around its parts.
         var group = chosen is [var only] && document.KindOf(only) == LevelObjectKind.Group ? only : (Entity?)null;
-        var isPiece = group is { } whole && HoldsTogether(document, whole);
-        var all = chosen.SelectMany(entity => document.AllMembersOf(entity).Prepend(entity)).Where(entity => isPiece || entity != group).ToList();
-        if (all.Find(entity => document.KindOf(entity) == LevelObjectKind.Surface) is { IsNull: false } surface)
+        var all = chosen.SelectMany(entity => document.AllMembersOf(entity).Prepend(entity)).Where(entity => entity != group).ToList();
+        if (all.Find(entity => document.KindOf(entity) == LevelObjectKind.Ground) is { IsNull: false } ground)
         {
-            throw new LevelEditException("not_groupable", $"{document.NameOf(surface)} is a surface and cannot be in a prefab, because its grid belongs to this level.", "Leave it out.");
+            throw new LevelEditException("not_groupable", $"{document.NameOf(ground)} is ground and cannot be in a prefab.", "Leave it out.");
         }
 
         var bounds = all.Aggregate((LevelBounds?)null, (box, entity) => LevelBounds.Union(box, document.BoundsOf(entity)))
@@ -108,7 +105,6 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
 
         var (outer, on) = (chosen.Select(document.GroupOf).Distinct().ToList(), chosen.Select(document.LayerOf).Distinct().ToList());
         var name = chosen.Count == 1 ? document.NameOf(chosen[0]) : null;
-        var isLoose = chosen.TrueForAll(document.Registry.Has<Loose>);
         foreach (var entity in chosen)
         {
             context.Delete(entity);
@@ -117,11 +113,6 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
         var copy = context.Create(request.Name ?? name, LevelFiles.PrefabNameOf(path));
         context.Set(copy, Pose.At(origin));
         context.Set(copy, new PrefabLink(path));
-        if (isLoose)
-        {
-            context.Set(copy, new Loose()); // A copy is one thing, so it cannot fall apart.
-        }
-
         if (outer is [{ } around])
         {
             context.Set(copy, new GroupMember(document.IdOf(around)));
@@ -139,12 +130,6 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
         {
             context.Warn($"\"{path}\" is only in your project. Everybody else in this level sees a block in its place until they have the file too.");
         }
-    }
-
-    // Whether a loose group has several members that fall because of its mark, and together.
-    private static bool HoldsTogether(LevelDocument document, Entity group)
-    {
-        return document.Registry.TryGet<Loose>(group, out var mark) && !mark.Apart && document.MembersOf(group).Count(member => document.MarkFor(member, mark) != null) > 1;
     }
 
     private void Save(LevelDocument prefab, string path)
@@ -187,19 +172,6 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
             }
         }
 
-        // When the group is not in the file, the mark would be lost with it.
-        if (group is { } loose && !objects.Contains(loose) && document.Registry.TryGet<Loose>(loose, out var mark))
-        {
-            foreach (var entity in objects.Where(entity => document.GroupOf(entity) == loose))
-            {
-                if (document.MarkFor(entity, mark) is { } own && prefab.Registry.TryGetEntity(document.IdOf(entity), out var member))
-                {
-                    prefab.Registry.Set(member, own);
-                }
-            }
-        }
-
-        KeepWhatIsOutside();
         foreach (var material in objects.Select(entity => document.TryGetSolid(entity, out var solid) ? solid : null).OfType<Solid>()
                      .SelectMany(solid => solid.Faces).Select(face => face.Material).Distinct().Order(StringComparer.Ordinal))
         {
@@ -212,22 +184,6 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
         }
 
         return prefab;
-
-        // In the prefab the rest of the level is not there, so it is the same as if that had been deleted.
-        void KeepWhatIsOutside()
-        {
-            foreach (var entity in objects)
-            {
-                if (document.Registry.TryGet<GrownOn>(entity, out var on) && on.Things.Any(id => !ids.Contains(id) && document.Registry.TryGetEntity(id, out _))
-                    && prefab.Registry.TryGetEntity(document.IdOf(entity), out var copy))
-                {
-                    document.Registry.TryGet<GrownOnGone>(entity, out var gone);
-                    prefab.Registry.Set(copy, new GrownOnGone([.. gone.Things.Where(one => !document.Registry.TryGetEntity(one.Id, out _)),
-                        .. on.Things.Where(id => !ids.Contains(id)).Select(id => document.Registry.TryGetEntity(id, out var below) ? document.Growths.Keep(entity, id, document.NameOf(below)) : null)
-                            .OfType<GoneThing>()]));
-                }
-            }
-        }
 
         object? Changed(Entity entity, object component)
         {

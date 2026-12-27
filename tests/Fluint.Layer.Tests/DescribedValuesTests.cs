@@ -9,7 +9,6 @@ using System.Linq;
 using System.Text.Json;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Values;
 using Xunit;
 
@@ -27,7 +26,7 @@ public class DescribedValuesTests
     public void EveryComponentWithDescribedValuesCanBeShown()
     {
         var types = typeof(ComponentAttribute).Assembly.GetTypes().Where(type => type.IsDefined(typeof(ComponentAttribute), false) && !type.ContainsGenericParameters).ToList();
-        Assert.Contains(typeof(GearPair), types);
+        Assert.Contains(typeof(Repeat), types);
         Assert.All(types, type => Assert.NotNull(DescribedValues.Of(type).Values));
     }
 

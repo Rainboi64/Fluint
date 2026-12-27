@@ -52,8 +52,7 @@ internal static class PlainRepeats
     }
 
     /// <summary>Makes a copy of the first for each of the others. The repeat becomes a group with all of them.</summary>
-    /// <returns>For each of the others what of it has a place of its own.</returns>
-    public static IReadOnlyList<IReadOnlyList<Entity>> Convert(IEditContext context, Entity repeat)
+    public static void Convert(IEditContext context, Entity repeat)
     {
         var (document, registry) = (context.Document, context.Document.Registry);
         registry.TryGet<Repeat>(repeat, out var numbers);
@@ -67,13 +66,7 @@ internal static class PlainRepeats
         var trees = document.MembersOf(repeat).Select(member => (IReadOnlyList<Entity>)[member, .. document.AllMembersOf(member)]).ToList();
         CheckRoom(document, name, trees.Sum(tree => tree.Count) * (long)places.Length);
         var isMirror = numbers.Kind == RepeatKind.Mirror;
-        if (isMirror && trees.SelectMany(tree => tree).FirstOrDefault(registry.Has<Grown>) is { IsNull: false } living)
-        {
-            throw new LevelEditException("cannot_mirror", $"{document.NameOf(living)} has grown from a script, and what grows cannot be mirrored.", $"Use make_plain on {document.NameOf(living)} first, or leave it out of {name}.");
-        }
-
         var names = new NewNames(document);
-        var made = new List<IReadOnlyList<Entity>>();
         foreach (var place in places)
         {
             var ids = new Dictionary<StableId, StableId>();
@@ -85,11 +78,10 @@ internal static class PlainRepeats
 
             foreach (var copy in copies)
             {
-                context.MapOn(copy, ids);
+                context.MapDimension(copy, ids);
             }
 
-            var movable = copies.Where(copy => document.KindOf(copy) != LevelObjectKind.Group && (registry.Has<Pose>(copy) || !registry.Has<ByHand>(copy))).ToList();
-            made.Add(movable);
+            var movable = copies.Where(copy => document.KindOf(copy) != LevelObjectKind.Group).ToList();
             if (isMirror)
             {
                 // Blocks exactly as they were shown: which way an image lies in a mirror is a choice.
@@ -106,14 +98,13 @@ internal static class PlainRepeats
             }
             else
             {
-                context.MoveWithTextures(movable, place.ToWorld, place.ToWorld);
+                context.MoveWithTextures(movable, place.ToWorld);
             }
         }
 
         context.LetGoOf(repeat); // What was measured on one of the others would not know which object that is now.
         context.Remove<Repeat>(repeat);
         context.Remove<Pose>(repeat);
-        return made;
     }
 
     private static void CheckRoom(LevelDocument document, string name, long count)

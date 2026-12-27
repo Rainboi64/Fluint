@@ -10,7 +10,6 @@ using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Operations;
-using Fluint.Layer.Machines;
 
 namespace Fluint.Levels.Operations;
 
@@ -50,7 +49,6 @@ public sealed class Group : LevelOperation<GroupRequest>
             throw new LevelEditException("not_groupable", $"{document.NameOf(layer)} is a layer and cannot be in a group.");
         }
 
-        context.RefusePieces(members);
         var group = context.Create(request.Name, "group");
         context.Set(group, new GroupMarker());
 
@@ -101,17 +99,9 @@ public sealed class Ungroup : LevelOperation<UngroupRequest>
                 throw new LevelEditException("not_a_group", $"{document.NameOf(group)} is not a group.");
             }
 
-            context.DeleteJointsOf([group]);
             var outer = document.GroupOf(group);
-            var isLoose = document.Registry.TryGet<Loose>(group, out var mark);
             foreach (var member in document.MembersOf(group))
             {
-                // What fell with the group still falls.
-                if (isLoose && document.MarkFor(member, mark) is { } own)
-                {
-                    context.Set(member, own);
-                }
-
                 if (outer is { } around)
                 {
                     context.Set(member, new GroupMember(document.IdOf(around)));

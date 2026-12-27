@@ -37,9 +37,9 @@ internal static class SectionCutter
             return [];
         }
 
-        if (item.Surface is { } ground)
+        if (item.Ground is { } ground)
         {
-            return Lines(ground, section) is { Length: > 0 } lines ? [new CutFace(0, item.SurfaceMaterial, [], lines)] : [];
+            return Lines(ground, section) is { Length: > 0 } lines ? [new CutFace(0, item.GroundMaterial, [], lines)] : [];
         }
 
         var found = new List<CutFace>();

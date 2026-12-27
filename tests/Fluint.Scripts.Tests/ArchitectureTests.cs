@@ -12,7 +12,6 @@ using Fluint.Layer;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.Modularity;
-using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Scripts.Tests;
@@ -20,7 +19,7 @@ namespace Fluint.Scripts.Tests;
 /// <summary>The rules that keep every part of the scripts replaceable. The map editor and the levels have the same ones.</summary>
 public class ArchitectureTests
 {
-    private static readonly string[] Modules = ["Fluint.Scripts.Engine", "Fluint.Scripts.FromFlows", "Fluint.Scripts.Boxes", "Fluint.Scripts.Commands", "Fluint.Scripts.Operations", "Fluint.Scripts.Editor", "Fluint.Scripts.Panel", "Fluint.Scripts.Shaders", "Fluint.Scripts.Materials", "Fluint.Scripts.Playing", "Fluint.Growing"];
+    private static readonly string[] Modules = ["Fluint.Scripts.Engine", "Fluint.Scripts.Commands", "Fluint.Scripts.Editor", "Fluint.Scripts.Panel", "Fluint.Scripts.Shaders", "Fluint.Scripts.Materials"];
 
     public static TheoryData<string> Names => new(Modules);
 
@@ -77,33 +76,17 @@ public class ArchitectureTests
         }
     }
 
-    [Theory]
-    [InlineData(typeof(IScriptBoxes), "ILevelScripts,IOldFlows,IScriptBoxes,IScriptChecker,IScriptEditor,IScriptFormat,IScriptGrowth,IScriptRunner,IScriptShaders,IScriptSurfaces")]
-    [InlineData(typeof(IRunPlayer), "ICellGridFactory,ICoreScheduler,IGrowthCalculator,IPlayStages,IRunPlayer")]
-    public void EveryPartIsAContractWithALifetimeAndAnImplementation(Type oneOfThem, string all)
+    [Fact]
+    public void EveryPartIsAContractWithALifetimeAndAnImplementation()
     {
-        var contracts = oneOfThem.Assembly.GetExportedTypes()
-            .Where(type => type.IsInterface && type.Namespace == oneOfThem.Namespace && typeof(IModule).IsAssignableFrom(type)).ToList();
-        Assert.Equal(all.Split(','), contracts.Select(contract => contract.Name).Order(StringComparer.Ordinal));
+        var contracts = typeof(IScriptChecker).Assembly.GetExportedTypes()
+            .Where(type => type.IsInterface && type.Namespace == typeof(IScriptChecker).Namespace && typeof(IModule).IsAssignableFrom(type)).ToList();
+        Assert.Equal(["IProjectScripts", "IScriptChecker", "IScriptEditor", "IScriptFormat", "IScriptShaders", "IScriptSurfaces"], contracts.Select(contract => contract.Name).Order(StringComparer.Ordinal));
         foreach (var contract in contracts)
         {
             Assert.NotNull(contract.GetCustomAttribute<InitializationAttribute>());
             Assert.Contains(Modules.SelectMany(module => Load(module).GetTypes()), type => type is { IsClass: true, IsAbstract: false } && contract.IsAssignableFrom(type));
         }
-    }
-
-    [Fact]
-    public void TheBuiltInBoxesHaveNoPrivileges()
-    {
-        // The engine has no box and names none, so that it treats all of them alike.
-        Assert.DoesNotContain(Load("Fluint.Scripts.Engine").GetTypes(), type => typeof(IScriptBoxes).IsAssignableFrom(type));
-        Assert.All(Load("Fluint.Scripts.Boxes").GetTypes().Where(type => typeof(IScriptBoxes).IsAssignableFrom(type)), type =>
-        {
-            Assert.True(type.IsPublic);
-
-            // A box that asked for another module could do more than its caller may.
-            Assert.Empty(Assert.Single(type.GetConstructors()).GetParameters());
-        });
     }
 
     [Fact]

@@ -207,7 +207,7 @@ public sealed class MaterialScriptTests : IDisposable
     [Fact]
     public void AScriptWithoutASurfaceIsNoMaterial()
     {
-        Write("walk", "{\"fluint_script\":1}\n{\"name\":\"start\",\"box\":\"start\"}\n");
+        Write("walk", "{\"fluint_script\":1}\n{\"name\":\"way\",\"box\":\"plus\"}\n");
         Assert.Contains("surface", Assert.Single(Scripts.ProblemsOf("walk"), problem => problem.IsError).Message);
     }
 

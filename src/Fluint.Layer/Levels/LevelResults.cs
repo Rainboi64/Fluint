@@ -167,36 +167,8 @@ public sealed record LevelObjectInfo
         init;
     }
 
-    /// <summary>For something that a script has grown.</summary>
-    public LivingInfo? Living
-    {
-        get;
-        init;
-    }
-
-    /// <summary>For a piece of a living object that was changed by hand: which one. <see cref="Group" /> is the living object.</summary>
-    public string? Piece
-    {
-        get;
-        init;
-    }
-
-    /// <summary>For such a piece: what became of it, or null when it is simply different.</summary>
-    public string? PieceState
-    {
-        get;
-        init;
-    }
-
-    /// <summary>For a copy: why its prefab cannot be shown, or not all of it. For something living: why it could not grow.</summary>
+    /// <summary>For a copy: why its prefab cannot be shown, or not all of it.</summary>
     public string? PrefabProblem
-    {
-        get;
-        init;
-    }
-
-    /// <summary>For a surface: the value of the level that says how high it is.</summary>
-    public string? Height
     {
         get;
         init;
@@ -396,24 +368,6 @@ public sealed record EditResult
 
     /// <summary>True while the user has a transaction open, so this is not final yet.</summary>
     public bool InTransaction
-    {
-        get;
-        init;
-    }
-}
-
-/// <summary>A living object: its recipe and how far it is.</summary>
-/// <param name="Script">The file.</param>
-/// <param name="Seed">Decides what is left to chance.</param>
-/// <param name="Settings">Those that are not left at the defaults of the script.</param>
-/// <param name="From">What it grows from.</param>
-/// <param name="Pieces">How many there are now.</param>
-/// <param name="Growing">How far it is, from 0 to 1, or null when it is grown.</param>
-/// <param name="Lost">What was changed by hand and does not grow any more.</param>
-public sealed record LivingInfo(string Script, int Seed, PropertyMap Settings, GrownFrom From, int Pieces, double? Growing, IReadOnlyList<string>? Lost)
-{
-    /// <summary>The names of what it grows on, or null when it stands by itself.</summary>
-    public IReadOnlyList<string>? On
     {
         get;
         init;

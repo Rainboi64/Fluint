@@ -10,7 +10,6 @@ using System;
 using System.Collections.Generic;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels.Looks;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Levels.Map;
@@ -45,45 +44,6 @@ public readonly record struct MapPane(Vector2 Position, Vector2 Size)
 /// <param name="Text">For the line at the bottom, with who did it.</param>
 /// <param name="Before">The selection to go back to, or null when the newest undo step is what there is to take back.</param>
 public sealed record MapNote(LevelSession Session, string Text, LevelSelection? Before);
-
-/// <summary>A view goes along with something that moves while the level runs, and the keyboard may belong to that.</summary>
-/// <param name="Document">The level.</param>
-/// <param name="What">An object, any part of a machine, or what a script has made.</param>
-/// <param name="View">The <see cref="MapView.Id" />.</param>
-/// <param name="TakesKeys">Whether the keys that the person holds act on it and not on the editor.</param>
-public sealed record MapFollow(LevelDocument Document, MotionId What, string View, bool TakesKeys)
-{
-    /// <summary>Where the camera was before. Null until the editor has begun, which it does when the level runs.</summary>
-    public LevelCamera? Before
-    {
-        get;
-        init;
-    }
-
-    /// <summary>How the person walked through the view before, which goes on afterwards.</summary>
-    public MapWalk? Walk
-    {
-        get;
-        init;
-    }
-
-    /// <summary>Whether somebody drives it now. Marks of the selection and handles would only be in the way.</summary>
-    public bool Drives => TakesKeys && !IsOver && Before != null;
-
-    /// <summary>The person has ended it. It is only still here to put the camera back when the level stops.</summary>
-    public bool IsOver
-    {
-        get;
-        init;
-    }
-
-    /// <summary>Where the camera was left when it ended. Whoever has moved it since then wants it where it is.</summary>
-    public LevelCamera? Left
-    {
-        get;
-        init;
-    }
-}
 
 /// <summary>
 ///     How the map editor is set up at this moment: which views are shown, which tool is chosen, what is about to be
@@ -184,19 +144,6 @@ public sealed class MapState
         set;
     } = "select";
 
-    /// <summary>Which tool of each <see cref="ToolGroup" /> was used last, by the id of the group.</summary>
-    public Dictionary<string, string> LastTools
-    {
-        get;
-    } = [];
-
-    /// <summary>The object that the tool should begin with, as if it had been pointed at. Whoever chooses the tool writes it, and the tool takes it away.</summary>
-    public StableId BeginWith
-    {
-        get;
-        set;
-    }
-
     /// <summary>The <see cref="IMapTool.Id" /> of the tool that is active in Edit mode.</summary>
     public string ElementTool
     {
@@ -272,26 +219,6 @@ public sealed class MapState
     {
         get;
     } = [];
-
-    /// <summary>What a view goes along with while the level runs, or null. To begin it use <see cref="GoAlong" />, to end it set <see cref="MapFollow.IsOver" />; the editor follows.</summary>
-    public MapFollow? Follow
-    {
-        get;
-        set;
-    }
-
-    /// <summary>Lets a view go along with something from now on. When the level stops, it is where it was before.</summary>
-    /// <param name="document">The level.</param>
-    /// <param name="what">What to go along with.</param>
-    /// <param name="view">The <see cref="MapView.Id" />.</param>
-    /// <param name="takesKeys">Whether the keyboard of the person belongs to it, see <see cref="Machines.ILevelKeys" />.</param>
-    public void GoAlong(LevelDocument document, MotionId what, string view, bool takesKeys)
-    {
-        // From one thing to the next: the way back is still that from the first one, unless the person has looked for another place since then.
-        var before = Follow is { } last && last.Document == document && last.View == view
-                                        && (!last.IsOver || last.Left == SessionIn(document).Cameras.GetValueOrDefault(view)) ? last : null;
-        Follow = new MapFollow(document, what, view, takesKeys) { Before = before?.Before, Walk = before?.Walk };
-    }
 
     /// <summary>How large the person is on foot.</summary>
     public MapWalker Walker
@@ -376,18 +303,66 @@ public sealed class MapState
         get;
     } = [];
 
-    /// <summary>What the views show of the air while the level runs.</summary>
-    public AirMarks Air
-    {
-        get;
-        set;
-    }
-
     /// <summary>How the others who work in the level are shown.</summary>
     public MapOthers Others
     {
         get;
     } = new();
+
+    /// <summary>
+    ///     A level that the editor shows for a while instead of <see cref="LevelWorkspace.Current" />, to show or try something in. It is not among the open levels: nobody saves it, no
+    ///     command and nobody else works in it, and everything that is about the level of the person still is. Null most of the time. See <see cref="Enter" />.
+    /// </summary>
+    public LevelDocument? Stage
+    {
+        get;
+        private set;
+    }
+
+    // How everything was before the stage.
+    private Setup? _before;
+
+    /// <summary>Shows a stage, or another one when there is one already, with everything set up as in the beginning: no tool in the hand, the usual shape, nobody walks.</summary>
+    /// <param name="stage">Best a <see cref="LevelDocument.Copy" />: nothing in it can then change a file.</param>
+    public void Enter(LevelDocument stage)
+    {
+        ArgumentNullException.ThrowIfNull(stage);
+        _before ??= new Setup(Tool, ElementTool, ElementKind, Shape, new(ShapeOptions), new(Walks), Material, Brush, Gizmo, PendingBlock, LastBlock, CatchesObjects, ShowsGuides, ShowsDimensions,
+            ActiveView);
+        Stage = stage;
+        Use(new Setup("select", "pick", default, "create_box", [], [], "", new Brush(), default, null, new LevelBounds(Vector3.Zero, Vector3.One), true, true, true, ActiveView));
+    }
+
+    /// <summary>Shows the current level again. Everything is set up as it was before <see cref="Enter" />.</summary>
+    public void LeaveStage()
+    {
+        if (_before is { } before)
+        {
+            (Stage, _before) = (null, null);
+            Use(before);
+        }
+    }
+
+    private void Use(Setup setup)
+    {
+        (Tool, ElementTool, ElementKind, Shape, Material, Brush, Gizmo) = (setup.Tool, setup.ElementTool, setup.ElementKind, setup.Shape, setup.Material, setup.Brush, setup.Gizmo);
+        (PendingBlock, LastBlock, CatchesObjects, ShowsGuides, ShowsDimensions) = (setup.PendingBlock, setup.LastBlock, setup.CatchesObjects, setup.ShowsGuides, setup.ShowsDimensions);
+        ActiveView = setup.ActiveView;
+        Fill(ShapeOptions, setup.ShapeOptions);
+        Fill(Walks, setup.Walks);
+
+        static void Fill<T>(Dictionary<string, T> into, Dictionary<string, T> from)
+        {
+            into.Clear();
+            foreach (var (name, value) in from)
+            {
+                into[name] = value;
+            }
+        }
+    }
+
+    private sealed record Setup(string Tool, string ElementTool, ElementKind ElementKind, string Shape, Dictionary<string, PropertyMap> ShapeOptions,
+        Dictionary<string, MapWalk> Walks, string Material, Brush Brush, MapGizmo Gizmo, LevelBounds? PendingBlock, LevelBounds LastBlock, bool CatchesObjects, bool ShowsGuides, bool ShowsDimensions, string ActiveView);
 
     /// <summary>The session of the person at the screen in a level.</summary>
     public LevelSession SessionIn(LevelDocument document)

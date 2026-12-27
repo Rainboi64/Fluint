@@ -13,18 +13,17 @@ using System.Linq;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Playing;
 
 namespace Fluint.Layer.Scripts;
 
 /// <summary>
-///     The end of a script that says what something looks like. Such a script has no events. It is one calculation that is done anew
-///     for every point that somebody sees: it begins at the box <c>point</c>, and what it finds out goes into the box <c>surface</c>.
+///     The end of a script that says what something looks like. It is one calculation that is done anew for every
+///     point that somebody sees: it begins at the box <c>point</c>, and what it finds out goes into the box <c>surface</c>.
 /// </summary>
 /// <remarks>
 ///     To a compiler this is a function like any other, <see cref="CheckedScript.Surface" />: the outputs of <c>point</c> are what it
 ///     takes, the inputs of <c>surface</c> what it gives. White wires, functions and loops work in it. The same point always looks the
-///     same, so there is no chance in it: that is what <see cref="ScriptOperation.Noise" /> is for.
+///     same. For something irregular there is <see cref="ScriptOperation.Noise" />.
 /// </remarks>
 public static class ScriptSurfaces
 {
@@ -60,8 +59,8 @@ public static class ScriptSurfaces
     /// <summary>The two boxes as whoever draws a script sees them.</summary>
     public static IEnumerable<ScriptBoxInfo> Boxes =>
     [
-        new(ScriptKinds.Point, "Where a surface begins: a point of a face that somebody sees. A script with it is a material.", Array.Empty<ScriptInput>(), Takes.ToArray(), [""], false, false),
-        new(ScriptKinds.Surface, "What it looks like at this point. A script with it is a material.", Gives.ToArray(), Array.Empty<ScriptPin>(), Array.Empty<string>(), false, false)
+        new(ScriptKinds.Point, "Where a surface begins: a point of a face that somebody sees. A script with it is a material.", Array.Empty<ScriptInput>(), Takes.ToArray(), [""], false),
+        new(ScriptKinds.Surface, "What it looks like at this point. A script with it is a material.", Gives.ToArray(), Array.Empty<ScriptPin>(), Array.Empty<string>(), false)
     ];
 
     /// <summary>Whether a script says what something looks like.</summary>
@@ -77,7 +76,7 @@ public static class ScriptSurfaces
         return value switch
         {
             ScriptColor color => new Vector4(color.Red, color.Green, color.Blue, 0),
-            Pose place => new Vector4(place.Position, 0),
+            Vector3 place => new Vector4(place, 0),
             bool truth => new Vector4(truth ? 1 : 0, 0, 0, 0),
             int whole => new Vector4(whole, 0, 0, 0),
             double number => new Vector4((float)number, 0, 0, 0),
@@ -86,7 +85,7 @@ public static class ScriptSurfaces
     }
 }
 
-/// <summary>A point that a surface is calculated for. See <see cref="ScriptSurfaces.Takes" />. What it reads of the level is asked for by <see cref="At" />.</summary>
+/// <summary>A point that a surface is calculated for. See <see cref="ScriptSurfaces.Takes" />.</summary>
 public readonly record struct ScriptPoint(Vector3 At, Vector2 On, Vector3 Facing, double Time = 0);
 
 /// <summary>What a point looks like. See <see cref="ScriptSurfaces.Gives" />.</summary>
@@ -114,7 +113,7 @@ public interface IScriptShaders : IModule
 ///     GLSL without a <c>#version</c>. It has the function <c>void script_surface(vec3 at, vec3 on, vec3 facing, float time, out vec3 color,
 ///     out float roughness, out float metalness, out float bumps, out float glow, out float transparency)</c>. The colour is an amount
 ///     of light. Every other name in it starts with <c>script_</c>. Whoever uses it declares before it the array
-///     <c>vec4 script_settings[]</c>, the array <c>float script_shared[]</c> with what <see cref="Shared" /> are at the point, and for each image a <c>sampler2D script_image0</c>, <c>script_image1</c> and so on, that repeats.
+///     <c>vec4 script_settings[]</c>, and for each image a <c>sampler2D script_image0</c>, <c>script_image1</c> and so on, that repeats.
 /// </param>
 /// <param name="Settings">The settings by their place in the array. See <see cref="ScriptSurfaces.ToShader" />.</param>
 /// <param name="Images">Paths of pictures in the project, by their number.</param>
@@ -125,16 +124,6 @@ public sealed record ScriptShader(string Text, ImmutableArray<ScriptShaderSettin
 
     /// <summary>How many images a surface can have.</summary>
     public const int MostImages = 4;
-
-    /// <summary>How many values of the level a surface can read.</summary>
-    public const int MostShared = 8;
-
-    /// <summary>The values of the level that it reads, by their place in the array. What has no such value is given their default.</summary>
-    public ImmutableArray<ScriptShaderValue> Shared
-    {
-        get;
-        init;
-    } = [];
 
     /// <summary>Whether it changes all the time.</summary>
     public bool UsesTime
@@ -163,26 +152,18 @@ public sealed record ScriptShader(string Text, ImmutableArray<ScriptShaderSettin
 /// <param name="Default">What it is when nobody says anything, as in <see cref="ScriptSurfaces.ToShader" />.</param>
 public sealed record ScriptShaderSetting(string Name, ScriptType Type, Vector4 Default);
 
-/// <param name="Name">The name of the value.</param>
-/// <param name="Default">What it is where nobody has it. A truth is 1 or 0.</param>
-/// <param name="IsPerCell">Whether every cell of a grid has one, or the level one for all.</param>
-public sealed record ScriptShaderValue(string Name, float Default, bool IsPerCell);
-
 /// <summary>Calculates surfaces in .NET: for pictures without a graphics card, for exports, and to compare.</summary>
 [Initialization(InitializationMethod.Singleton)]
 public interface IScriptSurfaces : IModule
 {
-    /// <param name="script">One with a <see cref="CheckedScript.Surface" />.</param>
+    /// <param name="script">One with a <see cref="CheckedScript.Surface" />, that <see cref="IScriptShaders" /> has nothing against.</param>
     /// <param name="settings">Values for its settings as JSON, checked before. The others have their defaults.</param>
     /// <param name="imageOf">Gives the picture at a path, or null when it is not there. Such a picture is white.</param>
     /// <returns>It holds code of modules, so do not keep it longer than those stay. Many threads can use it at once.</returns>
-    /// <exception cref="ScriptException">It becomes too much code.</exception>
     ScriptLooks Compile(CheckedScript script, PropertyMap settings, Func<string, ImagePixels?> imageOf);
 }
 
 /// <summary>Calculates what many points look like. There are as many looks as points.</summary>
 /// <param name="points">The points.</param>
 /// <param name="looks">Gets one for each.</param>
-/// <param name="valueOf">Says what a value of the level is at a place, or null where nobody has it. Without this they all have their default.</param>
-/// <exception cref="ScriptException">A box failed, or it takes too many steps.</exception>
-public delegate void ScriptLooks(ReadOnlySpan<ScriptPoint> points, Span<ScriptLook> looks, Func<string, Vector3, double?>? valueOf = null);
+public delegate void ScriptLooks(ReadOnlySpan<ScriptPoint> points, Span<ScriptLook> looks);

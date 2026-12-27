@@ -218,9 +218,16 @@ public class ArchitectureTests
             if (typeof(Fluint.Layer.IModule).IsAssignableFrom(type) && !type.IsInterface)
             {
                 Assert.All(type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic), field =>
-                    Assert.True(field.FieldType == typeof(ModulePacket) || field.FieldType.IsInterface || field.FieldType == typeof(LevelWorkspace), $"{type}.{field.Name} is state in a module."));
+                    Assert.True(field.FieldType == typeof(ModulePacket) || field.FieldType == typeof(LevelWorkspace) || IsForgetful(field.FieldType), $"{type}.{field.Name} is state in a module."));
             }
         }
+    }
+
+    // Another module, or something calculated that is kept only as long as somebody holds what it was calculated from.
+    private static bool IsForgetful(Type type)
+    {
+        return type.IsInterface || type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ConditionalWeakTable<,>)
+               || type is { IsClass: true, IsNotPublic: true } && type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).All(field => IsForgetful(field.FieldType));
     }
 
     [Fact]

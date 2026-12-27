@@ -12,7 +12,6 @@ using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Measuring;
 
@@ -32,16 +31,11 @@ public sealed class Dimensions(IRoundEdges? rounds = null) : IDimensions
     public DimensionReading Read(LevelDocument document, in Dimension dimension)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return Read(document, dimension, false);
-    }
-
-    private DimensionReading Read(LevelDocument document, in Dimension dimension, bool atRest)
-    {
-        var (from, to) = (_spots.Find(document, dimension.From, atRest), _spots.Find(document, dimension.To, atRest));
+        var (from, to) = (_spots.Find(document, dimension.From), _spots.Find(document, dimension.To));
         var aside = (Double3)dimension.Aside;
         if (!dimension.Turning.IsNone && document.Registry.TryGetEntity(dimension.Turning, out var thing))
         {
-            aside = Spots.FrameOf(document, thing, atRest).Turned(aside);
+            aside = Spots.FrameOf(document, thing).Turned(aside);
         }
 
         return Measure(dimension.Kind, dimension.Way, from, to, aside);
@@ -65,7 +59,7 @@ public sealed class Dimensions(IRoundEdges? rounds = null) : IDimensions
             return aside is { } place ? dimension with { Aside = Own(document, dimension.Turning, place) } : dimension;
         }
 
-        var before = Read(document, dimension, false);
+        var before = Read(document, dimension);
         var isCircle = dimension.Kind == DimensionKind.Circle;
         var begin = from == null ? dimension.From : _spots.Name(document, find, from);
         var end = to != null ? _spots.Name(document, find, to) : isCircle ? (DimensionEnd?)null : dimension.To;
@@ -84,7 +78,7 @@ public sealed class Dimensions(IRoundEdges? rounds = null) : IDimensions
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(find);
         ArgumentNullException.ThrowIfNull(place);
-        var spot = _spots.Find(document, _spots.Name(document, find, place), false);
+        var spot = _spots.Find(document, _spots.Name(document, find, place));
         return spot.Form != SpotForm.Point ? (spot.At, spot.Along, spot.Form == SpotForm.Plane)
             : throw new LevelEditException("no_direction", "This is only a point, so it has no direction.", "Name an edge or a face.");
     }
@@ -113,7 +107,7 @@ public sealed class Dimensions(IRoundEdges? rounds = null) : IDimensions
 
         // The place of something round is its centre.
         (from, end) = (ToPoint(from), ToPoint(end));
-        var (a, b) = (Seen(way, _spots.Find(document, from, false)), Seen(way, _spots.Find(document, end, false)));
+        var (a, b) = (Seen(way, _spots.Find(document, from)), Seen(way, _spots.Find(document, end)));
         if (way is DimensionWay.X or DimensionWay.Y or DimensionWay.Z && (a.HasDirection || b.HasDirection))
         {
             throw new LevelEditException("only_points", "Only along one axis is for two points. What is on an edge or a face is measured at right angles to it.", "Leave way out, or name corners or middles.");
@@ -121,7 +115,7 @@ public sealed class Dimensions(IRoundEdges? rounds = null) : IDimensions
 
         var kind = a.HasDirection && b.HasDirection && Lean(a, b) > Parallel ? DimensionKind.Angle : DimensionKind.Distance;
         var dimension = new Dimension(kind, from, end, way, default);
-        if (Read(document, dimension, false).Value is not > Nothing * 10)
+        if (Read(document, dimension).Value is not > Nothing * 10)
         {
             throw new LevelEditException("nothing_between", way is DimensionWay.Straight ? "Both ends are in the same place, so there is nothing to measure." : "Seen this way both ends are in the same place, so there is nothing to measure.",
                 "Choose two different places, or another way.");
@@ -142,13 +136,13 @@ public sealed class Dimensions(IRoundEdges? rounds = null) : IDimensions
 
     private static Vector3 Own(LevelDocument document, StableId turning, Vector3 aside)
     {
-        return !turning.IsNone && document.Registry.TryGetEntity(turning, out var thing) ? Spots.FrameOf(document, thing, false).TurnedBack(aside).ToVector3() : aside;
+        return !turning.IsNone && document.Registry.TryGetEntity(turning, out var thing) ? Spots.FrameOf(document, thing).TurnedBack(aside).ToVector3() : aside;
     }
 
     // Away from the thing, and not far.
     private Double3 Usual(LevelDocument document, in Dimension dimension)
     {
-        var reading = Read(document, dimension, false);
+        var reading = Read(document, dimension);
         var middle = document.Registry.TryGetEntity(dimension.From.Thing, out var thing) && document.BoundsOf(thing) is { } box ? (Double3)box.Center : reading.Middle;
         if (dimension.Kind == DimensionKind.Angle)
         {
@@ -185,7 +179,7 @@ public sealed class Dimensions(IRoundEdges? rounds = null) : IDimensions
                 continue;
             }
 
-            var reading = Read(document, dimension, true);
+            var reading = Read(document, dimension);
             var aside = reading.Kind == DimensionKind.Circle ? reading.LineTo - reading.Center : (reading.LineFrom + reading.LineTo) / 2 - (reading.From + reading.To) / 2;
             (left ??= []).Add((entity, new Dimension(dimension.Kind, isFrom ? Lost(reading.From) : dimension.From, isTo ? Lost(reading.To) : dimension.To, dimension.Way, aside.ToVector3())));
         }

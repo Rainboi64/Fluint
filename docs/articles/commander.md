@@ -24,11 +24,15 @@ Rows show their keys: the one that does it at any time, and the letters on [the 
 **Objects** come first when their name fits well. They are found by name also inside groups and prefabs; for something in a prefab the copy is selected. When several fit, the second row
 is **Select all**, and **Shift+Enter** takes it from anywhere. **Cmd+click** adds an object to the selection and leaves the box open. In the panel Objects, Enter in the search field selects everything that it shows.
 
-**Other words** work too: *engine* finds Motor, *scale* finds Resize, *glue* finds Fixed. What is really called that comes before.
+**Other words** work too: *scale* finds Resize. What is really called that comes before.
 
 Before you type, the box has what you used last, and the panels where most work begins. What you used last also comes first when you search. That is remembered for each project on this computer, not in the level.
 
 What a tool is in the middle of stays as it is while the box is open. While you hold a mouse button the key does nothing. While you draw or move something, the box can be opened, but nothing of the editor can be chosen until that is finished.
+
+## Ask how something is done
+
+`how do I cut a door into a wall?` has an answer in the box, and **Show me** below it plays it with the real tools. See [Show me how](show-me-how.md).
 
 ## Commands with values
 
@@ -91,6 +95,7 @@ public sealed class StageSource : IFindSource
 - `Choose` runs on the main thread. `choice.By` says for whom: what an agent may not do has to be refused here.
 - `Best` takes other words as its last argument. A match in the name always comes before one in those.
 - `Found.Keys` are shown at the end of the row, each in a small box.
+- A result with an `Answer` shows it below its title while it is marked, with a button for each of its `Ways`. Enter takes the first and Shift+Enter the second. `choice.Way` says which one it was.
 - A source that fails or is slow does not hold up the others. The box says which one it is.
 
 `IFinder` is the search without the box, for another way to show it.

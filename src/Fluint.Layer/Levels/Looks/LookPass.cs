@@ -163,7 +163,7 @@ public abstract record LookPass
 ///         <item><term><c>vec3 color</c></term><description>That of the material, with <see cref="WithImages" /> that of its image, without light.</description></item>
 ///         <item><term><c>vec3 normal</c></term><description>Where the face looks to.</description></item>
 ///         <item><term><c>float depth</c></term><description>How far away this point is, in metres along the direction of the view.</description></item>
-///         <item><term><c>float part, whole</c></term><description>Numbers of the block, and of the copy or living thing that it is in. Together they are different for any two blocks.</description></item>
+///         <item><term><c>float part, whole</c></term><description>Numbers of the block, and of the copy that it is in. Together they are different for any two blocks.</description></item>
 ///         <item><term><c>vec3 point</c></term><description>The same as a point of the level.</description></item>
 ///         <item><term><c>float roughness, metalness, glow, transparency</c></term><description>Of the material, see <see cref="Materials.MaterialSurface" />.</description></item>
 ///         <item><term><c>vec3 bent_normal</c></term><description><c>normal</c>, with <see cref="WithImages" /> as the bumps of the material have it.</description></item>
@@ -239,7 +239,7 @@ public sealed record LinePass : LookPass
     } = 1;
 
     /// <summary>
-    ///     Whether there is a line where something round ends at a flat face and where a round edge ends at a round corner, as on the plans of machines. A look
+    ///     Whether there is a line where something round ends at a flat face and where a round edge ends at a round corner, as on technical drawings. A look
     ///     without light needs that, or a rounded block is only an outline. The line fades where there is little room to the next one. Of anything else that is round there is only ever the outline.
     /// </summary>
     public bool WithSeams

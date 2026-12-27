@@ -7,15 +7,12 @@ the notice its licence requires us to keep.
 Libraries consumed as NuGet packages (OpenTK, ImGui.NET, Serilog, AssimpNet and
 so on) are not listed here; they ship with their own licence files.
 
-## BepuPhysics and BepuUtilities (libraries)
+## Images of the Sponza courtyard (sample)
 
-**Used by:** `src/Fluint.Machines.Bodies` only, as the unchanged NuGet packages
-`BepuPhysics` and `BepuUtilities` 2.5.0-beta.33. Their DLLs lie next to that module,
-without a licence file of their own, so they are named here.
+**Files:** `samples/start/sponza/textures/`.
 
-**Source:** <https://github.com/bepu/bepuphysics2>, by Ross Nordby.
-Licensed under the Apache License, Version 2.0:
-<https://www.apache.org/licenses/LICENSE-2.0>.
+**Source:** <https://polyhaven.com>, under CC0 1.0, which asks for no notice.
+`samples/start/sponza/CREDITS.md` names the page and the authors of each image.
 
 ## SharpDX.Mathematics and SlimMath
 

@@ -21,7 +21,6 @@ using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Playing;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.Values;
@@ -36,11 +35,8 @@ namespace Fluint.Editor.Map.Panels;
 /// </remarks>
 /// <param name="packet">Has the modules with entity classes.</param>
 /// <param name="texts">The translations.</param>
-/// <param name="calculator">Knows the settings of what has grown. Null when no loaded module does.</param>
-/// <param name="project">To read the settings again only when a file changed.</param>
 /// <param name="palette">The colours of materials without an image.</param>
-public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManager texts, IGrowthCalculator? calculator = null, IVirtualFileSystem? project = null,
-    IMaterialPalette? palette = null) : MapPanel(packet, texts), IDisposable
+public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManager texts, IMaterialPalette? palette = null) : MapPanel(packet, texts), IDisposable
 {
     public const string PanelId = "map.details";
 
@@ -58,9 +54,6 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
 
     // What modules know about components of their own.
     private readonly InstancedView<IReadOnlyList<IObjectDetails>> _more = packet.ViewInstances<IReadOnlyList<IObjectDetails>>(modules => [.. modules.OfType<IObjectDetails>()]);
-
-    // And what they know about a whole level.
-    private readonly InstancedView<IReadOnlyList<ILevelDetails>> _ofLevel = packet.ViewInstances<IReadOnlyList<ILevelDetails>>(modules => [.. modules.OfType<ILevelDetails>()]);
 
     // What other modules have that can be selected, such as the boxes of a script.
     private readonly InstancedView<IReadOnlyList<ISelectionDetails>> _others = packet.ViewInstances<IReadOnlyList<ISelectionDetails>>(modules => [.. modules.OfType<ISelectionDetails>()]);
@@ -385,11 +378,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         ui.Heading(single?.Name ?? Text("details.several", "{0} objects", objects.Count), true, single == null ? null : map.Scene.Find(single.Group)?.Name);
         // Asked for first, because it brings the scene up to date in the middle of a drag.
         var things = map.SelectionBounds == null ? null : ThingsOf(map);
-        if (single is { Kind: LevelObjectKind.Surface })
-        {
-            ui.Text(Text("details.surface", "A surface. It is where its grid is, and as high as its value says. The tool Sculpt changes it."), ThemeColor.Muted);
-        }
-        else if (things != null)
+        if (things != null)
         {
             DrawPlace(ui, map, key, things);
         }
@@ -411,13 +400,9 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         {
             DrawCopy(ui, map, single);
         }
-        else if (single is { Kind: LevelObjectKind.Living })
+        else if (single is { Kind: LevelObjectKind.Ground })
         {
-            DrawLiving(ui, map, key, single);
-        }
-        else if (single is { Kind: LevelObjectKind.Piece })
-        {
-            DrawPiece(ui, map, key, single);
+            ui.Text(Text("details.ground", "Ground. The tool Sculpt raises, lowers and smooths it."), ThemeColor.Muted);
         }
 
         foreach (var details in single == null ? [] : _more.Value.Where(details => details.Knows(map.Document, single.Entity)))
@@ -425,8 +410,8 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             details.Draw(ui, map, single.Entity);
         }
 
-        // What is in a copy belongs to its prefab, and what has grown to its script.
-        var solids = (things?.Objects ?? []).Where(item => item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece or LevelObjectKind.Repeat) && item.Class == null && item.HasGeometry).ToList();
+        // What is in a copy belongs to its prefab.
+        var solids = (things?.Objects ?? []).Where(item => item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Repeat) && item.Class == null && item.HasGeometry).ToList();
         if (solids.Count > 0)
         {
             DrawMaterial(ui, map, key, solids.SelectMany(item => item.Materials).Distinct().Take(2).ToList());
@@ -704,7 +689,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             }
 
             if (actions.CanMakePlain && ui.Button("make_plain", Text("details.make_plain", "Make plain blocks"),
-                    hint: Text("details.make_plain.hint", "Turns it into normal objects, which can be edited one by one and follow nothing any more.")))
+                    hint: Text("details.make_plain.hint", "Turns it into normal objects, which can be edited one by one.")))
             {
                 actions.MakePlain();
             }
@@ -743,20 +728,12 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             ui.Text(Snapping.Metres(box.Size));
         }
 
-        foreach (var details in _ofLevel.Value)
-        {
-            if (details.Knows(map.Document))
-            {
-                details.Draw(ui, map);
-            }
-        }
-
         var keys = map.Keys;
         var fly = string.Concat(((string[])[MapKeys.FlyForward, MapKeys.FlyLeft, MapKeys.FlyBack, MapKeys.FlyRight]).Select(keys.NameOf));
         ui.Heading(Text("help.title", "Getting around"));
         Rows(
             (Text("help.draw", "Draw a block"), Text("help.draw.how", "{0}, then drag", keys.NameOf(MapKeys.ToolAction(BlockTool.ToolId)))),
-            (Text("help.brush", "Paint with a script"), Text("help.draw.how", "{0}, then drag", keys.NameOf(MapKeys.ToolAction(BrushTool.ToolId)))),
+            (Text("help.brush", "Paint with a prefab"), Text("help.draw.how", "{0}, then drag", keys.NameOf(MapKeys.ToolAction(BrushTool.ToolId)))),
             (Text("help.select", "Select"), Text("help.select.how", "{0}, then click", keys.NameOf(MapKeys.ToolAction(SelectTool.ToolId)))),
             (Text("help.inside", "Go inside of a group"), Text("help.inside.how", "double click")),
             (Text("help.outside", "Go out again"), keys.NameOf(MapKeys.SelectNothing)),
@@ -796,7 +773,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
     }
 
     // ---------------------------------------------------------------------------------------------------------
-    // Pieces
+    // Words
     // ---------------------------------------------------------------------------------------------------------
 
     private string TitleOf(OperationInfo shape)

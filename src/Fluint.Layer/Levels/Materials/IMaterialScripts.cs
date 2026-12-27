@@ -11,7 +11,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Layer.Levels.Materials;
@@ -56,9 +55,8 @@ public interface IMaterialScripts : IModule
     /// <param name="material">The material.</param>
     /// <param name="points">The points.</param>
     /// <param name="looks">Gets one for each point.</param>
-    /// <param name="valueOf">Says what a value of the level is at a place, as for <see cref="ScriptLooks" />.</param>
     /// <returns>False when the material has no script that works.</returns>
-    bool Calculate(string material, ReadOnlySpan<ScriptPoint> points, Span<ScriptLook> looks, Func<string, Vector3, double?>? valueOf = null);
+    bool Calculate(string material, ReadOnlySpan<ScriptPoint> points, Span<ScriptLook> looks);
 }
 
 /// <summary>What a script makes of a material. Only text and numbers. Two are equal when they look the same.</summary>
@@ -97,39 +95,4 @@ public readonly record struct MaterialSettings(PropertyMap Values)
         get => field ?? PropertyMap.Empty;
         init;
     } = Values;
-}
-
-/// <summary>
-///     What an object sets differently from the materials on it: a setting counts for every script on its faces that has one with this
-///     name. A script that runs on an object can change it while the level plays.
-/// </summary>
-/// <remarks>
-///     This is the contract between scripts that act and scripts that are materials. It never leads to another shader: only the
-///     numbers in <see cref="MaterialScript.Settings" /> are others, see <see cref="On" />.
-/// </remarks>
-[Component("fluint.surface-settings")]
-public readonly record struct SurfaceSettings(PropertyMap Values)
-{
-    /// <summary>By the name of the setting, as JSON.</summary>
-    public PropertyMap Values
-    {
-        get => field ?? PropertyMap.Empty;
-        init;
-    } = Values;
-
-    /// <summary>The numbers of a material on this object.</summary>
-    public ImmutableArray<Vector4> On(MaterialScript script)
-    {
-        ArgumentNullException.ThrowIfNull(script);
-        var settings = script.Settings;
-        for (var i = 0; i < script.Shader.Settings.Length; i++)
-        {
-            if (Values[script.Shader.Settings[i].Name] is { } json && ScriptTypes.Read(script.Shader.Settings[i].Type, json) is { } value)
-            {
-                settings = settings.SetItem(i, ScriptSurfaces.ToShader(value));
-            }
-        }
-
-        return settings;
-    }
 }

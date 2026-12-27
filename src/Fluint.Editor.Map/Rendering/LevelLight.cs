@@ -56,18 +56,18 @@ internal sealed class LevelLight : IDisposable
     private readonly IConstantBuffer _lightConstants;
     private readonly ILevelLights? _lights;
     private readonly LookPipelines _pipelines;
-    private readonly IConstantBuffer _surfaceConstants;
+    private readonly IConstantBuffer _groundConstants;
     private readonly IConstantBuffer _thingConstants;
     private readonly ITexture _nothing;
     private LevelLighting _lighting = LevelLighting.Default;
-    private (LevelDocument? Document, int Version, int Motions) _of;
+    private (LevelDocument? Document, int Version) _of;
 
     public LevelLight(IGraphicsFactory factory, LevelGeometry geometry, LookPipelines pipelines, ILevelLights? lights)
     {
         (_factory, _geometry, _pipelines, _lights) = (factory, geometry, pipelines, lights);
         _frameConstants = factory.CreateConstantBuffer(new FrameConstants());
         _handConstants = factory.CreateConstantBuffer(new HandConstants());
-        _surfaceConstants = factory.CreateConstantBuffer(new SurfaceConstants());
+        _groundConstants = factory.CreateConstantBuffer(new GroundConstants());
         _thingConstants = factory.CreateConstantBuffer(new ThingConstants());
         _lightConstants = factory.CreateConstantBuffer(new LightConstants());
         using var textures = factory.CreateTextureFactory();
@@ -93,12 +93,11 @@ internal sealed class LevelLight : IDisposable
             return;
         }
 
-        // What only moves can carry a light along, but it cannot bring one into a level that has none.
-        var of = (document, scene.Version, _lighting.HasOwnSun || _lighting.Lamps.Count > 0 ? scene.Motions : 0);
+        var of = (document, scene.Version);
         if (_of != of)
         {
             _lighting = _lights.Of(document);
-            _of = (document, scene.Version, _lighting.HasOwnSun || _lighting.Lamps.Count > 0 ? scene.Motions : 0);
+            _of = of;
         }
     }
 
@@ -178,7 +177,7 @@ internal sealed class LevelLight : IDisposable
         _nothing.Dispose();
         _frameConstants.Dispose();
         _handConstants.Dispose();
-        _surfaceConstants.Dispose();
+        _groundConstants.Dispose();
         _thingConstants.Dispose();
         _lightConstants.Dispose();
     }
@@ -204,7 +203,7 @@ internal sealed class LevelLight : IDisposable
     private void DrawLamps(ICommandList commands, LightPictures pictures, IReadOnlyList<LevelLamp> lamps, LevelBounds bounds, CutLight? open)
     {
         var count = Math.Min(lamps.Count, LookShaders.MostShades);
-        var isSame = pictures.LampsOf == (_geometry.Changes, open?.Section) && pictures.Shades.Count == count;
+        var isSame = pictures.LampsOf == (_geometry.Uploads, open?.Section) && pictures.Shades.Count == count;
         for (var i = 0; i < count && isSame; i++)
         {
             isSame = pictures.Shades.Contains(lamps[i].Position);
@@ -215,7 +214,7 @@ internal sealed class LevelLight : IDisposable
             return;
         }
 
-        pictures.LampsOf = (_geometry.Changes, open?.Section);
+        pictures.LampsOf = (_geometry.Uploads, open?.Section);
         pictures.Shades.Clear();
         for (var i = 0; i < count; i++)
         {
@@ -262,13 +261,13 @@ internal sealed class LevelLight : IDisposable
 
     private void Draw(ICommandList commands, ShadowPicture picture, Axes axes, ShadowForm form, CutLight? open)
     {
-        if (picture.Shows == (_geometry.Changes, axes, form, open?.Section) && picture.Map != null)
+        if (picture.Shows == (_geometry.Uploads, axes, form, open?.Section) && picture.Map != null)
         {
             return;
         }
 
         var map = picture.Map ??= _factory.CreateSwapchain(new SwapChainDescriptor(Pixels, Pixels, true, false, SwapEffect.Discard, Format.R32Float));
-        picture.Shows = (_geometry.Changes, axes, form, open?.Section);
+        picture.Shows = (_geometry.Uploads, axes, form, open?.Section);
         Drawn++;
         var eye = axes.Right * form.Middle.X + axes.Up * form.Middle.Y + axes.Forward * axes.From;
         Draw(commands, map, new Viewport(0, 0, Pixels, Pixels), true, Pass, new ViewCut(axes.Right, axes.Up, axes.Forward, form.Middle, form.Half), new Vector4(-axes.Forward, 0),
@@ -316,11 +315,11 @@ internal sealed class LevelLight : IDisposable
 
         commands.End();
         _geometry.Things.DrawAllFaces(commands, () => Things(set.Boxes), () => Things(set.Others));
-        if (_geometry.Surfaces.Materials.Count > 0)
+        if (_geometry.Grounds.Materials.Count > 0)
         {
             Begin(pipelines.Of(pass, true, true).Hand);
-            commands.SetConstantBuffer(_surfaceConstants, 0);
-            _geometry.Surfaces.Draw(commands, cut, null, _surfaceConstants, new SurfaceConstants { View = view, Projection = projection, Cut = plane }, _geometry.Shapes.NumberOf);
+            commands.SetConstantBuffer(_groundConstants, 0);
+            _geometry.Grounds.Draw(commands, cut, null, _groundConstants, new GroundConstants { View = view, Projection = projection, Cut = plane }, _geometry.Shapes.NumberOf);
             commands.End();
         }
 

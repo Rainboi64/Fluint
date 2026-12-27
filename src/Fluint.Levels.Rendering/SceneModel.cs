@@ -25,7 +25,7 @@ internal sealed record ScenePolygon(Double3[] Corners, int[] Triangles, Double3 
 internal sealed record SceneSkin(Texture? Texture, Color Tint, (double U, double V)[] Coordinates, ScriptLooks? Script = null);
 
 /// <summary>What a material looks like. The texture is null when it has no image, or it cannot be shown.</summary>
-internal sealed record SceneMaterial(Color Color, Color Tint, MaterialImage? Image = null, Texture? Texture = null, ScriptLooks? Script = null, ScriptLooks? Ground = null);
+internal sealed record SceneMaterial(Color Color, Color Tint, MaterialImage? Image = null, Texture? Texture = null, ScriptLooks? Script = null);
 
 /// <summary>An edge between two faces. The normals are null where a face is missing.</summary>
 /// <param name="IsSoft">Whether something round goes on there, see <see cref="SolidShading" />. Then it is only seen as an outline, or as a seam.</param>
@@ -73,72 +73,30 @@ internal sealed class SceneModel
         foreach (var entity in document.Objects())
         {
             var kind = document.KindOf(entity);
-            if (kind == LevelObjectKind.Surface && !document.IsHidden(entity) && document.Values.SurfaceOf(entity) is { } ground)
+            if (!document.IsHidden(entity) && document.GroundOf(entity) is { } ground)
             {
                 scene.Bounds = LevelBounds.Union(scene.Bounds, ground.Bounds);
-                scene.AddGround(ground, MaterialOf(document.Registry.Get<HeightSurface>(entity).Material), section, OwnerOf(entity));
+                scene.AddGround(ground, MaterialOf(document.Registry.Get<Ground>(entity).Material), section, OwnerOf(entity));
                 continue;
             }
 
-            if (kind is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece or LevelObjectKind.Repeat) || document.IsHidden(entity) || document.Motion.IsCovered(entity))
+            if (kind is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Repeat) || document.IsHidden(entity))
             {
                 continue;
             }
 
-            // While a machine runs, its parts are drawn where they are now. A texture stays on them as it is at rest.
-            var moving = document.Motion.PartOf(entity);
-            var bounds = document.BoundsOf(entity);
-            var copies = document.Motion.CopiesOf(entity).Any() ? document.Repeats.Of(entity) : null;
-            scene.Bounds = LevelBounds.Union(scene.Bounds, moving != null && bounds is { } box ? LevelBounds.Around(box.Corners().Select(corner => moving.Motion.Moved(corner).ToVector3())) : bounds);
-            var number = 0;
-            foreach (var piece in document.PiecesOf(entity, copies != null))
+            scene.Bounds = LevelBounds.Union(scene.Bounds, document.BoundsOf(entity));
+            foreach (var piece in document.PiecesOf(entity))
             {
-                if (copies != null)
-                {
-                    moving = document.Motion.PartOfCopy(entity, copies.PlaceOfPiece(number++));
-                    if (piece.IsHidden)
-                    {
-                        continue;
-                    }
-
-                    scene.Bounds = piece.Bounds() is { } around ? LevelBounds.Union(scene.Bounds, LevelBounds.Around(around.Corners().Select(corner => moving?.Motion.Moved(corner).ToVector3() ?? corner))) : scene.Bounds;
-                }
-
-                Add(piece, moving?.Motion.Moved(piece.Pose) ?? piece.Pose, () => OwnerOf(entity));
-            }
-        }
-
-        // What is only there while the level runs. What is new has no owner, and all of it no name that would help anybody.
-        var made = -1;
-        foreach (var thing in document.Motion.Things)
-        {
-            foreach (var piece in thing.Pieces.Where(piece => !piece.IsHidden))
-            {
-                var pose = thing.Pose.ToWorld(piece.Pose);
-                if (piece.Solid != null)
-                {
-                    scene.Bounds = LevelBounds.Union(scene.Bounds, (piece with { Pose = pose }).Bounds());
-                }
-
-                Add(piece, pose, thing.Owner is { } owner && document.Registry.IsAlive(owner) ? () => OwnerOf(owner) : NumberOfMade);
+                Add(piece, () => OwnerOf(entity));
             }
         }
 
         return scene;
 
-        int NumberOfMade()
+        void Add(LevelPiece piece, Func<int> owner)
         {
-            if (made < 0)
-            {
-                made = scene._names.Count;
-                scene._names.Add("made while playing");
-            }
-
-            return made;
-        }
-
-        void Add(LevelPiece piece, Pose pose, Func<int> owner)
-        {
+            var pose = piece.Pose;
             if (piece.Solid != null)
             {
                 scene.AddSolid(piece.Solid, pose, piece.TexturePose, section, owner, MaterialOf, splitter, triangulator);
@@ -234,8 +192,8 @@ internal sealed class SceneModel
                 return;
             }
 
-            var skin = material.Texture == null && material.Ground == null ? null
-                : new SceneSkin(material.Texture, material.Tint, Array.ConvertAll(at, corner => material.Image?.CoordinateAt((corner.X, -corner.Z)) ?? (corner.X, -corner.Z)), material.Ground);
+            var skin = material.Texture == null && material.Script == null ? null
+                : new SceneSkin(material.Texture, material.Tint, Array.ConvertAll(at, corner => material.Image?.CoordinateAt((corner.X, -corner.Z)) ?? (corner.X, -corner.Z)), material.Script);
             Polygons.Add(new ScenePolygon(at, [0, 1, 2], Double3.Cross(at[1] - at[0], at[2] - at[0]).Normalized(), material.Color, false, owner, skin));
         }
 

@@ -24,11 +24,10 @@ internal sealed class Shelf(IProjectStore store) : IProjectShelf
 {
     /// <summary>What <see cref="Shelf" /> needs of the program around it.</summary>
     /// <param name="Arrive">Something can be shown, when the person has nothing against it. See <see cref="IOutsideFiles.TakeArrived" />.</param>
-    /// <param name="Leave">What is open now is about to go.</param>
     /// <param name="Opened">With the path of the level that is shown.</param>
     /// <param name="Say">For the person, and whether it is a problem.</param>
     /// <param name="Give">A file for the person.</param>
-    internal sealed record Surroundings(Action<Action> Arrive, Action Leave, Action<string> Opened, Action<string, bool> Say, Action<string, byte[]> Give);
+    internal sealed record Surroundings(Action<Action> Arrive, Action<string> Opened, Action<string, bool> Say, Action<string, byte[]> Give);
 
     private readonly Dictionary<string, (ITexture? Picture, bool IsAsked)> _pictures = [];
     private LevelWorkspace _workspace = null!;
@@ -442,7 +441,6 @@ internal sealed class Shelf(IProjectStore store) : IProjectShelf
 
     private void Show(Func<LevelDocument> show, Action begin)
     {
-        _around.Leave();
         var before = _projects.IsOpen ? _keeper.Id : null;
         var level = show();
         begin();

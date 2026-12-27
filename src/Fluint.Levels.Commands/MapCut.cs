@@ -16,7 +16,7 @@ using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Levels.Commands;
 
-[Command("map-cut", "Cuts a view of the map editor on the screen open with a plane, so that one sees inside: a floor plan, or a section through a machine. What is in front of the plane is gone from the picture and from clicks. " +
+[Command("map-cut", "Cuts a view of the map editor on the screen open with a plane, so that one sees inside: a floor plan, or a section through a part. What is in front of the plane is gone from the picture and from clicks. " +
                     "It belongs to the view like its look, and the level stays as it is. Without a direction it says where the views are cut.",
     Access = CommandAccess.Write)]
 public sealed class MapCut(LevelWorkspace? workspace = null, IPanelLayout? layout = null) : MapViewCommand<MapCut.Arguments>(workspace, layout)

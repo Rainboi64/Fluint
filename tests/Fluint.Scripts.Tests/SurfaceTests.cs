@@ -9,7 +9,6 @@ using Fluint.Graphics.API.Common.Explicit;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Xunit;
 
@@ -20,30 +19,9 @@ public class SurfaceTests
 {
     private const string Head = """{"fluint_script":1}""" + "\n";
 
-    public static TheoryData<string> Samples => new(Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "samples", "materials"), "*.script").Select(file => Path.GetFileName(file)));
+    public static TheoryData<string> Samples => new(ScriptHost.SampleNames);
 
     public static TheoryData<string> Cases => new(SurfaceCases.All.Select(one => one.Name));
-
-    private static CheckedScript Check(ScriptHost host, string text)
-    {
-        var script = host.Packet.GetSingleton<IScriptChecker>().Check("materials/test.script", host.Read(text), path => host.Format.Read(path, host.Project.Read(path)), RunLimits.For(null, null), out var problems);
-        Assert.True(script != null, string.Join('\n', problems));
-        return script;
-    }
-
-    private static ScriptLook Look(ScriptHost host, string text, ScriptPoint point, PropertyMap? settings = null, Func<string, ImagePixels?>? imageOf = null)
-    {
-        var looks = new ScriptLook[1];
-        host.Packet.GetSingleton<IScriptSurfaces>().Compile(Check(host, text), settings ?? PropertyMap.Empty, imageOf ?? (_ => null))([point], looks);
-        return looks[0];
-    }
-
-    private static ScriptShader? Shader(ScriptHost host, string text, out string problems)
-    {
-        var shader = host.Packet.GetSingleton<IScriptShaders>().Compile(Check(host, text), out var found);
-        problems = string.Join('\n', found.Select(problem => $"{problem.Box}: {problem.Message} {problem.Hint}"));
-        return shader;
-    }
 
     /// <summary>Compiles it as Vulkan and Metal do.</summary>
     private static void Compiles(ScriptShader shader)
@@ -69,11 +47,11 @@ public class SurfaceTests
     public void ASampleIsASurfaceForBothCompilers(string name)
     {
         using var host = new ScriptHost();
-        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "materials", name));
-        var shader = Shader(host, text, out var problems);
+        var text = ScriptHost.Sample(name);
+        var shader = host.Shader(text, out var problems);
         Assert.Equal("", problems);
         Compiles(shader!);
-        var color = Look(host, text, new ScriptPoint(new Vector3(1, 2, 3), new Vector2(0.4f, 0.7f), Vector3.UnitY)).Color;
+        var color = host.Look(text, new ScriptPoint(new Vector3(1, 2, 3), new Vector2(0.4f, 0.7f), Vector3.UnitY)).Color;
         Assert.InRange(color.Red + color.Green + color.Blue, 0.001f, 3);
     }
 
@@ -83,10 +61,10 @@ public class SurfaceTests
     {
         using var host = new ScriptHost();
         var text = SurfaceCases.All.First(one => one.Name == name).Text;
-        var shader = Shader(host, text, out var problems);
+        var shader = host.Shader(text, out var problems);
         Assert.Equal("", problems);
         Compiles(shader!);
-        Look(host, text, new ScriptPoint(new Vector3(1, 2, 3), new Vector2(0.4f, 0.7f), Vector3.UnitY));
+        host.Look(text, new ScriptPoint(new Vector3(1, 2, 3), new Vector2(0.4f, 0.7f), Vector3.UnitY));
     }
 
     [Fact]
@@ -105,11 +83,11 @@ public class SurfaceTests
             {"name":"surface","box":"surface","from":{"roughness":"much","metalness":"facing.up","bumps":"on.east","glow":"at.south","transparency":"point.time","color":"tint"}}
             """;
         var point = new ScriptPoint(new Vector3(1, 2, 3), new Vector2(0.5f, 0.75f), Vector3.UnitY, 0.125);
-        Assert.Equal(new ScriptLook(new ScriptColor(1, 1, 1), 0.25, 1, 0.5, 3, 0.125), Look(host, text, point));
-        var changed = Look(host, text, point, PropertyMap.Empty.With("Much", "0.75").With("Tint", "\"#000000\""));
+        Assert.Equal(new ScriptLook(new ScriptColor(1, 1, 1), 0.25, 1, 0.5, 3, 0.125), host.Look(text, point));
+        var changed = host.Look(text, point, PropertyMap.Empty.With("Much", "0.75").With("Tint", "\"#000000\""));
         Assert.Equal((0.75, new ScriptColor(0, 0, 0)), (changed.Roughness, changed.Color));
 
-        var shader = Shader(host, text, out _)!;
+        var shader = host.Shader(text, out _)!;
         Assert.Equal(["Much", "Tint"], shader.Settings.Select(setting => setting.Name).Order(StringComparer.Ordinal));
         Assert.True(shader is { UsesTime: true, HasBumps: true, IsSeeThrough: true, Images.IsEmpty: true });
     }
@@ -119,7 +97,7 @@ public class SurfaceTests
     {
         using var host = new ScriptHost();
         var text = SurfaceCases.All.First(one => one.Name == "settings").Text;
-        Assert.Equal(Shader(host, text, out _)!.Text, Shader(host, text.Replace("\"default\":0.4", "\"default\":0.9"), out _)!.Text);
+        Assert.Equal(host.Shader(text, out _)!.Text, host.Shader(text.Replace("\"default\":0.4", "\"default\":0.9"), out _)!.Text);
     }
 
     [Fact]
@@ -127,15 +105,15 @@ public class SurfaceTests
     {
         using var host = new ScriptHost();
         const string text = Head + """{"name":"surface","box":"surface","set":{"color":"#ff0000","roughness":0.5}}""";
-        Assert.Equal(new ScriptLook(new ScriptColor(1, 0, 0), 0.5), Look(host, text, default));
-        Assert.True(Shader(host, text, out _) is { UsesTime: false, HasBumps: false, IsSeeThrough: false });
+        Assert.Equal(new ScriptLook(new ScriptColor(1, 0, 0), 0.5), host.Look(text, default));
+        Assert.True(host.Shader(text, out _) is { UsesTime: false, HasBumps: false, IsSeeThrough: false });
     }
 
     [Fact]
     public void APointDoesNotSeeWhatAnotherOneLeft()
     {
         using var host = new ScriptHost();
-        var script = Check(host, SurfaceCases.All.First(one => one.Name == "ways").Text);
+        var script = host.Check(SurfaceCases.All.First(one => one.Name == "ways").Text);
         var looks = new ScriptLook[3];
         var point = new ScriptPoint(default, new Vector2(1, 0), Vector3.UnitY);
         host.Packet.GetSingleton<IScriptSurfaces>().Compile(script, PropertyMap.Empty, _ => null)([point, point with { On = new Vector2(-1, 2.5f) }, point], looks);
@@ -154,24 +132,22 @@ public class SurfaceTests
             {"name":"surface","box":"surface","from":{"color":"picture"}}
             """;
         var pixels = new ImagePixels(2, 2, [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]);
-        ScriptColor At(float right, float up) => Look(host, text, new ScriptPoint(default, new Vector2(right, up), Vector3.UnitZ), null, path => path == "textures/a.png" ? pixels : null).Color;
+        ScriptColor At(float right, float up) => host.Look(text, new ScriptPoint(default, new Vector2(right, up), Vector3.UnitZ), null, path => path == "textures/a.png" ? pixels : null).Color;
         Assert.Equal(new ScriptColor(1, 0, 0), At(0.5f, -0.5f));
         Assert.Equal(new ScriptColor(0, 1, 0), At(1.5f, -0.5f));
         Assert.Equal(new ScriptColor(0, 0, 1), At(0.5f, -1.5f));
         Assert.Equal(new ScriptColor(0, 0, 1), At(-1.5f, 0.5f));
-        Assert.Equal(new ScriptColor(1, 1, 1), Look(host, text, default).Color); // It is not there.
+        Assert.Equal(new ScriptColor(1, 1, 1), host.Look(text, default).Color); // It is not there.
 
-        var shader = Shader(host, text, out _)!;
+        var shader = host.Shader(text, out _)!;
         Assert.Equal(["textures/a.png"], shader.Images.AsEnumerable());
         Compiles(shader);
     }
 
     [Theory]
-    [InlineData("""{"name":"c","box":"chance"}""", """{"name":"r","box":"choose","from":{"is":"c"},"set":{"yes":1,"no":0}}""", "There is no chance in a surface")]
     [InlineData("""{"variable":"n","type":"number"}""", """{"name":"r","box":"get:n"}""" + "\n" + """{"name":"p","box":"point","then":"s"}""" + "\n" + """{"name":"s","box":"set:n","set":{"to":1},"then":"surface"}""", "cannot change something that all of them have")]
     [InlineData("""{"name":"p","box":"point"}""", """{"name":"r","box":"plus"}""" + "\n" + """{"name":"other","box":"surface"}""", "more than one box \"surface\"")]
     [InlineData("""{"name":"p","box":"point"}""", """{"name":"r","box":"plus"}""" + "\n" + """{"name":"other","box":"point"}""", "more than one box \"point\"")]
-    [InlineData("""{"name":"go","box":"start"}""", """{"name":"r","box":"plus"}""", "either a material or something that happens")]
     public void WhatASurfaceCannotDoIsSaid(string first, string second, string expected)
     {
         using var host = new ScriptHost();
@@ -179,47 +155,35 @@ public class SurfaceTests
     }
 
     [Fact]
-    public void APictureIsOnlyForSurfaces_AndAPointNeedsAnEnd()
+    public void APointNeedsAnEnd()
     {
         using var host = new ScriptHost();
-        Assert.Contains("Only a surface can look into a picture", host.Problems("""
-            {"variable":"c","type":"color"}
-            {"name":"go","box":"start","then":"s"}
-            {"name":"at","box":"place"}
-            {"name":"i","box":"image","from":{"on":"at"},"set":{"file":"a.png"}}
-            {"name":"s","box":"set:c","from":{"to":"i"}}
-            """));
         Assert.Contains("Add a box \"surface\"", host.Problems("""{"name":"p","box":"point"}"""));
     }
 
-    [Theory]
-    [InlineData("""{"name":"x","box":"test-fail"}""", "x: The box \"test-fail\" is made in C#")]
-    [InlineData("""
-        {"function":"F","takes":[{"name":"n","type":"number"}],"gives":[{"name":"r","type":"number"}]}
-        {"in":"F","name":"in","box":"function"}
-        {"in":"F","name":"less","box":"minus","from":{"a":"in"},"set":{"b":1}}
-        {"in":"F","name":"again","box":"call:F","from":{"n":"less"}}
-        {"in":"F","name":"small","box":"less-than","from":{"a":"in"},"set":{"b":1}}
-        {"in":"F","name":"which","box":"choose","from":{"is":"small","no":"again"},"set":{"yes":0}}
-        {"in":"F","name":"out","box":"return","from":{"r":"which"}}
-        {"name":"x","box":"call:F","set":{"n":3}}
-        """, "calls itself. A graphics card cannot do that")]
-    public void WhatAGraphicsCardCannotDoIsSaidWithTheBox(string lines, string expected)
+    [Fact]
+    public void AFunctionThatCallsItselfIsRefused()
     {
         using var host = new ScriptHost();
-        Assert.Null(Shader(host, Head + lines + "\n" + """{"name":"surface","box":"surface","from":{"roughness":"x"}}""", out var problems));
-        Assert.Contains(expected, problems);
+        Assert.Contains("again: The function \"F\" calls itself", host.Problems("""
+            {"function":"F","takes":[{"name":"n","type":"number"}],"gives":[{"name":"r","type":"number"}]}
+            {"in":"F","name":"in","box":"function"}
+            {"in":"F","name":"less","box":"minus","from":{"a":"in"},"set":{"b":1}}
+            {"in":"F","name":"again","box":"call:F","from":{"n":"less"}}
+            {"in":"F","name":"out","box":"return","from":{"r":"again"}}
+            {"name":"x","box":"call:F","set":{"n":3}}
+            {"name":"surface","box":"surface","from":{"roughness":"x"}}
+            """));
     }
 
     [Theory]
-    [InlineData("""{"name":"loop","box":"repeat-while","then":{"after":"surface"}}""", "loop: It is not known beforehand when \"repeat-while\" ends")]
     [InlineData("""{"name":"loop","box":"repeat","from":{"times":"many"},"then":{"after":"surface"}}""", "loop: It is not known beforehand how often it goes around")]
     [InlineData("""{"name":"loop","box":"repeat","set":{"times":5000},"then":{"after":"surface"}}""", "loop: It goes around up to 5000 times")]
     [InlineData("""{"name":"loop","box":"repeat","from":{"times":"least"},"then":{"after":"surface"}}""", "")]
     public void ALoopNeedsAnEndThatIsKnown(string loop, string expected)
     {
         using var host = new ScriptHost();
-        Shader(host, Head + """
+        host.Shader(Head + """
             {"name":"p","box":"point","then":"loop"}
             {"name":"many","box":"times","from":{"a":"p.time"},"set":{"b":3}}
             {"name":"least","box":"smaller-of","from":{"a":"many"},"set":{"b":9}}
@@ -234,7 +198,7 @@ public class SurfaceTests
     public void TooMuchWorkForEveryPointIsRefused()
     {
         using var host = new ScriptHost();
-        Assert.Null(Shader(host, Head + """
+        Assert.Null(host.Shader(Head + """
             {"variable":"sum","type":"number","per":"run"}
             {"name":"p","box":"point","then":"loop"}
             {"name":"loop","box":"repeat","set":{"times":900},"then":{"each":"inner","after":"surface"}}

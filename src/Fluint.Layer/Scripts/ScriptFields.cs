@@ -16,36 +16,25 @@ using Fluint.Layer.Values;
 namespace Fluint.Layer.Scripts;
 
 /// <summary>How values of scripts are shown in the fields that every panel has, on a pin as well as in the Details.</summary>
-/// <remarks>A field knows numbers, truths, colours and texts. A place and a list are a text in it: <c>2, 0, -3</c>.</remarks>
+/// <remarks>A field knows numbers, truths, colours and texts. A place is a text in it: <c>2, 0, -3</c>.</remarks>
 public static class ScriptFields
 {
-    /// <summary>What can be typed into an input, or null when only a wire can lead there.</summary>
+    /// <summary>What can be typed into an input.</summary>
     /// <param name="input">The input, with the type that it has where it is.</param>
     /// <param name="title">Its name for the screen.</param>
-    /// <param name="variables">Those of the script, for an input that names one that every cell has.</param>
-    public static ValueInfo? Of(ScriptInput input, string title, IEnumerable<ScriptVariable> variables)
+    public static ValueInfo Of(ScriptInput input, string title)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.Type == ScriptInput.CellVariable)
-        {
-            return new ValueInfo(input.Name, title, input.About, ValueKind.Choice, null) { Choices = [.. variables.Where(variable => variable.Per == ScriptPer.Cell).Select(variable => variable.Name)] };
-        }
-
-        if (input.Choices is { } choices)
-        {
-            return new ValueInfo(input.Name, title, input.About, ValueKind.Choice, input.Default) { Choices = choices };
-        }
-
-        return Of(input.Type, input.Name, title, input.About, input.Default) is { } info ? info with { Min = input.Min, Max = input.Max, Unit = input.Unit, Step = input.Step } : null;
+        return Of(input.Type, input.Name, title, input.About, input.Default) with { Min = input.Min, Max = input.Max };
     }
 
-    /// <summary>The field for a value of a type, or null when it cannot be typed.</summary>
+    /// <summary>The field for a value of a type.</summary>
     /// <param name="type">See <see cref="ScriptTypes" />, or <see cref="ScriptInput.Any" />.</param>
     /// <param name="name">As in files.</param>
     /// <param name="title">For the screen.</param>
     /// <param name="about">What it is for.</param>
     /// <param name="standard">Its default, as JSON.</param>
-    public static ValueInfo? Of(string type, string name, string title, string about, string? standard)
+    public static ValueInfo Of(string type, string name, string title, string about, string? standard)
     {
         ArgumentNullException.ThrowIfNull(type);
         if (type == ScriptInput.Any)
@@ -53,11 +42,7 @@ public static class ScriptFields
             return new ValueInfo(name, title, about, ValueKind.Text, standard);
         }
 
-        if (ScriptTypes.Find(type) is not { CanBeTyped: true } known)
-        {
-            return null;
-        }
-
+        var known = ScriptTypes.Find(type) ?? ScriptTypes.Text;
         var kind = known == ScriptTypes.Truth ? ValueKind.Truth
             : known == ScriptTypes.Whole ? ValueKind.WholeNumber
             : known == ScriptTypes.Number ? ValueKind.Number
@@ -93,7 +78,7 @@ public static class ScriptFields
 
     private static bool IsWritten(string type)
     {
-        return type == ScriptTypes.Place.Name || ScriptTypes.Find(type)?.Item != null;
+        return type == ScriptTypes.Place.Name;
     }
 
     private static bool IsJson(string text)

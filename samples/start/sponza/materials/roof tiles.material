@@ -1,0 +1,10 @@
+{
+  "fluint_material": 1,
+  "surface": {
+    "image": "textures/roof.jpg",
+    "normal": "textures/roof bumps.jpg",
+    "width": 2.5,
+    "height": 2.5,
+    "roughness": 0.85
+  }
+}

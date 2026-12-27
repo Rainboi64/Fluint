@@ -10,7 +10,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Fluint.Layer.Levels;
-using Fluint.Layer.Playing;
 using Fluint.Layer.UI.Nodes;
 
 namespace Fluint.Layer.Scripts;
@@ -18,8 +17,8 @@ namespace Fluint.Layer.Scripts;
 /// <summary>Draws scripts: changes their files one box and one wire at a time, for people and agents alike.</summary>
 /// <remarks>
 ///     <para>
-///         <b>When it is saved.</b> At once: every change is written to the file before the call returns, and runs and living things follow. So there is
-///         only one script, the one in the file. One with mistakes is written too, and what runs goes on with the last one that could.
+///         <b>When it is saved.</b> At once: every change is written to the file before the call returns, and materials follow. So there is
+///         only one script, the one in the file. One with mistakes is written too, and materials stay as the last one without made them.
 ///     </para>
 ///     <para>
 ///         <b>Changes from outside</b>, by Git or a text editor, are taken before anything else happens, and are a step of their own that can be undone. A
@@ -63,7 +62,7 @@ public interface IScriptEditor : IModule
     /// <summary>Why a wire cannot lead from one end to another, or null. Asked while it is pulled.</summary>
     string? WhyNot(ScriptDrawing drawing, string function, NodeEnd from, NodeEnd to);
 
-    /// <summary>What can be added here: the language, C#, the variables and functions of this script, and the functions of all others.</summary>
+    /// <summary>What can be added here: the language, the variables and functions of this script, and the functions of all others.</summary>
     /// <param name="drawing">The script.</param>
     /// <param name="function">Where it would come.</param>
     /// <param name="pulled">The end of a wire that something has to fit to, or null for everything.</param>
@@ -133,13 +132,6 @@ public sealed record ScriptReading(IReadOnlyList<ScriptProblem> Problems, IReadO
 /// <param name="Acts">Whether a white wire can lead to it.</param>
 public sealed record ScriptBoxPins(IReadOnlyList<ScriptInput> Inputs, IReadOnlyList<ScriptPin> Outputs, IReadOnlyList<string> Then, bool Acts)
 {
-    /// <summary>See <see cref="ScriptBoxInfo.Title" />.</summary>
-    public string? Title
-    {
-        get;
-        init;
-    }
-
     /// <summary>What it does, or empty for what the script itself has.</summary>
     public string About
     {
@@ -147,7 +139,7 @@ public sealed record ScriptBoxPins(IReadOnlyList<ScriptInput> Inputs, IReadOnlyL
         init;
     } = "";
 
-    /// <summary>Whether something begins here: an event or a function.</summary>
+    /// <summary>Whether something begins here: a surface or a function.</summary>
     public bool Begins
     {
         get;
@@ -161,5 +153,4 @@ public sealed record ScriptBoxPins(IReadOnlyList<ScriptInput> Inputs, IReadOnlyL
 /// <param name="Group">What it belongs to, for the screen.</param>
 /// <param name="About">What it does.</param>
 /// <param name="Pin">Where the pulled wire goes, as the end of a wire for <see cref="ConnectScript" />: empty for a white one without a name.</param>
-/// <param name="Words">Other words that people look for it with.</param>
-public sealed record ScriptChoice(string Kind, string Title, string Group, string About, string Pin = "", string Words = "");
+public sealed record ScriptChoice(string Kind, string Title, string Group, string About, string Pin = "");

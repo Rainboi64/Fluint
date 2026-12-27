@@ -17,7 +17,7 @@ using Fluint.Layer.UI;
 
 namespace Fluint.Editor.Map;
 
-/// <summary>Working inside of a group, or of something that has grown: in and out, what a click means there, and the path that shows it.</summary>
+/// <summary>Working inside of a group: in and out, what a click means there, and the path that shows it.</summary>
 /// <remarks>
 ///     Where the person is inside of is <see cref="LevelSession.Inside" />, so it is theirs alone, each level is as it was left,
 ///     and the module can be replaced in the middle. The fields here only save work or are about the screen.
@@ -58,14 +58,13 @@ public sealed class InsideGroup(MapController map, ILocalizationManager? texts)
     /// <returns>False when it is nothing to go into, or when the person is there already.</returns>
     internal bool Enter(StableId id, IReadOnlyList<MapHit> hits)
     {
-        if (id == map.Session.Inside || map.Scene.Find(id) is not { Kind: LevelObjectKind.Group or LevelObjectKind.Repeat or LevelObjectKind.Living } group)
+        if (id == map.Session.Inside || map.Scene.Find(id) is not { Kind: LevelObjectKind.Group or LevelObjectKind.Repeat } group)
         {
             return false;
         }
 
-        var isLiving = group.Kind == LevelObjectKind.Living;
         var hit = hits.FirstOrDefault(hit => Around(hit.Id).Contains(id));
-        if (hit.Id.IsNone || (isLiving && hit.Piece == null))
+        if (hit.Id.IsNone)
         {
             return false;
         }
@@ -73,7 +72,6 @@ public sealed class InsideGroup(MapController map, ILocalizationManager? texts)
         map.Session.Inside = id;
         // One of the others of a repeat is none that can be selected. What it follows can.
         map.Session.Selection = LevelSelection.Of(hit.Id == id && group.Kind == LevelObjectKind.Repeat ? FirstOf(id) : [StepTo(hit.Id, id)]);
-        map.Piece = isLiving && hit.Piece is { } piece ? (hit.Id, piece) : null;
         map.Say(""); // So that the line at the bottom shows the way out.
         return true;
     }
@@ -81,7 +79,7 @@ public sealed class InsideGroup(MapController map, ILocalizationManager? texts)
     // When there are several, nobody knows which one was meant.
     private IEnumerable<StableId> FirstOf(StableId repeat)
     {
-        return map.Scene.Objects.Where(item => item.Group == repeat && item.Kind != LevelObjectKind.Joint).Take(2).Select(item => item.Id).ToList() is [var only] ? [only] : [];
+        return map.Scene.Objects.Where(item => item.Group == repeat).Take(2).Select(item => item.Id).ToList() is [var only] ? [only] : [];
     }
 
     /// <summary>One step out. What is selected stays selected.</summary>
@@ -131,7 +129,7 @@ public sealed class InsideGroup(MapController map, ILocalizationManager? texts)
 
         bool IsThere(StableId id)
         {
-            return map.Scene.Find(id) is { Kind: LevelObjectKind.Group or LevelObjectKind.Repeat or LevelObjectKind.Living, IsHidden: false };
+            return map.Scene.Find(id) is { Kind: LevelObjectKind.Group or LevelObjectKind.Repeat, IsHidden: false };
         }
     }
 
@@ -154,7 +152,7 @@ public sealed class InsideGroup(MapController map, ILocalizationManager? texts)
     /// <summary>Those that are inside. All of them when the person is inside of nothing.</summary>
     internal IReadOnlyList<MapHit> Own(IReadOnlyList<MapHit> hits)
     {
-        return IsOn ? [.. hits.Where(hit => Holds(map.Session.Inside, hit.Id))] : hits;
+        return IsOn ? [.. hits.Where(hit => hit.Id != map.Session.Inside && Around(hit.Id).Contains(map.Session.Inside))] : hits;
     }
 
     /// <summary>An object, the group it is in, the group around that and so on.</summary>
@@ -168,16 +166,10 @@ public sealed class InsideGroup(MapController map, ILocalizationManager? texts)
         }
     }
 
-    // Something that has grown has pieces that are no objects. They are clicked as the thing itself, so that is inside too.
-    private bool Holds(StableId group, StableId id)
-    {
-        return id == group ? map.Scene.Find(id)?.Kind == LevelObjectKind.Living : Around(id).Contains(group);
-    }
-
     // The innermost group around the person that an object is in as well, or none.
     private StableId CommonWith(StableId id)
     {
-        return Around(map.Session.Inside).FirstOrDefault(group => Holds(group, id));
+        return Around(map.Session.Inside).FirstOrDefault(group => id != group && Around(id).Contains(group));
     }
 
     // What is directly in a group and has the object, or is it.

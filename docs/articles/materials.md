@@ -119,8 +119,6 @@ All four are in `samples/materials/materials`, are made of boxes only, and use n
 
 **`surface` is what it looks like there:** `color`, `roughness`, `metalness`, `glow` and `transparency` as in [How it reflects light](#how-it-reflects-light), and `bumps`, which is how far the point sticks out, in metres. Fluint works out the slopes itself. The box `image` looks into an image of the project.
 
-A variable with `"of":"level"` is a [shared value](shared-values.md) of the level, as it is at that moment. On a surface that also goes for those in every cell, smooth between the cells: that is how ground looks wet where it has rained.
-
 ### Settings, and other parts
 
 A variable with `"setting":true` can be set for each material. They are in the part `settings`, in a `.material` file beside the script, together with parts of modules:
@@ -129,20 +127,18 @@ A variable with `"setting":true` can be set for each material. They are in the p
 {
   "fluint_material": 1,
   "settings": { "Rust": 0.7 },
-  "matter": { "density": 7850 }
+  "fire": { "burns": 0 }
 }
 ```
 
 `material-set "rusty steel" settings.Rust=0.7` makes that file when it is not there. For the same script in another variant, name it: `material-make "old steel" surface.script="materials/rusty steel.script" settings.Rust=0.9`. All variants share one shader, so another setting shows at once and compiles nothing.
 
-`SurfaceSettings` is the contract for one object that wants other values than its material, also while a level plays. **Nothing uses it yet**; it is for scripts on objects.
-
 ### When something is wrong
 
 The last version that worked stays on the screen, and the line at the bottom, `material-check` and `level-check` name the box. One that never worked is shown in its plain colour. A surface is refused when it
 
-- uses a box made in C#, because a graphics card can only do the maths of the language,
-- changes a variable of the whole script, or uses chance: the same point has to look the same each time (`noise` is the way to something irregular),
+- has no box `surface`, or more than one,
+- changes a variable that all points have: the same point has to look the same each time (`noise` is the way to something irregular),
 - has lists, or a function that calls itself,
 - has more than 32 settings or 4 images.
 
@@ -165,10 +161,6 @@ A view with 400 blocks and 100 materials on an M-series Mac: 0.3 ms of the proce
 Compiling happens beside the window, two at a time, and takes about 0.1 to 0.3 s for each script the first time; the driver remembers it afterwards. OpenGL cannot compile on another thread, so there it is one script in each frame, about 10 ms each. Without a script in the level nothing of this runs.
 
 Fine patterns are not smoothed far away, as an image is, so they can flicker there.
-
-## How heavy it is
-
-The part `matter` has `density`, `friction`, `bounciness` and `rolling`, for [loose things](loose-things.md#how-heavy-how-smooth-how-bouncy) and what they fall on.
 
 ## A part from a module
 

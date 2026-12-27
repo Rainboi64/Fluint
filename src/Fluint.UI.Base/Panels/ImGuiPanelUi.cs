@@ -89,6 +89,13 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         set;
     }
 
+    /// <summary>Whether its canvases are over everything else on the screen, see <see cref="OverlayPlace.IsGlass" />.</summary>
+    public bool IsOver
+    {
+        get;
+        set;
+    }
+
     private float Gap => theme[ThemeSize.ItemSpacing].X;
 
     public void Begin()
@@ -1314,7 +1321,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
         var isActive = IsEnabled && ImGui.IsItemActive();
         var pointer = isActive || (IsEnabled && ImGui.IsItemHovered()) ? ImGui.GetMousePos() - at : (Vector2?)null;
-        var list = ImGui.GetWindowDrawList();
+        var list = IsOver ? ImGui.GetForegroundDrawList() : ImGui.GetWindowDrawList();
         list.PushClipRect(at, at + size, true);
         var canvas = new ImGuiCanvas(list, theme, at, size, pointer, isActive && ImGui.IsMouseDown(ImGuiMouseButton.Left), isUpsideDown, () => InputOn(id));
         try
@@ -1335,14 +1342,14 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         AllowOn();
     }
 
-    public IReadOnlyList<NodeAction> Nodes(string id, NodeGraph graph, NodeView view, NodeLive? live = null)
+    public IReadOnlyList<NodeAction> Nodes(string id, NodeGraph graph, NodeView view, IReadOnlyDictionary<string, float>? touched = null)
     {
         if (!memory.Boards.TryGetValue(id, out var board))
         {
             memory.Boards.Add(id, board = new NodeBoard(Language));
         }
 
-        var actions = board.Show(this, id, graph, view, live);
+        var actions = board.Show(this, id, graph, view, touched);
         // For Accept: what comes last is the drawing, also when a value is typed on it.
         var (canvas, at, size) = _canvas;
         if (canvas == id)

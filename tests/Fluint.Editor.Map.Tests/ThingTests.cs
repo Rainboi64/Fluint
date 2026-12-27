@@ -19,7 +19,7 @@ using Xunit;
 
 namespace Fluint.Editor.Map.Tests;
 
-/// <summary>Copies and living things are drawn and hit from shapes that they share. The answers have to be those that every single corner gives.</summary>
+/// <summary>Copies are drawn and hit from shapes that they share. The answers have to be those that every single corner gives.</summary>
 public sealed class ThingTests : IDisposable
 {
     private readonly MapDriver _map = new();
@@ -37,23 +37,38 @@ public sealed class ThingTests : IDisposable
         _map.Dispose();
     }
 
-    private static Growth Form(int seed, int count)
+    // A prefab of boxes that lie in any direction. The first copy of it is where they were.
+    private Entity Prefab(int seed, int count, LevelDocument? level = null)
     {
+        level ??= Level;
         var random = new Random(seed);
-        var pieces = Enumerable.Range(0, count).Select(i => new Piece(new PieceName($"p{i}"),
-            new Pose(new Vector3(random.NextSingle(), random.NextSingle(), random.NextSingle()) * 6 - new Vector3(3, 0, 3), Pose.RotationFromDegrees(new Vector3(random.Next(360), random.Next(360), random.Next(360)))),
-            new Vector3(0.1f + random.NextSingle(), 0.1f + random.NextSingle(), 0.1f + random.NextSingle()), "", i % 2 == 0 ? "wood" : "leaves")).ToImmutableArray();
-        return new Growth { Pieces = pieces, Recipe = $"{seed} {count}", Progress = 1 }.Prepare();
+        var session = level == Level ? _map.Session : level.OpenSession("You", LevelUserKind.Person);
+        var name = $"form-{seed}";
+        var result = _map.Host.Editor.Edit(session, name, context =>
+        {
+            var names = Enumerable.Range(0, count).Select(i => $"p{i}").ToArray();
+            foreach (var (one, i) in names.Select((one, i) => (one, i)))
+            {
+                var half = new Vector3(0.1f + random.NextSingle(), 0.1f + random.NextSingle(), 0.1f + random.NextSingle()) / 2;
+                context.Do("create_box", new { Name = one, Min = -half, Max = half, Material = i % 2 == 0 ? "wood" : "leaves" });
+                context.Set(context.Find(one), new Pose(new Vector3(random.NextSingle(), random.NextSingle(), random.NextSingle()) * 6 - new Vector3(3, 0, 3),
+                    Pose.RotationFromDegrees(new Vector3(random.Next(360), random.Next(360), random.Next(360)))));
+            }
+
+            context.Do("make_prefab", new { Objects = names, Prefab = name, Name = name });
+        });
+        Assert.True(result.Ok, result.Error?.Message);
+        return level.FindByName(name).Single();
     }
 
-    private Entity Plant(Growth growth, Pose pose)
+    private Entity Copy(Entity first, Pose pose)
     {
-        var entity = Level.Registry.Create();
-        Level.Registry.Set(entity, new ObjectName($"thing {Level.Registry.EntityCount}"));
+        Assert.True(Level.Registry.TryGet<PrefabLink>(first, out var link));
+        var name = $"thing {Level.Registry.EntityCount}";
+        var result = _map.Host.Editor.ExecuteJson(_map.Session, $$"""{"op":"place_copy","prefab":"{{LevelFiles.PrefabNameOf(link.Path)}}","name":"{{name}}","position":[0,0,0]}""");
+        Assert.True(result.Ok, result.Error?.Message);
+        var entity = Level.FindByName(name).Single();
         Level.Registry.Set(entity, pose);
-        Level.Registry.Set(entity, new Grown("scripts/x.script", 0, PropertyMap.Empty));
-        Level.Registry.Set(entity, GrownFrom.Point);
-        Level.Growths.Set(Level.IdOf(entity), growth);
         return entity;
     }
 
@@ -83,9 +98,10 @@ public sealed class ThingTests : IDisposable
     public void AClickAndARectangleFindTheSameAsWhenEveryCornerIsLookedAt()
     {
         Copies();
-        Plant(Form(1, 60), new Pose(new Vector3(1, 0, -3), Pose.RotationFromDegrees(new Vector3(0, 40, 0))));
-        Plant(Form(2, 100), new Pose(new Vector3(-4, 1, 2), Pose.RotationFromDegrees(new Vector3(20, 40, 70))));
-        Plant(Form(1, 60), Pose.At(new Vector3(5, 0, 1)));
+        var (some, many) = (Prefab(1, 60), Prefab(2, 100));
+        Level.Registry.Set(some, new Pose(new Vector3(1, 0, -3), Pose.RotationFromDegrees(new Vector3(0, 40, 0))));
+        Level.Registry.Set(many, new Pose(new Vector3(-4, 1, 2), Pose.RotationFromDegrees(new Vector3(20, 40, 70))));
+        Copy(some, Pose.At(new Vector3(5, 0, 1)));
         _scene.Update(Level);
         var random = new Random(5);
         var (clicked, framed) = (0, 0);
@@ -96,7 +112,7 @@ public sealed class ThingTests : IDisposable
                 var at = new Vector2(random.Next(400), random.Next(300));
                 var expected = _scene.Objects.Select(item => Slow(item, view, at)).Where(hit => hit.Found).OrderBy(hit => hit.OnLine ? 0 : 1).ToList();
                 var found = ScenePicker.At(_scene, view, at);
-                Assert.Equal(expected.Select(hit => (hit.Id, hit.OnLine, hit.Piece)).Order(), found.Select(hit => (hit.Id, hit.OnLine, hit.Piece)).Order());
+                Assert.Equal(expected.Select(hit => (hit.Id, hit.OnLine)).Order(), found.Select(hit => (hit.Id, hit.OnLine)).Order());
                 Assert.All(found, hit => Assert.True(Vector3.Distance(hit.Direction, expected.Single(other => other.Id == hit.Id).Direction) < 1e-3f));
                 clicked += found.Count;
 
@@ -115,13 +131,8 @@ public sealed class ThingTests : IDisposable
     }
 
     // As it was done before: with all corners in the world, one after the other.
-    private static (StableId Id, bool Found, bool OnLine, string? Piece, Vector3 Direction) Slow(SceneObject item, MapView view, Vector2 at)
+    private static (StableId Id, bool Found, bool OnLine, Vector3 Direction) Slow(SceneObject item, MapView view, Vector2 at)
     {
-        string? PieceAt(int point)
-        {
-            return item.Kind == LevelObjectKind.Living ? item.Parts.Last(part => part.First <= point).Name : null;
-        }
-
         if (view.IsFlat)
         {
             var world = view.ToWorld(at);
@@ -134,15 +145,15 @@ public sealed class ThingTests : IDisposable
             {
                 if (ScenePicker.Distance(Flat(world), Flat(item.Points[from]), Flat(item.Points[to])) <= ScenePicker.Reach * view.Camera.Zoom)
                 {
-                    return (item.Id, true, true, PieceAt(from), Vector3.Zero);
+                    return (item.Id, true, true, Vector3.Zero);
                 }
             }
 
-            foreach (var (face, a, b, c) in Triangles(item))
+            foreach (var (_, a, b, c) in Triangles(item))
             {
                 if (ScenePicker.Contains(Flat(a), Flat(b), Flat(c), Flat(world)))
                 {
-                    return (item.Id, true, false, PieceAt(face.Corners[0]), Vector3.Zero);
+                    return (item.Id, true, false, Vector3.Zero);
                 }
             }
 
@@ -150,16 +161,16 @@ public sealed class ThingTests : IDisposable
         }
 
         var ray = view.RayAt(at);
-        var (nearest, corner, direction) = (float.PositiveInfinity, 0, Vector3.Zero);
+        var (nearest, direction) = (float.PositiveInfinity, Vector3.Zero);
         foreach (var (face, a, b, c) in Triangles(item))
         {
             if (Vector3.Dot(face.Normal, ray.Direction) < 0 && ScenePicker.Distance(ray, a, b, c) is var distance && distance < nearest)
             {
-                (nearest, corner, direction) = (distance, face.Corners[0], face.Normal);
+                (nearest, direction) = (distance, face.Normal);
             }
         }
 
-        return float.IsFinite(nearest) ? (item.Id, true, false, PieceAt(corner), direction) : default;
+        return float.IsFinite(nearest) ? (item.Id, true, false, direction) : default;
     }
 
     private static IEnumerable<(SceneFace, Vector3, Vector3, Vector3)> Triangles(SceneObject item)
@@ -218,10 +229,9 @@ public sealed class ThingTests : IDisposable
     [Fact]
     public void EqualThingsShareAShape_AndMovingOneSendsOnlyItsPlace()
     {
-        var (oak, birch) = (Form(1, 100), Form(2, 100));
-        var first = Plant(oak, Pose.Identity);
-        var second = Plant(oak, Pose.At(new Vector3(9, 0, 0)));
-        var third = Plant(birch, Pose.At(new Vector3(0, 0, 9)));
+        var first = Prefab(1, 100);
+        var second = Copy(first, Pose.At(new Vector3(9, 0, 0)));
+        var third = Prefab(2, 100);
         Assert.Same(Level.ContentOf(first), Level.ContentOf(second));
         using var renderer = Renderer();
         Show();
@@ -235,7 +245,8 @@ public sealed class ThingTests : IDisposable
         Assert.Contains(renderer.Geometry.Things.All, thing => thing.Pose.Position == new Vector3(9, 0, 1));
 
         // Another form: the one that nobody has any more goes away.
-        Level.Growths.Set(Level.IdOf(third), oak);
+        Assert.True(Level.Registry.TryGet<PrefabLink>(first, out var link));
+        Level.Registry.Set(third, link);
         Show();
         Assert.Equal((3, 1), (renderer.Geometry.Things.Count, shapes.Count));
 
@@ -259,33 +270,29 @@ public sealed class ThingTests : IDisposable
     public void AClosedLevelLeavesTheMemory()
     {
         using var renderer = Renderer();
-        var (shape, growth) = ShowAnother();
+        var (shape, content) = ShowAnother();
         var next = new LevelDocument();
         _scene.Update(next);
         renderer.Update(_scene, new Palette(new ThemeValues()), [], [], StableId.None);
         Assert.Equal((0, 0), (renderer.Geometry.Shapes.Count, renderer.Geometry.Shapes.Boxes.Pages));
-        for (var i = 0; i < 10 && (shape.IsAlive || growth.IsAlive); i++)
+        for (var i = 0; i < 10 && (shape.IsAlive || content.IsAlive); i++)
         {
             GC.Collect();
             GC.WaitForPendingFinalizers();
         }
 
-        Assert.False(shape.IsAlive || growth.IsAlive);
+        Assert.False(shape.IsAlive || content.IsAlive);
 
         // In a method of its own, so that nothing here still holds it.
         [MethodImpl(MethodImplOptions.NoInlining)]
         (WeakReference, WeakReference) ShowAnother()
         {
             var level = new LevelDocument();
-            var form = Form(1, 50);
-            var entity = level.Registry.Create();
-            level.Registry.Set(entity, Pose.Identity);
-            level.Registry.Set(entity, new Grown("scripts/x.script", 0, PropertyMap.Empty));
-            level.Growths.Set(level.IdOf(entity), form);
+            var entity = Prefab(1, 50, level);
             _scene.Update(level);
             renderer.Update(_scene, new Palette(new ThemeValues()), [level.IdOf(entity)], [], StableId.None);
             Assert.Equal(1, renderer.Geometry.Shapes.Count);
-            return (new WeakReference(_scene.Objects[0].Shape), new WeakReference(form));
+            return (new WeakReference(_scene.Objects[0].Shape), new WeakReference(level.ContentOf(entity)));
         }
     }
 

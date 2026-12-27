@@ -168,7 +168,8 @@ public sealed class CommanderBox : IPanelOverlay
         }
 
         // Whatever the keys are on. While it is not there yet, there is nothing to wait for that the person has seen.
-        wanted = key == SearchKey.ShiftEnter ? rows.FirstOrDefault(row => row.Item.IsForAll) : wanted;
+        wanted = key == SearchKey.ShiftEnter ? rows.FirstOrDefault(row => IdOf(row) == chosen && row.Item.Ways.Count > 1) ?? rows.FirstOrDefault(row => row.Item.IsForAll) : wanted;
+        var way = wanted?.Item.Ways.ElementAtOrDefault(key == SearchKey.ShiftEnter ? 1 : 0)?.Id;
         var adds = false;
         foreach (var group in groups)
         {
@@ -179,7 +180,18 @@ public sealed class CommanderBox : IPanelOverlay
                 {
                     var action = ui.Row(IdOf(item), item.Item.Title, selected: IdOf(item) == chosen, hint: item.Item.Problem, look: LookOf(item.Item));
                     adds |= action == RowAction.Add && item.Item.CanAdd;
-                    wanted = Pressed(action) || action == RowAction.Add ? item : wanted;
+                    if (item.Item.Answer == null)
+                    {
+                        wanted = Pressed(action) || action == RowAction.Add ? item : wanted;
+                    }
+                    else if (IdOf(item) != chosen)
+                    {
+                        page.Chosen = Pressed(action) ? IdOf(item) : page.Chosen; // A click reads the answer. What to do about it stands below that.
+                    }
+                    else if (AnswerOf(ui, item.Item) is { } pressed)
+                    {
+                        (wanted, way) = (item, pressed.Id);
+                    }
                 }
             }
         }
@@ -206,12 +218,29 @@ public sealed class CommanderBox : IPanelOverlay
         DrawNotice(ui, page);
         if (wanted != null)
         {
-            Choose(page, wanted, by, adds);
+            Choose(page, wanted, by, adds, way);
         }
         else if (asks)
         {
             Ask(page, words, StableId.None, by);
         }
+    }
+
+    // Below the question, which has just been written: what there is to know, and what can be done about it.
+    private FoundWay? AnswerOf(IPanelUi ui, Found found)
+    {
+        FoundWay? pressed = null;
+        ui.Text(found.Answer!, ThemeColor.Muted);
+        using (ui.Line())
+        {
+            for (var i = 0; i < found.Ways.Count; i++)
+            {
+                var hint = i switch { 0 => "Enter", 1 => "Shift+Enter", _ => null };
+                pressed = ui.Button($"way.{found.Ways[i].Id}", found.Ways[i].Title, i == 0, hint) ? found.Ways[i] : pressed;
+            }
+        }
+
+        return pressed;
     }
 
     private static string AskKeys => $"{CommandKey.Name}+Enter";
@@ -260,7 +289,7 @@ public sealed class CommanderBox : IPanelOverlay
     // Choosing
     // ---------------------------------------------------------------------------------------------------------
 
-    private void Choose(Page page, FoundIn found, CommandCaller by, bool adds)
+    private void Choose(Page page, FoundIn found, CommandCaller by, bool adds, string? way)
     {
         var item = found.Item;
         if (item.Problem != null)
@@ -280,7 +309,7 @@ public sealed class CommanderBox : IPanelOverlay
         var asked = item.Values.Where(value => item.Given.TryGetValue(value.Name, out var given) ? CommandBinder.ProblemOf(value, given) != null : value.Required).ToList();
         if (asked.Count == 0 && item.Warning == null)
         {
-            Run(page, found, item.Given, by);
+            Run(page, found, item.Given, by, way);
             return;
         }
 
@@ -290,7 +319,7 @@ public sealed class CommanderBox : IPanelOverlay
         page.Focuses = true;
     }
 
-    private void Run(Page page, FoundIn found, IReadOnlyDictionary<string, string> values, CommandCaller by)
+    private void Run(Page page, FoundIn found, IReadOnlyDictionary<string, string> values, CommandCaller by, string? way = null)
     {
         var (isPerson, words) = (page == _page, page.Text.Trim());
         if (isPerson)
@@ -300,7 +329,7 @@ public sealed class CommanderBox : IPanelOverlay
         }
 
         page.Asking = null;
-        var doing = _finder.Choose(found, new FoundChoice(by, values) { Words = words });
+        var doing = _finder.Choose(found, new FoundChoice(by, values) { Words = words, Way = way });
         if (isPerson && Line is { } line)
         {
             line.Follow(found.Item.Title, doing);

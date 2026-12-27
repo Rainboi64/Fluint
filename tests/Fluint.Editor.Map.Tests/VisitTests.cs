@@ -10,14 +10,12 @@ using Fluint.Implementation.Geometry.Tests.Support;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
-using Fluint.Machines.Editor;
 using Xunit;
 
 namespace Fluint.Editor.Map.Tests;
 
-/// <summary>Somebody who only looks at a level and plays with it: what their hands do, and that they never change it.</summary>
+/// <summary>Somebody who only looks at a level: what their hands do, and that they never change it.</summary>
 public sealed class VisitTests : IDisposable
 {
     private const string View = "2";
@@ -25,19 +23,14 @@ public sealed class VisitTests : IDisposable
     private readonly ScriptedInput _hands = new();
     private readonly VisitInput _heard;
     private readonly MapDriver _map;
-    private readonly ILevelRunner _runner;
 
-    // A ball that lies on a slab.
+    // A block that lies on a slab.
     public VisitTests()
     {
         var host = new Levels.Tests.TestHost(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
-        _runner = host.Packet.GetSingleton<ILevelRunner>();
         _map = new MapDriver(host, []) { Alone = View };
-        IReadOnlyList<IMapOverlay> overlays = [new MachineOverlay(_runner, host.Packet.GetSingleton<ILevelHand>())];
-        _map.Map.Overlays = () => overlays;
         _map.Box("slab", new(-6, -1, -6), new(6, 0, 6));
         _map.Box("block", new(-1, 0, -1), new(1, 2, 1));
-        Assert.True(host.Editor.ExecuteJson(_map.Session, """{"op":"set_loose","objects":["block"]}""").Ok);
         _map.Session.Selection = LevelSelection.Empty;
         _heard = new VisitInput(_map.Map);
         Frame();
@@ -66,7 +59,7 @@ public sealed class VisitTests : IDisposable
         return _map.Map.State.Panes[View].Position + point;
     }
 
-    private void Drag(Vector2 from, Vector2 by, Action? beforeLettingGo = null)
+    private void Drag(Vector2 from, Vector2 by)
     {
         _hands.MouseLocation = from;
         Frame();
@@ -78,36 +71,18 @@ public sealed class VisitTests : IDisposable
             Frame();
         }
 
-        beforeLettingGo?.Invoke();
         _hands.Release(MouseButton.Left);
         Frame();
     }
 
     [Fact]
-    public void WhileNothingRuns_ADragTurnsTheView_AlsoOnSomethingLoose()
+    public void ADragTurnsTheView_AlsoOnABlock()
     {
         var (before, revision) = (Camera, _map.Document.ContentRevision);
         Drag(On(new Vector3(0, 1, 0)), new Vector2(60, 0));
         Assert.NotEqual(before.Position, Camera.Position);
         Assert.Equal(revision, _map.Document.ContentRevision);
         Assert.Empty(_map.Selected());
-    }
-
-    [Fact]
-    public void WhileItPlays_ADragTakesWhatIsLoose_AndTurnsTheViewElsewhere()
-    {
-        Assert.False(_heard.CanTake(On(new Vector3(0, 1, 0))));
-        _runner.Play(_map.Document);
-        Frame(3);
-        Assert.True(_heard.CanTake(On(new Vector3(0, 1, 0))));
-        Assert.False(_heard.CanTake(On(new Vector3(-4, 0, 1))));
-        var before = Camera;
-        Drag(On(new Vector3(0, 1, 0)), new Vector2(0, -60), () => Assert.NotNull(_map.Document.Motion.Hand));
-        Assert.Null(_map.Document.Motion.Hand);
-        Assert.Equal(before, Camera);
-
-        Drag(On(new Vector3(-4, 0, 1)), new Vector2(60, 0), () => Assert.Null(_map.Document.Motion.Hand));
-        Assert.NotEqual(before, Camera);
     }
 
     [Fact]

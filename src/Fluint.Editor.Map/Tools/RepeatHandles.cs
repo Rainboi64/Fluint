@@ -14,7 +14,6 @@ using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Localization;
-using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -169,7 +168,7 @@ public sealed class RepeatHandles(ILocalizationManager? texts = null) : IMapOver
     private Entity? RepeatOf(IMapContext context)
     {
         var (session, document) = (context.Session, context.Document);
-        return context.State.Tool == SelectTool.ToolId && session.Selection.Editing == null && session.Selection.Objects is [var only] && document.Motion.State == MotionState.Stopped
+        return context.State.Tool == SelectTool.ToolId && session.Selection.Editing == null && session.Selection.Objects is [var only]
                && (session.History.Transaction == null || _held != null) && document.Registry.TryGetEntity(only, out var entity) && document.Registry.Has<Repeat>(entity) && !document.IsHidden(entity)
             ? entity : null;
     }

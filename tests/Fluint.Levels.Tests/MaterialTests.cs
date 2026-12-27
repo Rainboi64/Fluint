@@ -267,7 +267,7 @@ public sealed class MaterialTests : IDisposable
     public void ThePartsOfModulesAreDescribed()
     {
         var parts = Materials.Parts;
-        Assert.Equal(["surface", "fire", "matter", "settings"], parts.Select(part => part.Name));
+        Assert.Equal(["surface", "fire", "settings"], parts.Select(part => part.Name));
         Assert.Equal(["image", "color", "width", "height", "normal", "roughness", "metalness", "glow", "transparency", "script"], parts[0].Values.Select(value => value.Name));
         var fire = parts[1];
         Assert.Equal(("Fire", "How it behaves in a fire.", "Fluint.Levels.Tests.Extension", null), (fire.Title, fire.Description, fire.Module, fire.Problem));

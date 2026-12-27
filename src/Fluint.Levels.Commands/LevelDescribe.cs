@@ -38,8 +38,6 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
         Layer,
         Copy,
         Repeat,
-        Living,
-        Joint,
         Guide,
         Dimension
     }
@@ -158,8 +156,7 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
         var problems = level.Objects.Where(info => info.Problems != null).Select(info => new { info.Name, Problem = info.Problems![0].Message }).ToList();
         var prefabFiles = new SortedDictionary<string, int>(level.Objects.Select(info => info.Prefab).OfType<string>().GroupBy(path => path)
             .ToDictionary(group => group.Key, group => group.Count()), StringComparer.Ordinal);
-        var prefabProblems = document.PrefabProblems().Select(item => item.Problem)
-            .Concat(document.Objects().Where(document.Registry.Has<Grown>).Select(document.Growths.LostText).OfType<string>()).Distinct().ToList();
+        var prefabProblems = document.PrefabProblems().Select(item => item.Problem).Distinct().ToList();
         var headline = $"{level.Objects.Count} objects ({string.Join(", ", counts.Select(pair => $"{pair.Value} {pair.Key}"))}), {problems.Count} with geometry problems.";
         return Answer(new
         {
@@ -219,12 +216,7 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
             info.Hidden,
             info.Prefab,
             info.Repeat,
-            Script = info.Living?.Script,
-            info.Living?.Growing,
-            info.Height,
-            info.Piece,
-            info.PieceState,
-            Position = info.Kind is LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece ? info.Position : null,
+            Position = info.Kind is LevelObjectKind.Entity or LevelObjectKind.Copy ? info.Position : null,
             info.Bounds,
             Problem = ProblemOf(info)
         };
@@ -235,7 +227,7 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
         var text = new StringBuilder();
         foreach (var info in objects)
         {
-            text.Append($"{info.Name} ({info.Kind.ToString().ToLowerInvariant()}{(info.Class == null ? "" : " " + info.Class)}{(info.Prefab == null ? "" : " of " + info.Prefab)}{(info.Repeat == null ? "" : string.Create(CultureInfo.InvariantCulture, $", {info.Repeat.Kind.ToString().ToLowerInvariant()}, {info.Repeat.Total} times"))}{(info.Height == null ? "" : $", as high as \"{info.Height}\"")}{(info.Living == null ? "" : " from " + info.Living.Script + (info.Living.Growing is { } done ? string.Create(CultureInfo.InvariantCulture, $", growing, {done:0%}") : ""))}{(info.Piece == null ? "" : $" \"{info.Piece}\" of {info.Group}{(info.PieceState == null ? "" : ", " + info.PieceState)}")}{(info.Hidden == true ? ", hidden" : "")})");
+            text.Append($"{info.Name} ({info.Kind.ToString().ToLowerInvariant()}{(info.Class == null ? "" : " " + info.Class)}{(info.Prefab == null ? "" : " of " + info.Prefab)}{(info.Repeat == null ? "" : string.Create(CultureInfo.InvariantCulture, $", {info.Repeat.Kind.ToString().ToLowerInvariant()}, {info.Repeat.Total} times"))}{(info.Hidden == true ? ", hidden" : "")})");
             if (info.Bounds is { } box)
             {
                 text.Append($"  {Corners(box)}");

@@ -83,26 +83,12 @@ public sealed class LevelPrefabs
     public static LevelEditException RefuseInside(LevelDocument document, Entity copy, string? part = null)
     {
         var name = document.NameOf(copy);
-        if (document.Registry.TryGet<Grown>(copy, out var grown))
-        {
-            return new LevelEditException("inside_living", part != null
-                    ? $"\"{part}\" is a piece of {name}, which has grown from \"{grown.Script}\". It cannot be used by itself."
-                    : $"{name} has grown from \"{grown.Script}\", so its pieces are no objects that this could work on.",
-                $"Use change_piece to change one piece and set_growth to grow {name} differently. make_plain turns it into normal objects.");
-        }
-
         if (document.Registry.Has<Repeat>(copy))
         {
             return new LevelEditException("inside_repeat", part != null
                     ? $"\"{part}\" is one of the others in the repeat {name}. It is no object of its own and follows the first."
                     : $"{name} is a repeat. Only the first in it can be changed.",
                 $"Change what is in {name}, and all others follow. set_repeat changes how many there are and where. make_plain turns it into normal objects.");
-        }
-
-        if (document.Registry.Has<ByHand>(copy))
-        {
-            return new LevelEditException("inside_living", $"{name} is a piece of a living object, so this cannot be done with it.",
-                "Use change_piece to change it, or make_plain to turn the whole into normal objects.");
         }
 
         var path = document.Registry.TryGet<PrefabLink>(copy, out var link) ? link.Path : "";

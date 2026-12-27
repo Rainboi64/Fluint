@@ -16,7 +16,7 @@ using Fluint.Layer.Values;
 
 namespace Fluint.Layer.Scripts;
 
-/// <summary>What can be set in a script from outside, and whether a value fits: the same rules for a script that is started and for one that is a material.</summary>
+/// <summary>What can be set in a script from outside, and whether a value fits.</summary>
 public static class ScriptSettings
 {
     /// <summary>The settings of a script, described as all other values are.</summary>

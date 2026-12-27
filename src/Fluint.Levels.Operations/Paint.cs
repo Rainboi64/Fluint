@@ -6,67 +6,52 @@
 
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.Playing;
-using Fluint.Layer.Scripts;
 
 namespace Fluint.Levels.Operations;
 
 /// <summary>One stroke with the brush.</summary>
 public sealed record PaintRequest
 {
-    [Description("The script that grows what is painted: \"tree\" is scripts/tree.script.")]
-    public required string Script
+    [Description("The prefab to paint with: \"tree\" is prefabs/tree.prefab.")]
+    public required string Prefab
     {
         get;
         init;
     }
 
-    [Description("The stroke, as points in the world. One for a single thing, otherwise a line from the first to the last, or the corners of an area.")]
+    [Description("The stroke, as points in the world. One for a single copy, otherwise a line from the first to the last.")]
     public required IReadOnlyList<Vector3> Points
     {
         get;
         init;
     }
 
-    [Description("What the stroke is for the script. For point, many things are put along it, each with a seed of its own; the others make one thing of the whole stroke. Left out: the first that the script takes.")]
-    public StrokeKind? Kind
-    {
-        get;
-        init;
-    }
-
-    [Description("Names or ids of what to paint on; every point goes to the nearest place there. An empty list paints on nothing. Left out: whatever the points touch, other than what the same script has grown.")]
+    [Description("Names or ids of what to paint on; every point goes to the nearest place there. Left out: whatever the points touch, other than copies of the same prefab.")]
     public IReadOnlyList<string>? On
     {
         get;
         init;
     }
 
-    [Description("For volume: how high it may become, in metres.")]
-    public float Height
-    {
-        get;
-        init;
-    }
-
-    [Description("For point: how far apart things are, in metres.")]
+    [Description("How far apart copies are, in metres.")]
     public float Spacing
     {
         get;
         init;
     } = 2;
 
-    [Description("For point: how wide the stroke is, in metres. 0 puts everything exactly on it.")]
+    [Description("How wide the stroke is, in metres. 0 puts everything exactly on it.")]
     public float Width
     {
         get;
         init;
     }
 
-    [Description("For point: 0 puts things in straight rows, 1 anywhere.")]
+    [Description("0 puts copies in straight rows, 1 anywhere.")]
     public float Chance
     {
         get;
@@ -80,19 +65,12 @@ public sealed record PaintRequest
         init;
     }
 
-    [Description("Of the first thing; the next ones count up. Chosen automatically when left out.")]
+    [Description("For chance: another number puts everything elsewhere. Follows from where the stroke begins when left out.")]
     public int? Seed
     {
         get;
         init;
     }
-
-    [Description("Settings of the script, for example {\"height\": 8}; the others keep their defaults.")]
-    public PropertyMap Settings
-    {
-        get;
-        init;
-    } = PropertyMap.Empty;
 
     [Description("Name or id of the group to put everything in. Created when there is none with that name.")]
     public string? Group
@@ -102,33 +80,28 @@ public sealed record PaintRequest
     }
 }
 
-public sealed class Paint(IGrowthCalculator? calculator = null, IStrokes? strokes = null) : LevelOperation<PaintRequest>
+public sealed class Paint(IPrefabs prefabs, IStrokes strokes) : LevelOperation<PaintRequest>
 {
     public override string Name => "paint";
 
     public override string Description =>
-        "Paints with a script, the same way as the brush of the editor: many things along a stroke, or one thing from a line or an area. " +
-        "Each is a living object like those of grow, and it grows on what it was painted on. grow is better for one thing at an exact place.";
+        "Paints copies of a prefab along a stroke, on whatever is there, the same way as the brush of the editor. Each is a linked copy like those of place_copy, which is better for one thing at an exact place.";
 
     protected override void Execute(PaintRequest request, IEditContext context)
     {
-        var path = ScriptFiles.PathFor(request.Script);
-        var settings = calculator.Need().With(path, PropertyMap.Empty, request.Settings);
-        if (strokes == null)
-        {
-            throw new LevelEditException("nothing_grows", "Nothing can be painted, because the module that plans strokes is not loaded.");
-        }
+        var path = LevelFiles.PrefabPathFor(request.Prefab);
+        prefabs.Require(context.Document, path);
 
         // Not on the grid: a stroke is on a surface, and that is seldom there.
-        var brush = new Brush(path, request.Kind ?? calculator.Need().TakesOf(path)[0], request.Spacing, request.Width, request.Chance, request.Upright);
-        var stroke = new Stroke(brush, [.. request.Points]) { Height = request.Height, On = request.On == null ? null : context.FindOn(request.On).Things, Seed = request.Seed };
-        foreach (var (pose, from, on, seed) in strokes.Plan(context.Document, stroke))
+        var stroke = new Stroke(new Brush(path, request.Spacing, request.Width, request.Chance, request.Upright), [.. request.Points])
         {
-            var entity = context.Create(null, ScriptFiles.TitleOf(path));
+            On = request.On == null ? null : [.. context.FindAll(request.On).Select(context.Document.IdOf)], Seed = request.Seed
+        };
+        foreach (var pose in strokes.Plan(context.Document, stroke))
+        {
+            var entity = context.Create(null, LevelFiles.PrefabNameOf(path));
             context.Set(entity, pose);
-            context.Set(entity, new Grown(path, seed, settings));
-            context.Set(entity, from);
-            context.SetOn(entity, on);
+            context.Set(entity, new PrefabLink(path));
             context.PutInGroup(entity, request.Group);
         }
     }

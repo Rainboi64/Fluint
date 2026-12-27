@@ -85,12 +85,6 @@ internal sealed class MaterialTextures : IDisposable
         return _scripts?.Find(material)?.Average;
     }
 
-    /// <summary>The values of the level that a material reads when a script calculates it.</summary>
-    public ImmutableArray<ScriptShaderValue> SharedOf(string material)
-    {
-        return _scripts?.Find(material)?.Shader.Shared ?? [];
-    }
-
     /// <summary>The picture at a path that a script looks into. White as long as it is not there.</summary>
     public TextureView PictureOf(string path)
     {

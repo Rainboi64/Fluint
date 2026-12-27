@@ -128,24 +128,12 @@ public enum LevelObjectKind
     /// <summary>It has none of the components that would say, for example because they were removed by hand.</summary>
     Other,
 
-    /// <summary>Something that a script has grown. See <see cref="Grown" />.</summary>
-    Living,
-
-    /// <summary>A piece of a living object that somebody has changed by hand. See <see cref="ByHand" />.</summary>
-    Piece,
-
-    /// <summary>Joins two parts of a machine. See <see cref="Machines.Joint" />.</summary>
-    Joint,
-
-    /// <summary>A smooth surface over a flat grid. See <see cref="HeightSurface" />.</summary>
-    Surface,
+    /// <summary>A smooth surface that is shaped by hand. See <see cref="Levels.Ground" />.</summary>
+    Ground,
 
     /// <summary>A line or a plane to catch with the mouse. See <see cref="Measuring.Guide" />.</summary>
     Guide,
 
     /// <summary>A measure that stays. See <see cref="Measuring.Dimension" />.</summary>
-    Dimension,
-
-    /// <summary>Not a thing in the level but a value that scripts share, its grid or some of its cells. <see cref="LevelDocument.Objects" /> leaves it out.</summary>
-    Value
+    Dimension
 }

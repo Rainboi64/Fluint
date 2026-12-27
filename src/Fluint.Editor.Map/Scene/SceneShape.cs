@@ -14,7 +14,7 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map.Scene;
 
-/// <summary>What is in a prefab or has grown, in the form that views need and relative to its origin. All copies share it.</summary>
+/// <summary>What is in a prefab, in the form that views need and relative to its origin. All copies share it.</summary>
 /// <remarks>
 ///     <para>
 ///         Most of what there is very much of is boxes. So a part that is one is kept as three numbers and a turn, and the graphics card
@@ -139,15 +139,6 @@ internal sealed class SceneShape
 
             return place;
         }
-    }
-
-    /// <summary>Some of its parts, drawn at exactly the same place. Null when there are none.</summary>
-    /// <param name="isWanted">Gets the number of a part.</param>
-    public SceneShape? Only(Func<int, bool> isWanted)
-    {
-        var boxes = Array.FindAll(Boxes, box => isWanted((int)box.Part));
-        var meshes = Array.FindAll(Meshes, mesh => isWanted(mesh.Part));
-        return boxes.Length + meshes.Length == 0 ? null : new SceneShape(_pieces, boxes, meshes, Materials, _triangulator);
     }
 
     /// <summary>The boxes around it at a place: around what is drawn, and with only the middle of the diamonds for entities, which is the size of a prefab.</summary>

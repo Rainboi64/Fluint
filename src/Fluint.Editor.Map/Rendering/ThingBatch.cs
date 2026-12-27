@@ -34,7 +34,7 @@ internal enum ThingLook
 /// <summary>A shape at a place. Everything that is different between two things with the same shape.</summary>
 internal readonly record struct Thing(SceneShape Shape, Pose Pose, uint LineColor, float LineWidth, ThingLook Look, Vector4 Color);
 
-/// <summary>Copies of prefabs and living things, drawn from the shapes in a <see cref="ShapeStore" />.</summary>
+/// <summary>Copies of prefabs, drawn from the shapes in a <see cref="ShapeStore" />.</summary>
 /// <remarks>
 ///     To move something, only its own few numbers have to be sent again. Which blocks a view sees is worked out for every picture:
 ///     <see cref="Look" /> makes lists of them, sorted by page, and each list is one call that draws its blocks, all with the same number
