@@ -601,11 +601,11 @@ public abstract class GLDevice : GraphicsDeviceBase
         return texture;
     }
 
-    public virtual void TextureSubImage2D(int texture, int width, int height, PixelFormat format, PixelType type,
+    public virtual void TextureSubImage2D(int texture, int firstRow, int width, int height, PixelFormat format, PixelType type,
         IntPtr data)
     {
         GL.BindTexture(TextureTarget.Texture2D, texture);
-        GL.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0, width, height, format, type, data);
+        GL.TexSubImage2D(TextureTarget.Texture2D, 0, 0, firstRow, width, height, format, type, data);
     }
 
     public virtual void GenerateMipmaps(int texture)

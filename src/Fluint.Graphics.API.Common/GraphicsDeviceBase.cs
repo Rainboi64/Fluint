@@ -283,6 +283,24 @@ public readonly record struct TextureDescription(
 
         return checked((int)required);
     }
+
+    /// <summary>
+    ///     The same for some rows of it.
+    /// </summary>
+    /// <returns>Where they begin and how long they are, in bytes.</returns>
+    public (int From, int Size) CheckRows(long providedBytes, int first, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(first);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, Height - first);
+        if (HasMipMaps)
+        {
+            throw new InvalidOperationException("Rows cannot be replaced in a texture with mipmaps: all of its smaller images would be wrong.");
+        }
+
+        var row = CheckUploadSize(providedBytes) / Height;
+        return (first * row, count * row);
+    }
 }
 
 public static class TextureFormats

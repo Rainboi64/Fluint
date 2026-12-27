@@ -34,4 +34,12 @@ public interface ITexture : IDisposable
     ///     <see cref="Format" />; its first row is the one sampled at v = 0.
     /// </summary>
     void SetData<T>(T[] data) where T : unmanaged;
+
+    /// <summary>
+    ///     Replaces some rows of an image without mipmaps and leaves the others as they are. What was drawn before still sees the old ones.
+    /// </summary>
+    /// <param name="data">All of the image, as for <see cref="SetData{T}" />.</param>
+    /// <param name="first">The first row to be replaced.</param>
+    /// <param name="count">How many.</param>
+    void SetRows<T>(T[] data, int first, int count) where T : unmanaged;
 }

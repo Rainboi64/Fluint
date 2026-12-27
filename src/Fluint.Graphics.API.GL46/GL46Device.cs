@@ -82,10 +82,10 @@ public sealed class GL46Device : GLDevice
         return texture;
     }
 
-    public override void TextureSubImage2D(int texture, int width, int height, PixelFormat format, PixelType type,
+    public override void TextureSubImage2D(int texture, int firstRow, int width, int height, PixelFormat format, PixelType type,
         IntPtr data)
     {
-        GL.TextureSubImage2D(texture, 0, 0, 0, width, height, format, type, data);
+        GL.TextureSubImage2D(texture, 0, 0, firstRow, width, height, format, type, data);
     }
 
     public override void GenerateMipmaps(int texture)

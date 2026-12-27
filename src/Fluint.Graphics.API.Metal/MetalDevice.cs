@@ -329,7 +329,7 @@ public sealed class MetalDevice : ExplicitDevice
         return sampler;
     }
 
-    internal void UploadTexture(MTLTexture texture, ReadOnlySpan<byte> pixels, int width, int height,
+    internal void UploadTexture(MTLTexture texture, ReadOnlySpan<byte> pixels, int firstRow, int width, int height,
         bool generateMipMaps)
     {
         using var pool = ObjC.Pool();
@@ -339,7 +339,7 @@ public sealed class MetalDevice : ExplicitDevice
 
         encoder.CopyFromBuffer(((MetalBuffer)source.Buffer).Native, (ulong)source.Offset,
             (ulong)(pixels.Length / height), (ulong)pixels.Length, Size(width, height), texture, 0, 0,
-            default(MTLOrigin));
+            new MTLOrigin { y = (ulong)firstRow });
 
         if (generateMipMaps)
         {

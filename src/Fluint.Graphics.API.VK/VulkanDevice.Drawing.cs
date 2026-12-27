@@ -187,7 +187,7 @@ public sealed unsafe partial class VulkanDevice
         _vk.CmdPipelineBarrier2(Commands(), &dependency);
     }
 
-    internal void UploadTexture(VulkanImage image, ReadOnlySpan<byte> pixels, int width, int height)
+    internal void UploadTexture(VulkanImage image, ReadOnlySpan<byte> pixels, int firstRow, int width, int height)
     {
         var source = Upload(pixels);
         Transition(image, ImageLayout.TransferDstOptimal);
@@ -196,6 +196,7 @@ public sealed unsafe partial class VulkanDevice
         {
             BufferOffset = (ulong)source.Offset,
             ImageSubresource = new ImageSubresourceLayers(image.Aspect, 0, 0, 1),
+            ImageOffset = new Offset3D(0, firstRow, 0),
             ImageExtent = new Extent3D((uint)width, (uint)height, 1)
         };
 
