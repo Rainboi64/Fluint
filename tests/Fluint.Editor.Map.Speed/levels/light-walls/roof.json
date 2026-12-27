@@ -1,0 +1,1 @@
+[{"op": "create_box", "name": "roof", "min": [-13.4, 2.8, -9.5], "max": [13.4, 3, 9.5], "material": "plaster"}]
