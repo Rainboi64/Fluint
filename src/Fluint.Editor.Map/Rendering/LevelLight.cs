@@ -63,6 +63,7 @@ internal sealed class LevelLight : IDisposable
     private LevelLighting _lighting = LevelLighting.Default;
     private IReadOnlyList<LevelLamp> _strongest = [];
     private readonly IPipeline _empty;
+    private readonly SkyPictures _sky;
     private readonly List<IDisposable> _owned = [];
     private (LevelDocument? Document, int Version) _of;
 
@@ -74,6 +75,7 @@ internal sealed class LevelLight : IDisposable
         _groundConstants = factory.CreateConstantBuffer(new GroundConstants());
         _thingConstants = factory.CreateConstantBuffer(new ThingConstants());
         _lightConstants = factory.CreateConstantBuffer(new LightConstants());
+        _sky = new SkyPictures(factory);
         using var textures = factory.CreateTextureFactory();
         _nothing = textures.CreateTexture(1, 1, Format.R8G8B8A8UNorm);
         _nothing.SetData(new byte[4]);
@@ -121,20 +123,39 @@ internal sealed class LevelLight : IDisposable
         var pictures = open?.Pictures ?? _shared;
         var sun = _lighting.Sun;
         var lamps = Lamps(view);
-        var constants = new LightConstants { Sun = new Vector4(sun.Towards, 0), SunColor = new Vector4(sun.Color, lamps.Count) };
+        var (above, shadows) = (_nothing.View, _nothing.View);
+        var constants = new LightConstants { Shades = new Vector4(0, 0, 0, MathF.Tan(Math.Clamp(sun.Size, 0, 20) * MathF.PI / 360)) };
+        if (_lighting.Sky is { } sky)
+        {
+            above = _sky.Of(commands, sun, sky);
+            constants.Sky.X = 1;
+            sun = sun with { Color = sun.Color * Atmosphere.SunThrough(sun.Towards.Y, sky.Haze) };
+        }
+        else
+        {
+            _sky.Forget();
+            pictures.Sky.Dispose();
+        }
+
+        (constants.Sun, constants.SunColor) = (new Vector4(sun.Towards, 0), new Vector4(sun.Color, lamps.Count));
         if (_geometry.SolidBounds is not { } bounds)
         {
             Fill();
-            return new LightInView(_lightConstants, constants, _nothing.View, _nothing.View, _nothing.View);
+            return With(_nothing.View, _nothing.View, _nothing.View);
+        }
+
+        if (_lighting.Sky != null)
+        {
+            shadows = DrawSkyShadows(commands, pictures.Sky, bounds, open, out constants.SkyForm);
         }
 
         DrawLamps(commands, pictures, lamps, bounds, open);
-        constants.Shades = new Vector4(0, 0, pictures.Lamps.Places.Length == 0 ? 0 : LampPictures.HeightFor(pictures.Lamps.Places.Length), MathF.Tan(Math.Clamp(sun.Size, 0, 20) * MathF.PI / 360));
+        constants.Shades.Z = pictures.Lamps.Places.Length == 0 ? 0 : LampPictures.HeightFor(pictures.Lamps.Places.Length);
         Fill();
         var shades = pictures.Lamps.Map?.TextureView ?? _nothing.View;
         if (sun.Color == Vector3.Zero)
         {
-            return new LightInView(_lightConstants, constants, shades, _nothing.View, _nothing.View);
+            return With(shades, _nothing.View, _nothing.View);
         }
 
         var forward = -sun.Towards;
@@ -164,7 +185,7 @@ internal sealed class LevelLight : IDisposable
         if (view.IsFlat || all.Half <= half * 1.25f)
         {
             near.Dispose();
-            return new LightInView(_lightConstants, constants, shades, pictures.All.Map!.TextureView, _nothing.View);
+            return With(shades, pictures.All.Map!.TextureView, _nothing.View);
         }
 
         var middle = view.Camera.Position + view.Forward * Math.Min(away, half * 0.6f);
@@ -172,7 +193,12 @@ internal sealed class LevelLight : IDisposable
         var close = new ShadowForm(new Vector2(Snapped(Vector3.Dot(middle, right), nearStep), Snapped(Vector3.Dot(middle, up), nearStep)), half);
         Draw(commands, near, axes, close, open);
         constants.NearShadows = new Vector4(close.Middle.X, close.Middle.Y, close.Half, Pixels);
-        return new LightInView(_lightConstants, constants, shades, pictures.All.Map!.TextureView, near.Map!.TextureView);
+        return With(shades, pictures.All.Map!.TextureView, near.Map!.TextureView);
+
+        LightInView With(TextureView ofLamps, TextureView ofAll, TextureView ofNear)
+        {
+            return new LightInView(_lightConstants, constants, ofLamps, ofAll, ofNear, above, shadows);
+        }
 
         void Fill()
         {
@@ -188,6 +214,7 @@ internal sealed class LevelLight : IDisposable
     {
         _shared.Dispose();
         _nothing.Dispose();
+        _sky.Dispose();
         foreach (var item in Enumerable.Reverse(_owned))
         {
             item.Dispose();
@@ -329,6 +356,43 @@ internal sealed class LevelLight : IDisposable
         commands.Draw(3);
         commands.End();
         commands.Submit();
+    }
+
+    /// <summary>Draws what the sky sees of the level from sixteen directions, when the level has changed.</summary>
+    private TextureView DrawSkyShadows(ICommandList commands, ShadowPicture picture, LevelBounds bounds, CutLight? open, out Vector4 form)
+    {
+        // A ball around everything looks the same from everywhere. In steps, so that not every change makes all pixels others.
+        var needed = bounds.Size.Length() * 0.5f + 0.1f;
+        var step = MathF.Pow(2, MathF.Ceiling(MathF.Log2(needed)) - 3);
+        var reach = MathF.Ceiling(needed / step + 0.9f) * step;
+        var middle = new Vector3(Snapped(bounds.Center.X, step), Snapped(bounds.Center.Y, step), Snapped(bounds.Center.Z, step));
+        form = new Vector4(middle, reach);
+        var shows = (_geometry.Uploads, default(Axes) with { Right = middle }, new ShadowForm(Vector2.Zero, reach), open?.Section);
+        if (picture.Shows == shows && picture.Map != null)
+        {
+            return picture.Map.TextureView;
+        }
+
+        const int Size = LookShaders.SkyPixels;
+        var map = picture.Map ??= _factory.CreateSwapchain(new SwapChainDescriptor(Size * LookShaders.SkyInRow, Size * LookShaders.SkyWays / LookShaders.SkyInRow, true, false, SwapEffect.Discard, Format.R32Float));
+        picture.Shows = shows;
+        Drawn++;
+        for (var i = 0; i < LookShaders.SkyWays; i++)
+        {
+            // The same as sky_way() and sees_sky() of LookShaders.
+            var y = 1 - (i + 0.5f) / LookShaders.SkyWays * 0.95f;
+            var (sin, cos) = MathF.SinCos(i * 2.39996323f);
+            var forward = -new Vector3(cos * MathF.Sqrt(1 - y * y), y, sin * MathF.Sqrt(1 - y * y));
+            var right = Vector3.Normalize(Vector3.Cross(forward, Math.Abs(forward.Y) > 0.99f ? new Vector3(0, 0, -1) : Vector3.UnitY));
+            var up = Vector3.Cross(right, forward);
+            var eye = middle - forward * (reach + 1);
+            Draw(commands, map, new Viewport(i % LookShaders.SkyInRow * Size, i / LookShaders.SkyInRow * Size, Size, Size), i == 0, Pass,
+                new ViewCut(right, up, forward, new Vector2(Vector3.Dot(middle, right), Vector3.Dot(middle, up)), reach), new Vector4(-forward, 0), Matrix.LookAtRH(eye, eye + forward, up),
+                Matrix.OrthoOffCenterRH(-reach, reach, -reach, reach, 0, 2 * reach + 2), open);
+        }
+
+        map.Present();
+        return map.TextureView;
     }
 
     private void Draw(ICommandList commands, ShadowPicture picture, Axes axes, ShadowForm form, CutLight? open)
@@ -482,10 +546,17 @@ internal sealed class LightPictures : IDisposable
         get;
     } = new();
 
+    /// <summary>What the sky sees, from all sides beside each other.</summary>
+    public ShadowPicture Sky
+    {
+        get;
+    } = new();
+
     public void Dispose()
     {
         All.Dispose();
         Lamps.Dispose();
+        Sky.Dispose();
     }
 }
 
@@ -567,7 +638,7 @@ internal sealed class LampPictures : IDisposable
 internal readonly record struct CutLight(ViewSection Section, LightPictures Pictures, LookPipelines Pipelines, SectionBatch Batch, IPipeline Faces, IConstantBuffer Constants);
 
 /// <summary>What the shaders of a view need for <see cref="LookPass.WithLight" />.</summary>
-internal readonly record struct LightInView(IConstantBuffer Buffer, LightConstants Constants, TextureView Lamps, TextureView All, TextureView Near)
+internal readonly record struct LightInView(IConstantBuffer Buffer, LightConstants Constants, TextureView Lamps, TextureView All, TextureView Near, TextureView Sky, TextureView SkyShadows)
 {
     /// <summary>For the pipeline that was just begun.</summary>
     public void Bind(ICommandList commands, ISampler sampler)
@@ -580,5 +651,9 @@ internal readonly record struct LightInView(IConstantBuffer Buffer, LightConstan
         commands.SetTexture(All, LookShaders.AllShadows);
         commands.SetSampler(sampler, LookShaders.NearShadows);
         commands.SetTexture(Near, LookShaders.NearShadows);
+        commands.SetSampler(sampler, LookShaders.Sky);
+        commands.SetTexture(Sky, LookShaders.Sky);
+        commands.SetSampler(sampler, LookShaders.SkyShadows);
+        commands.SetTexture(SkyShadows, LookShaders.SkyShadows);
     }
 }

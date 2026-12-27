@@ -32,6 +32,15 @@ internal static class LookShaders
     /// <summary>The shadows of the lamps, those of the sun in the whole level, and those of the sun near the camera.</summary>
     public const int LampShadows = Bumps + 1, AllShadows = Bumps + 2, NearShadows = Bumps + 3;
 
+    /// <summary>What the sky looks like, and what the sky sees of the level. A pass with light has fewer inputs for that.</summary>
+    public const int Sky = 8, SkyShadows = 9;
+
+    /// <summary>See <see cref="LookPass.WithLight" />.</summary>
+    public const int MostInputsWithLight = Sky - FirstInput;
+
+    /// <summary>From how many directions the sky looks at the level, how many pixels wide each of its pictures is, and how many are in a row.</summary>
+    public const int SkyWays = 16, SkyPixels = 512, SkyInRow = 4;
+
     /// <summary>How many lamps a view can have.</summary>
     public const int MostLamps = 16;
 
@@ -182,28 +191,28 @@ internal static class LookShaders
 
         // The four places of a smaller picture around this pixel, and of them only those that are as far away. At the edge of something nothing of what is
         // behind it comes through.
-        float on_surface(sampler2D from, float depth)
+        vec3 on_surface(sampler2D from, float depth)
         {
             ivec2 last = textureSize(from, 0) - 1;
             vec2 at = pixel / u_size.xy * vec2(last + 1) - 0.5;
             ivec2 cell = ivec2(floor(at));
             vec2 t = at - vec2(cell);
             float room = metres(depth) * 4.0 + depth * 0.004;
-            vec2 all = vec2(0.0);
+            vec4 all = vec4(0.0);
             float nearest = 1e9;
-            float likely = 1.0;
+            vec3 likely = vec3(1.0);
             for (int i = 0; i < 4; i++) {
                 ivec2 away = ivec2(i & 1, i >> 1);
-                vec2 there = texelFetch(from, clamp(cell + away, ivec2(0), last), 0).xy;
+                vec4 there = texelFetch(from, clamp(cell + away, ivec2(0), last), 0);
                 float apart = abs(there.y - depth);
                 float weight = (away.x == 1 ? t.x : 1.0 - t.x) * (away.y == 1 ? t.y : 1.0 - t.y) * max(1.0 - apart / room, 0.0);
-                all += vec2(there.x, 1.0) * weight;
+                all += vec4(there.xzw, 1.0) * weight;
                 if (apart < nearest) {
                     nearest = apart;
-                    likely = there.x;
+                    likely = there.xzw;
                 }
             }
-            return all.y > 0.001 ? all.x / all.y : likely;
+            return all.w > 0.001 ? all.xyz / all.w : likely;
         }
 
         // Light between 0 and 1, however bright it is, and the way back. Pixels and samples are mixed like that, because the eye sees the edge of a bright thing
@@ -250,15 +259,29 @@ internal static class LookShaders
             vec4 u_all_shadows;    // middle, half the width in metres, pixels
             vec4 u_near_shadows;   // the same, no pixels when there is no such picture
             vec4 u_shades;         // of the shadows of lamps the rows of pixels in all, in the third number; then how fast the soft edge of a shadow of the sun gets wider
+            vec4 u_sky;            // 1 when there is one
+            vec4 u_sky_form;       // the middle of the level and how far it reaches
             vec4 u_lamps[32];      // place and the number of its shadows from 1, colour and how far it reaches
         };
 
+        TEXTURE_2D(8, u_sky_map);
+        TEXTURE_2D(9, u_sky_shadows);
         TEXTURE_2D(13, u_lamp_map);
         TEXTURE_2D(14, u_all_map);
         TEXTURE_2D(15, u_near_map);
 
         #define to_sun u_sun.xyz
         #define sun_color u_sun_color.rgb
+
+        #define has_sky (u_sky.x > 0.5)
+
+        // How much of all light reaches a place: of what is around it, of the sun, and of the sky on a matt face and in a mirror.
+        struct Shade {
+            float open;
+            float sunny;
+            float sky;
+            float mirrored;
+        };
 
         struct Reflected {
             vec3 scattered;
@@ -412,8 +435,84 @@ internal static class LookShaders
             return light;
         }
 
+        // The sky from sharp to blurred, or the light that it gives to a matt face that looks there.
+        vec3 sky(vec3 direction, float softness)
+        {
+            vec2 place = sky_place(direction, to_sun);
+            if (softness >= 1.0) {
+                return sky_part(u_sky_map, place, vec4(0.0, 256.0, 64.0, 32.0));
+            }
+            float number = softness * 4.0;
+            int from = int(number);
+            vec3 a = from == 0 ? sky_part(u_sky_map, place, vec4(0.0, 0.0, 256.0, 128.0)) : sky_part(u_sky_map, place, vec4(float((from - 1) & 1) * 128.0, 128.0 + float((from - 1) >> 1) * 64.0, 128.0, 64.0));
+            vec3 b = sky_part(u_sky_map, place, vec4(float(from & 1) * 128.0, 128.0 + float(from >> 1) * 64.0, 128.0, 64.0));
+            return mix(a, b, number - float(from));
+        }
+
+        // Whether a place sees the sky in one of sixteen directions, which are evenly spread over it. The comparison is that of the sun.
+        float sees_sky(int number, vec3 to, vec3 point, vec3 normal, vec2 aside)
+        {
+            vec3 forward = -to;
+            vec3 right = normalize(cross(forward, abs(forward.y) > 0.99 ? vec3(0.0, 0.0, -1.0) : vec3(0.0, 1.0, 0.0)));
+            vec3 top = cross(right, forward);
+            vec3 from = point - u_sky_form.xyz;
+            vec3 at = vec3(dot(from, right), dot(from, top), dot(from, forward) + u_sky_form.w + 1.0);
+            float size = 2.0 * u_sky_form.w / 512.0;
+            vec2 place = (at.xy / u_sky_form.w * vec2(0.5, 0.5 * UP) + 0.5) * 512.0;
+            vec2 cell = floor(place + aside);
+            if (cell.x < 0.0 || cell.y < 0.0 || cell.x >= 512.0 || cell.y >= 512.0) {
+                return 1.0;
+            }
+            ivec2 first = ivec2(number & 3, number >> 2) * 512;
+            #ifndef VULKAN
+            first.y = 2048 - first.y - 512;
+            #endif
+            vec3 n = vec3(dot(normal, right), dot(normal, top), dot(normal, forward));
+            vec2 slope = n.z < 0.0 ? clamp(n.xy / max(-n.z, 0.05), -8.0, 8.0) : vec2(0.0);
+            float own = at.z + dot(slope, (cell + 0.5 - place) * vec2(1.0, UP)) * size;
+            float hit = texelFetch(u_sky_shadows, first + ivec2(cell), 0).x;
+            return hit > 0.0 && hit < own - size * 1.5 - 0.01 ? 0.0 : 1.0;
+        }
+
+        vec3 sky_way(int number)
+        {
+            float y = 1.0 - (float(number) + 0.5) / 16.0 * 0.95;
+            float angle = float(number) * 2.39996323;
+            return vec3(cos(angle) * sqrt(1.0 - y * y), y, sin(angle) * sqrt(1.0 - y * y));
+        }
+
+        // How much of the sky a matt face sees, and how much of what a mirror there shows is sky. A place that sees none of it gets nothing from below either.
+        vec2 sky_seen(vec3 point, vec3 normal, vec3 mirrored, float turned)
+        {
+            if (!has_sky || u_sky_form.w <= 0.0) {
+                return vec2(1.0);
+            }
+            vec2 all = vec2(0.0);
+            vec2 seen = vec2(0.0);
+            float whole = 0.0;
+            // Each direction stands for all those around it, so its shadows have wide edges: a hand on the face, or a few pixels where those are larger.
+            float wide = max(0.25 / (2.0 * u_sky_form.w / 512.0), 2.5);
+            for (int i = 0; i < 16; i++) {
+                vec3 to = sky_way(i);
+                float angle = (turned + float(i) * 0.618) * 6.2831853;
+                // Beside a face that leans away from it the next place is already outside of the wall.
+                float room = wide * clamp(dot(normal, to) * 3.0, 0.0, 1.0);
+                float light = sees_sky(i, to, point, normal, vec2(cos(angle), sin(angle)) * room * sqrt(fract(turned * 7.0 + float(i) * 0.41421356 + 0.5)));
+                float near = max(dot(mirrored, to), 0.0);
+                vec2 weight = vec2(max(dot(normal, to), 0.0), near * near * near * near);
+                all += weight;
+                seen += weight * light;
+                whole += light;
+            }
+            whole /= 16.0;
+            return (seen + whole * 0.5) / (all + 0.5);
+        }
+
         vec3 surroundings(vec3 direction, float softness)
         {
+            if (has_sky) {
+                return sky(direction, softness);
+            }
             float from_all = mix(0.16, 0.42, direction.y * 0.5 + 0.5);
             float above = mix(1.0, 0.4, sqrt(max(direction.y, 0.0)));
             float below = mix(0.45, 0.16, sqrt(max(-direction.y, 0.0)));
@@ -439,6 +538,9 @@ internal static class LookShaders
         // good as what it has to mirror. They light nothing, and plaster, which is as rough as can be, does not know about them.
         vec3 mirrored_surroundings(vec3 direction, float roughness)
         {
+            if (has_sky) {
+                return sky(direction, min(roughness, 0.999));
+            }
             float blur = 0.04 + roughness * 0.7;
             float panels = 1.5 * panel(direction, vec3(0.17, 0.955, 0.24), vec2(0.75, 0.5), blur)
                 + 1.25 * panel(direction, vec3(-0.80, 0.36, 0.48), vec2(0.28, 0.85), blur)
@@ -455,8 +557,9 @@ internal static class LookShaders
         // and not to its bumps, so they ask for its own direction.
         // Where only a part of the surroundings can be seen, light also comes from the faces around it, which most likely have the same colour (Jimenez).
         // And a mirror there shows less of what is far away, the less the smoother it is (Lagarde and de Rousiers).
-        Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, vec3 face, float open, float sunny)
+        Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, vec3 face, Shade shade)
         {
+            float open = shade.open;
             vec3 view = frame_flat ? -u_forward.xyz : normalize(u_eye.xyz - point);
             float n_view = clamp(dot(normal, view), 0.001, 1.0);
             float alpha = max(roughness * roughness, 0.002);
@@ -475,8 +578,16 @@ internal static class LookShaders
             result.share = share;
             vec3 around = max(vec3(open), ((open * (2.0404 * color - 0.3324) + (0.6417 - 4.7951 * color)) * open + (2.7552 * color + 0.6903)) * open);
             float in_mirror = clamp(pow(n_view + open, exp2(-16.0 * roughness - 1.0)) - 1.0 + open, 0.0, 1.0);
-            result.scattered = scattering * surroundings(normal, 1.0) * around;
-            result.mirrored = mirrored * mirrored_surroundings(reflect(-view, normal), roughness) * in_mirror;
+            vec3 from_all = surroundings(normal, 1.0);
+            vec3 in_it = mirrored_surroundings(reflect(-view, normal), roughness);
+            if (has_sky) {
+                // In a room there is light that came in and went from wall to wall. As long as nobody follows it, it is a little of that of the sky, and grey.
+                float inside = dot(sky(vec3(0.0, 1.0, 0.0), 1.0), vec3(0.2126, 0.7152, 0.0722)) * mix(0.25, 0.4, normal.y * 0.5 + 0.5);
+                from_all = mix(vec3(inside), from_all, shade.sky);
+                in_it = mix(vec3(inside), in_it, shade.mirrored);
+            }
+            result.scattered = scattering * from_all * around;
+            result.mirrored = mirrored * in_it * in_mirror;
             int count = int(u_sun_color.w) + 1;
             for (int i = 0; i < count; i++) {
                 vec3 to = to_sun;
@@ -496,7 +607,7 @@ internal static class LookShaders
                 if (n_light <= 0.0) {
                     continue;
                 }
-                light *= n_light * (i > 0 ? lamplight(i - 1, point, face) : sunny);
+                light *= n_light * (i > 0 ? lamplight(i - 1, point, face) : shade.sunny);
                 vec3 middle = normalize(to + view);
                 float n_middle = clamp(dot(normal, middle), 0.0, 1.0);
                 float d = n_middle * n_middle * (alpha * alpha - 1.0) + 1.0;
@@ -511,7 +622,9 @@ internal static class LookShaders
 
         Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, vec3 face)
         {
-            return reflect_light(color, roughness, metalness, point, normal, face, 1.0, sunlight(point, face));
+            vec3 view = frame_flat ? -u_forward.xyz : normalize(u_eye.xyz - point);
+            vec2 seen = sky_seen(point, face, reflect(-view, normal), 0.0);
+            return reflect_light(color, roughness, metalness, point, normal, face, Shade(1.0, sunlight(point, face), seen.x, seen.y));
         }
 
         """;
@@ -784,12 +897,13 @@ internal static class LookShaders
     public static string PixelOf(LookPass pass, ScriptShader? script = null, bool isCut = false)
     {
         isCut &= pass is FacePass; // Lines are cut off where they are calculated.
-        if (pass.Inputs.Count > MostInputs || pass.Values.Count > MostValues || pass.Into.Count > MostTargets)
+        var most = pass.WithLight ? MostInputsWithLight : MostInputs;
+        if (pass.Inputs.Count > most || pass.Values.Count > MostValues || pass.Into.Count > MostTargets)
         {
-            throw new ArgumentException($"The pass '{pass.Name}' has more than {MostInputs} inputs, {MostValues} values or {MostTargets} targets.");
+            throw new ArgumentException($"The pass '{pass.Name}' has more than {most} inputs, {MostValues} values or {MostTargets} targets.");
         }
 
-        var text = new StringBuilder(Up).Append(Tools).Append(pass.WithLight ? Light : "");
+        var text = new StringBuilder(Up).Append(Tools).Append(pass.WithLight ? Atmosphere.Places + Light : "");
         for (var i = 0; i < Math.Max(pass.Into.Count, 1); i++)
         {
             text.Append($"layout(location = {i}) out vec4 out_color{(i == 0 ? "" : i)};\n");

@@ -16,7 +16,7 @@ internal interface IOpenness
     /// <summary>Adds the passes for it.</summary>
     /// <param name="frame">The view.</param>
     /// <param name="surfaces">What <c>surface()</c> has written.</param>
-    /// <returns>A target with the part of the light, from 0 to 1, and the depth that it belongs to. It can be smaller than the view.</returns>
+    /// <returns>A target with the part of the light, from 0 to 1, the depth that it belongs to, and how much of the sky a matt face and a mirror there see. It can be smaller than the view.</returns>
     ILookTarget Draw(IViewFrame frame, ILookTarget surfaces);
 }
 
@@ -47,7 +47,7 @@ internal sealed class CornerShade : IOpenness
         var even = frame.Target("openness", Format.R16G16B16A16Float, 0.5f);
         frame.DrawScreen(new ScreenPass
         {
-            Name = "how open it is", Into = [rough], Inputs = [surfaces], Functions = Horizons, Values = [new Vector4(Reach, 0, 0, 0)],
+            Name = "how open it is", Into = [rough], Inputs = [surfaces], WithLight = true, Functions = Horizons, Values = [new Vector4(Reach, 0, 0, 0)],
             Shader = """
                      const float half_turn = 3.14159265;
                      const int planes = 2;
@@ -55,7 +55,7 @@ internal sealed class CornerShade : IOpenness
                      vec2 at = floor(pixel) * 2.0 + 0.5;
                      Surface here = surface_at(input0, ivec2(at));
                      if (here.depth >= nothing) {
-                         out_color = vec4(1.0, 0.0, 0.0, 1.0);
+                         out_color = vec4(1.0, 0.0, 1.0, 1.0);
                          return;
                      }
                      vec3 to_eye = frame_flat ? -u_forward.xyz : normalize(u_eye.xyz - here.point);
@@ -98,14 +98,15 @@ internal sealed class CornerShade : IOpenness
                          }
                          open += size * both;
                      }
-                     out_color = vec4(clamp(open / float(planes), 0.0, 1.0), here.depth, 0.0, 1.0);
+                     vec2 seen = sky_seen(here.point, here.normal, reflect(-to_eye, here.normal), turned);
+                     out_color = vec4(clamp(open / float(planes), 0.0, 1.0), here.depth, seen);
                      """
         });
         frame.DrawScreen(new ScreenPass
         {
             Name = "openness of a face", Into = [even], Inputs = [rough],
             Shader = """
-                     vec2 own = texelFetch(input0, ivec2(pixel), 0).xy;
+                     vec4 own = texelFetch(input0, ivec2(pixel), 0);
                      ivec2 last = textureSize(input0, 0) - 1;
                      // How the face goes on to both sides, so that a floor seen from the side is one face too.
                      float left = texelFetch(input0, clamp(ivec2(pixel) - ivec2(1, 0), ivec2(0), last), 0).y - own.y;
@@ -114,14 +115,15 @@ internal sealed class CornerShade : IOpenness
                      float above = texelFetch(input0, clamp(ivec2(pixel) + ivec2(0, 1), ivec2(0), last), 0).y - own.y;
                      vec2 slope = vec2(abs(left) < abs(right) ? -left : right, abs(below) < abs(above) ? -below : above);
                      float room = metres(own.y) * 4.0 + own.y * 0.002;
-                     vec2 all = vec2(0.0);
+                     vec4 all = vec4(0.0);
                      for (int i = 0; i < 16; i++) {
                          ivec2 away = ivec2(i % 4 - 2, i / 4 - 2);
-                         vec2 there = texelFetch(input0, clamp(ivec2(pixel) + away, ivec2(0), last), 0).xy;
+                         vec4 there = texelFetch(input0, clamp(ivec2(pixel) + away, ivec2(0), last), 0);
                          float weight = there.y > 0.0 ? max(1.0 - abs(there.y - own.y - dot(slope, vec2(away))) / room, 0.0) : 0.0;
-                         all += vec2(there.x, 1.0) * weight;
+                         all += vec4(there.xzw, 1.0) * weight;
                      }
-                     out_color = vec4(all.y > 0.0 ? all.x / all.y : own.x, own.y, 0.0, 1.0);
+                     vec3 found = all.w > 0.0 ? all.xyz / all.w : own.xzw;
+                     out_color = vec4(found.x, own.y, found.yz);
                      """
         });
         return even;
