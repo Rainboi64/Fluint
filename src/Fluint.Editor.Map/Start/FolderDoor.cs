@@ -73,7 +73,7 @@ internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILeve
         {
             if (!ReferenceEquals(_samples.Of, samples.Value))
             {
-                _samples = (samples.Value, [.. samples.Value.Select(sample => new StartEntry($"sample.{sample.Id}", sample.Title, true) { Key = sample })]);
+                _samples = (samples.Value, [.. samples.Value.Select(sample => new StartEntry($"sample.{sample.Id}", sample.Title, true) { Key = sample, IsHidden = sample.Place == null })]);
             }
 
             return _samples.Entries;
@@ -262,7 +262,7 @@ internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILeve
         });
     }
 
-    // A copy that nobody has changed is as good as a new one, so looking at a sample again leaves nothing behind.
+    // A copy that nobody has changed, not even without saving it, is as good as a new one, so looking at a sample again leaves nothing behind.
     private void OpenCopy(Sample sample)
     {
         var name = string.Concat(sample.Title.Select(letter => Path.GetInvalidFileNameChars().Contains(letter) ? '-' : letter)).Trim();
@@ -273,7 +273,7 @@ internal sealed class FolderDoor(LevelWorkspace workspace, MapFiles files, ILeve
             {
                 Write(sample, name, folder);
             }
-            else if (IsChanged(folder))
+            else if (IsChanged(folder) || (workspace.ProjectFolder == folder && workspace.Documents.Any(document => document.IsModified)))
             {
                 continue;
             }

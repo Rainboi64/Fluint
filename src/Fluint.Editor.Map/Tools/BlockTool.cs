@@ -154,7 +154,8 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         {
             Shape(Box, texts.Text("wheel.box", "Box"), Key.B, WheelPlace.Up), Shape("create_room", texts.Text("wheel.room", "Room"), Key.R, WheelPlace.UpRight),
             Shape("create_cylinder", texts.Text("wheel.cylinder", "Cylinder"), Key.C, WheelPlace.Right), Shape(more, texts.Text("wheel.stairs", "Stairs"), Key.S, WheelPlace.DownRight),
-            Shape("create_arch", texts.Text("wheel.arch", "Arch"), Key.A) is { } arch ? arch with { Behind = "create_room" } : null
+            Shape("create_arch", texts.Text("wheel.arch", "Arch"), Key.A) is { } arch ? arch with { Behind = "create_room" } : null,
+            Shape(EditSlices.Roof, texts.Text("wheel.roof", "Roof"), Key.O) is { } roof ? roof with { Behind = "create_room" } : null
         };
         // Whatever else a module can build, in the order of the panel.
         var others = shapes.Where(shape => slices.All(slice => slice?.Id != shape.Name)).ToList();

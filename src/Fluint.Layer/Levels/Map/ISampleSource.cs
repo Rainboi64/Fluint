@@ -45,8 +45,8 @@ public sealed record Sample(string Id, string Title, Func<IReadOnlyList<ProjectF
         init;
     }
 
-    /// <summary>Lower ones come first. Those of Fluint itself are 0 to 3.</summary>
-    public int Place
+    /// <summary>Lower ones come first. Those of Fluint itself are 0 to 3. Null for one that has no card on the start screen, because something else opens it, such as <see cref="Showings.Showing.Sample" />.</summary>
+    public int? Place
     {
         get;
         init;

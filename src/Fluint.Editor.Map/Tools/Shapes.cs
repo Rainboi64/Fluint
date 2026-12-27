@@ -101,6 +101,13 @@ public static class Shapes
             {
                 placed.Remove(name);
             }
+
+            // A roof lies flat on what is below it, and the height of the box is how high it rises from there.
+            if (shape.Parameters.Any(parameter => parameter is { Name: "rise", Type: "number" }))
+            {
+                placed["max"] = Json(box.Max with { Y = box.Min.Y });
+                placed["rise"] = box.Size.Y;
+            }
         }
 
         var missing = shape.Parameters.Any(parameter => parameter.Required && !placed.ContainsKey(parameter.Name)

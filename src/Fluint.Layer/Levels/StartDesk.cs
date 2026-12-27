@@ -29,6 +29,16 @@ public sealed class StartDesk
         private set;
     }
 
+    /// <summary>
+    ///     Something from the screen that should be opened, whether the screen is shown or not: an id, such as <c>sample.chess</c>. The editor opens it as if the person had chosen it, asks about
+    ///     what is not saved, and sets this to null again.
+    /// </summary>
+    public string? Wanted
+    {
+        get;
+        set;
+    }
+
     /// <param name="behind">What is open now, or null when nothing is.</param>
     public void Show(LevelDocument? behind = null)
     {

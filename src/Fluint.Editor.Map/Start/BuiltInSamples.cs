@@ -15,7 +15,7 @@ using Fluint.Layer.Levels.Map;
 namespace Fluint.Editor.Map.Start;
 
 /// <summary>
-///     The samples that come with the program: every folder in <c>samples/start</c> beside it is a project, with its title and place in <c>sample.json</c> and its
+///     The samples that come with the program: every folder in <c>samples/start</c> beside it is a project, with its title and place in <c>sample.json</c>, or without a place when it has no card, and its
 ///     picture in <c>sample.jpg</c>. In a page they are fetched instead, and there is no such folder.
 /// </summary>
 public sealed class BuiltInSamples : ISampleSource
@@ -55,5 +55,5 @@ public sealed class BuiltInSamples : ISampleSource
             .Where(file => file.Path is not (About or Picture) && !Path.GetFileName(file.Path).StartsWith('.')).Select(file => new ProjectFile(file.Path, File.ReadAllBytes(file.File)))];
     }
 
-    private sealed record Entry(string Title, int Place);
+    private sealed record Entry(string Title, int? Place = null);
 }

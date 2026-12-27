@@ -45,7 +45,7 @@ public sealed class StartList(ModulePacket packet) : StartCommand<StartList.Argu
         var start = Start;
         List<string> lines = [start.IsOpen ? "The start screen is shown. It goes away by itself when a level is opened or changed." : "The start screen is not shown."];
         Add("Last opened:", start.Door.Last);
-        Add("Samples, of which a copy is opened:", start.Door.Samples);
+        Add("Samples, of which a copy is opened:", start.Samples);
         return string.Join('\n', lines);
 
         void Add(string title, IReadOnlyList<StartEntry> entries)
@@ -90,7 +90,7 @@ public sealed class StartOpen(ModulePacket packet) : StartCommand<StartOpen.Argu
     {
         var start = Start;
         var name = arguments.Name.Trim();
-        var all = start.Door.Last.Concat(start.Door.Samples).ToList();
+        var all = start.Door.Last.Concat(start.Samples).ToList();
         var found = all.FirstOrDefault(entry => Same(entry.Title) || Same(entry.Hint) || Same(entry.Id))
                     ?? throw new LevelEditException("unknown", $"There is no \"{name}\" on the start screen.", $"There are: {string.Join(", ", all.Select(entry => entry.Title))}.");
         start.Run(found.Id);

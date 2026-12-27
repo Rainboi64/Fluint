@@ -35,7 +35,7 @@ public sealed class Line(IShowings showings, ILocalizationManager? texts = null)
             return new OverlayPlace(OverlayEdge.Bottom, 18, HasKeys(now) ? 640 : 0)
             {
                 Mark = HasKeys(now) ? null : problem != null ? ThemeColor.Problem : now?.Phase == ShowingPhase.Done ? ThemeColor.Pending : ThemeColor.Accent,
-                Fades = now == null ? TimeSpan.FromSeconds(10) : null, News = $"{now?.Showing.Id} {now?.Phase} {now?.Step} {problem} {Player?.Next}"
+                Fades = now == null ? TimeSpan.FromSeconds(10) : null, News = $"{now?.Showing.Id} {now?.Phase} {now?.Step} {Player?.Says} {problem} {Player?.Next}"
             };
         }
     }
@@ -68,7 +68,7 @@ public sealed class Line(IShowings showings, ILocalizationManager? texts = null)
         using (ui.PersonOnly())
         using (ui.Line())
         {
-            if (player.Problem is { } problem)
+            if (player is { Now: null, Problem: { } problem })
             {
                 ui.Text(problem, ThemeColor.Problem);
             }
@@ -86,7 +86,7 @@ public sealed class Line(IShowings showings, ILocalizationManager? texts = null)
     // Also while there are none for a moment, so that nothing jumps.
     private static bool HasKeys(ShowingState? now)
     {
-        return now is { Phase: ShowingPhase.Playing or ShowingPhase.Turn };
+        return now is { Phase: ShowingPhase.Playing or ShowingPhase.Turn or ShowingPhase.Building };
     }
 
     private static void Draw(ICanvas canvas, Player player)
@@ -129,6 +129,53 @@ public sealed class Line(IShowings showings, ILocalizationManager? texts = null)
                 }
 
                 Ends(ui, player);
+                break;
+            case ShowingPhase.Building:
+                ui.Text($"{now.Step + 1}/{now.Showing.Steps.Count}", ThemeColor.Muted);
+                if (player.Problem is { } wrong)
+                {
+                    ui.Text(wrong, ThemeColor.Problem);
+                }
+                else
+                {
+                    ui.Text(player.Says ?? (player.HasFailed ? texts.Text("tried", "That did not work here.") + " " : "") + now.Showing.Steps[now.Step].Says);
+                }
+
+                if (player.Hand != null)
+                {
+                    if (ui.Link("stop", texts.Text("stop", "Stop"), ThemeColor.Muted, texts.Text("stop.hint", "Any key or click stops it")))
+                    {
+                        player.End();
+                    }
+
+                    break;
+                }
+
+                if (player.CanHelp && ui.Link("do", texts.Text("do", "Do it for me")))
+                {
+                    player.DoIt();
+                }
+                else if (player.CanHelp && ui.Link("show", texts.Text("show", "Show me")))
+                {
+                    player.ShowStep();
+                }
+                else if (ui.Link("leave", texts.Text("leave", "Leave"), ThemeColor.Muted, texts.Text("leave.hint", "What you have built stays")))
+                {
+                    player.Leave();
+                }
+
+                break;
+            case ShowingPhase.Done when now.Showing.IsBuild:
+                ui.Text(now.Showing.Then ?? texts.Text("done", "That is it."));
+                if (ui.Link("keep", texts.Text("keep", "Keep building")))
+                {
+                    player.Leave();
+                }
+                else if (ui.Link("samples", texts.Text("samples", "See the samples"), ThemeColor.Muted))
+                {
+                    player.SeeSamples();
+                }
+
                 break;
             default:
                 ui.Text(player.HasTried ? texts.Text("done", "That is it.") : texts.Text("over", "That was it."));

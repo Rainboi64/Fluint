@@ -14,6 +14,7 @@ namespace Fluint.Layer.Showings;
 /// <remarks>
 ///     A showing plays in an example of its own, see <see cref="Levels.Map.MapState.Stage" />. Then what it did is taken back, and it is the person's turn in the same example until they go
 ///     back to their level. A click or a key of the person ends the playing at once.
+///     A <see cref="Showing.IsBuild">build</see> is different: the person does it in a level of their own, and what they have made is theirs when it ends.
 /// </remarks>
 [Initialization(InitializationMethod.Singleton)]
 public interface IShowings : IModule
@@ -33,7 +34,7 @@ public interface IShowings : IModule
     /// <summary>Why nothing can be shown now, in a short sentence, or null when it can.</summary>
     string? WhyNot();
 
-    /// <summary>Begins to play it. What was shown before ends.</summary>
+    /// <summary>Begins to play it, or to build it. What was shown before ends. A build that is under way waits meanwhile, unless this is one too.</summary>
     /// <exception cref="Levels.LevelEditException">It cannot be shown, and the message says why.</exception>
     void Play(Showing showing);
 
@@ -41,7 +42,7 @@ public interface IShowings : IModule
     /// <exception cref="Levels.LevelEditException">Something is wrong with it, and the message says what.</exception>
     void Offer(Showing showing);
 
-    /// <summary>Ends it, whatever goes on, and brings back the level of the person as it was.</summary>
+    /// <summary>Ends it, whatever goes on, and brings back the level of the person as it was. After a build it stays as it is now.</summary>
     void End();
 
     /// <summary>Whether <see cref="Showing.Begins" /> is possible in the level of the person now.</summary>
@@ -69,5 +70,8 @@ public enum ShowingPhase
     Turn,
 
     /// <summary>The person has done it.</summary>
-    Done
+    Done,
+
+    /// <summary>The person builds it in their own level, and the step is the one that comes next.</summary>
+    Building
 }

@@ -28,7 +28,7 @@ namespace Fluint.Editor.Map;
 /// </remarks>
 public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
 {
-    internal const string Rooms = "create_room", CopyId = "copy", CutId = "cut";
+    internal const string Rooms = "create_room", Roof = "create_gable_roof", CopyId = "copy", CutId = "cut";
 
     public IReadOnlyList<WheelSlice> Of(IMapContext context, MapWheelKind kind)
     {
@@ -47,6 +47,7 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
         yield return Shape(map, Rooms, Text("room", "Room"), Key.R, WheelPlace.UpRight);
         yield return Shape(map, "create_arch", Text("arch", "Arch"), Key.A) is { } arch ? arch with { Behind = Rooms } : null;
         yield return Shape(map, "create_stairs", Text("stairs", "Stairs"), Key.S) is { } stairs ? stairs with { Behind = Rooms } : null;
+        yield return Shape(map, Roof, Text("roof", "Roof"), Key.O) is { } roof ? roof with { Behind = Rooms, OtherWords = Text("roof.words", "gable house") } : null;
         yield return Shape(map, "create_cylinder", Text("cylinder", "Cylinder"), Key.C, WheelPlace.Right);
         yield return map.Tools.FirstOrDefault(tool => tool.Id == BrushTool.ToolId) is not { } brush ? null
             : new WheelSlice(BrushTool.ToolId, Text("brush", "Brush"), Key.P, () => map.Choose(brush)) { Place = WheelPlace.Down, Action = MapKeys.ToolAction(BrushTool.ToolId) };

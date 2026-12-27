@@ -25,8 +25,8 @@ namespace Fluint.Showings;
 ///     The hand is <see cref="IInputScript.Lead" />: the window cannot tell it from a mouse and a keyboard, so what is shown is what really happens. The example is
 ///     <see cref="MapState.Stage" />, a copy that belongs to nobody. What a step changes is written down while it plays, and in the turn of the person that tells how far they are.
 /// </remarks>
-public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevelDocuments? documents = null, ILevelEditor? editor = null, IPanelHost? panels = null, IPanelLayout? layout = null,
-    IInputScript? script = null, ILocalizationManager? texts = null) : IShowings, IDisposable
+public sealed partial class Player(ModulePacket packet, LevelWorkspace workspace, ILevelDocuments? documents = null, ILevelEditor? editor = null, IPanelHost? panels = null, IPanelLayout? layout = null,
+    IInputScript? script = null, ILocalizationManager? texts = null, ILevelQueries? queries = null) : IShowings, IDisposable
 {
     private const string Us = "Fluint";
 
@@ -75,11 +75,15 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
     /// <summary>Whether there is a level to go back to, and not the start screen.</summary>
     internal bool HasLevel => !workspace.Start.IsOpen;
 
-    internal string? Name => (_run?.Showing ?? _offered)?.By;
+    internal string? Name => (_run?.Showing ?? _offered ?? _build?.Showing)?.By;
+
+    /// <summary>The sentence of what the hand does now, or null when there is only that of the step.</summary>
+    internal string? Says => _run?.Says;
 
     public IReadOnlyList<Showing> All => [.. _sources.Value.SelectMany(source => source.Showings).DistinctBy(showing => showing.Id)];
 
-    public ShowingState? Now => _run is { } run ? new ShowingState(run.Showing, run.Phase, run.Step) : _offered is { } offered ? new ShowingState(offered, ShowingPhase.Offered, 0) : null;
+    public ShowingState? Now => _run is { Build: null } run ? new ShowingState(run.Showing, run.Phase, run.Step) : _offered is { } offered ? new ShowingState(offered, ShowingPhase.Offered, 0)
+        : (_run?.Build ?? Seen) is { } build ? new ShowingState(build.Showing, build.IsDone ? ShowingPhase.Done : ShowingPhase.Building, Math.Min(build.At, build.Steps.Count - 1)) : null;
 
     public string? WhyNot()
     {
@@ -96,8 +100,22 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
             throw new LevelEditException("not_now", reason);
         }
 
-        End();
+        EndShown();
         showing = Kept(showing);
+        if (showing.IsBuild)
+        {
+            if (showing.Sample != null)
+            {
+                Wait(showing);
+            }
+            else
+            {
+                Begin(showing, workspace.Current!);
+            }
+
+            return;
+        }
+
         var level = workspace.Current!;
         var run = new Run(showing, level, Example(showing.Stage), ViewFor(), new Dictionary<string, MapViewInfo>(Map.Views), layout!.Alone, new Hand(Clock) { Hurry = Hurry }) { SessionIn = Map.SessionIn };
         _run = run;
@@ -107,11 +125,22 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
     public void Offer(Showing showing)
     {
         Check(showing);
-        End();
+        EndShown();
         _offered = Kept(showing);
     }
 
     public void End()
+    {
+        if ((_offered ?? _run ?? (object?)Problem ?? Next) == null)
+        {
+            _build = null; // What was built stays.
+        }
+
+        EndShown();
+    }
+
+    // A build goes on after something else was shown.
+    private void EndShown()
     {
         (_offered, Problem, Next) = (null, null, null);
         if (_run is not { } run)
@@ -122,6 +151,11 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
         _run = null;
         run.Leading?.Dispose();
         Map.LeaveStage();
+        if (run.Build != null)
+        {
+            return; // It has left the views as they are.
+        }
+
         Look(run.Views);
         if (layout!.Alone != run.Alone)
         {
@@ -139,7 +173,7 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
     public void Begin(Showing showing)
     {
         ArgumentNullException.ThrowIfNull(showing);
-        End();
+        EndShown();
         if (!CanBegin(showing))
         {
             throw new LevelEditException("not_now", texts.Text("not_now", "Not possible now."));
@@ -151,7 +185,7 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
 
     public void Dispose()
     {
-        End();
+        EndShown();
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -166,26 +200,65 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
             throw new LevelEditException("empty", "A showing needs a title, an answer and at least one step.");
         }
 
-        if (showing.Steps.FirstOrDefault(step => step.Presses is { } key && !IsFixed(key)) is { } written)
+        var hand = showing.Steps.Concat(showing.Steps.SelectMany(step => step.Parts)).ToList();
+        if (hand.FirstOrDefault(step => step.Presses is { } key && !IsFixed(key)) is { } written)
         {
             throw new LevelEditException("key", $"\"{written.Presses}\" is a key that the person can change.", "Only Enter, Esc, Tab, Backspace, Space and the arrows can be written, also with Shift. For everything else say with \"does\" what it does.");
         }
 
-        if (showing.Steps.FirstOrDefault(step => (step.Hand != ShowingHand.Points && step.At == null) || (step.Hand is ShowingHand.Drag or ShowingHand.Move && step.To == null)) is { } where)
+        if (hand.FirstOrDefault(step => (step.Hand != ShowingHand.Points && (step.At, step.Spot) is (null, null)) || (step.Hand is ShowingHand.Drag or ShowingHand.Move && (step.To, step.ToSpot) is (null, null))) is { } where)
         {
             throw new LevelEditException("no_place", $"The step \"{where.Says}\" uses the mouse but does not say where: \"at\", and for a drag or a move \"to\" as well.");
         }
 
-        if (documents != null && editor != null)
+        if (showing.IsBuild)
+        {
+            CheckBuild(showing);
+        }
+        else if (documents != null && editor != null)
         {
             Example(showing.Stage);
+        }
+    }
+
+    // An agent can write one, so that it is told what is wrong before anybody sees it.
+    private void CheckBuild(Showing showing)
+    {
+        if (queries == null)
+        {
+            throw new LevelEditException("cannot", texts.Text("cannot", "This Fluint cannot show it."));
+        }
+
+        var names = new HashSet<string>();
+        foreach (var step in showing.Steps)
+        {
+            if (step.Goal is not { } goal)
+            {
+                throw new LevelEditException("no_goal", $"The step \"{step.Says}\" has no \"goal\", so nobody would see that it is done.", "In a build every step needs one.");
+            }
+
+            if ((goal.Sign is ShowingSign.Opening or ShowingSign.Cover or ShowingSign.Material && goal.Of == null) || (goal.Sign == ShowingSign.Look && goal.Look == null))
+            {
+                throw new LevelEditException("goal", $"The goal of the step \"{step.Says}\" does not say {(goal.Sign == ShowingSign.Look ? "which \"look\"" : "what it is \"of\"")}.");
+            }
+
+            var used = step.Parts.SelectMany(part => (ShowingSpot?[])[part.Spot, part.ToSpot]).OfType<ShowingSpot>().Select(spot => spot.Of).Append(goal.Of ?? "").Where(name => name.Length > 0);
+            if (used.FirstOrDefault(name => !names.Contains(name)) is { } unknown)
+            {
+                throw new LevelEditException("unknown", $"The step \"{step.Says}\" is about \"{unknown}\", but no step before it has a goal with that \"name\".");
+            }
+
+            if (goal.Name != null)
+            {
+                names.Add(goal.Name);
+            }
         }
     }
 
     // With lists of its own: those of another module would keep it in memory after it was replaced.
     private static Showing Kept(Showing showing)
     {
-        return showing with { Steps = showing.Steps.ToArray(), Stage = showing.Stage with { Selected = showing.Stage.Selected.ToArray() } };
+        return showing with { Steps = showing.Steps.Select(step => step with { Parts = step.Parts.ToArray() }).ToArray(), Stage = showing.Stage with { Selected = showing.Stage.Selected.ToArray() } };
     }
 
     // Those that nobody can give another meaning, because fields and lists have them.
@@ -326,7 +399,7 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
     // Another level was opened meanwhile, or the editor was closed.
     private bool IsThere(Run run)
     {
-        return Map.IsOpen && workspace.Current == run.Level && Map.Stage == run.Document;
+        return Map.IsOpen && workspace.Current == run.Level && Map.Stage == (run.Document == run.Level ? null : run.Document);
     }
 
     private IEnumerable<bool> Frames(Run run)
@@ -380,7 +453,7 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
         var strokes = StrokesOf(run, step);
         hand.Show(ShownFor(strokes, step));
         run.KeysOf[step] = hand.Shown;
-        foreach (var frame in (step.At is { } at ? hand.Go(() => On(run, at)) : []).Concat(hand.Rest(0.6)))
+        foreach (var frame in (AtOf(run, step) is { } at ? hand.Go(() => On(run, at)) : []).Concat(hand.Rest(0.6)))
         {
             yield return frame;
         }
@@ -404,7 +477,7 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
         {
             IEnumerable<bool> all = step.Types is { } text ? hand.Type(text) : [];
             all = step.Presses is { } key ? all.Concat(hand.Press(Hand.Read(key))) : all;
-            Func<Vector2> to = () => On(run, step.To!.Value);
+            Func<Vector2> to = () => On(run, ToOf(run, step)!.Value);
             all = all.Concat(step.Hand switch
             {
                 ShowingHand.Click => hand.Click(step.Adds),
@@ -438,16 +511,16 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
     // ends it. The same for somebody who has taken the key of the wheel away.
     private IReadOnlyList<KeyStroke> StrokesOf(Run run, ShowingStep step)
     {
-        if (step.Does is not { } does)
-        {
-            return [];
-        }
+        return step.Does is { } does ? StrokesFor(does, run.View, run.Document) : [];
+    }
 
-        var action = ActionOf(does, run.View) ?? throw new LevelEditException("no_action", texts.Text("no_action", "There is nothing called \"{0}\" to do now.", does));
+    private IReadOnlyList<KeyStroke> StrokesFor(string does, string view, LevelDocument level)
+    {
+        var action = ActionOf(does, view) ?? throw new LevelEditException("no_action", texts.Text("no_action", "There is nothing called \"{0}\" to do now.", does));
         return action.Binding?.StartsWith("map.file.", StringComparison.Ordinal) == true
             ? throw new LevelEditException("outside", texts.Text("outside", "{0} is about your files, and a showing leaves those alone.", action.Title))
             : action.Problem != null ? throw new LevelEditException("not_now", $"{action.Title}: {action.Problem}")
-            : action.OnWheel.Count > 0 && panels!.WheelKeys?.WheelKey != null && (run.Session.History.Transaction == null || action.Keys.Count == 0) ? action.OnWheel
+            : action.OnWheel.Count > 0 && panels!.WheelKeys?.WheelKey != null && (Map.SessionIn(level).History.Transaction == null || action.Keys.Count == 0) ? action.OnWheel
             : action.Keys.Count > 0 ? [action.Keys[0]]
             : throw new LevelEditException("no_keys", texts.Text("no_keys", "{0} has no key now.", action.Title));
     }
@@ -507,6 +580,12 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
     /// <summary>Does what is next in the turn of the person, and then it is their turn again.</summary>
     internal void DoIt()
     {
+        if (CanHelp && Seen is { } build && WhyNot() == null)
+        {
+            DoStep(build);
+            return;
+        }
+
         if (_run is not { Phase: ShowingPhase.Turn, Leading: null } run)
         {
             return;
@@ -547,6 +626,11 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
     /// <summary>Once per frame: how far the person is.</summary>
     internal void Follow()
     {
+        if (Seen is { } build)
+        {
+            Follow(build);
+        }
+
         if (_run is not { } run)
         {
             return;
@@ -608,18 +692,26 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
         {
             if (_run is not { Phase: ShowingPhase.Turn } run)
             {
-                return [];
+                return Now?.Phase == ShowingPhase.Building && Seen is { } build ? KeysOf(build) : [];
             }
 
             return run.Keys ??= [.. Turn.SelectMany(step => run.KeysOf.GetValueOrDefault(step) ?? [])];
         }
     }
 
-    /// <summary>Where the person has to point, in the window, or null.</summary>
-    internal Vector2? Place => _run is { Phase: ShowingPhase.Turn, IsFramed: true } run && Turn.Select(step => step.At).FirstOrDefault(at => at != null) is { } at ? On(run, at) : null;
+    /// <summary>Where the person has to point, in the window, and where they have to drag from there. Null when there is no such place now.</summary>
+    internal (Vector2 At, Vector2? To)? Place
+    {
+        get
+        {
+            if (_run is not { Phase: ShowingPhase.Turn, IsFramed: true } run)
+            {
+                return _run == null && Now?.Phase == ShowingPhase.Building && Seen is { } build ? PlaceIn(build) : null;
+            }
 
-    /// <summary>And where they have to drag from there.</summary>
-    internal Vector2? PlaceTo => _run is { Phase: ShowingPhase.Turn } run && Turn.FirstOrDefault(step => step.At != null) is { Hand: ShowingHand.Drag, To: { } to } ? On(run, to) : null;
+            return Turn.FirstOrDefault(step => step.At != null) is { At: { } at } step ? (On(run, at), step is { Hand: ShowingHand.Drag, To: { } to } ? On(run, to) : null) : null;
+        }
+    }
 
     private static void Try(Action action)
     {
@@ -661,6 +753,12 @@ public sealed class Player(ModulePacket packet, LevelWorkspace workspace, ILevel
         {
             get;
         } = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>The build that a step is done for, or null.</summary>
+        public Build? Build;
+
+        /// <summary>The sentence of what the hand does, when that is not the one of the step.</summary>
+        public string? Says;
 
         public LevelDocument Document = example;
         public bool HasTried;

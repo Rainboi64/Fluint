@@ -54,6 +54,13 @@ public sealed record CreateGableRoofRequest
         init;
     } = 35;
 
+    [Description("How high the ridge is above the top of the walls, in metres, measured on the underside. Instead of pitch.")]
+    public float? Rise
+    {
+        get;
+        init;
+    }
+
     [Description("How far it reaches past the walls on all sides, in metres.")]
     public float Overhang
     {
@@ -120,7 +127,6 @@ public sealed class CreateGableRoof : LevelOperation<CreateGableRoofRequest>
 
     protected override void Execute(CreateGableRoofRequest request, IEditContext context)
     {
-        Requirements.Check("pitch", request.Pitch, 5, 75, " degrees");
         Requirements.Check("overhang", request.Overhang, 0, 10);
         Requirements.Check("thickness", request.Thickness, 0.01, 5);
 
@@ -136,8 +142,18 @@ public sealed class CreateGableRoof : LevelOperation<CreateGableRoofRequest>
         var (length, half) = alongX ? (x, z / 2) : (z, x / 2);
         Requirements.Check("gable_thickness", request.GableThickness, 0, length / 2);
 
+        var pitch = request.Rise is { } rise ? (float)(Math.Atan2(rise, half) * 180 / Math.PI) : request.Pitch;
+        if (request.Rise == null)
+        {
+            Requirements.Check("pitch", pitch, 5, 75, " degrees");
+        }
+        else
+        {
+            Requirements.Check("rise", request.Rise.Value, half * 0.02, half * 5);
+        }
+
         // Seen from an end. The underside starts at the outer edge of the walls' top, so the roof rests on them.
-        var (sin, cos) = Math.SinCos(request.Pitch * Math.PI / 180);
+        var (sin, cos) = Math.SinCos(pitch * Math.PI / 180);
         var slope = sin / cos;
         double over = request.Overhang;
         var up = request.Thickness / cos; // How thick it is measured straight up.

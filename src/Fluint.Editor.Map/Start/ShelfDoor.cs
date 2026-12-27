@@ -44,11 +44,11 @@ internal sealed class ShelfDoor(IProjectShelf shelf, IOutsideFiles outside, Leve
         get
         {
             // The list comes a moment after the first picture.
-            var there = outside.Samples.Where(sample => sample.Place != null).Select(sample => (Place: sample.Place!.Value, sample.Id, sample.Title, Key: (object)sample.Id))
+            var there = outside.Samples.Select(sample => (sample.Place, sample.Id, sample.Title, Key: (object)sample.Id))
                 .Concat(samples.Value.Select(sample => (sample.Place, sample.Id, sample.Title, Key: (object)sample))).OrderBy(sample => sample.Place).ToList();
             if (!there.Select(sample => $"sample.{sample.Id}").SequenceEqual(_samples.Select(entry => entry.Id)))
             {
-                _samples = [.. there.Select(sample => new StartEntry($"sample.{sample.Id}", sample.Title, true) { Key = sample.Key })];
+                _samples = [.. there.Select(sample => new StartEntry($"sample.{sample.Id}", sample.Title, true) { Key = sample.Key, IsHidden = sample.Place == null })];
             }
 
             return _samples;

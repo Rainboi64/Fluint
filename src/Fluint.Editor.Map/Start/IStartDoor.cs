@@ -19,7 +19,7 @@ internal interface IStartDoor
         get;
     }
 
-    /// <summary>What there is to play with, in the order it is shown.</summary>
+    /// <summary>What there is to play with, in the order it is shown. Also what is hidden.</summary>
     IReadOnlyList<StartEntry> Samples
     {
         get;
@@ -72,6 +72,13 @@ internal sealed record StartEntry(string Id, string Title, bool IsSample, DateTi
 
     /// <summary>Where exactly it is.</summary>
     public string? Hint
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether it has no card on the screen, and is only opened by something else.</summary>
+    public bool IsHidden
     {
         get;
         init;

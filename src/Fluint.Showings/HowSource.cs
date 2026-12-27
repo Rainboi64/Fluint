@@ -34,7 +34,7 @@ public sealed class HowSource(IShowings showings, ILocalizationManager? texts = 
     private (IReadOnlyList<Line> Lines, Func<FindRequest, IReadOnlyList<Found>> Look)? _seen;
 
     // Copied, because another thread searches in it.
-    private sealed record Line(string Id, string Title, string Answer, string? OtherWords, bool CanShow, bool CanBegin);
+    private sealed record Line(string Id, string Title, string Answer, string? OtherWords, bool CanShow, bool CanBegin, bool IsBuild);
 
     public string Id => "showings";
 
@@ -50,14 +50,14 @@ public sealed class HowSource(IShowings showings, ILocalizationManager? texts = 
     public Func<FindRequest, IReadOnlyList<Found>> Look()
     {
         var canShow = showings.WhyNot() == null;
-        List<Line> lines = [.. showings.All.Select(showing => new Line(showing.Id, showing.Title, showing.Answer, showing.OtherWords, canShow, showings.CanBegin(showing)))];
+        List<Line> lines = [.. showings.All.Select(showing => new Line(showing.Id, showing.Title, showing.Answer, showing.OtherWords, canShow, showings.CanBegin(showing), showing.IsBuild))];
         if (_seen is { } seen && seen.Lines.SequenceEqual(lines))
         {
             return seen.Look;
         }
 
         var (empty, asks) = (Empty, texts.Text("asking_words", "how what where can show").Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        string[] ways = [texts.Text("show", "Show me"), texts.Text("begin", "Just do it")];
+        string[] ways = [texts.Text("show", "Show me"), texts.Text("begin", "Just do it"), texts.Text("build", "Build it")];
         IReadOnlyList<Found> Find(FindRequest request)
         {
             return request.Words.IsEmpty ? [] : [.. lines.Select(line => Of(line, request.Words.Text)).OfType<Found>().OrderByDescending(found => found.Score).Take(request.Most)];
@@ -69,7 +69,7 @@ public sealed class HowSource(IShowings showings, ILocalizationManager? texts = 
             return score <= 0 ? null : new Found(line.Id, line.Title, score)
             {
                 Answer = line.Answer, Icon = Icon, IsPersonOnly = true,
-                Ways = [.. new[] { line.CanShow ? new FoundWay(Show, ways[0]) : null, line.CanBegin ? new FoundWay(Begin, ways[1]) : null }.OfType<FoundWay>()]
+                Ways = [.. new[] { line.CanShow ? new FoundWay(Show, ways[line.IsBuild ? 2 : 0]) : null, line.CanBegin ? new FoundWay(Begin, ways[1]) : null }.OfType<FoundWay>()]
             };
         }
 

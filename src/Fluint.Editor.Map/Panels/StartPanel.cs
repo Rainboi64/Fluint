@@ -40,7 +40,7 @@ public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) 
     {
         get
         {
-            var (count, across, tile) = (Window?.Start.Door.Samples.Count ?? 0, Window?.Start.Across ?? 1, Tile);
+            var (count, across, tile) = (Window?.Start.Samples.Count ?? 0, Window?.Start.Across ?? 1, Tile);
             var rows = (count + across - 1) / across;
             return new OverlayPlace(OverlayEdge.Top, MapWindow.LineHeight + 1, Column + Between + across * tile * 1.1f) { Fills = true, Height = Lines + rows * HeightOf(tile) };
         }
@@ -94,6 +94,11 @@ public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) 
                 Row(StartScreen.Choose, Text("start.open", "Open..."), Icons.Group, start.NameOf(MapKeys.StartOpen));
             }
 
+            foreach (var (id, title) in start.Invitations)
+            {
+                Row(id, title, Icons.Block, "");
+            }
+
             if (start.Last.Count > 0)
             {
                 ui.Heading(Text("start.last", "Last opened"));
@@ -112,7 +117,7 @@ public sealed class StartPanel(ModulePacket packet, ILocalizationManager texts) 
 
         void Samples()
         {
-            var samples = start.Door.Samples;
+            var samples = start.Samples;
             if (samples.Count == 0)
             {
                 return;
