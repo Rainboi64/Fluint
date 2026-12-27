@@ -52,6 +52,9 @@ public sealed unsafe partial class VulkanDevice : ExplicitDevice
         public CommandBuffer Commands;
         public CommandPool CommandPool;
         public int DescriptorPoolIndex;
+
+        /// <summary>What has been taken out of that pool: sets, and in them constants, buffers and images.</summary>
+        public (int Sets, int Constants, int Buffers, int Images) Taken;
         public Fence Finished;
         public bool IsSubmitted;
     }
@@ -585,6 +588,7 @@ public sealed unsafe partial class VulkanDevice : ExplicitDevice
         }
 
         objects.DescriptorPoolIndex = 0;
+        objects.Taken = default;
     }
 
     public override void DiscardStaleErrors()

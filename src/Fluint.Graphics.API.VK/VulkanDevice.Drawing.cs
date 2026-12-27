@@ -23,7 +23,7 @@ namespace Fluint.Graphics.API.VK;
 public sealed unsafe partial class VulkanDevice
 {
     // How many bindings one descriptor pool has room for.
-    private const int SetsPerPool = 512;
+    private const int SetsPerPool = 512, ConstantsPerPool = SetsPerPool * 3, BuffersPerPool = SetsPerPool * 3, ImagesPerPool = SetsPerPool * 6;
 
     private readonly record struct SamplerKey(
         TextureAddressMode U,
@@ -413,7 +413,7 @@ public sealed unsafe partial class VulkanDevice
     private void BindResources(DrawState state, CommandBuffer commands)
     {
         var pipeline = (VulkanPipeline)state.Pipeline;
-        var set = AllocateSet(pipeline.SetLayout);
+        var set = AllocateSet(pipeline);
         var count = pipeline.Bindings.Count;
 
         var writes = stackalloc WriteDescriptorSet[count];
@@ -462,9 +462,21 @@ public sealed unsafe partial class VulkanDevice
         _vk.CmdBindDescriptorSets(commands, PipelineBindPoint.Graphics, pipeline.PipelineLayout, 0, 1, &set, 0, null);
     }
 
-    private DescriptorSet AllocateSet(DescriptorSetLayout layout)
+    // A driver need not say when more is taken out of a pool than it was made for. MoltenVK goes on behind its end, and shaders then read from
+    // nowhere. So it is counted here.
+    private DescriptorSet AllocateSet(VulkanPipeline pipeline)
     {
         var slot = _slotObjects[CurrentSlot];
+        var layout = pipeline.SetLayout;
+        var (_, constants, buffers, images) = pipeline.Needs;
+        var taken = slot.Taken;
+        if (taken.Sets >= SetsPerPool || taken.Constants + constants > ConstantsPerPool || taken.Buffers + buffers > BuffersPerPool || taken.Images + images > ImagesPerPool)
+        {
+            slot.DescriptorPoolIndex++;
+            taken = default;
+        }
+
+        slot.Taken = (taken.Sets + 1, taken.Constants + constants, taken.Buffers + buffers, taken.Images + images);
 
         while (true)
         {
@@ -494,17 +506,18 @@ public sealed unsafe partial class VulkanDevice
                 result.Check("creating a descriptor set");
             }
 
-            // This pool is full; go on with the next.
+            // The driver says that this pool is full; go on with the next.
             slot.DescriptorPoolIndex++;
+            slot.Taken = (1, constants, buffers, images);
         }
     }
 
     private DescriptorPool CreateDescriptorPool()
     {
         var sizes = stackalloc DescriptorPoolSize[3];
-        sizes[0] = new DescriptorPoolSize(DescriptorType.UniformBuffer, SetsPerPool * 2);
-        sizes[1] = new DescriptorPoolSize(DescriptorType.StorageBuffer, SetsPerPool);
-        sizes[2] = new DescriptorPoolSize(DescriptorType.CombinedImageSampler, SetsPerPool * 2);
+        sizes[0] = new DescriptorPoolSize(DescriptorType.UniformBuffer, ConstantsPerPool);
+        sizes[1] = new DescriptorPoolSize(DescriptorType.StorageBuffer, BuffersPerPool);
+        sizes[2] = new DescriptorPoolSize(DescriptorType.CombinedImageSampler, ImagesPerPool);
 
         var info = new DescriptorPoolCreateInfo
         {

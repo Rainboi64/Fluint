@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 
 using System;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Fluint.Graphics.API.Common;
 using Fluint.Graphics.API.Common.Explicit;
@@ -452,6 +453,8 @@ internal sealed unsafe class VulkanPipeline : ExplicitPipeline
         device.Api.CreatePipelineLayout(device.Handle, &layoutInfo, null, &layout)
             .Check("describing shader resources");
         PipelineLayout = layout;
+        Needs = (1, Bindings.Count(binding => binding.Kind == BindingKind.ConstantBuffer), Bindings.Count(binding => binding.Kind == BindingKind.StructuredBuffer),
+            Bindings.Count(binding => binding.Kind is not (BindingKind.ConstantBuffer or BindingKind.StructuredBuffer)));
     }
 
     public DescriptorSetLayout SetLayout
@@ -460,6 +463,12 @@ internal sealed unsafe class VulkanPipeline : ExplicitPipeline
     }
 
     public PipelineLayout PipelineLayout
+    {
+        get;
+    }
+
+    /// <summary>What a set for it takes out of a pool: itself, and constants, buffers and images.</summary>
+    public (int Sets, int Constants, int Buffers, int Images) Needs
     {
         get;
     }
