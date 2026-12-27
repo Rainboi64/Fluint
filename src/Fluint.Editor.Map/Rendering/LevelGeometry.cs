@@ -52,6 +52,10 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
     private ThingBatch? _things;
     private readonly GroundBatch _grounds = new(factory);
     private int _version = -1;
+    private readonly Dictionary<string, SolidLook> _solidLooks = [];
+    private SolidTree? _solids;
+    private (int Scene, int Colors) _solidsOf = (-1, -1);
+    private int _recolored;
 
     /// <summary>How many chunks were copied in total. For measuring and tests.</summary>
     public int Uploads
@@ -132,6 +136,45 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         private set;
     } = new HashSet<string>();
 
+    /// <summary>All solids for following rays through the level, brought up to date. Only who asks for them pays for them.</summary>
+    /// <returns>And where something is different from the last time.</returns>
+    public (SolidTree Tree, IReadOnlyList<TreeBox> Changed) SolidsOf(MapScene scene, Palette palette)
+    {
+        _solids ??= new SolidTree(factory);
+        if (_solidsOf == (_version, _recolored))
+        {
+            return (_solids, []);
+        }
+
+        // Images come one after the other, and mostly the colours stay what they were.
+        var isRecolored = _solidsOf.Colors != _recolored && _solidLooks.Any(known => LookOf(known.Key) != known.Value);
+        if (isRecolored)
+        {
+            _solidLooks.Clear();
+        }
+
+        _solidsOf = (_version, _recolored);
+        return (_solids, _solids.Update(scene.Shown, Known, isRecolored));
+
+        SolidLook Known(string material)
+        {
+            return _solidLooks.TryGetValue(material, out var look) ? look : _solidLooks[material] = LookOf(material);
+        }
+
+        SolidLook LookOf(string material)
+        {
+            var surface = textures.AverageOf(material) ?? library?.Find(material)?.Surface;
+            return new SolidLook(ColorOf(scene, palette, material), surface?.Glow > 0, surface?.Transparency > 0);
+        }
+    }
+
+    /// <summary>Forgets those again, when nobody has asked for them for some time.</summary>
+    public void ForgetSolids()
+    {
+        _solids?.Dispose();
+        (_solids, _solidsOf) = (null, (-1, -1));
+    }
+
     public void Update(MapScene scene, Palette palette)
     {
         var isRecoloured = palette.Version != _paletteVersion || scene.MaterialVersion != _materialVersion || HaveImagesOtherColors();
@@ -163,6 +206,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
             _imageColors.Clear();
             _materialColors.Clear();
             _materialImages.Clear();
+            _recolored++;
         }
 
         (_version, _paletteVersion, _materialVersion) = (scene.Version, palette.Version, scene.MaterialVersion);
@@ -318,6 +362,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         _grounds.Dispose();
         _shapes.Dispose();
         _looks?.Dispose();
+        _solids?.Dispose();
     }
 
     // An object keeps its place for as long as it exists. Free places are used again by new objects.
