@@ -85,6 +85,9 @@ public sealed class PageEvents
         return new ButtonState(_down.Contains(NumberOf((int)button)), _before.Contains(NumberOf((int)button)));
     }
 
+    /// <summary>Whether the person has pressed a key or a button in this frame.</summary>
+    public bool HasPressed => _changed.Overlaps(_down);
+
     /// <summary>What the page has heard since the last time.</summary>
     public void Add(ReadOnlySpan<double> events)
     {

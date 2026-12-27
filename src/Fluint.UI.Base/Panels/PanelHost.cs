@@ -85,9 +85,20 @@ public sealed class PanelHost : IPanelHost
     /// <param name="widest">See <see cref="ImGuiPanelUi.Widest" />.</param>
     internal void Draw(string panel, GestureSnapshot fingers, float? widest)
     {
+        Draw(panel, fingers, widest, false);
+    }
+
+    /// <summary>Draws a panel whose canvas is over everything else on the screen.</summary>
+    internal void DrawOver(string panel)
+    {
+        Draw(panel, default, null, true);
+    }
+
+    private void Draw(string panel, GestureSnapshot fingers, float? widest, bool isOver)
+    {
         _hand.Begin(_theme.Current);
         var ui = UiFor(panel, panel, fingers);
-        ui.Widest = widest;
+        (ui.Widest, ui.IsOver) = (widest, isOver);
         if (FoundOf(panel) is not { } found)
         {
             // Its module was removed a moment ago. Whoever arranges the panels will notice on the next frame.

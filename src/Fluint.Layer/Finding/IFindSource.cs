@@ -216,6 +216,20 @@ public sealed record Found(string Id, string Title, double Score = 0)
         init;
     } = new Dictionary<string, string>();
 
+    /// <summary>For a question: the answer, in one or two short sentences. It is shown below the title when the result is the marked one.</summary>
+    public string? Answer
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What can be done about it when there is more than one thing. Enter takes the first and Shift+Enter the second. Which one it was is in <see cref="FoundChoice.Way" />.</summary>
+    public IReadOnlyList<FoundWay> Ways
+    {
+        get;
+        init;
+    } = [];
+
     /// <summary>What to ask before it is done, because it cannot be taken back, or null.</summary>
     public string? Warning
     {
@@ -223,6 +237,11 @@ public sealed record Found(string Id, string Title, double Score = 0)
         init;
     }
 }
+
+/// <summary>One of several things that can be done with a result.</summary>
+/// <param name="Id">For <see cref="FoundChoice.Way" />.</param>
+/// <param name="Title">What is written on its button.</param>
+public sealed record FoundWay(string Id, string Title);
 
 /// <param name="By">Who chose it. It may do no more than they may.</param>
 /// <param name="Values">The values it needed, by <see cref="CommandParameter.Name" />, as text.</param>
@@ -234,6 +253,13 @@ public sealed record FoundChoice(CommandCaller By, IReadOnlyDictionary<string, s
         get;
         init;
     } = "";
+
+    /// <summary>Which of <see cref="Found.Ways" /> it was, or null when there are none.</summary>
+    public string? Way
+    {
+        get;
+        init;
+    }
 
     /// <summary>Whether it comes to what is chosen already, or leaves it when it is among that. Only for what <see cref="Found.CanAdd" />.</summary>
     public bool Adds

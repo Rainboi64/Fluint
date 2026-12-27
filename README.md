@@ -49,6 +49,7 @@ Currently these modules include :
 * [``Fluint.Levels.*``](docs/articles/levels.md) are the modules of the level core: editing, operations, queries, export, pictures and commands for levels. [Prefabs](docs/articles/prefabs.md) and [materials](docs/articles/materials.md) are part of it, and so are the [looks](docs/articles/view-looks.md) of the views.
 * [``Fluint.Chat``](docs/articles/chat.md) lets a person write to an AI agent that builds in the level. ``Fluint.Chat.Claude`` is the agent for Claude, ``Fluint.Chat.Connected`` lets an agent answer that you run yourself, ``Fluint.Chat.ClaudeCode`` runs the Claude Code that you have installed, and ``Fluint.Chat.Panel`` the panel.
 * [``Fluint.Commander``](docs/articles/commander.md) is the box that finds everything, runs every command and asks the AI agent.
+* [``Fluint.Showings``](docs/articles/show-me-how.md) shows how something is done, with the real tools and keys.
 * [``Fluint.Secrets``](docs/articles/chat.md#keys) keeps API keys in the keychain of the system.
 * [``Fluint.Multiplayer``](docs/articles/multiplayer.md) lets people build a level together, for now between programs on one computer.
 * [``Fluint.Networking.Loopback``](docs/articles/networking.md) carries messages between programs on one computer.

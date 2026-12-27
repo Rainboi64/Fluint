@@ -18,11 +18,16 @@ public sealed class InputScript : IInputScript
     // The UI hears about a click a few frames after it was played. Counted in frames, so that it also holds when they are slow.
     private const int Echo = 30;
 
+    // Somebody who takes over presses a key or a button for about so many frames. It has done what it was for, so nobody else hears of it.
+    private const int LettingGo = 15;
+
     private readonly Queue<(InputScriptFrame Frame, TaskCompletionSource Done, bool IsFromAgent)> _frames = [];
     private readonly object _gate = new();
     private TaskCompletionSource _done;
     private bool _isFromAgent;
     private int _framesSinceAgent = Echo;
+    private Leader _leader;
+    private int _lettingGo;
 
     public bool IsEnabled
     {
@@ -79,10 +84,23 @@ public sealed class InputScript : IInputScript
         return done.Task;
     }
 
+    public IDisposable Lead(Func<InputScriptFrame> next, Action taken)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        _lettingGo = 0;
+        return _leader = new Leader(this, next, taken);
+    }
+
     public void NextFrame()
     {
         _done?.TrySetResult();
         _done = null;
+        if (_leader != null || _lettingGo > 0)
+        {
+            Follow();
+            return;
+        }
+
         lock (_gate)
         {
             Previous = Current;
@@ -102,8 +120,71 @@ public sealed class InputScript : IInputScript
         }
     }
 
+    // What is still waiting to be played comes after whoever leads.
+    private void Follow()
+    {
+        var last = Current;
+        var next = _leader?.Next();
+        if (_leader != null && next == null)
+        {
+            _leader = null;
+        }
+        else if (_leader == null && --_lettingGo > 0)
+        {
+            next = last;
+        }
+
+        Current = next;
+        Previous = next == null ? null : last ?? next with { Keys = new HashSet<Key>(), Buttons = new HashSet<MouseButton>() };
+        lock (_gate)
+        {
+            _framesSinceAgent = _leader != null ? 0 : Math.Min(_framesSinceAgent + 1, Echo);
+        }
+    }
+
+    // Nothing is held any more.
+    private void LetGo(int frames)
+    {
+        _leader = null;
+        _lettingGo = Current == null ? 0 : frames;
+        Current = Current == null ? null : Current with { Keys = new HashSet<Key>(), Buttons = new HashSet<MouseButton>(), Scroll = Vector2.Zero, Text = "", Gestures = default };
+    }
+
+    private sealed class Leader(InputScript script, Func<InputScriptFrame> next, Action taken) : IDisposable
+    {
+        public InputScriptFrame Next()
+        {
+            return next();
+        }
+
+        public void Taken()
+        {
+            script.LetGo(LettingGo);
+            taken?.Invoke();
+        }
+
+        public void Dispose()
+        {
+            if (script._leader == this)
+            {
+                script.LetGo(1);
+            }
+        }
+    }
+
     public bool TryRelease()
     {
+        if (_leader is { } leader)
+        {
+            leader.Taken();
+            return false;
+        }
+
+        if (_lettingGo > 0)
+        {
+            return false;
+        }
+
         lock (_gate)
         {
             if (_frames.Count > 0 || _done != null || Current is { Keys.Count: > 0 } or { Buttons.Count: > 0 })

@@ -81,7 +81,7 @@ public sealed class MapWindow : IDisposable
     private readonly Func<bool, IReadOnlyList<PanelAction>> _windowActions;
     private IReadOnlyList<PanelAction>? _actionsInFrame;
     private readonly VisitInput _fingers;
-    private bool _hadPopup;
+    private bool _hadPopup, _wasOnStage;
     private string? _under;
     private LayoutChange? _layoutChange;
     private MaterialChange? _materialChange;
@@ -304,6 +304,14 @@ public sealed class MapWindow : IDisposable
     // The same for the layout, which has an undo of its own.
     private void FollowLayout()
     {
+        // An example turns a view and turns it back. There is nothing to tell and nothing to take back.
+        var isOnStage = _controller.State.Stage != null;
+        if (isOnStage || _wasOnStage)
+        {
+            (_layoutChange, _wasOnStage) = (_layout.LastChange, isOnStage);
+            return;
+        }
+
         if (_layout.LastChange is { } change && !ReferenceEquals(change, _layoutChange))
         {
             _layoutChange = change;
@@ -421,7 +429,7 @@ public sealed class MapWindow : IDisposable
 
         // Before the input is handed out, so that Cmd+S is not also "S".
         var io = ImGui.GetIO();
-        Start.Follow(!IsAsking && !_hadPopup, screen.Size);
+        Start.Follow(!IsAsking && !_hadPopup && _controller.State.Stage == null, screen.Size); // An example is no picture of the level.
         FollowKeys(window.InputManager, io);
         if (!io.WantTextInput && !IsAsking && !_controller.IsDragging && !_controller.IsWaiting)
         {
@@ -444,6 +452,7 @@ public sealed class MapWindow : IDisposable
             !_approval.IsWaiting, _views.Space());
         DrawWheel(window.InputManager, io);
         DrawKeyMap(window.InputManager, io);
+        _overlays?.DrawGlass(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y));
 
         _files.FollowExports();
         if (!IsAsking)
@@ -751,6 +760,12 @@ public sealed class MapWindow : IDisposable
     private void DrawName()
     {
         var document = _controller.Document;
+        if (_controller.State.Stage != null)
+        {
+            Word("example", _workspace.Start.IsOpen ? Text("line.example.start", "An example") : Text("line.example", "An example. {0} is as you left it", Short(MapFiles.NameOf(_workspace.Current!))), Palette.Muted);
+            return;
+        }
+
         if (document.IsPrefab && _files.Previous is { } previous)
         {
             if (Word("back", Short(MapFiles.NameOf(previous)), Palette.Muted,
@@ -1023,7 +1038,7 @@ public sealed class MapWindow : IDisposable
 
     private void ShowTitle(IWindow window)
     {
-        var document = _controller.Document;
+        var document = _workspace.Current ?? _controller.Document;
         var title = $"{_files.TitleOf(document)}{(document.IsModified ? " *" : "")} - Fluint{(_script?.IsEnabled == true ? " (driven by a script)" : "")}";
         if (title != _title)
         {

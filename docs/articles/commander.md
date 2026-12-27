@@ -31,6 +31,10 @@ Before you type, the box has what you used last, and the panels where most work 
 
 What a tool is in the middle of stays as it is while the box is open. While you hold a mouse button the key does nothing. While you draw or move something, the box can be opened, but nothing of the editor can be chosen until that is finished.
 
+## Ask how something is done
+
+`how do I cut a door into a wall?` has an answer in the box, and **Show me** below it plays it with the real tools. See [Show me how](show-me-how.md).
+
 ## Commands with values
 
 A command that needs values asks for them one after another, and says what each one is and what it can be. **Backspace** in an empty field goes back to the one before. If you know them, type the whole line, like on the console:
@@ -92,6 +96,7 @@ public sealed class StageSource : IFindSource
 - `Choose` runs on the main thread. `choice.By` says for whom: what an agent may not do has to be refused here.
 - `Best` takes other words as its last argument. A match in the name always comes before one in those.
 - `Found.Keys` are shown at the end of the row, each in a small box.
+- A result with an `Answer` shows it below its title while it is marked, with a button for each of its `Ways`. Enter takes the first and Shift+Enter the second. `choice.Way` says which one it was.
 - A source that fails or is slow does not hold up the others. The box says which one it is.
 
 `IFinder` is the search without the box, for another way to show it.

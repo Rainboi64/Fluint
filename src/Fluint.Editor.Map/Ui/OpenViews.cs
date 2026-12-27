@@ -57,6 +57,11 @@ internal sealed class OpenViews(MapController map, IPanelLayout layout)
             }
         }
 
+        if (map.State.Stage != null)
+        {
+            return; // Nobody wants to find the way back to an example.
+        }
+
         foreach (var id in views.Keys)
         {
             Follow(id);
