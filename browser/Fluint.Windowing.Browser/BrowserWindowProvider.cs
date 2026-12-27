@@ -151,7 +151,7 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
         _jobs.Invoke(JobSchedule.WindowReady, new JobArgs(Client));
         Client.OnLoad();
         TellSize();
-        Page.Start(Frame);
+        Page.Start(TryFrame);
     }
 
     public void Close()
@@ -168,6 +168,20 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
 
     void IWindowSurface.Present()
     {
+    }
+
+    // The browser only knows that something went wrong, and not where.
+    private void TryFrame(double milliseconds)
+    {
+        try
+        {
+            Frame(milliseconds);
+        }
+        catch (Exception exception)
+        {
+            _logger.Error(exception, "[{0}] Fluint stops here", "Page");
+            throw;
+        }
     }
 
     private void Frame(double milliseconds)

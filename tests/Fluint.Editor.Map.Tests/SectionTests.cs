@@ -408,6 +408,14 @@ public sealed class SectionWindowTests : IDisposable
     }
 
     [Fact]
+    public void AViewThatIsNotShownStaysWhole()
+    {
+        _lab.Map.State.Panes.Clear(); // As when a panel with a script fills the window.
+        _lab.Map.Section!.Toggle("1");
+        Assert.Null(Of("1"));
+    }
+
+    [Fact]
     public void DraggingMovesThePlaneOnTheGrid_AndIsOneChangeOfTheLayout()
     {
         _lab.Map.Session.Grid = _lab.Map.Session.Grid with { Size = 0.5f, Snap = true };
