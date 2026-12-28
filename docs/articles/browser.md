@@ -98,6 +98,7 @@ browser/run.sh --aot      # takes about eleven minutes to build. What calculates
 | `pack.py` | packs everything in `samples` for the page, each as a project in a `.zip` file |
 | `look.mjs` | looks at a page with a Chrome of its own, without a window: pictures, films, the console, and hands for mouse, keys and fingers |
 | `try.mjs` | tries the editor with those hands: files, the clipboard, closing and coming back, a material that is a script, sharp screens, fingers |
+| `film.mjs` | makes films of the editor in the page, picture by picture, with the keys and the mouse drawn on them. What it does is in a file with shots, see the top of `film.mjs`. It needs ffmpeg |
 | `projects.mjs`, `folder.mjs` | try projects: closing in the middle, two tabs, a full store, a zip and back, and a folder that another program changes |
 | `steps.txt`, `steps.py` | what somebody does in the editor. `try.mjs` plays it in the page and `steps.py` on the desktop, and the levels have to be the same |
 
