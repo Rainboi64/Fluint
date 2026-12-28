@@ -33,7 +33,7 @@ mkdirSync(folder, { recursive: true });
 // Runs in the page before anything of it.
 function inPage(rate, size) {
     const realNow = performance.now.bind(performance), realFrame = window.requestAnimationFrame.bind(window), realDate = Date.now.bind(Date);
-    let held = null, ahead = 0, date = 0, waiting = new Map(), number = 0;
+    let held = null, stood = 0, ahead = 0, date = 0, waiting = new Map(), number = 0;
     // Fluint does work beside the picture until some milliseconds have passed. So time creeps on a little with every look at the clock, or that would never end.
     let crept = 0;
     performance.now = () => held === null ? realNow() + ahead : crept = Math.max(held, crept) + 0.05;
@@ -128,10 +128,14 @@ function inPage(rate, size) {
 
     window.film = {
         /** From now on time stands still, until somebody says step. */
-        hold() { held = realNow() + ahead; date = realDate() + ahead; },
+        hold(keeps = false) {
+            held = realNow() + ahead; date = realDate() + ahead;
+            if (keeps) for (const each of row) each.until += held - stood; // For the keys on the picture no time has passed.
+        },
         /** Time goes on by itself again, from where it is. */
         release() {
-            ahead = Math.max(held, crept) - realNow();
+            stood = Math.max(held, crept);
+            ahead = stood - realNow();
             held = null;
             const now = [...waiting.values()];
             waiting.clear();
@@ -237,10 +241,11 @@ try {
         const codeOf = name => /^[a-z]$/i.test(name) ? `Key${name.toUpperCase()}` : /^[0-9]$/.test(name) ? `Digit${name}` : ({ ' ': 'Space', '.': 'Period', '-': 'Minus', '/': 'Slash', Cmd: 'Meta', Ctrl: 'Control', Esc: 'Escape' })[name] ?? name;
         const hands = {
             step, eval: look, width, height,
-            /** Nothing is filmed meanwhile. For what the caption of the film says is left out. */
-            async unseen(what) { isFilmed = false; await what(); await look('film.clear()'); isFilmed = true; },
-            /** Real time passes, unseen, until nothing in the picture changes any more: images, scripts and the light from the walls are done then. */
-            async settle(longest = 300) {
+            /** Nothing is filmed meanwhile. For what the caption of the film says is left out. With "keeps" the keys stay on the picture. */
+            async unseen(what, keeps = false) { isFilmed = false; await what(); if (!keeps) await look('film.clear()'); isFilmed = true; },
+            /** Real time passes, unseen, until nothing in the picture changes any more: images, scripts and the light from the walls are done then.
+             *  With "keeps" the keys stay on the picture, for a wait in the middle of a shot: what comes after a key is then done at once. */
+            async settle(longest = 300, keeps = false) {
                 await look('film.release()');
                 const began = Date.now();
                 for (let [same, last] = [0, null]; same < 3 && (Date.now() - began) / 1000 < longest;) {
@@ -250,7 +255,7 @@ try {
                     last = now;
                 }
                 console.log(`${shot.name}: still after ${((Date.now() - began) / 1000).toFixed(0)} s`);
-                await look('film.hold(); film.clear()');
+                await look(keeps ? 'film.hold(true)' : 'film.hold(); film.clear()');
             },
             wait: seconds => step(framesOf(seconds)),
             async move(x, y, seconds = 0.5) {
