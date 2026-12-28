@@ -187,7 +187,7 @@ public sealed unsafe partial class VulkanDevice
         _vk.CmdPipelineBarrier2(Commands(), &dependency);
     }
 
-    internal void UploadTexture(VulkanImage image, ReadOnlySpan<byte> pixels, int width, int height)
+    internal void UploadTexture(VulkanImage image, ReadOnlySpan<byte> pixels, int firstRow, int width, int height)
     {
         var source = Upload(pixels);
         Transition(image, ImageLayout.TransferDstOptimal);
@@ -196,6 +196,7 @@ public sealed unsafe partial class VulkanDevice
         {
             BufferOffset = (ulong)source.Offset,
             ImageSubresource = new ImageSubresourceLayers(image.Aspect, 0, 0, 1),
+            ImageOffset = new Offset3D(0, firstRow, 0),
             ImageExtent = new Extent3D((uint)width, (uint)height, 1)
         };
 
@@ -241,13 +242,13 @@ public sealed unsafe partial class VulkanDevice
         Barrier(image, ImageLayout.TransferSrcOptimal, ImageLayout.TransferDstOptimal, 0, image.MipLevels - 1);
     }
 
-    public override byte[] ReadTexture(TextureView view)
+    public override BackingBuffer CopyToBuffer(ExplicitTextureView view, out int size)
     {
         var source = (VulkanTextureView)view;
         source.ThrowIfDisposed();
         FinishPasses();
 
-        var size = source.Width * source.Height * TextureFormats.BytesPerPixel(source.Format);
+        size = source.Width * source.Height * TextureFormats.BytesPerPixel(source.Format);
         var target = (VulkanBuffer)RentBuffer(size);
 
         Transition(source.Image, ImageLayout.TransferSrcOptimal);
@@ -275,12 +276,7 @@ public sealed unsafe partial class VulkanDevice
             SType = StructureType.DependencyInfo, MemoryBarrierCount = 1, PMemoryBarriers = &barrier
         };
         _vk.CmdPipelineBarrier2(Commands(), &dependency);
-
-        Flush(true);
-
-        var pixels = new ReadOnlySpan<byte>((void*)target.Mapped, size).ToArray();
-        ReturnBuffer(target);
-        return pixels;
+        return target;
     }
 
     protected override bool NeedsTransitionForSampling(ExplicitTextureView view)

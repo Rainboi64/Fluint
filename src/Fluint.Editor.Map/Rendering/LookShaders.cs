@@ -233,6 +233,58 @@ internal static class LookShaders
             return shown + (chance(ivec3(pixel, 1)) + chance(ivec3(pixel, 2))) * 0.5 / 255.0;
         }
 
+        // Which place in a pixel of the smaller picture it is about: another one in every round, so that all of them together are as fine as the picture.
+        vec2 walls_place()
+        {
+            return frame_round < 0.5 ? vec2(0.5) : fract(vec2(0.75487767, 0.56984029) * frame_round + 0.5);
+        }
+
+        // The light around a place from a smaller picture, as on_surface(), and how much of it is known. Red is below 0 where nothing is. Where two faces meet both are as far away, so
+        // what counts is whether it was found on the same plane.
+        vec4 walls_beside(sampler2D from, vec3 point, vec3 normal, float depth)
+        {
+            ivec2 last = textureSize(from, 0) - 1;
+            vec2 one = u_size.xy / vec2(last + 1);
+            vec2 which = walls_place();
+            float thick = metres(depth) * 0.75 + depth * 0.00002;
+            vec2 at = pixel / u_size.xy * vec2(last + 1) - 0.5;
+            ivec2 cell = ivec2(floor(at));
+            vec2 t = at - vec2(cell);
+            float room = metres(depth) * 4.0 + depth * 0.004;
+            // world() minus the point, along the normal, with everything that is the same for all of them outside.
+            vec2 aside = vec2(dot(u_right.xyz, normal) * u_right.w, dot(u_top.xyz, normal) * u_top.w);
+            vec2 across = 2.0 / u_size.xy * vec2(1.0, UP) * aside;
+            float start = -dot(vec2(1.0, UP) + 2.0 * shift() / u_size.xy, aside);
+            float ahead = dot(u_forward.xyz, normal);
+            float back = dot(u_eye.xyz - point, normal);
+            vec4 all = vec4(0.0);
+            float weights = 0.0;
+            float nearest = 1e9;
+            vec4 likely = vec4(0.0);
+            // The four around it. At the edge of a face it can be that none of them is on it, and then those around these.
+            for (int i = 0; i < 16 && (i < 4 || nearest > 1.0); i++) {
+                ivec2 away = i < 4 ? ivec2(i & 1, i >> 1) : ivec2(i & 3, i >> 2) - 1;
+                ivec2 there = clamp(cell + away, ivec2(0), last);
+                vec4 found = texelFetch(from, there, 0);
+                vec4 light = found.x < 0.0 ? vec4(0.0) : vec4(found.xzw, 1.0);
+                // How far it is away in depth and from the plane, both in parts of what may be. Along a face that one sees from the side the depth changes quickly.
+                float side = start + dot(floor((vec2(there) + which) * one) + 0.5, across);
+                float apart = abs(found.y - depth) / room * max(abs(ahead + side), 0.03);
+                float off = found.y <= 0.0 ? 100.0 : abs(back + ahead * found.y + side * (frame_flat ? 1.0 : found.y)) / thick * 0.5;
+                if (i < 4) {
+                    float weight = (away.x == 1 ? t.x : 1.0 - t.x) * (away.y == 1 ? t.y : 1.0 - t.y) * max(1.0 - apart, 0.0) * max(1.0 - off, 0.0);
+                    all += light * weight;
+                    weights += weight;
+                }
+                if (max(apart, off) < nearest) {
+                    nearest = max(apart, off);
+                    likely = light;
+                }
+            }
+            all = weights > 0.001 ? all / weights : likely;
+            return vec4(all.a > 0.0 ? all.rgb / all.a : vec3(0.0), all.a);
+        }
+
         float noise(vec3 at)
         {
             ivec3 cell = ivec3(floor(at));
@@ -259,7 +311,7 @@ internal static class LookShaders
             vec4 u_all_shadows;    // middle, half the width in metres, pixels
             vec4 u_near_shadows;   // the same, no pixels when there is no such picture
             vec4 u_shades;         // of the shadows of lamps the rows of pixels in all, in the third number; then how fast the soft edge of a shadow of the sun gets wider
-            vec4 u_sky;            // 1 when there is one
+            vec4 u_sky;            // 1 when there is one; how much the light on the faces counts, from 0 to 1; 1 when the view is cut open
             vec4 u_sky_form;       // the middle of the level and how far it reaches
             vec4 u_mist;           // how much a metre takes away where it is thickest, up to where that is, how many metres above it is a third
             vec4 u_mist_color;
@@ -276,6 +328,9 @@ internal static class LookShaders
         #define sun_color u_sun_color.rgb
 
         #define has_sky (u_sky.x > 0.5)
+
+        // The light that goes from wall to wall, where it is known, and how much of it counts. Whoever has found it says so before asking for the light of a face.
+        vec4 from_walls = vec4(0.0);
         #define has_mist (u_mist.x > 0.0)
 
         // How much of all light reaches a place: of what is around it, of the sun, and of the sky on a matt face and in a mirror.
@@ -485,7 +540,8 @@ internal static class LookShaders
         }
 
         // How much of the sky a matt face sees, and how much of what a mirror there shows is sky. A place that sees none of it gets nothing from below either.
-        vec2 sky_seen(vec3 point, vec3 normal, vec3 mirrored, float turned)
+        // Whoever averages it with the pixels beside it needs only some of the directions, one of so many beginning with the first, when those take the others.
+        vec2 sky_seen(vec3 point, vec3 normal, vec3 mirrored, float turned, int first, int each)
         {
             if (!has_sky || u_sky_form.w <= 0.0) {
                 return vec2(1.0);
@@ -495,7 +551,7 @@ internal static class LookShaders
             float whole = 0.0;
             // Each direction stands for all those around it, so its shadows have wide edges: a hand on the face, or a few pixels where those are larger.
             float wide = max(0.12 / (2.0 * u_sky_form.w / 512.0), 2.5);
-            for (int i = 0; i < 16; i++) {
+            for (int i = first; i < 16; i += each) {
                 vec3 to = sky_way(i);
                 float angle = (turned + float(i) * 0.618) * 6.2831853;
                 // Beside a face that leans away from it the next place is already outside of the wall.
@@ -507,8 +563,14 @@ internal static class LookShaders
                 seen += weight * light;
                 whole += light;
             }
-            whole /= 16.0;
-            return (seen + whole * 0.5) / (all + 0.5);
+            float part = 1.0 / float(each);
+            whole /= 16.0 * part;
+            return (seen + whole * 0.5 * part) / (all + 0.5 * part);
+        }
+
+        vec2 sky_seen(vec3 point, vec3 normal, vec3 mirrored, float turned)
+        {
+            return sky_seen(point, normal, mirrored, turned, 0, 1);
         }
 
         // How thick the mist is at a height, and how much of it is on a straight way.
@@ -629,10 +691,13 @@ internal static class LookShaders
             if (has_sky) {
                 // In a room there is light that came in and went from wall to wall. As long as nobody follows it, it is a little of that of the sky, and grey.
                 float inside = dot(sky(vec3(0.0, 1.0, 0.0), 1.0), vec3(0.2126, 0.7152, 0.0722)) * mix(0.25, 0.4, normal.y * 0.5 + 0.5);
-                from_all = mix(vec3(inside), from_all, shade.sky);
-                in_it = mix(vec3(inside), in_it, shade.mirrored);
+                vec3 from_sky = mix(vec3(inside), from_all, shade.sky);
+                // The light on the faces is that of the whole level. What is cut open has that and what falls in from above now.
+                from_all = mix(from_sky, u_sky.z > 0.5 ? max(from_walls.rgb, from_sky) : from_walls.rgb, from_walls.a);
+                in_it = mix(mix(vec3(inside), from_walls.rgb, from_walls.a), in_it, shade.mirrored);
             }
             result.scattered = scattering * from_all * around;
+            vec3 all = from_all * around;
             result.mirrored = mirrored * in_it * in_mirror;
             int count = int(u_sun_color.w) + 1;
             for (int i = 0; i < count; i++) {
@@ -661,7 +726,14 @@ internal static class LookShaders
                 float hidden = 0.5 / (n_light * sqrt(n_view * n_view * (1.0 - alpha * alpha) + alpha * alpha) + n_view * sqrt(n_light * n_light * (1.0 - alpha * alpha) + alpha * alpha));
                 vec3 edge = straight + (1.0 - straight) * pow(1.0 - clamp(dot(middle, view), 0.0, 1.0), 5.0);
                 result.scattered += scattering * light;
+                all += light;
                 result.mirrored += edge * again * (spread * hidden) * light;
+            }
+            if (!has_sky) {
+                // Nobody balances the brightness of such a level, and the grey light around everything stays. What comes from the walls fills up what is missing to white, and so
+                // paper in the sun stays as bright as it is. It never is more than white itself, or a face in the shade would be brighter than the same one in the light.
+                vec3 filling = mix(from_walls.rgb, 1.0 - 0.4 * exp((0.6 - from_walls.rgb) / 0.4), step(0.6, from_walls.rgb));
+                result.scattered += scattering * filling * from_walls.a * around * (1.0 - clamp(all, 0.0, 1.0));
             }
             return result;
         }
@@ -674,6 +746,9 @@ internal static class LookShaders
         }
 
         """;
+
+    /// <summary>For shaders that are not of a look but calculate with the light of the level: everything that a pass with light can use.</summary>
+    public static readonly string Lit = Up + Tools + Atmosphere.Places + Light;
 
     /// <summary>The vertex shader for lines and things needs this in front of it.</summary>
     /// <param name="isFinished">Whether it is for a finished picture, see <see cref="ViewLookAttribute.IsFinished" />.</param>
@@ -949,7 +1024,7 @@ internal static class LookShaders
             throw new ArgumentException($"The pass '{pass.Name}' has more than {most} inputs, {MostValues} values or {MostTargets} targets.");
         }
 
-        var text = new StringBuilder(Up).Append(Tools).Append(pass.WithLight ? Atmosphere.Places + Light : "");
+        var text = new StringBuilder(Up).Append(Tools).Append(pass.WithLight ? Atmosphere.Places + Light : "").Append(pass is ScreenPass { WithLight: true, WithSolids: true } ? SolidShaders.Rays + SolidShaders.Light : "");
         for (var i = 0; i < Math.Max(pass.Into.Count, 1); i++)
         {
             text.Append($"layout(location = {i}) out vec4 out_color{(i == 0 ? "" : i)};\n");

@@ -82,13 +82,25 @@ public sealed class GLTexture : GLResource, ITexture
 
         fixed (T* pixels = data)
         {
-            Device.TextureSubImage2D(Handle, Width, Height, _format.PixelFormat, _format.PixelType,
+            Device.TextureSubImage2D(Handle, 0, Width, Height, _format.PixelFormat, _format.PixelType,
                 (IntPtr)pixels);
         }
 
         if (_description.HasMipMaps)
         {
             Device.GenerateMipmaps(Handle);
+        }
+    }
+
+    public unsafe void SetRows<T>(T[] data, int first, int count) where T : unmanaged
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(data);
+        var (from, _) = _description.CheckRows((long)data.Length * sizeof(T), first, count);
+        GL.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
+        fixed (T* pixels = data)
+        {
+            Device.TextureSubImage2D(Handle, first, Width, count, _format.PixelFormat, _format.PixelType, (IntPtr)pixels + from);
         }
     }
 

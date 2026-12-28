@@ -17,7 +17,7 @@ internal interface IOpenness
     /// <param name="frame">The view.</param>
     /// <param name="surfaces">What <c>surface()</c> has written.</param>
     /// <returns>A target with the part of the light, from 0 to 1, the depth that it belongs to, and how much of the sky a matt face and a mirror there see. It can be smaller than the view.</returns>
-    ILookTarget Draw(IViewFrame frame, ILookTarget surfaces);
+    ILookTarget Draw(IViewFrame frame, ILookTarget surfaces, ILookTarget? walls);
 }
 
 /// <summary>Corners are darker, and what stands on something touches it.</summary>
@@ -41,13 +41,34 @@ internal sealed class CornerShade : IOpenness
 
         """;
 
-    public ILookTarget Draw(IViewFrame frame, ILookTarget surfaces)
+    private const string Unknown = "bool has_walls(vec2 at)\n{\nreturn false;\n}\n";
+
+    // Where the light from all around is known, the sky is only needed for what a mirror there shows.
+    private const string Known =
+        """
+        bool has_walls(vec2 at)
+        {
+            if (u_sky.y < 1.0 || u_sky.z > 0.5) {
+                return false;
+            }
+            ivec2 last = textureSize(input1, 0) - 1;
+            ivec2 cell = ivec2(floor(at / vec2(textureSize(input0, 0)) * vec2(last + 1) - 0.5));
+            float least = 1.0;
+            for (int i = 0; i < 4; i++) {
+                least = min(least, texelFetch(input1, clamp(cell + ivec2(i & 1, i >> 1), ivec2(0), last), 0).x);
+            }
+            return least >= 0.0;
+        }
+
+        """;
+
+    public ILookTarget Draw(IViewFrame frame, ILookTarget surfaces, ILookTarget? walls)
     {
         var rough = frame.Target("openness of each pixel", Format.R16G16B16A16Float, 0.5f);
         var even = frame.Target("openness", Format.R16G16B16A16Float, 0.5f);
         frame.DrawScreen(new ScreenPass
         {
-            Name = "how open it is", Into = [rough], Inputs = [surfaces], WithLight = true, Functions = Horizons, Values = [new Vector4(Reach, 0, 0, 0)],
+            Name = "how open it is", Into = [rough], Inputs = walls == null ? [surfaces] : [surfaces, walls], WithLight = true, Functions = Horizons + (walls == null ? Unknown : Known), Values = [new Vector4(Reach, 0, 0, 0)],
             Shader = """
                      const float half_turn = 3.14159265;
                      const int planes = 2;
@@ -98,7 +119,8 @@ internal sealed class CornerShade : IOpenness
                          }
                          open += size * both;
                      }
-                     vec2 seen = sky_seen(here.point, here.normal, reflect(-to_eye, here.normal), turned);
+                     int each = has_walls(at) ? 4 : 1;
+                     vec2 seen = sky_seen(here.point, here.normal, reflect(-to_eye, here.normal), turned, each == 1 ? 0 : (cell.x + cell.y * 2 + int(frame_round)) & 3, each);
                      out_color = vec4(clamp(open / float(planes), 0.0, 1.0), here.depth, seen);
                      """
         });

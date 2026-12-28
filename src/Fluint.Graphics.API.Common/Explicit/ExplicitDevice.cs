@@ -127,6 +127,61 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
         settings.Flags = ContextFlags.Default;
     }
 
+    public override IReadback CreateReadback()
+    {
+        return new ExplicitReadback(this);
+    }
+
+    public override unsafe byte[] ReadTexture(TextureView view)
+    {
+        var target = CopyToBuffer((ExplicitTextureView)view, out var size);
+        Flush(true);
+        var pixels = new ReadOnlySpan<byte>((void*)target.Mapped, size).ToArray();
+        ReturnBuffer(target);
+        return pixels;
+    }
+
+    /// <summary>
+    ///     Records a copy of all pixels into a buffer that the CPU can read once the GPU is done.
+    /// </summary>
+    /// <returns>A rented buffer.</returns>
+    public abstract BackingBuffer CopyToBuffer(ExplicitTextureView source, out int size);
+
+    /// <summary>
+    ///     Whether the GPU has finished a submission, and how long it took in milliseconds if anybody knows. With <paramref name="waits" /> it
+    ///     has afterwards.
+    /// </summary>
+    public bool HasFinished(long submission, bool waits, out double milliseconds)
+    {
+        if (waits && submission == SubmissionIndex)
+        {
+            Flush(false);
+        }
+
+        var slot = (int)(submission % SlotCount);
+        var isDone = submission != SubmissionIndex && (SubmissionIndex - submission >= SlotCount || waits || IsSlotDone(slot));
+        if (isDone && SubmissionIndex - submission < SlotCount)
+        {
+            WaitForSlot(slot);
+        }
+
+        milliseconds = isDone ? MillisecondsOf(slot) : 0;
+        return isDone;
+    }
+
+    /// <summary>
+    ///     The same as <see cref="WaitForSlot" />, but it only looks.
+    /// </summary>
+    protected abstract bool IsSlotDone(int slot);
+
+    /// <summary>
+    ///     How long the GPU has worked on the last submission from a slot that was waited for, or 0.
+    /// </summary>
+    protected virtual double MillisecondsOf(int slot)
+    {
+        return 0;
+    }
+
     public override ICommandList CreateCommandList()
     {
         return new ExplicitCommandList(this);

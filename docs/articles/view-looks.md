@@ -129,11 +129,36 @@ Fluint adds no colour: a white wall without a sun or lamp of the level has the s
 - It is calculated from the air of the earth and follows the sun of the level: blue at noon, red where the sun goes down, dark when it is gone. The sun gets its colour from the air
   too. Turn the sun, and the time of day changes.
 - **Haze** says how much dust and water is in the air, from the blue of a high mountain to a white day. **Strength** makes the sky brighter or darker beside the sun.
-- It lights what sees it, and metal mirrors it. Sixteen small pictures of the level from all over the sky say how much of it each place sees, so a room is not blue under its ceiling. What
-  goes from wall to wall in a room is not calculated yet; there is a little grey light instead.
+- It lights what sees it, and metal mirrors it. Sixteen small pictures of the level from all over the sky say how much of it each place sees, so a room is not blue under its ceiling.
 - The land below the horizon is grey. Flat views and a group that somebody is inside of show no sky behind it.
 
 After Hillaire, *A Scalable and Production Ready Sky and Atmosphere Rendering Technique* (2020). There is no moon and there are no stars. For a night, let the sun set and give lamps the word.
+
+**Light goes from wall to wall.** The sun on a wooden floor makes the ceiling above it warm, a red wall makes the white one beside it a little red, and an arcade that the sun does not
+reach is lit by the ground in front of it. Black gives nothing back. There is nothing to set: it is there in every 3D view and flat view in Render.
+
+![A room without the light from its walls, and with it](images/looks/from-walls.jpg)
+
+- **It comes within a moment and gets finer.** A level that you open has its first light after a part of a second. In dark places it is still soft and a little too even then, and
+  is done after a few seconds, in a large level after half a minute. A picture for an agent or the shell waits for it.
+- **While you build** the light stays and follows. What moves takes its light along, a new block begins with the light around it, and nothing goes black or flickers. In this time
+  the light only gets what is left of a frame, so moving stays smooth and the light is right a moment later.
+- **It is found once for all views** and does not depend on where the camera is. So turning the view changes nothing about it.
+- **What is cut away, or outside of the group you are in,** still gives its light, so a room does not become another one when you look into it from above. Only what is hidden is gone.
+
+How it works: on every face there are places half a metre apart, further in a very large level. Each sends rays in all directions, 16 at a time, and asks what they meet how much light that has.
+That is the light of the sun, the lamps and what came from other walls the time before, so it has gone one wall further with every round. Rays follow the real faces of the level, kept as boxes in
+boxes, so no light comes through a wall, however thin. Between places the light is mixed, but only between those of the same face with nothing in between. As long as a place knows
+only a few directions, more of them are mixed, and less with every round. That light is added in every corner is an old idea: Goral and others, *Modeling the Interaction of Light Between Diffuse Surfaces* (1984). Finding it with rays on places that stay where they are
+is as in Majercik and others, *Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields* (2019), only that the places are on the faces here and not in the air, where they
+would see through walls.
+
+It needs up to 40 MB on the graphics card. When more is in a level, the places are further apart. Where there is no light from walls there is a little grey light instead, as in other looks:
+
+- with **Quality: Quick**,
+- in a level with more than 20,000 pieces,
+- in a 3D view with **mist** in the level,
+- on **glass**, which only gets the sky. It lets light through as if it was not there.
 
 **Mist** is an object too, `mist`. It is thickest where it stands and below, and gets thinner above.
 
@@ -164,7 +189,7 @@ for the shell wait until it is done.
 | Quality | in the menu behind the small arrow of a view in Render, in the menu **View**, or `map-look --quality best` |
 |---|---|
 | **Automatic** | balanced, and quick from then on when moving the camera takes more than 30 milliseconds for each picture |
-| **Quick** | no dark corners, sharp shadows, and nothing gets better |
+| **Quick** | no light from wall to wall, no dark corners, sharp shadows, and nothing gets better |
 | **Balanced** | all of it, 16 times |
 | **Best** | all of it, 64 times |
 
@@ -177,7 +202,8 @@ product before a white wall, and in a room it makes black iron blue. At last eac
 
 What it does not do:
 
-- Glass shows sharp shadows of the sun, and a room no light that comes from its own walls.
+- Glass shows sharp shadows of the sun. Metal mirrors the sky and not the room it stands in.
+- Light that a mirror or glass collects somewhere is not there, and what glows lights nothing around it.
 - At most 16 lamps shine in a view, those that are brightest where the camera is.
 - Things to look through throw no shadow, and several behind each other are not sorted.
 - Shadows are pictures of 2048 by 2048 points: one for the whole level, and in a 3D view a finer one of where it looks, 16 metres wide when the camera is close and up to 128 when it

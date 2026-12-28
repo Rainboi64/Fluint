@@ -62,6 +62,7 @@ public sealed class MetalDevice : ExplicitDevice
     private CAMetalLayer _layer;
     private MTLCommandQueue _queue;
     private double _gpuMilliseconds;
+    private readonly double[] _slotMilliseconds = new double[SlotCount];
     private NativeWindow _window;
     private int _layerHeight;
     private int _layerWidth;
@@ -214,7 +215,8 @@ public sealed class MetalDevice : ExplicitDevice
 
         using var pool = ObjC.Pool();
         commands.WaitUntilCompleted();
-        _gpuMilliseconds += ObjC.GpuSeconds(commands.NativePtr) * 1000;
+        _slotMilliseconds[slot] = ObjC.GpuSeconds(commands.NativePtr) * 1000;
+        _gpuMilliseconds += _slotMilliseconds[slot];
 
         if (commands.Status == MTLCommandBufferStatus.Error)
         {
@@ -223,6 +225,16 @@ public sealed class MetalDevice : ExplicitDevice
 
         ObjC.Release(commands.NativePtr);
         _submitted[slot] = default;
+    }
+
+    protected override bool IsSlotDone(int slot)
+    {
+        return _submitted[slot].NativePtr == 0 || _submitted[slot].Status is MTLCommandBufferStatus.Completed or MTLCommandBufferStatus.Error;
+    }
+
+    protected override double MillisecondsOf(int slot)
+    {
+        return _slotMilliseconds[slot];
     }
 
     public override void ThrowOnError(string where)
@@ -329,7 +341,7 @@ public sealed class MetalDevice : ExplicitDevice
         return sampler;
     }
 
-    internal void UploadTexture(MTLTexture texture, ReadOnlySpan<byte> pixels, int width, int height,
+    internal void UploadTexture(MTLTexture texture, ReadOnlySpan<byte> pixels, int firstRow, int width, int height,
         bool generateMipMaps)
     {
         using var pool = ObjC.Pool();
@@ -339,7 +351,7 @@ public sealed class MetalDevice : ExplicitDevice
 
         encoder.CopyFromBuffer(((MetalBuffer)source.Buffer).Native, (ulong)source.Offset,
             (ulong)(pixels.Length / height), (ulong)pixels.Length, Size(width, height), texture, 0, 0,
-            default(MTLOrigin));
+            new MTLOrigin { y = (ulong)firstRow });
 
         if (generateMipMaps)
         {
@@ -349,7 +361,7 @@ public sealed class MetalDevice : ExplicitDevice
         encoder.EndEncoding();
     }
 
-    public override unsafe byte[] ReadTexture(TextureView view)
+    public override BackingBuffer CopyToBuffer(ExplicitTextureView view, out int size)
     {
         using var pool = ObjC.Pool();
 
@@ -358,18 +370,14 @@ public sealed class MetalDevice : ExplicitDevice
         FinishPasses();
 
         var stride = source.Width * TextureFormats.BytesPerPixel(source.Format);
-        var target = (MetalBuffer)RentBuffer(stride * source.Height);
+        size = stride * source.Height;
+        var target = (MetalBuffer)RentBuffer(size);
 
         var encoder = Commands().BlitCommandEncoder();
         encoder.CopyFromTexture(source.Native, 0, 0, default(MTLOrigin), Size(source.Width, source.Height),
             target.Native, 0, (ulong)stride, (ulong)(stride * source.Height));
         encoder.EndEncoding();
-
-        Flush(true);
-
-        var pixels = new ReadOnlySpan<byte>((void*)target.Mapped, stride * source.Height).ToArray();
-        ReturnBuffer(target);
-        return pixels;
+        return target;
     }
 
     private static MTLSize Size(int width, int height)

@@ -37,6 +37,9 @@ internal sealed class LevelLight : IDisposable
     // Half the width of the finer picture in metres: at least and at most, and in parts of how far away is what the camera looks at.
     private const float NearLeast = 8, NearMost = 64, NearPart = 0.8f;
 
+    // For so many milliseconds of a frame the forms of new solids are made.
+    private const double Preparing = 8;
+
     // Where a lamp begins to see.
     private const float LampNear = 0.02f;
 
@@ -66,6 +69,12 @@ internal sealed class LevelLight : IDisposable
     private readonly SkyPictures _sky;
     private readonly List<IDisposable> _owned = [];
     private (LevelDocument? Document, int Version) _of;
+    private MapScene? _scene;
+    private Palette? _palette;
+    private FaceLight? _faces;
+    private int _turn;
+    private (int Turn, string View) _worked;
+    private bool _isBehind;
 
     public LevelLight(IGraphicsFactory factory, LevelGeometry geometry, LookPipelines pipelines, ILevelLights? lights)
     {
@@ -91,6 +100,25 @@ internal sealed class LevelLight : IDisposable
     /// <summary>How often a sky was calculated. For tests.</summary>
     public int Skies => _sky.Calculated;
 
+    /// <summary>Whether the light that goes from wall to wall is still being found.</summary>
+    public bool IsWorking => _isBehind || _faces?.IsWorking == true;
+
+    /// <summary>For tests. It has to be set before anything is drawn.</summary>
+    internal CardTrial Trial
+    {
+        get;
+        set;
+    }
+
+    /// <summary>See <see cref="MapRenderer.Attend" />.</summary>
+    public void Attend()
+    {
+        _faces?.Attend();
+    }
+
+    /// <summary>The solids and the light on their faces, as far as somebody has asked for them. For measuring and tests.</summary>
+    public (SolidTree? Solids, FaceLight? Faces) FromWalls => (_scene == null || _palette == null || _faces == null ? null : _geometry.SolidsOf(_scene, _palette, TimeSpan.MaxValue).Tree, _faces);
+
     /// <summary>How many pictures of shadows were drawn. For measuring and tests.</summary>
     public int Drawn
     {
@@ -99,8 +127,10 @@ internal sealed class LevelLight : IDisposable
     }
 
     /// <summary>Follows the lights of the level, once per frame.</summary>
-    public void Update(MapScene scene)
+    public void Update(MapScene scene, Palette palette)
     {
+        (_scene, _palette) = (scene, palette);
+        _turn++;
         if (_lights == null || scene.Document is not { } document)
         {
             return;
@@ -120,8 +150,38 @@ internal sealed class LevelLight : IDisposable
     /// <param name="near">The finer picture of this view.</param>
     /// <param name="view">The view.</param>
     /// <param name="open">When the view is cut: what it takes to draw the level without what is cut away, so that a roof that is gone keeps no light out.</param>
+    /// <param name="withFaces">Whether the view also shows the light that goes from wall to wall.</param>
     /// <returns>All that its shaders need.</returns>
-    public LightInView DrawShadows(ICommandList commands, ShadowPicture near, MapView view, CutLight? open = null)
+    public LightInView DrawShadows(ICommandList commands, ShadowPicture near, MapView view, CutLight? open = null, bool withFaces = false)
+    {
+        var light = Shadows(commands, near, view, open);
+        if (!withFaces || _scene == null || _palette == null || _geometry.SolidBounds == null)
+        {
+            return light;
+        }
+
+        // Once in a frame, or as often as one view is drawn in it. Then it is for a picture that is made in one go, and there is time.
+        var (isFirst, waits) = (_worked.Turn != _turn, _worked == (_turn, view.Id));
+        var (tree, changed, isReady) = !_isBehind || isFirst || waits ? _geometry.SolidsOf(_scene, _palette, waits ? TimeSpan.MaxValue : TimeSpan.FromMilliseconds(Preparing)) : (_geometry.Solids!, [], false);
+        _isBehind = !isReady;
+        if (tree.IsTooMuch || tree.View == null)
+        {
+            _worked = (_turn, view.Id);
+            return light;
+        }
+
+        _faces ??= new FaceLight(_factory, Trial);
+        if (changed.Count > 0 || isFirst || waits)
+        {
+            _worked = (_turn, view.Id);
+            _faces.Work(commands, tree, changed, light, _lighting, view.IsFlat ? view.Camera.Target : view.Camera.Position, waits);
+        }
+
+        (light.Constants.Sky.Y, light.Constants.Sky.Z) = (_faces.Strength, open == null ? 0 : 1);
+        return light with { Solids = tree.View, Faces = _faces.View, Found = _faces.Found };
+    }
+
+    private LightInView Shadows(ICommandList commands, ShadowPicture near, MapView view, CutLight? open)
     {
         var pictures = open?.Pictures ?? _shared;
         var sun = _lighting.Sun;
@@ -221,6 +281,7 @@ internal sealed class LevelLight : IDisposable
     public void Dispose()
     {
         _shared.Dispose();
+        _faces?.Dispose();
         _nothing.Dispose();
         _sky.Dispose();
         foreach (var item in Enumerable.Reverse(_owned))
@@ -259,7 +320,7 @@ internal sealed class LevelLight : IDisposable
     }
 
     // It gets weaker with the square of the distance and never ends. Where nobody sees it any more it is made to end, so that what is far away need not ask.
-    private static float ReachOf(LevelLamp lamp)
+    internal static float ReachOf(LevelLamp lamp)
     {
         return MathF.Sqrt(Math.Max(lamp.Color.X, Math.Max(lamp.Color.Y, lamp.Color.Z)) / Darkest);
     }
@@ -646,10 +707,42 @@ internal sealed class LampPictures : IDisposable
 internal readonly record struct CutLight(ViewSection Section, LightPictures Pictures, LookPipelines Pipelines, SectionBatch Batch, IPipeline Faces, IConstantBuffer Constants);
 
 /// <summary>What the shaders of a view need for <see cref="LookPass.WithLight" />.</summary>
-internal readonly record struct LightInView(IConstantBuffer Buffer, LightConstants Constants, TextureView Lamps, TextureView All, TextureView Near, TextureView Sky, TextureView SkyShadows)
+internal record struct LightInView(IConstantBuffer Buffer, LightConstants Constants, TextureView Lamps, TextureView All, TextureView Near, TextureView Sky, TextureView SkyShadows)
 {
+    public LightConstants Constants = Constants;
+
+    /// <summary>See <see cref="SolidTree" /> and <see cref="FaceLight" />. Null when nothing is there.</summary>
+    public TextureView? Solids
+    {
+        readonly get;
+        init;
+    }
+
+    public TextureView? Faces
+    {
+        readonly get;
+        init;
+    }
+
+    public TextureView? Found
+    {
+        readonly get;
+        init;
+    }
+
+    /// <summary>For a pass with <see cref="ScreenPass.WithSolids" />.</summary>
+    public readonly void BindSolids(ICommandList commands, ISampler sampler)
+    {
+        commands.SetSampler(sampler, SolidShaders.Solids);
+        commands.SetTexture(Solids ?? Lamps, SolidShaders.Solids);
+        commands.SetSampler(sampler, SolidShaders.FaceLight);
+        commands.SetTexture(Faces ?? Lamps, SolidShaders.FaceLight);
+        commands.SetSampler(sampler, SolidShaders.FaceFound);
+        commands.SetTexture(Found ?? Lamps, SolidShaders.FaceFound);
+    }
+
     /// <summary>For the pipeline that was just begun.</summary>
-    public void Bind(ICommandList commands, ISampler sampler)
+    public readonly void Bind(ICommandList commands, ISampler sampler)
     {
         commands.SetConstantBuffer(Buffer, 2);
         commands.UpdateConstantBuffer(Buffer, Constants);

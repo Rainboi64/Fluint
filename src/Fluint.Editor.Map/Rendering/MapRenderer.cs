@@ -268,7 +268,7 @@ internal sealed class MapRenderer : IDisposable
         (_palette, _scene) = (palette, scene);
         FollowLooks();
         _geometry.Update(scene, palette);
-        _light.Update(scene);
+        _light.Update(scene, palette);
         if (_textures.Version != _texturesVersion)
         {
             _texturesVersion = _textures.Version;
@@ -457,7 +457,9 @@ internal sealed class MapRenderer : IDisposable
             var shows = (view.Camera, view.Size, _sceneVersion, Palette.Version, _geometry.Uploads, _textures.Version + _lookPipelines.Version + (_cut?.Looks.Version ?? 0), isFinished ? 0 : gridSize, number, view.Section, showsHidden, quality, exposure);
             if (target.Shows == shows && !target.IsMoving)
             {
-                var isRefining = target.Round + 1 < target.Rounds;
+                // While light is being found the rounds go on. What was mixed in before is forgotten after some more of them.
+                target.Until = target.IsLit && _light.IsWorking ? target.Round + 1 + target.Rounds * 3 : Math.Max(target.Until, target.Rounds);
+                var isRefining = target.Round + 1 < target.Until;
                 if (!isRefining && target.Marks == _highlightVersion)
                 {
                     return target.Picture.TextureView;
@@ -473,7 +475,7 @@ internal sealed class MapRenderer : IDisposable
                     Watch(target);
                 }
 
-                target.Round = 0;
+                (target.Round, target.Until) = (0, 0);
             }
 
             try
@@ -492,10 +494,16 @@ internal sealed class MapRenderer : IDisposable
         }
     }
 
+    /// <summary>Somebody moves the pointer, types or presses something, wherever in the window. What the views do beside being drawn then leaves the graphics card to them for a moment.</summary>
+    public void Attend()
+    {
+        _light.Attend();
+    }
+
     /// <summary>Whether a view gets better when it is drawn again, although nothing has changed.</summary>
     public bool IsRefining(string view)
     {
-        return _targets.TryGetValue(view, out var target) && (target.Round + 1 < target.Rounds) && !target.IsMoving;
+        return _targets.TryGetValue(view, out var target) && (target.Round + 1 < Math.Max(target.Until, target.Rounds) || (target.IsLit && _light.IsWorking)) && !target.IsMoving;
     }
 
     // How long a finished picture may take while the camera moves, in milliseconds, and how many of them are looked at.
@@ -536,12 +544,14 @@ internal sealed class MapRenderer : IDisposable
         var (width, height) = target.Size;
         var size = new Vector2(width, height);
         var time = (float)(Stopwatch.GetElapsedTime(_start).TotalSeconds % 3600);
-        var frame = new ViewFrame(view, size, scale, false, time, Palette, isFinished, showsHidden, _geometry.Pieces > Crowd, quality, target.Round, _light.Lighting, exposure);
+        var isCrowded = _geometry.Pieces > Crowd;
+        var hasWalls = !isCrowded;
+        var frame = new ViewFrame(view, size, scale, false, time, Palette, isFinished, showsHidden, isCrowded, quality, target.Round, _light.Lighting, exposure, hasWalls);
         Ask(frame);
         ViewFrame? closer = null;
         if (_isEditing || !_inside.IsNone)
         {
-            closer = new ViewFrame(view, size, scale, true, time, Palette, isFinished, showsHidden, false, quality, target.Round, _light.Lighting, exposure);
+            closer = new ViewFrame(view, size, scale, true, time, Palette, isFinished, showsHidden, false, quality, target.Round, _light.Lighting, exposure, hasWalls);
             Ask(closer);
         }
 
@@ -561,6 +571,7 @@ internal sealed class MapRenderer : IDisposable
 
         target.IsMoving = frame.IsMoving || closer?.IsMoving == true;
         target.Rounds = frame.Rounds;
+        target.IsLit = all.Any(step => step.Pass is ScreenPass { WithSolids: true });
         target.IsCovering = all.Any(step => step.Pass is FacePass { Blend: LookBlend.Replace } pass && (pass.Into.Count == 0 || (isFinished && ViewFrame.IsInPicture(pass))));
         _drawn += target.Round == 0 || target.Marks != _highlightVersion ? 1 : 0; // Those that only refine it are the same picture.
         target.IsSmooth(_factory, frame.IsSmooth || closer?.IsSmooth == true);
@@ -577,7 +588,7 @@ internal sealed class MapRenderer : IDisposable
             target.DropSection();
         }
 
-        LightInView? shadows = all.Any(step => step.Pass is { WithLight: true }) ? _light.DrawShadows(_commands, target.NearShadows, view, open) : null;
+        LightInView? shadows = all.Any(step => step.Pass is { WithLight: true }) ? _light.DrawShadows(_commands, target.NearShadows, view, open, target.IsLit) : null;
         _commands.Clear();
         Record(view, target, new Viewport(0, 0, width, height), scale, frame, closer, shadows, isFinished, time, gridSize);
         _commands.Begin("Map: back to the window", null);
@@ -949,6 +960,10 @@ internal sealed class MapRenderer : IDisposable
                 if (pass.WithLight)
                 {
                     light!.Value.Bind(_commands, _clamped);
+                    if (pass is ScreenPass { WithSolids: true })
+                    {
+                        light.Value.BindSolids(_commands, _clamped);
+                    }
                 }
 
                 for (var i = 0; i < inputs.Length; i++)
@@ -1574,6 +1589,20 @@ internal sealed class MapRenderer : IDisposable
             get;
             set;
         } = 1;
+
+        /// <summary>Up to which round it goes on. More than the look wants when light was still being found meanwhile.</summary>
+        public int Until
+        {
+            get;
+            set;
+        }
+
+        /// <summary>Whether it shows the light that goes from wall to wall.</summary>
+        public bool IsLit
+        {
+            get;
+            set;
+        }
 
         /// <summary>When something else than before was last drawn.</summary>
         public long DrawnNew

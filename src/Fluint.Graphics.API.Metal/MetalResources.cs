@@ -165,7 +165,16 @@ internal sealed class MetalTexture : GraphicsResource, ITexture, IDepthBuffer
 
         var bytes = MemoryMarshal.AsBytes<T>(data);
         var size = _description.CheckUploadSize(bytes.Length);
-        _device.UploadTexture(_native, bytes[..size], Width, Height, _description.HasMipMaps);
+        _device.UploadTexture(_native, bytes[..size], 0, Width, Height, _description.HasMipMaps);
+    }
+
+    public void SetRows<T>(T[] data, int first, int count) where T : unmanaged
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(data);
+        var bytes = MemoryMarshal.AsBytes<T>(data);
+        var (from, size) = _description.CheckRows(bytes.Length, first, count);
+        _device.UploadTexture(_native, bytes.Slice(from, size), first, Width, count, false);
     }
 
     protected override void Release()

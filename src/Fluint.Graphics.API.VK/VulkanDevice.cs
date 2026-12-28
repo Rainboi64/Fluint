@@ -591,6 +591,11 @@ public sealed unsafe partial class VulkanDevice : ExplicitDevice
         objects.Taken = default;
     }
 
+    protected override bool IsSlotDone(int slot)
+    {
+        return !_slotObjects[slot].IsSubmitted || _vk.GetFenceStatus(_device, _slotObjects[slot].Finished) == Result.Success;
+    }
+
     public override void DiscardStaleErrors()
     {
         _error = null;

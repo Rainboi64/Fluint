@@ -66,6 +66,9 @@ public sealed class MaterialsLook : IViewLook
     /// <summary>The same with what was found out before: the first input says how open each place is, the second how much of the sun reaches it.</summary>
     internal static readonly IReadOnlyList<FacePass> LitAsFound = Of("pressed", Found);
 
+    /// <summary>The same with the light that goes from wall to wall, from the third input.</summary>
+    internal static readonly IReadOnlyList<FacePass> LitFromWalls = Of("pressed", Found + "from_walls = walls_beside(input2, point, normal, depth);\nfrom_walls.a *= u_sky.y;\n");
+
     private static IReadOnlyList<FacePass> Of(string shown, string shade = Asked, string rays = "vec2(0.5)") =>
     [
         new()
@@ -110,9 +113,10 @@ public sealed class MaterialsLook : IViewLook
             var surfaces = frame.Target("surfaces", Format.R32G32B32A32Float);
             frame.DrawFaces(new FacePass { Name = "surfaces", Which = LookFaces.Solid, Into = [surfaces], Shader = "out_color = surface();" });
             var rays = mist != null && !frame.View.IsFlat ? frame.LitMistOf(surfaces) : null;
-            var (open, sun) = (frame.OpennessOf(surfaces), frame.SunlitOf(surfaces));
+            var walls = rays == null ? frame.LightAroundOf(surfaces) : null;
+            var (open, sun) = (frame.OpennessOf(surfaces, walls), frame.SunlitOf(surfaces));
             DrawBehind(rays);
-            frame.DrawFaces(new FacePass { Into = [light], Inputs = rays == null ? [open, sun] : [open, sun, rays] });
+            frame.DrawFaces(new FacePass { Into = [light], Inputs = (rays ?? walls) is { } third ? [open, sun, third] : [open, sun] });
         }
 
         ILookTarget whole = light, covered = light;
@@ -120,14 +124,15 @@ public sealed class MaterialsLook : IViewLook
         {
             // Every round counts as much as each of those before it. How much of a pixel is covered is kept beside the light, because what is not covered shows
             // what is behind the picture.
-            frame.Refine(frame.Quality == PictureQuality.Best ? 64 : 16);
+            var rounds = frame.Quality == PictureQuality.Best ? 64 : 16;
+            frame.Refine(rounds);
             (whole, covered) = (frame.Kept("light so far"), frame.Kept("covered so far"));
             frame.DrawScreen(new ScreenPass
             {
-                Name = "light of all rounds", Into = [whole, covered], Inputs = [light], Blend = LookBlend.Mix,
+                Name = "light of all rounds", Into = [whole, covered], Inputs = [light], Blend = LookBlend.Mix, Values = [new Vector4(rounds, 0, 0, 0)],
                 Shader = """
                          vec4 all = texelFetch(input0, ivec2(pixel), 0);
-                         float part = 1.0 / (frame_round + 1.0);
+                         float part = 1.0 / min(frame_round + 1.0, values[0].x);
                          out_color = vec4(all.rgb, part);
                          out_color1 = vec4(0.0, 0.0, all.a, part);
                          """

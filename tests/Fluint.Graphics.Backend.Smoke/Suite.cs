@@ -5,6 +5,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Fluint.Graphics.API.Common;
 using Fluint.Graphics.API.Common.Explicit;
@@ -226,6 +227,8 @@ internal sealed class Suite
         Check("a damaged picture file gives the checkerboard", DamagedPictureFile);
         Check("sampler overrides the texture's addressing", SamplerOverridesAddressing);
         Check("short texture data is rejected instead of read out of bounds", ShortTextureDataRejected);
+        Check("pixels come back without waiting for them", PixelsComeBack);
+        Check("some rows of a texture can be replaced", SomeRowsOfATexture);
         Check("line shaders: structured buffer, blending", LineShaders);
         Check("shaders for faces with an image: place, repeat, tint and light", SkinShaders);
         Check("shaders that calculate the same place agree about the depth", SamePlaceSameDepth);
@@ -748,6 +751,54 @@ internal sealed class Suite
         using var texture = _factory.CreateTextureFactory().CreateTexture(8, 8);
         ExpectThrows<ArgumentException>(() => texture.SetData(Array.Empty<byte>()), "empty array for an 8x8 texture");
         texture.SetData(new byte[8 * 8 * 4]);
+    }
+
+    private void PixelsComeBack()
+    {
+        using var texture = _factory.CreateTextureFactory().CreateTexture(4, 2, Format.R8G8B8A8UNorm, false);
+        using var readback = _factory.CreateReadback();
+        if (readback.Take(true) != null)
+        {
+            throw new InvalidOperationException("There are pixels that nobody has asked for.");
+        }
+
+        for (var round = 1; round <= 5; round++)
+        {
+            texture.SetData(Enumerable.Repeat((byte)(round * 20), 4 * 2 * 4).ToArray());
+            readback.Ask(texture.View);
+            byte[] pixels = null;
+            for (var frame = 0; pixels == null && frame < 10; frame++)
+            {
+                _device.BeginFrame(new Color4(0, 0, 0, 1));
+                _device.EndFrame();
+                pixels = readback.Take(round == 5);
+            }
+
+            if (pixels is not { Length: 32 } || pixels.Any(value => value != round * 20) || readback.IsAsked)
+            {
+                throw new InvalidOperationException($"Round {round} came back as {(pixels == null ? "nothing" : string.Join(' ', pixels))}.");
+            }
+        }
+    }
+
+    private void SomeRowsOfATexture()
+    {
+        using var texture = _factory.CreateTextureFactory().CreateTexture(4, 8, Format.R8G8B8A8UNorm, false);
+        var pixels = new byte[4 * 8 * 4];
+        texture.SetData(pixels);
+        Array.Fill(pixels, (byte)200);
+        texture.SetRows(pixels, 2, 3);
+        ExpectThrows<ArgumentOutOfRangeException>(() => texture.SetRows(pixels, 6, 3), "more rows than there are");
+        using var withMipMaps = _factory.CreateTextureFactory().CreateTexture(4, 8, Format.R8G8B8A8UNorm, true);
+        ExpectThrows<InvalidOperationException>(() => withMipMaps.SetRows(pixels, 0, 1), "rows of a texture with mipmaps");
+        var read = _device.ReadTexture(texture.View);
+        for (var row = 0; row < 8; row++)
+        {
+            if (read[row * 16 + 5] != (row is >= 2 and < 5 ? 200 : 0))
+            {
+                throw new InvalidOperationException($"Row {row} of the texture has {read[row * 16 + 5]}.");
+            }
+        }
     }
 
     private void LineShaders()
