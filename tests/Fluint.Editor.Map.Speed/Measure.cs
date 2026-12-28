@@ -193,7 +193,7 @@ internal static class Measure
         UntilWhole();
         Console.WriteLine($"{backend}, {(level is null or "forest" ? $"forest of {pieces:#,0} pieces" : Path.GetFileName(level))}, {Size.X * Scale}x{Size.Y * Scale}, processor / graphics card in ms, where it does not say that: processor and both together");
         Console.WriteLine($"  opened after {opened:0} ms, whole picture after {clock.Elapsed.TotalMilliseconds:0} ms");
-        Console.WriteLine(isShort ? $"  {"",-12}{"3D",18}{(isMoving ? "moving a block" : ""),18}" : $"  {"",-12}{"3D",18}{"top",18}{"front",18}{"four views",18}{"standing still",18}{(isCut ? "moving the plane" : isMoving ? "moving a block" : ""),18}");
+        Console.WriteLine(isShort ? $"  {"",-12}{"3D",18}{"four views",18}{(isMoving ? "moving a block" : ""),18}" : $"  {"",-12}{"3D",18}{"top",18}{"front",18}{"four views",18}{"standing still",18}{(isCut ? "moving the plane" : isMoving ? "moving a block" : ""),18}");
         foreach (var look in lab.Looks.Select(entry => entry.Name).Where(name => only == null || only.Split(',').Contains(name)))
         {
             lab.Look = look;
@@ -211,7 +211,7 @@ internal static class Measure
             if (isShort)
             {
                 Refined(); // Until the light on the faces is whole.
-                Console.WriteLine($"  {look,-12}{Time(i => lab.Draw(View(LevelView.Perspective, i, Size), Scale)),18}{(isMoving ? Time(MoveBlock) : ""),18}");
+                Console.WriteLine($"  {look,-12}{Time(i => lab.Draw(View(LevelView.Perspective, i, Size), Scale)),18}{Time(All),18}{(isMoving ? Time(MoveBlock) : ""),18}");
                 continue;
             }
 
