@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Graphics.API;
@@ -46,6 +47,11 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
     private readonly Dictionary<SceneObject, SolidThing> _things = [];
     private readonly Dictionary<SceneObject, (SolidForm Form, int First)> _before = [];
     private readonly List<SolidThing?> _byLeaf = [];
+
+    // Forms that are made already, for places so far apart, but not in it yet, and those from before places had to be further apart.
+    private Dictionary<object, (SolidForm Form, int Version)> _ready = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<object, (SolidForm Form, int Version)> _nearer = new(ReferenceEqualityComparer.Instance);
+    private int _readySpacing;
     private readonly SortedSet<int> _rows = [];
     private Rooms _rooms = new(1);
     private Rooms _places = new();
@@ -78,7 +84,7 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
     }
 
     // How much more there is than there may be, below 1 when it fits.
-    private float Excess => Math.Max((float)_places.Used / MostPlaces, (((float)_rooms.Used * 16) + ((float)_places.Used * BytesOfPlace)) / MostBytes);
+    private float Excess => ExcessOf(_places.Used, _rooms.Used);
 
     /// <summary>What it needs on the graphics card, in bytes.</summary>
     public long Bytes => (long)_numbers.Length * 16;
@@ -93,6 +99,91 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
     /// <summary>The numbers as the shader reads them. For tests.</summary>
     public ReadOnlySpan<Vector4> Numbers => _numbers;
 
+    /// <summary>Makes the forms of what is new, as far as there is time. What is large would hold up the picture otherwise.</summary>
+    /// <param name="shown">As for <see cref="Update" />.</param>
+    /// <param name="lookOf">What a material is like.</param>
+    /// <param name="isRecoloured">Whether that says something else than before.</param>
+    /// <param name="budget">After so long it is enough for now. One form is always made.</param>
+    /// <returns>Whether <see cref="Update" /> has nothing large to do any more. Until then it had better wait.</returns>
+    public bool Prepare(IEnumerable<SceneObject> shown, Func<string, SolidLook> lookOf, bool isRecoloured, TimeSpan budget)
+    {
+        var (start, isMade) = (Stopwatch.GetTimestamp(), false);
+        if (isRecoloured)
+        {
+            foreach (var forms in (Dictionary<object, (SolidForm Form, int Version)>[])[_ready, _nearer])
+            {
+                foreach (var (key, (form, _)) in forms.Where(one => !one.Value.Form.LooksAsBefore(lookOf)).ToList())
+                {
+                    if (!form.Recolor(lookOf))
+                    {
+                        forms.Remove(key);
+                    }
+                }
+            }
+        }
+
+        if (_readySpacing == _spacing && !shown.Any(item => IsSolid(item) && IsNew(item)))
+        {
+            return true;
+        }
+
+        var solids = shown.Where(IsSolid).ToList();
+        while (true)
+        {
+            // How much there will be. As soon as it is too much, places are further apart, and what is there gets others too.
+            var isAnew = _readySpacing != _spacing;
+            var (places, numbers) = isAnew ? (0, 0) : (_places.Used, _rooms.Used);
+            var excess = 0f;
+            var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            foreach (var item in solids)
+            {
+                var (key, version) = KeyOf(item);
+                if (!isAnew && !IsNew(item))
+                {
+                    continue;
+                }
+
+                if (!_ready.TryGetValue(key, out var ready) || ready.Version != version)
+                {
+                    if (isMade && Stopwatch.GetElapsedTime(start) >= budget)
+                    {
+                        return false;
+                    }
+
+                    var form = _nearer.TryGetValue(key, out var nearer) && nearer.Version == version ? nearer.Form.With(Spacings[_readySpacing]) : SolidForm.Of(item, lookOf, Spacings[_readySpacing]);
+                    _ready[key] = ready = (form, version);
+                    isMade = true;
+                }
+
+                places += ready.Form.Places;
+                numbers += seen.Add(key) ? ready.Form.Numbers.Length : 0;
+                excess = ExcessOf(places, numbers);
+                if (excess > 1 && _readySpacing < Spacings.Length - 1)
+                {
+                    break;
+                }
+            }
+
+            if (excess <= 1 || _readySpacing == Spacings.Length - 1)
+            {
+                return true;
+            }
+
+            _readySpacing = Further(_readySpacing, excess);
+            foreach (var (key, one) in _ready)
+            {
+                _nearer[key] = one;
+            }
+
+            _ready.Clear();
+        }
+
+        bool IsNew(SceneObject item)
+        {
+            return !_things.ContainsKey(item) && !(KeyOf(item) is var (key, version) && _forms.TryGetValue(key, out var known) && known.Version == version);
+        }
+    }
+
     /// <summary>Follows the level.</summary>
     /// <param name="shown">Everything in it. Marks, what is hidden and what one can see through are left out.</param>
     /// <param name="lookOf">What a material is like.</param>
@@ -100,18 +191,16 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
     /// <returns>What has changed: around where it was and where it is now.</returns>
     public IReadOnlyList<TreeBox> Update(IEnumerable<SceneObject> shown, Func<string, SolidLook> lookOf, bool isRecoloured)
     {
+        if (_readySpacing != _spacing)
+        {
+            Respace(_readySpacing);
+        }
+
         var changed = Follow(shown, lookOf, isRecoloured);
         while (changed.Count > 0 && Next() is var next && next != _spacing)
         {
-            // Everything gets other places, so it is begun anew. Only the light goes on.
             var before = _spacing;
-            _spacing = next;
-            foreach (var thing in _things.Values.Where(thing => thing.Lit != null))
-            {
-                _before[thing.Item] = thing.Lit!.Value;
-            }
-
-            Forget();
+            Respace(next);
             Follow(shown, lookOf, false);
             if (next < before)
             {
@@ -120,6 +209,8 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
         }
 
         _before.Clear();
+        (_ready, _nearer) = (new(ReferenceEqualityComparer.Instance), new(ReferenceEqualityComparer.Instance));
+        _readySpacing = _spacing;
         if (changed.Count > 0)
         {
             Upload();
@@ -128,8 +219,39 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
         return changed;
     }
 
-    private void Forget()
+    private static float ExcessOf(int places, int numbers)
     {
+        return Math.Max((float)places / MostPlaces, (((float)numbers * 16) + ((float)places * BytesOfPlace)) / MostBytes);
+    }
+
+    // Between a net, where twice as far apart is a quarter, and what is as much as before however far apart.
+    private static int Further(int spacing, float excess)
+    {
+        var wanted = Spacings[spacing] * MathF.Pow(excess, 0.5f);
+        var next = Array.FindIndex(Spacings, one => one >= wanted);
+        return next < 0 ? Spacings.Length - 1 : Math.Max(next, Math.Min(spacing + 1, Spacings.Length - 1));
+    }
+
+    private static bool IsSolid(SceneObject item)
+    {
+        return item is { HasGeometry: true, IsHidden: false, IsMark: false };
+    }
+
+    // Copies share a form, and it stays the same wherever they are.
+    private static (object Key, int Version) KeyOf(SceneObject item)
+    {
+        return item.Shape == null ? (item, item.Version) : (item.Shape, 0);
+    }
+
+    // Everything gets other places, so it is begun anew. Only the light goes on.
+    private void Respace(int spacing)
+    {
+        _spacing = spacing;
+        foreach (var thing in _things.Values.Where(thing => thing.Lit != null))
+        {
+            _before[thing.Item] = thing.Lit!.Value;
+        }
+
         _forms.Clear();
         _things.Clear();
         _byLeaf.Clear();
@@ -143,10 +265,7 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
         var excess = Excess;
         if (excess > 1)
         {
-            // Between a net, where twice as far apart is a quarter, and what is as much as before however far apart.
-            var wanted = Spacing * MathF.Pow(excess, 0.5f);
-            var next = Array.FindIndex(Spacings, spacing => spacing >= wanted);
-            return next < 0 ? Spacings.Length - 1 : Math.Max(next, Math.Min(_spacing + 1, Spacings.Length - 1));
+            return Further(_spacing, excess);
         }
 
         return _spacing > 0 && excess * MathF.Pow(Spacing / Spacings[_spacing - 1], 2) < 0.6f ? _spacing - 1 : _spacing;
@@ -174,7 +293,7 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
 
         foreach (var item in shown)
         {
-            if (item is not { HasGeometry: true, IsHidden: false, IsMark: false })
+            if (!IsSolid(item))
             {
                 continue;
             }
@@ -340,11 +459,10 @@ internal sealed class SolidTree(IGraphicsFactory factory) : IDisposable
 
     private Known FormOf(SceneObject item, Func<string, SolidLook> lookOf)
     {
-        var key = (object?)item.Shape ?? item;
-        var version = item.Shape == null ? item.Version : 0;
+        var (key, version) = KeyOf(item);
         if (!_forms.TryGetValue(key, out var known) || known.Version != version)
         {
-            var form = SolidForm.Of(item, lookOf, Spacing);
+            var form = _ready.Remove(key, out var ready) && ready.Version == version && _readySpacing == _spacing ? ready.Form.Finish() : SolidForm.Of(item, lookOf, Spacing).Finish();
             if (known != null && known.Form.Numbers.Length == form.Numbers.Length)
             {
                 // With other colours, or where it was before, it stays in its room.

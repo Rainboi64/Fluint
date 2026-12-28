@@ -336,6 +336,55 @@ public sealed class SolidTreeTests(ITestOutputHelper output) : IDisposable
         }
     }
 
+    // What is large comes in parts, and until it is all there nothing changes.
+    [Fact]
+    public void WhatIsNewAndLargeIsMadeAFewAtATime()
+    {
+        _map.Box("first", Vector3.Zero, Vector3.One);
+        Update();
+        var version = _tree.Version;
+        _map.Do("""{"op":"create_ground","name":"land","size":[400,400]}""");
+        for (var i = 0; i < 20; i++)
+        {
+            _map.Box($"tower{i}", new Vector3(i % 5 * 40 - 100, 0, i / 5 * 40 - 80), new Vector3(i % 5 * 40 - 80, 60, i / 5 * 40 - 60));
+        }
+
+        _map.Frame();
+        var parts = 1;
+        while (!Prepare())
+        {
+            Assert.Equal((version, 1), (_tree.Version, _tree.Things.Count));
+            Assert.True(parts++ < 500);
+            if (parts == 5)
+            {
+                _painted["planks"] = new SolidLook(Vector3.UnitX, false, false); // An image has come meanwhile.
+            }
+        }
+
+        Assert.True(parts > 20, $"{parts} parts");
+        Assert.True(Prepare());
+        _tree.Update(_map.Map.Scene.Shown, LookOf, true);
+        Assert.Equal((version + 1, 22), (_tree.Version, _tree.Things.Count));
+        var (spacing, places) = (_tree.Spacing, _tree.Places);
+        Assert.True(spacing > 0.5f);
+        Compare(200);
+
+        // The same as when it is made at once.
+        using var other = new SolidTree(new ThemeTests.FakeGraphics().Factory);
+        other.Update(_map.Map.Scene.Shown, LookOf, false);
+        Assert.Equal((spacing, places), (other.Spacing, other.Places));
+
+        // What is there already does not wait when it moves.
+        _map.Do("""{"op":"translate","objects":["land"],"by":[0,-1,0]}""");
+        _map.Frame();
+        Assert.True(Prepare());
+
+        bool Prepare()
+        {
+            return _tree.Prepare(_map.Map.Scene.Shown, LookOf, true, TimeSpan.Zero);
+        }
+    }
+
     // Faces of a box with two materials that look the same are one box, until one of them looks different.
     [Fact]
     public void ABoxWithTwoMaterialsIsNoLongerOneWhenTheyDiffer()

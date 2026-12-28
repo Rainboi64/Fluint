@@ -67,11 +67,14 @@ internal sealed class SolidForm
     private const float Together = 0.05f, SameHeight = 0.4f, SameWay = 0.8f;
 
     private readonly List<Vector4> _numbers = [default];
-    private readonly List<Flat> _faces = [];
+    private List<Flat> _faces = [];
+
+    // So many of the numbers say what it is like. The others are about its places.
+    private int _solid;
 
     // Which numbers have the colour of which material, and what those were like.
-    private readonly List<(int At, string Material)> _colored = [];
-    private readonly Dictionary<string, SolidLook> _looks = [];
+    private List<(int At, string Material)> _colored = [];
+    private Dictionary<string, SolidLook> _looks = [];
     private bool _isMixed;
 
     private SolidForm()
@@ -139,15 +142,29 @@ internal sealed class SolidForm
         }
 
         form.Lay(spacing);
-        form.Numbers = [.. form._numbers];
-        form._numbers.Clear();
-        form._faces.Clear();
         return form;
 
         SolidLook Look(string material)
         {
             return form._looks.TryGetValue(material, out var look) ? look : form._looks[material] = lookOf(material);
         }
+    }
+
+    /// <summary>The same one with its places further apart or nearer to each other. That is not possible any more after <see cref="Finish" />.</summary>
+    public SolidForm With(float spacing)
+    {
+        var form = new SolidForm { Spacing = spacing, Root = Root, Around = Around, _faces = _faces, _colored = _colored, _looks = new Dictionary<string, SolidLook>(_looks), _isMixed = _isMixed };
+        form._numbers.Clear();
+        form._numbers.AddRange(Numbers.AsSpan(0, _solid));
+        form.Lay(spacing);
+        return form;
+    }
+
+    /// <summary>Forgets what only <see cref="With" /> needs.</summary>
+    public SolidForm Finish()
+    {
+        _faces = [];
+        return this;
     }
 
     /// <summary>Whether its materials still look as they did when it was made.</summary>
@@ -440,6 +457,7 @@ internal sealed class SolidForm
     {
         var (faces, places) = (new List<Vector4>(), new List<Vector4>());
         var near = new Neighbours(places, spacing * Together);
+        _solid = _numbers.Count;
         foreach (var face in _faces)
         {
             face.Lay(spacing, faces, places, near);
@@ -451,6 +469,9 @@ internal sealed class SolidForm
         _numbers.AddRange(faces);
         _numbers.AddRange(places);
         _numbers.AddRange(Nets(faces, places.Count));
+        Numbers = [.. _numbers];
+        _numbers.Clear();
+        _numbers.TrimExcess();
     }
 
     // Where in its net each place is, two of them in one: how many places a row has and which of them it is, then how many rows and which. 0 for one without a net.
@@ -484,11 +505,17 @@ internal sealed class SolidForm
         /// <summary>The number of a place there, which may be new.</summary>
         public int At(Vector3 on, Vector3 looks)
         {
-            var (x, y, z) = ((int)MathF.Floor(on.X / reach), (int)MathF.Floor(on.Y / reach), (int)MathF.Floor(on.Z / reach));
+            // Cells are twice as wide as that, so what is near enough is in one of the eight around the corner that is nearest.
+            var (x, y, z) = (CellOf(on.X - reach), CellOf(on.Y - reach), CellOf(on.Z - reach));
             var (best, nearest) = ((Shared?)null, reach * reach);
-            for (var i = 0; i < 27; i++)
+            for (var i = 0; i < 8; i++)
             {
-                foreach (var shared in _cells.GetValueOrDefault((x + (i % 3) - 1, y + (i / 3 % 3) - 1, z + (i / 9) - 1)) ?? [])
+                if (!_cells.TryGetValue((x + (i & 1), y + ((i >> 1) & 1), z + (i >> 2)), out var there))
+                {
+                    continue;
+                }
+
+                foreach (var shared in there)
                 {
                     var away = shared.All[0].On - on;
                     if (away.LengthSquared() < nearest && Vector3.Dot(shared.All[0].Looks, looks) > SameWay && Math.Abs(Vector3.Dot(away, looks)) < reach * SameHeight)
@@ -500,9 +527,10 @@ internal sealed class SolidForm
 
             if (best == null)
             {
-                if (!_cells.TryGetValue((x, y, z), out var cell))
+                var own = (CellOf(on.X), CellOf(on.Y), CellOf(on.Z));
+                if (!_cells.TryGetValue(own, out var cell))
                 {
-                    _cells.Add((x, y, z), cell = []);
+                    _cells.Add(own, cell = []);
                 }
 
                 cell.Add(best = new Shared(places.Count, []));
@@ -511,6 +539,11 @@ internal sealed class SolidForm
 
             best.All.Add((on, looks));
             return best.Number;
+
+            int CellOf(float at)
+            {
+                return (int)MathF.Floor(at / (reach * 2));
+            }
         }
 
         /// <summary>Puts each into the middle of all that share it. The first of them may be in a corner, and then it would be dark for the others as well.</summary>

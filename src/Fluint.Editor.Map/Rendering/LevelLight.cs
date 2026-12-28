@@ -37,6 +37,9 @@ internal sealed class LevelLight : IDisposable
     // Half the width of the finer picture in metres: at least and at most, and in parts of how far away is what the camera looks at.
     private const float NearLeast = 8, NearMost = 64, NearPart = 0.8f;
 
+    // For so many milliseconds of a frame the forms of new solids are made.
+    private const double Preparing = 8;
+
     // Where a lamp begins to see.
     private const float LampNear = 0.02f;
 
@@ -71,6 +74,7 @@ internal sealed class LevelLight : IDisposable
     private FaceLight? _faces;
     private int _turn;
     private (int Turn, string View) _worked;
+    private bool _isBehind;
 
     public LevelLight(IGraphicsFactory factory, LevelGeometry geometry, LookPipelines pipelines, ILevelLights? lights)
     {
@@ -97,7 +101,7 @@ internal sealed class LevelLight : IDisposable
     public int Skies => _sky.Calculated;
 
     /// <summary>Whether the light that goes from wall to wall is still being found.</summary>
-    public bool IsWorking => _faces?.IsWorking == true;
+    public bool IsWorking => _isBehind || _faces?.IsWorking == true;
 
     /// <summary>For tests. It has to be set before anything is drawn.</summary>
     internal CardTrial Trial
@@ -113,7 +117,7 @@ internal sealed class LevelLight : IDisposable
     }
 
     /// <summary>The solids and the light on their faces, as far as somebody has asked for them. For measuring and tests.</summary>
-    public (SolidTree? Solids, FaceLight? Faces) FromWalls => (_scene == null || _palette == null || _faces == null ? null : _geometry.SolidsOf(_scene, _palette).Tree, _faces);
+    public (SolidTree? Solids, FaceLight? Faces) FromWalls => (_scene == null || _palette == null || _faces == null ? null : _geometry.SolidsOf(_scene, _palette, TimeSpan.MaxValue).Tree, _faces);
 
     /// <summary>How many pictures of shadows were drawn. For measuring and tests.</summary>
     public int Drawn
@@ -156,17 +160,19 @@ internal sealed class LevelLight : IDisposable
             return light;
         }
 
-        var (tree, changed) = _geometry.SolidsOf(_scene, _palette);
-        if (tree.IsTooMuch)
+        // Once in a frame, or as often as one view is drawn in it. Then it is for a picture that is made in one go, and there is time.
+        var (isFirst, waits) = (_worked.Turn != _turn, _worked == (_turn, view.Id));
+        var (tree, changed, isReady) = !_isBehind || isFirst || waits ? _geometry.SolidsOf(_scene, _palette, waits ? TimeSpan.MaxValue : TimeSpan.FromMilliseconds(Preparing)) : (_geometry.Solids!, [], false);
+        _isBehind = !isReady;
+        if (tree.IsTooMuch || tree.View == null)
         {
+            _worked = (_turn, view.Id);
             return light;
         }
 
         _faces ??= new FaceLight(_factory, Trial);
-        // Once in a frame, or as often as one view is drawn in it.
-        if (changed.Count > 0 || _worked.Turn != _turn || _worked.View == view.Id)
+        if (changed.Count > 0 || isFirst || waits)
         {
-            var waits = _worked == (_turn, view.Id);
             _worked = (_turn, view.Id);
             _faces.Work(commands, tree, changed, light, _lighting, view.IsFlat ? view.Camera.Target : view.Camera.Position, waits);
         }

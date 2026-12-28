@@ -55,6 +55,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
     private readonly Dictionary<string, SolidLook> _solidLooks = [];
     private SolidTree? _solids;
     private (int Scene, int Colors) _solidsOf = (-1, -1);
+    private bool _areSolidsRecolored;
     private int _recolored;
 
     /// <summary>How many chunks were copied in total. For measuring and tests.</summary>
@@ -136,25 +137,35 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         private set;
     } = new HashSet<string>();
 
+    /// <summary>All solids as they are now, or null when nobody has asked for them.</summary>
+    public SolidTree? Solids => _solids;
+
     /// <summary>All solids for following rays through the level, brought up to date. Only who asks for them pays for them.</summary>
-    /// <returns>And where something is different from the last time.</returns>
-    public (SolidTree Tree, IReadOnlyList<TreeBox> Changed) SolidsOf(MapScene scene, Palette palette)
+    /// <param name="budget">What is large and new is made in parts that take about so long. <see cref="TimeSpan.MaxValue" /> makes all of it.</param>
+    /// <returns>Where something is different from the last time, and whether it is all there. Until then they are as they were before.</returns>
+    public (SolidTree Tree, IReadOnlyList<TreeBox> Changed, bool IsReady) SolidsOf(MapScene scene, Palette palette, TimeSpan budget)
     {
         _solids ??= new SolidTree(factory);
         if (_solidsOf == (_version, _recolored))
         {
-            return (_solids, []);
+            return (_solids, [], true);
         }
 
         // Images come one after the other, and mostly the colours stay what they were.
-        var isRecolored = _solidsOf.Colors != _recolored && _solidLooks.Any(known => LookOf(known.Key) != known.Value);
-        if (isRecolored)
+        _areSolidsRecolored |= _solidsOf.Colors != _recolored && _solidLooks.Any(known => LookOf(known.Key) != known.Value);
+        if (_areSolidsRecolored)
         {
             _solidLooks.Clear();
         }
 
-        _solidsOf = (_version, _recolored);
-        return (_solids, _solids.Update(scene.Shown, Known, isRecolored));
+        if (budget != TimeSpan.MaxValue && !_solids.Prepare(scene.Shown, Known, _areSolidsRecolored, budget))
+        {
+            return (_solids, [], false);
+        }
+
+        var changed = _solids.Update(scene.Shown, Known, _areSolidsRecolored);
+        (_solidsOf, _areSolidsRecolored) = ((_version, _recolored), false);
+        return (_solids, changed, true);
 
         SolidLook Known(string material)
         {
@@ -166,13 +177,6 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
             var surface = textures.AverageOf(material) ?? library?.Find(material)?.Surface;
             return new SolidLook(ColorOf(scene, palette, material), surface?.Glow > 0, surface?.Transparency > 0);
         }
-    }
-
-    /// <summary>Forgets those again, when nobody has asked for them for some time.</summary>
-    public void ForgetSolids()
-    {
-        _solids?.Dispose();
-        (_solids, _solidsOf) = (null, (-1, -1));
     }
 
     public void Update(MapScene scene, Palette palette)
