@@ -197,5 +197,4 @@
 {"id":"9806dc72912181c-da","fluint.name":{"value":"pit light"},"fluint.entity":{"class_name":"light","properties":{"color":"#ffb35a","intensity":3.0}},"fluint.member":{"group":"9806dc72912181c-cb"},"fluint.transform":{"position":[0,-1.3,0.8],"rotation":[0,0,0,1]}}
 {"id":"9806dc72912181c-db","fluint.name":{"value":"sun"},"fluint.entity":{"class_name":"sun","properties":{"intensity":2.2,"size":2}},"fluint.transform":{"position":[3,24,3],"rotation":[-0.5254695,0.28354758,0.19125527,0.7790406]}}
 {"id":"9806dc72912181c-dc","fluint.name":{"value":"sky"},"fluint.entity":{"class_name":"sky","properties":{"haze":3,"strength":1.2}},"fluint.transform":{"position":[0,25,0],"rotation":[0,0,0,1]}}
-{"id":"9806dc72912181c-dd","fluint.name":{"value":"mist"},"fluint.entity":{"class_name":"mist","properties":{"distance":230,"height":7}},"fluint.transform":{"position":[1,-1.4,1],"rotation":[0,0,0,1]}}
 {"id":"9806dc72912181c-de","fluint.opening_view":{"position":[1.6,8.4,7.7],"target":[-1.5,5.9,-2.5],"angle":82,"look":"materials"}}
