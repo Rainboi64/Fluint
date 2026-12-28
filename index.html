@@ -56,10 +56,7 @@
         h2 { font-size: clamp(25px, 2.7vw, 34px); line-height: 1.2; letter-spacing: -0.01em; }
         .lead { color: var(--muted); padding: 8px 0 24px; max-width: 42em; }
 
-        .levels { display: grid; grid-template-columns: repeat(6, 1fr); gap: 28px 16px; margin: 0; padding: 0; list-style: none; }
-        .levels li { grid-column: span 2; }
-        .levels li:nth-child(-n+2) { grid-column: span 3; }
-        .levels li:last-child:nth-child(6) { grid-column: 3 / span 2; }
+        .levels { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px 16px; margin: 0; padding: 0; list-style: none; }
         .levels a { display: block; color: var(--text); text-decoration: none; }
         .levels img { border-radius: var(--corner); aspect-ratio: 5 / 3; object-fit: cover; box-shadow: 0 0 0 1px var(--line); }
         .levels a:hover img, .levels a:focus-visible img { box-shadow: 0 0 0 2px var(--accent); }
@@ -82,7 +79,6 @@
             .film { margin: 0 calc(-1 * var(--side)); border-radius: 0; box-shadow: none; }
             .film video { aspect-ratio: 1; }
             .levels { grid-template-columns: 1fr; }
-            .levels li, .levels li:nth-child(-n+2), .levels li:last-child:nth-child(6) { grid-column: auto; }
             .facts { grid-template-columns: 1fr; }
         }
     </style>
@@ -102,12 +98,12 @@
         </div>
         <figure>
             <div class="film">
-                <video poster="pictures/film.jpg" width="1920" height="1080" muted loop playsinline preload="metadata" aria-label="Somebody draws a floor, walls, a door, two windows and a roof, and has a small house.">
+                <video poster="pictures/film.jpg" width="1920" height="1080" muted loop playsinline preload="metadata" aria-label="Somebody builds a round hall in Fluint: the floor with a pit, the walls, a window, tanks, lamps, and in the middle a red machine that holds lenses in a beam of light.">
                     <source src="pictures/film-phone.mp4" type="video/mp4" media="(max-width: 760px)">
                     <source src="pictures/film.mp4" type="video/mp4">
                 </video>
             </div>
-            <figcaption class="under small">A small house in seven steps. The film runs two and a half times as fast as it was.<button type="button" hidden>Pause</button></figcaption>
+            <figcaption class="under small"><span>A room built in Fluint, in the browser. Parts of it were built between the cuts. An original room, inspired by Half-Life. Not connected with Valve.</span><button type="button" hidden>Pause</button></figcaption>
         </figure>
 
         <section>
@@ -115,6 +111,7 @@
             <p class="lead">They come with it. Open one, and change what you like in your own copy.</p>
             <ul class="levels">
                 <li><a href="try/?open=sponza"><img src="pictures/sponza.jpg" width="1440" height="864" loading="lazy" alt="A sunny courtyard with arches, curtains and plants"><span>Sponza courtyard</span></a></li>
+                <li><a href="try/?open=lens-chamber"><img src="pictures/lens-chamber.jpg" width="1440" height="864" loading="lazy" alt="A round hall with a red machine that holds lenses in a white beam of light"><span>Lens chamber</span></a></li>
                 <li><a href="try/?open=garden"><img src="pictures/garden.jpg" width="1440" height="864" loading="lazy" alt="A brick house with a roof terrace between trees"><span>House with a garden</span></a></li>
                 <li><a href="try/?open=street"><img src="pictures/street.jpg" width="1440" height="864" loading="lazy" alt="A cobbled street between old houses in the mist"><span>Old street in the rain</span></a></li>
                 <li><a href="try/?open=workshop"><img src="pictures/workshop.jpg" width="1440" height="864" loading="lazy" alt="A workbench in front of a brick wall, in the light of a window"><span>Workshop</span></a></li>
