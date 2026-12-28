@@ -21,3 +21,5 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./_site
+          # The branch holds the whole web site, see browser/site.py. Only this folder of it is replaced.
+          destination_dir: reference

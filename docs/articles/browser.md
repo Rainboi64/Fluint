@@ -95,6 +95,9 @@ browser/run.sh --aot      # takes about eleven minutes to build. What calculates
 | `Fluint.Browser.Smoke` | the [checks of the backends](https://github.com/Rainboi64/Fluint/tree/master/tests/Fluint.Graphics.Backend.Smoke), on the graphics card of a page |
 | `Fluint.Browser.Facts` | tries what a page can do: threads, modules from bytes, Roslyn, Dear ImGui. `Desktop` is the same for the desktop, to compare times |
 | `Modules.props` | which modules the page has |
+| `site`, `site.py` | the front page, and the command that puts the web site together. See [below](#on-the-web) |
+| `card.mjs` | the picture that LinkedIn and others show for the site |
+| `weigh.py`, `forget.py` | how much a page loads, for the number while it does; and paths out of a script |
 | `pack.py` | packs everything in `samples` for the page, each as a project in a `.zip` file |
 | `look.mjs` | looks at a page with a Chrome of its own, without a window: pictures, films, the console, and hands for mouse, keys and fingers |
 | `try.mjs` | tries the editor with those hands: files, the clipboard, closing and coming back, a material that is a script, sharp screens, fingers |
@@ -103,6 +106,27 @@ browser/run.sh --aot      # takes about eleven minutes to build. What calculates
 | `steps.txt`, `steps.py` | what somebody does in the editor. `try.mjs` plays it in the page and `steps.py` on the desktop, and the levels have to be the same |
 
 The parts that are usual .NET have tests in `tests/Fluint.Browser.Tests`, which need no workload.
+
+## On the web
+
+One command puts a web site together from a page that is built: the front page at `/`, Fluint at `/try/`, and the documentation of 2022 where it was. It publishes nothing.
+
+```bash
+browser/run.sh --build-only                                                    # or with --aot
+python3 browser/site.py --page output/browser/interpreted/wwwroot              # into output/site; without --page it takes the page of --aot
+python3 browser/serve.py output/site 47400 /                                   # to look at it as GitHub Pages would send it, or /Fluint/ for a folder
+```
+
+`--address` says where the site will be, <https://fluint.alhalabi.dev/> if nothing is said. The card that LinkedIn and others show needs it, and the file `CNAME`, which an address at `github.io` does not get. All links within the site are relative, so it works in a folder such as `/Fluint/` too. The
+result replaces everything that the branch `gh-pages` has. Do not put it on top: the files of the program have other names in every build, and the old ones would stay. From that branch the command takes
+only the documentation of 2022, by name, and nothing of the site that was there before.
+
+**Nothing private.** The command stops, and takes the front page away again, when it finds a home folder, an e-mail address that is not in a licence, a level, material or prefab that is not in `samples/` as git has it, a file of
+more than 100 MB, or a library whose licence is missing in `browser/site/third-party.txt`. `run.sh` builds so that no folder of yours is in the program.
+
+**Without a mouse, or without WebGL 2,** the page says so before it loads anything large. It shows the film of the front page and offers to try anyway: see `begin.js`.
+
+The film is made with `film.mjs`. The pictures of the levels are taken in the page too, when their light has finished: that takes a while, and the camera has to stand still.
 
 ## How it works
 
