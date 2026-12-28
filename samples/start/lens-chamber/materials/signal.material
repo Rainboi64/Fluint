@@ -1,0 +1,8 @@
+{
+  "fluint_material": 1,
+  "surface": {
+    "color": "#e8a02c",
+    "roughness": 0.5,
+    "metalness": 0
+  }
+}
