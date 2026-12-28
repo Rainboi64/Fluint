@@ -43,6 +43,27 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --white
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --tint <folder>
 ```
 
+[Light from wall to wall](../../docs/articles/view-looks.md#the-light): whether it is right, on a real graphics card. Each check says what it has measured, `ok` or `WRONG`, and the program ends with 1 when one is wrong. Run them on all
+three backends after a change of `FaceLight`, `SolidTree` or their shaders:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --light room,open,black,new,grows,parts,moves,dropped
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --light walls10
+~/.local/bin/fluint-queue --alone dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --light slow
+```
+
+| | |
+|---|---|
+| `room`, `open` | a room with lamps, closed and without one wall. How much light is on its walls is also calculated without any ray, and in the closed one by hand |
+| `black` | black walls add nothing to the light of the lamps |
+| `walls10`, `walls15`, `walls20` | dark rooms beside sunlit ones, with walls of so many centimetres, turned and with a roof: no light comes through. Several minutes each |
+| `new`, `grows`, `moves` | films of a new block, a level that gets large and a block that moves: nothing goes black, flickers or loses its light |
+| `parts` | open groups, cuts and hidden parts: no light is lost |
+| `dropped` | a card that drops a part of the work without a word: it is done again, and the light is the same |
+| `slow` | a card ten times slower: frames stay short. It measures times, so nothing else may run |
+
+`--films folder` keeps the pictures of the films.
+
 Lines and edges, always from the same places in `levels/edges.json`: round things, a gear, a railing, the horizon and flat views. And a slow turn, a twentieth of a degree from picture to picture, in which one sees
 what flickers:
 

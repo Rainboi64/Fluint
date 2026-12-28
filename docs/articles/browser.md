@@ -163,6 +163,9 @@ in a page. So `GLCommon` has a class `GL` of its own with the ninety functions F
 There is nothing to translate beforehand, because only Metal and Vulkan need Shaderc and SPIRV-Cross. One rule is stricter: values in different
 constant buffers of one pipeline need different names, and an image has to be called something else than they. A test checks that.
 
+**Light from wall to wall** in Render is the same as on the desktop, only later, because the page prepares the level with one thread. The workshop has it with the first pictures. A large
+level such as the courtyard has it some seconds after its first picture, has a little grey light until then, and is done after about 40 seconds. Turning the view is as smooth as without it.
+
 **Errors** of OpenGL are not asked for after every pass, because the page waits for another process each time. The browser writes them into its
 console. `FLUINT_GL_VALIDATE=1` asks after every command, as on the desktop.
 
