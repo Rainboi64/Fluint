@@ -10,8 +10,9 @@
 // The page gets its time from here. Between two pictures always the same time passes, however long it takes to draw one, so a slow computer
 // makes the same film as a quick one. The keys and the mouse on the picture are drawn from the events that the page has really got.
 //
-// shots.mjs exports a list of { name, open, keys, play }. "open" is the name of a sample of the page, "play" gets the hands below, and with
-// "keys: false" nothing is drawn over the picture. Every shot becomes folder/name.mp4. It needs ffmpeg.
+// shots.mjs exports a list of { name, open, keys, lift, settles, play }. "open" is the name of a sample of the page, "play" gets the hands below, and with
+// "keys: false" nothing is drawn over the picture. "lift" is how many points higher the keys are, where they would lie on something, and "settles" how many
+// milliseconds the page gets before the first picture. Every shot becomes folder/name.mp4. It needs ffmpeg.
 
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -42,7 +43,7 @@ function inPage(rate) {
     window.cancelAnimationFrame = id => { waiting.delete(id); realCancel(id); };
 
     const keys = new Map(), buttons = new Map(); // What is down, or was until a moment ago: name -> { since, until }
-    let wheel = null, at = [0, 0], from = null, shows = true;
+    let wheel = null, at = [0, 0], from = null, shows = true, wasDrag = false, lift = 0;
     const names = { Meta: '⌘', Control: 'Ctrl', Shift: '⇧', Alt: '⌥', Escape: 'Esc', ' ': 'Space', Enter: '↵ Enter', Backspace: '⌫', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
     const nameOf = event => names[event.key] ?? (/^Key(.)$/.exec(event.code)?.[1] ?? /^Digit(.)$/.exec(event.code)?.[1] ?? event.key);
     let row = []; // The last strokes, in their order. Digits that follow each other are one number.
@@ -56,8 +57,8 @@ function inPage(rate) {
         row = row.slice(-6);
     });
     listen('keyup', event => { keys.delete(event.code); for (const each of row) if (each.codes.has(event.code)) each.until = performance.now(); });
-    listen('pointermove', event => { at = [event.clientX, event.clientY]; });
-    listen('pointerdown', event => { at = [event.clientX, event.clientY]; from = at; buttons.set(event.button, Infinity); });
+    listen('pointermove', event => { at = [event.clientX, event.clientY]; if (from && Math.hypot(at[0] - from[0], at[1] - from[1]) > 6) wasDrag = true; });
+    listen('pointerdown', event => { at = [event.clientX, event.clientY]; from = at; wasDrag = false; buttons.set(event.button, Infinity); });
     listen('mousedown', event => { at = [event.clientX, event.clientY]; from ??= at; buttons.set(event.button, Infinity); });
     const up = event => { buttons.set(event.button, performance.now() + 350); from = null; };
     listen('pointerup', up);
@@ -87,8 +88,8 @@ function inPage(rate) {
         c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + 21); c.lineTo(x + 5.6, y + 16.4); c.lineTo(x + 14.6, y + 15.6); c.closePath();
         c.fillStyle = '#fff'; c.fill(); c.strokeStyle = '#17151c'; c.lineWidth = 1.6; c.lineJoin = 'round'; c.stroke();
 
-        // Bottom left: the mouse. Then the keys, the newest at the right.
-        const high = 58, bottom = innerHeight - 22, left = 22, w = 42;
+        // Bottom left, above the line where Fluint says what one can do: the mouse. Then the keys, the newest at the right.
+        const high = 58, bottom = innerHeight - 68 - lift, left = 22, w = 42;
         c.globalAlpha = 0.94;
         const [mx, my] = [left, bottom - high];
         box(mx, my, w, high, 21, plate, '#6d6880');
@@ -99,7 +100,7 @@ function inPage(rate) {
         c.strokeStyle = '#6d6880'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(mx, my + 27); c.lineTo(mx + w, my + 27); c.moveTo(mx + w / 2, my); c.lineTo(mx + w / 2, my + 27); c.stroke();
         const turns = wheel && wheel.until > now;
         box(mx + w / 2 - 4.5, my + 8, 9, 16, 4.5, isDown(1) || turns ? accent : '#3b3846', '#6d6880');
-        const word = turns ? (wheel.way < 0 ? 'Wheel ↑' : 'Wheel ↓') : isHeld && from && Math.hypot(x - from[0], y - from[1]) > 6 ? 'Drag' : isDown(1) ? 'Middle' : isDown(2) ? 'Right click' : isDown(0) ? 'Click' : '';
+        const word = turns ? (wheel.way < 0 ? 'Wheel ↑' : 'Wheel ↓') : wasDrag && (isDown(0) || isDown(1) || isDown(2)) ? 'Drag' : isDown(1) ? 'Middle' : isDown(2) ? 'Right click' : isDown(0) ? 'Click' : '';
         let along = mx + w + 12;
         c.textBaseline = 'middle'; c.textAlign = 'center';
         const chip = (name, fill, color, opacity = 1) => {
@@ -119,7 +120,7 @@ function inPage(rate) {
     window.film = {
         /** From now on time stands still, until somebody says step. */
         hold() { held = realNow(); date = realDate(); },
-        shows(is) { shows = is; },
+        shows(is, higher = 0) { shows = is; lift = higher; },
         clear() { row = []; buttons.clear(); wheel = null; },
         /** One picture further. Ends when the browser has it on its screen. */
         step: () => new Promise(done => realFrame(() => {
@@ -187,7 +188,7 @@ try {
             await new Promise(done => setTimeout(done, 100));
         }
         await new Promise(done => setTimeout(done, shot.settles ?? 2500)); // Until images, shapes and scripts are there.
-        await look(`film.hold(); film.shows(${shot.keys !== false})`);
+        await look(`film.hold(); film.shows(${shot.keys !== false}, ${shot.lift ?? 0})`);
 
         const file = join(folder, `${shot.name}.mp4`), errors = [];
         const ffmpeg = isTrial ? null : spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'png', '-r', `${rate}`, '-i', '-', '-c:v', 'libx264', '-crf', '8', '-preset', 'veryfast',
@@ -250,7 +251,7 @@ try {
             /** One after the other, as they are typed. */
             async type(text, between = 0.09) { for (const sign of text) await hands.key(sign, between); },
             /** A picture of its own, for trying a shot out. */
-            async look(name) { await look('film.step()'); writeFileSync(join(folder, `${shot.name}-${name}.png`), await picture()); }
+            async look(name) { if (!isTrial) return; await look('film.step()'); writeFileSync(join(folder, `${shot.name}-${name}.png`), await picture()); }
         };
         const began = Date.now();
         await shot.play(hands);
