@@ -32,7 +32,7 @@ const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Cont
 
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { chrome.kill(); process.exit(1); });
 
-let failed = false;
+let failed = false, filmed = [width, height]; // How large the page is that a film shows.
 try {
     const socket = new WebSocket(await new Promise((found, lost) => {
         let said = '';
@@ -113,7 +113,7 @@ try {
         let at = [0, 0], held = 0, modifiers = 0;
         const mouse = (type, x, y, more = {}) => page('Input.dispatchMouseEvent', { type, x, y, buttons: held, modifiers, ...more });
         const names = ['left', 'right', 'middle'];
-        const size = (width, height, scale = 1) => page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
+        const size = (width, height, scale = 1) => (filmed = [width, height]) && page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
         const hands = {
             wait, look, picture: take, size, questions, page,
             /** Another tab of the same browser, with hands of its own. */
@@ -269,9 +269,12 @@ try {
         mkdirSync(film, { recursive: true });
         const times = [];
         hearing.set('Page.screencastFrame', frame => {
-            writeFileSync(join(film, `${String(times.length).padStart(4, '0')}.png`), Buffer.from(frame.data, 'base64'));
-            times.push(frame.metadata.timestamp);
             page('Page.screencastFrameAck', { sessionId: frame.sessionId });
+            const picture = Buffer.from(frame.data, 'base64');
+            // While somebody takes a picture of a part of the page, the film gets that part and not the page. It would be stretched to the whole.
+            if (picture.readUInt32BE(16) < filmed[0] || picture.readUInt32BE(20) < filmed[1]) return;
+            writeFileSync(join(film, `${String(times.length).padStart(4, '0')}.png`), picture);
+            times.push(frame.metadata.timestamp);
         });
         await page('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
         await act();

@@ -183,20 +183,35 @@ const ask = text => new Promise(done => {
 /** The level as it would be in its file. */
 window.fluintLevel = () => ask('level');
 
-// How much of Fluint is here. Only as long as nothing more important is said, and never backwards: there is more to load than is known at first.
-let shown = 0;
-function showProgress(loaded, all) {
-    const part = Math.floor(100 * loaded / Math.max(all, 1));
-    if (part <= shown || !note.textContent.startsWith('Loading')) return;
-    shown = part;
-    note.textContent = `Loading… ${part} %`;
+// How much of Fluint is here, in bytes: one of its files is larger than all others together. load.json says how much there is, unpacked and as it is sent.
+// Only as long as nothing more important is said.
+let here = 0, shown = -1;
+const size = fetch('load.json').then(answer => answer.json()).catch(() => undefined);
+async function counted(asked) {
+    const answer = await asked, all = await size;
+    if (!all || !answer.ok || !answer.body) return answer;
+    const count = new TransformStream({
+        transform(piece, onwards) {
+            here += piece.byteLength;
+            const part = Math.min(Math.floor(100 * here / all.bytes), 100);
+            if (part > shown && note.textContent.startsWith('Loading')) {
+                shown = part;
+                note.textContent = `Loading… ${part} % of ${Math.ceil(all.sent / 1e6)} MB`;
+            }
+            onwards.enqueue(piece);
+        }
+    });
+    return new Response(answer.body.pipeThrough(count), { status: answer.status, headers: answer.headers });
 }
+// The scripts of .NET load themselves. Of the others the browser is not asked to compare the content with what was built, as .NET would: it then gives nothing
+// away before a file is whole. Their names change with their content, so an old one is never taken for a new one.
+const load = (type, name, address) => type === 'dotnetjs' ? address : counted(fetch(address, { credentials: 'same-origin' }));
 
 try {
     // Without a name in the address the person is asked, and nothing is read before they have said what they want.
     listed = fetch('samples/samples.json').then(answer => answer.json()).then(all => { samples = all; }).catch(() => problem('The samples cannot be loaded.'));
     // Beside the program and not after it.
-    const programFiles = fetch('files.zip').then(async answer => {
+    const programFiles = counted(fetch('files.zip')).then(async answer => {
         if (!answer.ok) throw new Error('A part of Fluint is missing.');
         return new Uint8Array(await answer.arrayBuffer());
     });
@@ -205,7 +220,7 @@ try {
     const old = await beginWith(told);
     if (first) openSample(first);
     else if (old) open('kept.zip', old);
-    const runtime = await dotnet.withApplicationArguments(...options.getAll('arg')).withModuleConfig({ onDownloadResourceProgress: showProgress }).create();
+    const runtime = await dotnet.withApplicationArguments(...options.getAll('arg')).withResourceLoader(load).create();
     runtime.setModuleImports('fluint.window', pageWindow);
     runtime.setModuleImports('fluint.page', pageCalls);
     runtime.setModuleImports('fluint.store', pageStore);

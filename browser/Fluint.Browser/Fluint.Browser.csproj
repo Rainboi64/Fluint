@@ -19,6 +19,10 @@
         <TrimMode>partial</TrimMode>
         <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
         <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+        <!-- Anybody can read the files of a page. So they do not say in which folder of which person they were made: neither what the trimmer writes
+             nor the C code of .NET. For the C# code run.sh does it with PathMap, and for the script of the native code the target below. -->
+        <TrimmerRemoveSymbols>true</TrimmerRemoveSymbols>
+        <EmccExtraCFlags>$(EmccExtraCFlags) -ffile-prefix-map=$(NetCoreRoot)=/dotnet/</EmccExtraCFlags>
     </PropertyGroup>
 
     <!-- What Fluint keeps for the next time is read and written by looking through its classes, which needs what nobody calls by name. -->
@@ -62,6 +66,10 @@
         <Copy SourceFiles="@(ShaderFile)" DestinationFolder="$(FilesFolder)shaders"/>
         <Copy SourceFiles="@(FontFile)" DestinationFolder="$(FilesFolder)fonts"/>
         <ZipDirectory SourceDirectory="$(FilesFolder)" DestinationFile="$(PublishDir)wwwroot\files.zip" Overwrite="true"/>
+    </Target>
+
+    <Target Name="ForgetFolders" AfterTargets="_BrowserWasmLinkDotNet">
+        <Exec Command="python3 &quot;$(MSBuildProjectDirectory)/../forget.py&quot; &quot;$(_WasmIntermediateOutputPath)dotnet.native.js&quot;"/>
     </Target>
 
 </Project>

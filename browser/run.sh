@@ -36,7 +36,8 @@ out="$PWD/../output/browser/$([ $aot = true ] && echo aot || echo interpreted)"
 # without their code behind. So both folders begin empty.
 rm -rf "$out"
 [ $again = true ] || rm -rf Fluint.Browser/obj/Release
-"$DOTNET_ROOT/dotnet" publish Fluint.Browser -c Release -nologo -v quiet -p:RunAOTCompilation=$aot -o "$out"
+"$DOTNET_ROOT/dotnet" publish Fluint.Browser -c Release -nologo -v quiet -p:RunAOTCompilation=$aot -p:PathMap="$(cd .. && pwd -P)=/fluint" -o "$out"
 python3 pack.py ../samples "$out/wwwroot/samples"
+python3 weigh.py "$out/wwwroot" "$DOTNET_ROOT"
 echo "Built into $out/wwwroot"
 [ $serve = false ] || exec python3 serve.py "$out/wwwroot" "$port"
