@@ -99,7 +99,7 @@ The samples of Fluint are the folders in `samples/start`, for the desktop and th
 | Chess | turned pieces, each a prefab, and a board of four squares that [repeat](repeat.md) |
 | Sponza courtyard | [a whole building](prefabs.md#a-whole-building): two floors of arches from 16 linked prefabs, with one long side and one end mirrored, and with sun, [sky](view-looks.md#the-light) and lanterns |
 | Workshop | a room for the look [Render](view-looks.md#the-light): sun and sky through a window, a lamp, steel, brass, glass, bricks, and a plant of 175 blocks |
-| Lens chamber | a tall room with twelve sides and a machine of glass lenses over a pit: [repeats](repeat.md) around an axis, a walkway that climbs, pipes along a line, two prefabs, ten lamps and mist |
+| Lens chamber | a tall room with twelve sides and a machine of glass lenses over a pit: [repeats](repeat.md) around an axis, a walkway that climbs, pipes along a line, two prefabs, eleven lamps and mist |
 
 **The screen itself.** Whether it is shown is in `LevelWorkspace.Start`, in the data of the host, so it stays when the module of the editor is replaced. The host shows it at the start. It goes by itself as soon as
 another level is open or this one was changed.
