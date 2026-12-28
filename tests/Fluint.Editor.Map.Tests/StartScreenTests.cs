@@ -292,6 +292,7 @@ public sealed class StartScreenTests : IDisposable
     [InlineData("chess", 38)]
     [InlineData("sponza", 114)]
     [InlineData("workshop", 219)]
+    [InlineData("lens-chamber", 150)]
     public void ASampleOfFluintIsWhole(string id, int objects)
     {
         Show();

@@ -1,0 +1,29 @@
+{"fluint_script": 1, "about": "Concrete of the pit."}
+{"variable": "Color", "type": "color", "default": "#5d605e", "setting": true}
+{"variable": "Stain", "type": "color", "default": "#3a3d3d", "setting": true}
+{"variable": "Panel", "type": "number", "default": 1.0, "setting": true, "min": 0.2, "max": 10, "about": "How far the joints are apart, in metres."}
+{"name": "point", "box": "point"}
+{"name": "on", "box": "parts-of-place", "from": {"place": "point.on"}}
+{"name": "c", "box": "get:Color"}
+{"name": "s", "box": "get:Stain"}
+{"name": "p", "box": "get:Panel"}
+{"name": "east d", "box": "divided-by", "from": {"a": "on.east", "b": "p"}}
+{"name": "east r", "box": "round-down", "from": {"a": "east d"}}
+{"name": "east f", "box": "minus", "from": {"a": "east d", "b": "east r"}}
+{"name": "east l", "box": "times", "set": {"b": 60}, "from": {"a": "east f"}}
+{"name": "up d", "box": "divided-by", "from": {"a": "on.up", "b": "p"}}
+{"name": "up r", "box": "round-down", "from": {"a": "up d"}}
+{"name": "up f", "box": "minus", "from": {"a": "up d", "b": "up r"}}
+{"name": "up l", "box": "times", "set": {"b": 60}, "from": {"a": "up f"}}
+{"name": "east e", "box": "limit", "set": {"least": 0, "most": 1}, "from": {"value": "east l"}}
+{"name": "up e", "box": "limit", "set": {"least": 0, "most": 1}, "from": {"value": "up l"}}
+{"name": "flat", "box": "times", "from": {"a": "east e", "b": "up e"}}
+{"name": "big", "box": "noise", "set": {"size": 1.7}, "from": {"at": "point.at"}}
+{"name": "fine", "box": "noise", "set": {"size": 0.05}, "from": {"at": "point.at"}}
+{"name": "fine part", "box": "times", "set": {"b": 0.35}, "from": {"a": "fine"}}
+{"name": "mixed", "box": "plus", "from": {"a": "big", "b": "fine part"}}
+{"name": "by", "box": "times", "set": {"b": 0.55}, "from": {"a": "mixed"}}
+{"name": "stone", "box": "mix", "from": {"a": "c", "b": "s", "by": "by"}}
+{"name": "color", "box": "mix", "from": {"a": "s", "b": "stone", "by": "flat"}}
+{"name": "bumps", "box": "times", "set": {"b": 0.008}, "from": {"a": "flat"}}
+{"name": "surface", "box": "surface", "set": {"roughness": 0.8}, "from": {"color": "color", "bumps": "bumps"}}

@@ -89,7 +89,7 @@ The files are only read when somebody opens the sample, and the picture when the
 [`level-edit`](levels.md), from which the level is built.
 
 The samples of Fluint are the folders in `samples/start`, for the desktop and the page. Each is a whole project with two more files: `sample.json` with its title and its place among the others, such as
-`{ "title": "Chess", "place": 3 }`, and `sample.jpg` with its picture, five wide and three high. So another folder is another sample, and nothing else has to be changed. Everything in the six with a card was built with the operations of `level-edit`:
+`{ "title": "Chess", "place": 3 }`, and `sample.jpg` with its picture, five wide and three high. So another folder is another sample, and nothing else has to be changed. Everything in the seven with a card was built with the operations of `level-edit`:
 
 | | shows |
 |---|---|
@@ -99,6 +99,7 @@ The samples of Fluint are the folders in `samples/start`, for the desktop and th
 | Chess | turned pieces, each a prefab, and a board of four squares that [repeat](repeat.md) |
 | Sponza courtyard | [a whole building](prefabs.md#a-whole-building): two floors of arches from 16 linked prefabs, with one long side and one end mirrored, and with sun, [sky](view-looks.md#the-light) and lanterns |
 | Workshop | a room for the look [Render](view-looks.md#the-light): sun and sky through a window, a lamp, steel, brass, glass, bricks, and a plant of 175 blocks |
+| Lens chamber | a tall room with twelve sides and a machine of glass lenses over a pit: [repeats](repeat.md) around an axis, a walkway that climbs, pipes along a line, two prefabs, ten lamps and mist |
 
 **The screen itself.** Whether it is shown is in `LevelWorkspace.Start`, in the data of the host, so it stays when the module of the editor is replaced. The host shows it at the start. It goes by itself as soon as
 another level is open or this one was changed.

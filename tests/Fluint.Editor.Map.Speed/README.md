@@ -64,7 +64,7 @@ has no colour.
 | `--cut "y 1.5"` | pictures of the level cut at that height, `"-y 1.5"` with the other side cut away. With `--times` only `--cut`: all views are cut through the middle, and one more column says how long a picture takes while the plane moves |
 | `--hidden` | pictures of Lines with hidden lines |
 | `--select name` | pictures with this object selected |
-| `--from x,y,z,x,y,z` | where the camera of the 3D view is, and what it looks at. Also with `--times`, for a level that one sees from the inside |
+| `--from x,y,z,x,y,z` | where the camera of the 3D view is, and what it looks at. A seventh number is its angle of view, 50 degrees unless said. Also with `--times`, for a level that one sees from the inside |
 
 `levels/edges.json` has what is hard for lines: blocks that touch and are flat with each other, blocks that cut each other, a thin sheet
 and rods, glass and something round. Run it on two backends and `compare` the folders.

@@ -66,11 +66,11 @@ internal static class LookPictures
         }
     }
 
-    /// <summary>Six numbers: where the camera of a 3D view is, and what it looks at.</summary>
+    /// <summary>Six numbers: where the camera of a 3D view is, and what it looks at. A seventh is its angle of view in degrees, 50 when it is not there.</summary>
     public static LevelCamera CameraFrom(string text)
     {
         var numbers = text.Split(',').Select(number => float.Parse(number, CultureInfo.InvariantCulture)).ToArray();
-        return new LevelCamera(new Vector3(numbers[0], numbers[1], numbers[2]), new Vector3(numbers[3], numbers[4], numbers[5]), 50) { View = LevelView.Perspective };
+        return new LevelCamera(new Vector3(numbers[0], numbers[1], numbers[2]), new Vector3(numbers[3], numbers[4], numbers[5]), numbers.Length > 6 ? numbers[6] : 50) { View = LevelView.Perspective };
     }
 
     /// <summary>Shows a level: a file of a project, operations as for level-edit in a file ending in .json, or the word forest. The sample house when nothing is said.</summary>
