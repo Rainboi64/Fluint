@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Fluint</title>
+    <meta name="description" content="Fluint is a program to design levels and parts. Try it in your browser.">
+    <meta name="theme-color" content="#1b1b1f">
+    <link rel="canonical" href="{address}">
+    <link rel="icon" href="favicon.ico" sizes="32x32">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icon.png">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Fluint">
+    <meta property="og:url" content="{address}">
+    <meta property="og:title" content="Fluint: design levels and parts">
+    <meta property="og:description" content="A free program to design levels and parts. Try it in your browser, with nothing to install.">
+    <meta property="og:image" content="{address}pictures/card.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="627">
+    <meta property="og:image:alt" content="Fluint: design levels and parts in your browser. Behind it a sunny courtyard with arches, curtains and plants, built in Fluint">
+    <meta name="twitter:card" content="summary_large_image">
+    <style>
+        @font-face { font-family: Roboto; src: url(roboto.woff2) format("woff2"); font-display: swap; }
+        :root { color-scheme: dark; --ground: #1b1b1f; --raised: #2a2932; --hover: #3a3846; --line: #34323d; --text: #e9e7f0; --muted: #a9a5b8; --accent: #b9a7f2; --corner: 4px; --side: clamp(16px, 4vw, 48px); }
+        * { box-sizing: border-box; }
+        html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+        body { margin: 0; background: var(--ground); color: var(--text); font: 17px/1.55 Roboto, system-ui, sans-serif; }
+        header, main, footer { max-width: 1320px; margin: 0 auto; padding: 0 var(--side); }
+        a { color: var(--accent); text-underline-offset: 3px; }
+        a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+        h1, h2, p, figure { margin: 0; }
+        h1, h2 { font-weight: 400; text-wrap: balance; }
+        img, video { display: block; width: 100%; height: auto; }
+
+        header { display: flex; justify-content: space-between; align-items: center; height: 56px; }
+        header a { color: var(--muted); text-decoration: none; padding: 8px 0; }
+        header a:hover { color: var(--text); }
+        header .name { color: var(--text); font-size: 19px; }
+
+        .begin { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 24px 48px; padding: 40px 0 36px; }
+        h1 { font-size: clamp(32px, 4.4vw, 56px); line-height: 1.12; letter-spacing: -0.02em; max-width: 15em; }
+        .go { display: grid; gap: 10px; justify-items: end; }
+        .button { display: inline-block; padding: 13px 22px; border-radius: var(--corner); background: var(--accent); color: #1b1725; font-size: 18px; line-height: 1.3; text-decoration: none; }
+        .button:hover { background: #cbbdf8; }
+        .small { color: var(--muted); font-size: 15px; }
+
+        .film { border-radius: var(--corner); overflow: hidden; background: #1b1b1f; box-shadow: 0 0 0 1px var(--line); }
+        .film video { aspect-ratio: 16 / 9; object-fit: cover; }
+        .under button { flex: none; min-width: 72px; padding: 6px 12px; border: 0; border-radius: var(--corner); background: var(--raised); color: var(--text); font: 14px/1.4 Roboto, system-ui, sans-serif; cursor: pointer; }
+        .under button:hover { background: var(--hover); }
+        .under { display: flex; justify-content: space-between; align-items: start; gap: 16px; padding-top: 12px; }
+
+        section { padding-top: clamp(64px, 9vw, 120px); }
+        h2 { font-size: clamp(25px, 2.7vw, 34px); line-height: 1.2; letter-spacing: -0.01em; }
+        .lead { color: var(--muted); padding: 8px 0 24px; max-width: 42em; }
+
+        .levels { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px 16px; margin: 0; padding: 0; list-style: none; }
+        .levels a { display: block; color: var(--text); text-decoration: none; }
+        .levels img { border-radius: var(--corner); aspect-ratio: 5 / 3; object-fit: cover; box-shadow: 0 0 0 1px var(--line); }
+        .levels a:hover img, .levels a:focus-visible img { box-shadow: 0 0 0 2px var(--accent); }
+        .levels span { display: block; padding-top: 10px; }
+
+        .sides { border-radius: var(--corner); overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+        .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px 40px; padding-top: 24px; margin: 0; }
+        .facts dt { color: var(--text); }
+        .facts dd { margin: 4px 0 0; color: var(--muted); font-size: 16px; }
+        kbd { padding: 1px 7px; border-radius: 3px; background: var(--hover); color: #d6cbfa; font: inherit; }
+
+        footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 28px; margin-top: clamp(64px, 9vw, 120px); padding-top: 22px; padding-bottom: 40px; color: var(--muted); font-size: 15px; }
+        footer a { color: var(--muted); padding: 6px 0; }
+        footer a:hover { color: var(--text); }
+
+        @media (max-width: 760px) {
+            .begin { grid-template-columns: 1fr; padding: 20px 0 24px; }
+            .go { justify-items: stretch; }
+            .button { text-align: center; }
+            .film { margin: 0 calc(-1 * var(--side)); border-radius: 0; box-shadow: none; }
+            .film video { aspect-ratio: 1; }
+            .levels { grid-template-columns: 1fr; }
+            .facts { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <a class="name" href="./">Fluint</a>
+        <a href="https://github.com/Rainboi64/Fluint">Code on GitHub</a>
+    </header>
+    <main>
+        <div class="begin">
+            <h1>Fluint is a program to design levels and parts.</h1>
+            <div class="go">
+                <a class="button" href="try/">Try it in your browser</a>
+                <p class="small">Nothing to install. Made for a mouse and a keyboard.</p>
+            </div>
+        </div>
+        <figure>
+            <div class="film">
+                <video poster="pictures/film.jpg" width="1920" height="1080" muted loop playsinline preload="metadata" aria-label="Somebody draws a floor, walls, a door, two windows and a roof, and has a small house.">
+                    <source src="pictures/film-phone.mp4" type="video/mp4" media="(max-width: 760px)">
+                    <source src="pictures/film.mp4" type="video/mp4">
+                </video>
+            </div>
+            <figcaption class="under small">A small house in seven steps. The film runs two and a half times as fast as it was.<button type="button" hidden>Pause</button></figcaption>
+        </figure>
+
+        <section>
+            <h2>Levels made in Fluint</h2>
+            <p class="lead">They come with it. Open one, and change what you like in your own copy.</p>
+            <ul class="levels">
+                <li><a href="try/?open=sponza"><img src="pictures/sponza.jpg" width="1440" height="864" loading="lazy" alt="A sunny courtyard with arches, curtains and plants"><span>Sponza courtyard</span></a></li>
+                <li><a href="try/?open=lens-chamber"><img src="pictures/lens-chamber.jpg" width="1440" height="864" loading="lazy" alt="A round hall with a red machine that holds lenses in a white beam of light"><span>Lens chamber</span></a></li>
+                <li><a href="try/?open=garden"><img src="pictures/garden.jpg" width="1440" height="864" loading="lazy" alt="A brick house with a roof terrace between trees"><span>House with a garden</span></a></li>
+                <li><a href="try/?open=street"><img src="pictures/street.jpg" width="1440" height="864" loading="lazy" alt="A cobbled street between old houses in the mist"><span>Old street in the rain</span></a></li>
+                <li><a href="try/?open=workshop"><img src="pictures/workshop.jpg" width="1440" height="864" loading="lazy" alt="A workbench in front of a brick wall, in the light of a window"><span>Workshop</span></a></li>
+                <li><a href="try/?open=bearing"><img src="pictures/bearing.jpg" width="1440" height="864" loading="lazy" alt="A blue bearing block with a steel shaft and a flange"><span>Bearing with a shaft</span></a></li>
+            </ul>
+        </section>
+
+        <section>
+            <h2>Exact from every side</h2>
+            <p class="lead">Draw in any view, and the others follow.</p>
+            <div class="sides"><img src="pictures/views.jpg" width="1920" height="1200" loading="lazy" alt="Fluint with four views of the old street: from the top, from the front, from the left and in 3D"></div>
+            <dl class="facts">
+                <div><dt>Type the size</dt><dd>Drag a block roughly, then type a number, and it is exactly that big.</dd></div>
+                <div><dt>One key for the tools</dt><dd>Hold <kbd>Q</kbd> and the tools that fit are around the mouse.</dd></div>
+                <div><dt>See the finished picture</dt><dd>Sun, sky, lamps and shadows, in the same view that you build in.</dd></div>
+            </dl>
+        </section>
+    </main>
+    <footer>
+        <a href="https://github.com/Rainboi64/Fluint">Code on GitHub</a>
+        <a href="https://github.com/Rainboi64/Fluint/tree/master/docs/articles">How it works</a>
+        <span>Free, under the <a href="licence.txt">MIT licence</a>. With <a href="third-party.txt">the work of others</a>.</span>
+    </footer>
+    <script>
+        // The film does not begin by itself for somebody who wants less movement, and anybody can stop it.
+        const film = document.querySelector('video'), button = document.querySelector('.under button');
+        const name = () => { button.textContent = film.paused ? 'Play' : 'Pause'; };
+        film.addEventListener('play', name);
+        film.addEventListener('pause', name);
+        button.addEventListener('click', () => film.paused ? film.play() : film.pause());
+        button.hidden = false;
+        name();
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) film.play().catch(name);
+    </script>
+</body>
+</html>
