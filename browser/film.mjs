@@ -10,8 +10,9 @@
 // The page gets its time from here. Between two pictures always the same time passes, however long it takes to draw one, so a slow computer
 // makes the same film as a quick one. The keys and the mouse on the picture are drawn from the events that the page has really got.
 //
-// shots.mjs exports a list of { name, open, keys, lift, settles, play }. "open" is the name of a sample of the page, "play" gets the hands below, and with
-// "keys: false" nothing is drawn over the picture. "lift" is how many points higher the keys are, where they would lie on something, and "settles" how many
+// shots.mjs exports a list of { name, open, keys, lift, pace, settles, play }. "open" is the name of a sample of the page, "play" gets the hands below, and with
+// "keys: false" nothing is drawn over the picture. "lift" is how many points higher the keys are, where they would lie on something, "pace" makes all hands
+// of the shot slower (over 1) or quicker, and "settles" how many
 // milliseconds the page gets before the first picture. Every shot becomes folder/name.mp4. It needs ffmpeg.
 
 import { spawn } from 'node:child_process';
@@ -42,7 +43,7 @@ function inPage(rate) {
     const realCancel = window.cancelAnimationFrame.bind(window);
     window.cancelAnimationFrame = id => { waiting.delete(id); realCancel(id); };
 
-    const keys = new Map(), buttons = new Map(); // What is down, or was until a moment ago: name -> { since, until }
+    const buttons = new Map(); // Which are down, or were a moment ago: number -> until when
     let wheel = null, at = [0, 0], from = null, shows = true, wasDrag = false, lift = 0;
     const names = { Meta: '⌘', Control: 'Ctrl', Shift: '⇧', Alt: '⌥', Escape: 'Esc', ' ': 'Space', Enter: '↵ Enter', Backspace: '⌫', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
     const nameOf = event => names[event.key] ?? (/^Key(.)$/.exec(event.code)?.[1] ?? /^Digit(.)$/.exec(event.code)?.[1] ?? event.key);
@@ -51,12 +52,11 @@ function inPage(rate) {
     listen('keydown', event => {
         if (event.repeat) return;
         const name = nameOf(event), now = performance.now(), last = row.at(-1);
-        keys.set(event.code, name);
-        if (/^[0-9.\-]$/.test(event.key) && last?.isNumber && now - last.until < 900) { last.name += event.key; last.until = now; last.codes.add(event.code); }
-        else row.push({ name, isNumber: /^[0-9.\-]$/.test(event.key), until: now, codes: new Set([event.code]) });
+        if (/^[0-9.\-]$/.test(event.key) && last?.isNumber && now - last.until < 900) { last.name += event.key; last.until = now; last.down.add(event.code); }
+        else row.push({ name, isNumber: /^[0-9.\-]$/.test(event.key), until: now, down: new Set([event.code]) });
         row = row.slice(-6);
     });
-    listen('keyup', event => { keys.delete(event.code); for (const each of row) if (each.codes.has(event.code)) each.until = performance.now(); });
+    listen('keyup', event => { for (const each of row) if (each.down.delete(event.code)) each.until = performance.now(); });
     listen('pointermove', event => { at = [event.clientX, event.clientY]; if (from && Math.hypot(at[0] - from[0], at[1] - from[1]) > 6) wasDrag = true; });
     listen('pointerdown', event => { at = [event.clientX, event.clientY]; from = at; wasDrag = false; buttons.set(event.button, Infinity); });
     listen('mousedown', event => { at = [event.clientX, event.clientY]; from ??= at; buttons.set(event.button, Infinity); });
@@ -111,7 +111,7 @@ function inPage(rate) {
         };
         if (word) chip(word, plate, accent);
         for (const each of row) {
-            const isNow = [...each.codes].some(code => keys.has(code)), age = isNow ? 0 : now - each.until;
+            const isNow = each.down.size > 0, age = isNow ? 0 : now - each.until;
             if (age < 1500) chip(each.name, isNow ? accent : plate, isNow ? '#1a1722' : text, Math.min(1, (1500 - age) / 350));
         }
         c.globalAlpha = 1;
@@ -207,7 +207,7 @@ try {
         };
         const names = ['left', 'right', 'middle'];
         const mouse = (type, more = {}) => page('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], buttons: held, modifiers, ...more });
-        const framesOf = seconds => Math.max(1, Math.round(seconds * rate));
+        const framesOf = seconds => Math.max(1, Math.round(seconds * (shot.pace ?? 1) * rate));
         const press = async (code, isDown) => {
             const flag = { Alt: 1, Control: 2, Meta: 4, Shift: 8 }[code] ?? 0;
             modifiers = isDown ? modifiers | flag : modifiers & ~flag;
