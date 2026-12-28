@@ -240,13 +240,17 @@ The longest pauses in milliseconds, on the same computer. "Before" is the page w
 | Dragging a colour in a script | 80 | 29 | 15 |
 | The first change of a number in a script | 189 | 44 | 45 |
 
+This was measured before there was light from wall to wall. That light is prepared after the first picture, and in the courtyard the page now stands still longer meanwhile, when nobody touches it: interpreted once
+for 2.0 to 2.3 s, about 20 s after the start, and several times for 0.2 to 0.6 s. Compiled ahead the longest pause after the first pictures is 0.5 s. When the light has finished, the work for one picture while the view turns is 10 ms
+interpreted and 5 ms compiled ahead, at 1600 x 900. The lens chamber has no pause over 0.2 s in either.
+
 What is left in `sponza` is mostly images: a JPEG of 1024 x 1024 pixels is unpacked in one piece, which takes 100 to 200 ms each when interpreted. Opening a level reads each of its files in one piece too.
 
 What still takes long in one piece: `LevelViewRenderer` for `level-picture`, and ground, of which every changed tile is calculated before the next picture.
 
 ### The first start
 
-Without a wait for the network the first picture is there after 0.8 s interpreted, and an empty level 0.15 s after somebody asks for it. Compiled ahead it is about 1 s. With 20 Mbit/s it is 3.3 s interpreted and 6.9 s compiled ahead, and nearly all
+Without a wait for the network the first picture is there after 0.8 s interpreted, and an empty level 0.15 s after somebody asks for it. Compiled ahead it is about 1 s. With 20 Mbit/s and 40 ms to the server it is 4.0 s interpreted (7.8 MB) and 9.9 s compiled ahead (22.2 MB), and nearly all
 of that is loading. So what makes the first start shorter is to send less. The largest parts are .NET itself (1.4 MB), `Fluint.Layer` and the editor (0.9 MB), and
 0.5 MB of XML and databases that the page hardly needs.
 
