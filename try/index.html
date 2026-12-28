@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>Fluint</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <style>
+        :root { color-scheme: dark; --text: #e9e7f0; --muted: #a29eb2; --raised: #2a2932ee; --hover: #3a3846; --line: #45434f; --accent: #b9a7f2; }
+        html, body { margin: 0; height: 100%; background: #1b1b1f; color: var(--text); font: 13px system-ui; overflow: hidden; overscroll-behavior: none; }
+        [hidden] { display: none !important; }
+        #canvas { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+        #said { position: fixed; bottom: 48px; left: 0; right: 0; margin: auto; width: max-content; box-sizing: border-box; max-width: min(560px, 88vw); padding: 8px 12px; border-radius: 6px; background: var(--raised); white-space: pre-wrap; overflow-wrap: anywhere; }
+        #said.problem { box-shadow: inset 3px 0 #e0a458; }
+        #note { position: fixed; bottom: 48px; left: 0; right: 0; margin: auto; width: max-content; box-sizing: border-box; max-width: 80vw; padding: 6px 12px; border-radius: 6px; background: var(--raised); color: var(--text); white-space: pre-wrap; }
+        #drop { position: fixed; inset: 12px; display: none; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: 8px; background: #1b1b1fc0; pointer-events: none; }
+        body.dropping #drop { display: flex; }
+        #letters { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+        #pad { position: fixed; left: 20px; bottom: 56px; display: none; grid-template-columns: repeat(3, 52px); gap: 6px; touch-action: none; user-select: none; -webkit-user-select: none; }
+        body.touch.walks #pad { display: grid; }
+        #pad button { height: 52px; border: 0; border-radius: 4px; background: var(--raised); color: inherit; font-size: 18px; touch-action: none; }
+        #pad button:nth-child(1) { grid-column: 2; }
+        #pad button:nth-child(2) { grid-column: 1; }
+        #before { position: fixed; inset: 0; overflow: auto; box-sizing: border-box; padding: 24px 16px; font-size: 17px; line-height: 1.5; }
+        #before > div { max-width: 440px; margin: auto; }
+        #before h1 { margin: 0; font-size: 26px; font-weight: 400; line-height: 1.2; text-wrap: balance; }
+        #before p { margin: 10px 0 20px; color: #a9a5b8; }
+        #before video { display: block; width: 100%; aspect-ratio: 1; margin-bottom: 20px; border-radius: 4px; }
+        #before a, #before button { display: block; box-sizing: border-box; width: 100%; padding: 12px; border: 0; border-radius: 4px; font: inherit; text-align: center; text-decoration: none; cursor: pointer; }
+        #before a { background: var(--accent); color: #1b1725; }
+        #before button { margin-top: 10px; background: #2a2932; color: var(--text); }
+        #before :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    </style>
+</head>
+<body>
+    <canvas id="canvas" tabindex="0"></canvas>
+    <div id="said" role="status" hidden></div>
+    <div id="note" hidden>Loading…</div>
+    <main id="before" hidden>
+        <div>
+            <h1></h1>
+            <p></p>
+            <video muted loop playsinline hidden aria-label="A small house is built in Fluint."></video>
+            <a href="../">Back to the front page</a>
+            <button type="button">Try anyway</button>
+        </div>
+    </main>
+    <div id="drop"></div>
+    <div id="pad"><button data-key="KeyW">▲</button><button data-key="KeyA">◀</button><button data-key="KeyS">▼</button><button data-key="KeyD">▶</button></div>
+    <textarea id="letters" autocomplete="off" autocapitalize="off" spellcheck="false" aria-hidden="true" tabindex="-1"></textarea>
+    <input id="file" type="file" accept=".level,.zip" hidden>
+    <script type="module" src="begin.js"></script>
+</body>
+</html>

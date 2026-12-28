@@ -1,179 +1,153 @@
-﻿<!DOCTYPE html>
-<!--[if IE]><![endif]-->
-<html>
-  
-  <head>
+<!doctype html>
+<html lang="en">
+<head>
     <meta charset="utf-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
-    <title>What is Fluint | Fluint </title>
-    <meta name="viewport" content="width=device-width">
-    <meta name="title" content="What is Fluint | Fluint ">
-    <meta name="generator" content="docfx 2.56.7.0">
-    
-    <link rel="shortcut icon" href="favicon.ico">
-    <link rel="stylesheet" href="styles/docfx.vendor.css">
-    <link rel="stylesheet" href="styles/docfx.css">
-    <link rel="stylesheet" href="styles/main.css">
-    <meta property="docfx:navrel" content="toc.html">
-    <meta property="docfx:tocrel" content="toc.html">
-    
-    <meta property="docfx:rel" content="">
-    
-  </head>  <body data-spy="scroll" data-target="#affix" data-offset="120">
-    <div id="wrapper">
-      <header>
-        
-        <nav id="autocollapse" class="navbar navbar-inverse ng-scope" role="navigation">
-          <div class="container">
-            <div class="navbar-header">
-              <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#navbar">
-                <span class="sr-only">Toggle navigation</span>
-                <span class="icon-bar"></span>
-                <span class="icon-bar"></span>
-                <span class="icon-bar"></span>
-              </button>
-              
-              <a class="navbar-brand" href="index.html">
-                <img id="logo" class="svg" src="logo.svg" alt="">
-              </a>
-            </div>
-            <div class="collapse navbar-collapse" id="navbar">
-              <form class="navbar-form navbar-right" role="search" id="search">
-                <div class="form-group">
-                  <input type="text" class="form-control" id="search-query" placeholder="Search" autocomplete="off">
-                </div>
-              </form>
-            </div>
-          </div>
-        </nav>
-        
-        <div class="subnav navbar navbar-default">
-          <div class="container hide-when-search" id="breadcrumb">
-            <ul class="breadcrumb">
-              <li></li>
-            </ul>
-          </div>
-        </div>
-      </header>
-      <div class="container body-content">
-        
-        <div id="search-results">
-          <div class="search-list">Search Results for <span></span></div>
-          <div class="sr-items">
-            <p><i class="glyphicon glyphicon-refresh index-loading"></i></p>
-          </div>
-          <ul id="pagination" data-first="First" data-prev="Previous" data-next="Next" data-last="Last"></ul>
-        </div>
-      </div>
-      <div role="main" class="container body-content hide-when-search">
-        <div class="article row grid">
-          <div class="col-md-10">
-            <article class="content wrap" id="_content" data-uid="">
-<h2 id="what-is-fluint">What is Fluint</h2>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Fluint</title>
+    <meta name="description" content="Fluint is a program to design levels and parts. Try it in your browser.">
+    <meta name="theme-color" content="#1b1b1f">
+    <link rel="canonical" href="https://fluint.alhalabi.dev/">
+    <link rel="icon" href="favicon.ico" sizes="32x32">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icon.png">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Fluint">
+    <meta property="og:url" content="https://fluint.alhalabi.dev/">
+    <meta property="og:title" content="Fluint: design levels and parts">
+    <meta property="og:description" content="A free program to design levels and parts. Try it in your browser, with nothing to install.">
+    <meta property="og:image" content="https://fluint.alhalabi.dev/pictures/card.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="627">
+    <meta property="og:image:alt" content="Fluint: design levels and parts in your browser. Behind it a sunny courtyard with arches, curtains and plants, built in Fluint">
+    <meta name="twitter:card" content="summary_large_image">
+    <style>
+        @font-face { font-family: Roboto; src: url(roboto.woff2) format("woff2"); font-display: swap; }
+        :root { color-scheme: dark; --ground: #1b1b1f; --raised: #2a2932; --hover: #3a3846; --line: #34323d; --text: #e9e7f0; --muted: #a9a5b8; --accent: #b9a7f2; --corner: 4px; --side: clamp(16px, 4vw, 48px); }
+        * { box-sizing: border-box; }
+        html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+        body { margin: 0; background: var(--ground); color: var(--text); font: 17px/1.55 Roboto, system-ui, sans-serif; }
+        header, main, footer { max-width: 1320px; margin: 0 auto; padding: 0 var(--side); }
+        a { color: var(--accent); text-underline-offset: 3px; }
+        a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+        h1, h2, p, figure { margin: 0; }
+        h1, h2 { font-weight: 400; text-wrap: balance; }
+        img, video { display: block; width: 100%; height: auto; }
 
-<p>This project was born out of the frustrations of the cumbersome, non-intuitive, level design process that modern 3D tools provide. our mission with this project is to build a utility that's aimed at making the level design process as efficient and mindless as possible, we want to provide powerful yet fluent tools for the designer.</p>
-<h2 id="the-fluint-paradigm">The Fluint paradigm</h2>
-<p>Fluint is created around the philosophy of superflexiblity. at it's core <code>Fluint.Layer</code> has an interface specification that specifies all the functionality of fluint, in it is also built a math library, some useful helper functions and a dynamic dependency injection container which loads all the classes, and modules at runtime, allowing for the superflexible nature of fluint. in fluint if you can see it, you can mod it.</p>
-<h2 id="project-status">Project Status</h2>
-<p>work on this project is very slow since am doing other stuff. and it's honestly not a top priority.
-coding on this is generally for fun. feel free to contirbute.</p>
-<h2 id="building">Building</h2>
-<p>Fluint has scripts to automatically build and setup the file structure, mainly fluint has two important build configurations <code>Release With Modules Setup</code> and <code>Debug With Modules Setup</code> these two build configuration will automatically copy the modules into the defualt <code>(SlnDir)/output/base/</code> directory.</p>
-<p>included is also a shell script for building and running fluint in the output directory.</p>
-<h2 id="running">Running</h2>
-<p>Starting fluint for the first time will probably popup an issue about missing runtimes, these could be located in the <code>/base/runtimes</code> directory, you will need to copy the files contained depending on your system into the <code>output</code> and <code>base</code> folder.</p>
-<h2 id="modules">Modules</h2>
-<p>you can access the <code>Fluint.Layer</code> documentation by clicking <a href=".">here</a>.</p>
-<p>Currently these modules include :</p>
-<ul>
-<li><a href="."><code>Fluint.Configuration.Base</code></a> is a module that implements tools for storing, reading, and writing configurations, and themes in real-time.</li>
-<li><a href="."><code>Fluint.Diagnostics.Base</code></a> is a module that implements tools for logging, and debugging.</li>
-<li><a href="."><code>Fluint.Input.Base</code></a> is a module that implements mouse, and keyboard input into Fluint.</li>
-<li><a href="."><code>Fluint.IO.Base</code></a> is a module that implements file IO tools into Fluint, such as model importers, and exporters.</li>
-<li><a href="."><code>Fluint.Localization.Base</code></a> is a module that implements a localization/globalization system into fluint, with expandability in mind.</li>
-<li><a href="."><code>Fluint.Networking.Base</code></a> is a module that implements a server, and client networking features for cooperative work.</li>
-<li><a href="."><code>Fluint.SDK.Base</code></a> is a module that provides a toolset to make the debugging and module creation process for developers and third-parties easier.</li>
-<li><a href="."><code>Fluint.Tasks.Base</code></a> is a module for creating scheduled tasks that run at Fluint's runtime.</li>
-<li><a href="."><code>Fluint.Graphics.Base</code></a> is a module responsible for rendering in Fluint which is abstracted over the individual graphics APIs.</li>
-<li><a href="."><code>Fluint.UI.Base</code></a> contains an ImGui implementation of the UI library provided by Fluint.</li>
-<li><a href="."><code>Fluint.UI.Layout.Base</code></a> is the module which contains the base layout of the application.</li>
-<li><a href="."><code>Fluint.Logic.Base</code></a> is a module which contains separate pieces of logic which are reusable across the entirety of the project.</li>
-<li><a href="."><code>Fluint.StateManagement.Base</code></a> is a module which contains separate pieces of logic which are reusable across the entirety of the project.</li>
-</ul>
-<p>There are also engine modules, which house components for rendering in different APIs, and these include :</p>
-<ul>
-<li><a href="."><code>Fluint.Engine.GL46</code></a> is a module that implements the OpenGL 4.6 graphics API into fluint.</li>
-<li><a href="."><code>Fluint.Engine.GL33</code></a> <strong>[INCOMPLETE]</strong> is a module that implements the OpenGL 3.3 graphics API into fluint.</li>
-<li><a href="."><code>Fluint.Engine.D3D11</code></a> <strong>[INCOMPLETE]</strong> is a module that implements the DirectX 11 graphics API into fluint.</li>
-<li><a href="."><code>Fluint.Engine.D3D12</code></a> <strong>[INCOMPLETE]</strong> is a module that implements the DirectX 12 graphics API into fluint.</li>
-<li><a href="."><code>Fluint.Engine.VK</code></a> <strong>[INCOMPLETE]</strong> is a module that implements the Vulkan graphics API into fluint.</li>
-</ul>
-<p>Copyright (C) Yaman Alhalabi 2022</p>
-</article>
-          </div>
-          
-          <div class="hidden-sm col-md-2" role="complementary">
-            <div class="sideaffix">
-              <div class="contribution">
-                <ul class="nav">
-                  <li>
-                    <a href="https://github.com/Rainboi64/Fluint/blob/master/docs/index.md/#L1" class="contribution-link">Improve this Doc</a>
-                  </li>
-                </ul>
-              </div>
-              <div class="toggle-mode">
-                <div class="icon">
-                  <i aria-hidden="true">☀</i>
-                </div>
-                <label class="switch">
-                  <input type="checkbox" id="switch-style">
-                  <span class="slider round"></span>
-                </label>
-                <div class="icon">
-                  <i aria-hidden="true">☾</i>
-                </div>
-              </div>
-          
-              <nav class="bs-docs-sidebar hidden-print hidden-xs hidden-sm affix" id="affix">
-              <h5>In This Article</h5>
-              <div></div>
-              <!-- <p><a class="back-to-top" href="#top">Back to top</a><p> -->
-              </nav>
+        header { display: flex; justify-content: space-between; align-items: center; height: 56px; }
+        header a { color: var(--muted); text-decoration: none; padding: 8px 0; }
+        header a:hover { color: var(--text); }
+        header .name { color: var(--text); font-size: 19px; }
+
+        .begin { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 24px 48px; padding: 40px 0 36px; }
+        h1 { font-size: clamp(32px, 4.4vw, 56px); line-height: 1.12; letter-spacing: -0.02em; max-width: 15em; }
+        .go { display: grid; gap: 10px; justify-items: end; }
+        .button { display: inline-block; padding: 13px 22px; border-radius: var(--corner); background: var(--accent); color: #1b1725; font-size: 18px; line-height: 1.3; text-decoration: none; }
+        .button:hover { background: #cbbdf8; }
+        .small { color: var(--muted); font-size: 15px; }
+
+        .film { border-radius: var(--corner); overflow: hidden; background: #1b1b1f; box-shadow: 0 0 0 1px var(--line); }
+        .film video { aspect-ratio: 16 / 9; object-fit: cover; }
+        .under button { flex: none; min-width: 72px; padding: 6px 12px; border: 0; border-radius: var(--corner); background: var(--raised); color: var(--text); font: 14px/1.4 Roboto, system-ui, sans-serif; cursor: pointer; }
+        .under button:hover { background: var(--hover); }
+        .under { display: flex; justify-content: space-between; align-items: start; gap: 16px; padding-top: 12px; }
+
+        section { padding-top: clamp(64px, 9vw, 120px); }
+        h2 { font-size: clamp(25px, 2.7vw, 34px); line-height: 1.2; letter-spacing: -0.01em; }
+        .lead { color: var(--muted); padding: 8px 0 24px; max-width: 42em; }
+
+        .levels { display: grid; grid-template-columns: repeat(6, 1fr); gap: 28px 16px; margin: 0; padding: 0; list-style: none; }
+        .levels li { grid-column: span 2; }
+        .levels li:nth-child(-n+2) { grid-column: span 3; }
+        .levels li:last-child:nth-child(6) { grid-column: 3 / span 2; }
+        .levels a { display: block; color: var(--text); text-decoration: none; }
+        .levels img { border-radius: var(--corner); aspect-ratio: 5 / 3; object-fit: cover; box-shadow: 0 0 0 1px var(--line); }
+        .levels a:hover img, .levels a:focus-visible img { box-shadow: 0 0 0 2px var(--accent); }
+        .levels span { display: block; padding-top: 10px; }
+
+        .sides { border-radius: var(--corner); overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+        .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px 40px; padding-top: 24px; margin: 0; }
+        .facts dt { color: var(--text); }
+        .facts dd { margin: 4px 0 0; color: var(--muted); font-size: 16px; }
+        kbd { padding: 1px 7px; border-radius: 3px; background: var(--hover); color: #d6cbfa; font: inherit; }
+
+        footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 28px; margin-top: clamp(64px, 9vw, 120px); padding-top: 22px; padding-bottom: 40px; color: var(--muted); font-size: 15px; }
+        footer a { color: var(--muted); padding: 6px 0; }
+        footer a:hover { color: var(--text); }
+
+        @media (max-width: 760px) {
+            .begin { grid-template-columns: 1fr; padding: 20px 0 24px; }
+            .go { justify-items: stretch; }
+            .button { text-align: center; }
+            .film { margin: 0 calc(-1 * var(--side)); border-radius: 0; box-shadow: none; }
+            .film video { aspect-ratio: 1; }
+            .levels { grid-template-columns: 1fr; }
+            .levels li, .levels li:nth-child(-n+2), .levels li:last-child:nth-child(6) { grid-column: auto; }
+            .facts { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <a class="name" href="./">Fluint</a>
+        <a href="https://github.com/Rainboi64/Fluint">Code on GitHub</a>
+    </header>
+    <main>
+        <div class="begin">
+            <h1>Fluint is a program to design levels and parts.</h1>
+            <div class="go">
+                <a class="button" href="try/">Try it in your browser</a>
+                <p class="small">Nothing to install. Made for a mouse and a keyboard.</p>
             </div>
-          </div>
         </div>
-      </div>
-      
-      <footer>
-        <div class="grad-bottom"></div>
-        <div class="footer">
-          <div class="container">
-            <span class="pull-right">
-              <a href="#top">Back to top</a>
-            </span>
-            <div class="pull-left">
-              
-              <span>Generated by <strong>DocFX</strong></span>
+        <figure>
+            <div class="film">
+                <video poster="pictures/film.jpg" width="1920" height="1080" muted loop playsinline preload="metadata" aria-label="Somebody draws a floor, walls, a door, two windows and a roof, and has a small house.">
+                    <source src="pictures/film-phone.mp4" type="video/mp4" media="(max-width: 760px)">
+                    <source src="pictures/film.mp4" type="video/mp4">
+                </video>
             </div>
-            <div class="toggle-mode pull-right visible-sm visible-xs">
-              <div class="icon">
-                <i aria-hidden="true">☀</i>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="switch-style-m">
-                <span class="slider round"></span>
-              </label>
-              <div class="icon">
-                <i aria-hidden="true">☾</i>
-              </div>
-            </div>
-          </div>
-        </div>
-        <script type="text/javascript" src="styles/toggle-theme.js"></script>
-      </footer>    </div>
-    
-    <script type="text/javascript" src="styles/docfx.vendor.js"></script>
-    <script type="text/javascript" src="styles/docfx.js"></script>
-    <script type="text/javascript" src="styles/main.js"></script>
-  </body>
+            <figcaption class="under small">A small house in seven steps. The film runs two and a half times as fast as it was.<button type="button" hidden>Pause</button></figcaption>
+        </figure>
+
+        <section>
+            <h2>Levels made in Fluint</h2>
+            <p class="lead">They come with it. Open one, and change what you like in your own copy.</p>
+            <ul class="levels">
+                <li><a href="try/?open=sponza"><img src="pictures/sponza.jpg" width="1440" height="864" loading="lazy" alt="A sunny courtyard with arches, curtains and plants"><span>Sponza courtyard</span></a></li>
+                <li><a href="try/?open=garden"><img src="pictures/garden.jpg" width="1440" height="864" loading="lazy" alt="A brick house with a roof terrace between trees"><span>House with a garden</span></a></li>
+                <li><a href="try/?open=street"><img src="pictures/street.jpg" width="1440" height="864" loading="lazy" alt="A cobbled street between old houses in the mist"><span>Old street in the rain</span></a></li>
+                <li><a href="try/?open=workshop"><img src="pictures/workshop.jpg" width="1440" height="864" loading="lazy" alt="A workbench in front of a brick wall, in the light of a window"><span>Workshop</span></a></li>
+                <li><a href="try/?open=bearing"><img src="pictures/bearing.jpg" width="1440" height="864" loading="lazy" alt="A blue bearing block with a steel shaft and a flange"><span>Bearing with a shaft</span></a></li>
+            </ul>
+        </section>
+
+        <section>
+            <h2>Exact from every side</h2>
+            <p class="lead">Draw in any view, and the others follow.</p>
+            <div class="sides"><img src="pictures/views.jpg" width="1920" height="1200" loading="lazy" alt="Fluint with four views of the old street: from the top, from the front, from the left and in 3D"></div>
+            <dl class="facts">
+                <div><dt>Type the size</dt><dd>Drag a block roughly, then type a number, and it is exactly that big.</dd></div>
+                <div><dt>One key for the tools</dt><dd>Hold <kbd>Q</kbd> and the tools that fit are around the mouse.</dd></div>
+                <div><dt>See the finished picture</dt><dd>Sun, sky, lamps and shadows, in the same view that you build in.</dd></div>
+            </dl>
+        </section>
+    </main>
+    <footer>
+        <a href="https://github.com/Rainboi64/Fluint">Code on GitHub</a>
+        <a href="https://github.com/Rainboi64/Fluint/tree/master/docs/articles">How it works</a>
+        <span>Free, under the <a href="licence.txt">MIT licence</a>. With <a href="third-party.txt">the work of others</a>.</span>
+    </footer>
+    <script>
+        // The film does not begin by itself for somebody who wants less movement, and anybody can stop it.
+        const film = document.querySelector('video'), button = document.querySelector('.under button');
+        const name = () => { button.textContent = film.paused ? 'Play' : 'Pause'; };
+        film.addEventListener('play', name);
+        film.addEventListener('pause', name);
+        button.addEventListener('click', () => film.paused ? film.play() : film.pause());
+        button.hidden = false;
+        name();
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) film.play().catch(name);
+    </script>
+</body>
 </html>
